@@ -488,3 +488,10 @@ test('10886 combined through the producer: a proven unexpected load and a call w
     assert.equal(r.gates.verdict, 'incomplete'); assert.equal(r.gates.clean_qualification, false);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('10886 telemetry validity, values JSON cannot carry: NaN and Infinity (in-memory) are not evidence; 0 and -0 are observed no-loads', () => {
+  const { validLoadMs } = require('../../bench/kan106-eval-v2/score');
+  for (const v of [NaN, Infinity, -Infinity, -1, null, undefined, '0', true, {}]) assert.equal(validLoadMs({ load_ms: v }), null, String(v));
+  for (const c of [null, undefined, 5, 'x', []]) assert.equal(validLoadMs(c), null, `call entry ${JSON.stringify(c)}`);
+  assert.equal(validLoadMs({ load_ms: 0 }), 0); assert.equal(validLoadMs({ load_ms: -0 }), 0); assert.equal(validLoadMs({ load_ms: 8000 }), 8000);
+});
