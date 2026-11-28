@@ -1,6 +1,6 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 6 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 7 (FREEZE CANDIDATE, NOT AUTHORIZED)
 
-Written for senior decision KAN-106 10878. Revision 5 (10868) is plan-only `2d4e726` on code+harness `e0fd9b8`, kept unchanged. Revision 4 (10849) is `bc87c94` (code+harness `d30e8ed`) on this branch, kept unchanged. Revision 3 (10838) was `9bdbfa6`, kept as branch `kan106-eval-plan-pre118`. **No model run is authorized by this document.** It becomes the frozen plan only when the senior sets `status.frozen` to `true` and names `qb_under_test.sha`, as a new plan version. The junior sets neither.
+Written for senior ruling KAN-106 10886. Revision 6 (10878) is plan-only `2c02e1b` on code+harness `b69c4dd`, kept unchanged. Revision 5 (10868) is plan-only `2d4e726` on code+harness `e0fd9b8`, kept unchanged. Revision 4 (10849) is `bc87c94` (code+harness `d30e8ed`) on this branch, kept unchanged. Revision 3 (10838) was `9bdbfa6`, kept as branch `kan106-eval-plan-pre118`. **No model run is authorized by this document.** It becomes the frozen plan only when the senior sets `status.frozen` to `true` and names `qb_under_test.sha`, as a new plan version. The junior sets neither.
 
 **This document and `bench/kan106-eval-v2/plan.json` must agree.** `bench/kan106-eval-v2/plan-check.js` compares the "Normative values" table below with `plan.json` `normative`, key by key. It also checks that the plan.json sha256 named below is the file's exact hash. **Any disagreement refuses launch.** Nothing silently takes precedence. Prose outside the table is not machine-checked; reviewers check it against the table.
 
@@ -28,11 +28,13 @@ Written for senior decision KAN-106 10878. Revision 5 (10868) is plan-only `2d4e
   - **The old `d30e8ed` selection is withdrawn (10878).** It predates the implemented reload rule.
   - **Superseded candidates, not failed evaluations** (`plan.json` `superseded_candidates`; no model run was made at any of them; all kept unchanged):
     - `e0fd9b8` (code+harness, 10868 warm-reload rule): the reviewed baseline candidate, superseded because the 10878 rule changes `gates.js` and `score.js` again. Its CI run 46107683251 was green; the qb30-reproduce results in 10875 complete its previously pending checks. Not rerun.
-    - `2d4e726` (plan-only revision 5 on `e0fd9b8`): superseded by this revision.
+    - `2d4e726` (plan-only revision 5 on `e0fd9b8`): superseded by revision 6.
+    - `b69c4dd` (code+harness, 10878 rules): superseded in 10886. A negative `load_ms` counted as an observed no-load, a `null` call entry dropped a detected load on another call, and `gates.js` read deviations only from the aggregate `unplanned_reload`. Fixed in `9dc7882`. CI not run (GitHub unavailable).
+    - `2c02e1b` (plan-only revision 6 on `b69c4dd`): superseded by this revision.
   - `qb_under_test.sha` stays `null` until the senior reviews the complete packet.
-  - The junior's proposed value is in `plan.json` `proposed` (not normative): `b69c4dd46ee585ca7c0f3c344c9ba9e2850ad6e1`, i.e. `2d4e726` + red `0a0cda2` + green `b69c4dd`. The compiler manifest is unchanged (`aa8a467f…`); only `gates.js`, `score.js` and the harness manifest changed (`b1ad51af…`). `HARNESS-FREEZE.json` was regenerated there (written twice, identical bytes).
-  - **CI on `b69c4dd` and on this plan head: not run, GitHub unavailable** (nothing pushed). Recorded in `proposed.ci_on_proposed`.
-  - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
+  - The junior's proposed value is in `plan.json` `proposed` (not normative): `8fca5a530d4fb99ed2a62abb16864b2ce517984b`, i.e. `2c02e1b` + red `d67d8ec` + green `9dc7882` + tests-only `5894b19` and `8fca5a5`. The compiler manifest is unchanged (`aa8a467f…`); only `gates.js`, `score.js` and the harness manifest changed (`e40390ce…`). `HARNESS-FREEZE.json` was regenerated in `9dc7882` (written twice, identical bytes).
+  - **CI on `8fca5a5` and on this plan head: not run, GitHub access under review** (nothing pushed, nothing fetched). Recorded in `proposed.ci_on_proposed`.
+  - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
 - **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The owner's spec-only manifest is posted first.
 
 ## 2. Two sets that are never mixed
@@ -57,7 +59,7 @@ Written for senior decision KAN-106 10878. Revision 5 (10868) is plan-only `2d4e
   - `resource_blocked`, `execution_failed`, `invalid_record` or a missing row or ruling makes the profile **incomplete**.
   - Observed failures are still reported.
   - No absent run is a successful refusal. Denominators stay 8 and 4. No replacement and no retry.
-  - Unplanned model reloads are listed here (§4). A reload in a **warm-admitted** item (10868), or a **second** detected load in a **cold-admitted** item (10878), is a protocol deviation that blocks a clean qualification (§4).
+  - Unplanned model reloads are listed here (§4). A detected load on **any call** of a **warm-admitted** item (10868), or a detected load on **call 2 or later** of a **cold-admitted** item (10878, 10886: call-position rule), is a protocol deviation that blocks a clean qualification (§4).
   - Missing load telemetry is listed separately (`load_telemetry_missing`) and also blocks a clean qualification (10878, §4).
 
 **Scoring runs at the frozen code** (§8).
@@ -88,7 +90,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
     - That covers the whole item even if no call refreshes the timer.
     - Anything less, including Ollama's default 5 min, is held to the **cold rule**, so a possible reload is charged in full.
   - **Detection:** a call's recorded `load_ms` (Ollama's `load_duration`) of at least 1 s. A reload is **never inferred from elapsed time or slowness**, and a call with no reported load is not a load.
-    - Any such load in a warm-admitted item, or a second one in a cold-admitted item, is recorded as `unplanned_reload` and reported in Q5. Its time is already in Q4.
+    - Any such load in a warm-admitted item, or one on call 2 or later in a cold-admitted item, is recorded as `unplanned_reload` and reported in Q5. Its time is already in Q4.
     - The detector definition is kept as pinned (`load_ms` from `load_duration`, threshold `reload_detect_load_ms`) pending its verification on the real pinned version.
   - **Unplanned-reload ruling (senior, 10868), applied in `gates.js`:**
     - A **warm-admitted** item with a recorded load is an **environment/protocol deviation** (`protocol_deviations`, kind `unplanned_warm_reload`; also `Q5.warm_reload_deviations`).
@@ -105,6 +107,19 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
     - `score.js` records `load_telemetry`: `complete` only when every call has a recorded `load_ms`; otherwise `missing`, with the calls that lack it. `unplanned_reload` is then `null` (unknown), not `false`, unless a load was detected on a call that has telemetry.
     - Rule: any launched row (not `missing`, not `resource_blocked`) whose telemetry is not `complete` is listed in `load_telemetry_missing` and **blocks a clean qualification** (incomplete unless Q1-Q4 already fail). It is not a reload and not a protocol deviation.
     - A reload is never inferred from latency.
+  - **Reload rule by call position (senior, 10886). Recorded here so it cannot be reinterpreted after results** (normative `keep_alive.reload_rule`):
+    - **WARM-admitted item:** a detected load on **any** call (call 1 included) is a deviation (`unplanned_warm_reload`).
+    - **COLD-admitted item:** only a detected load on the **first model call** is exempt. A detected load on **call 2 or later** is a deviation (`unplanned_cold_reload`) **even if it is the only load reported in that item**. The rule is by call position; it is **not** "wait for two detected loads".
+    - "Detected load" is the fixed detector: `load_ms` ≥ `reload_detect_load_ms` (1000 ms), inclusive. The threshold is not changed, and a reload is never inferred from slow elapsed time.
+  - **Telemetry validity (senior, 10886)** (normative `keep_alive.load_ms_valid`, `empty_calls`, `missing_with_known_deviation`):
+    - A call's `load_ms` is evidence only when it is a **finite number ≥ 0**. **`0` is a valid observed no-load.**
+    - `null`, absent, malformed (e.g. a string, even `"0"`), negative, `NaN` or ±Infinity, and a call entry that is not an object, are **not evidence of no load**: that call's telemetry is missing and its call number is kept in `load_telemetry_missing_calls`. Such a value is never counted as a load or subtracted from L1 time.
+    - A launched item with **zero captured calls** (or no `calls` array) is never `complete`; an empty list is not checked with a vacuous "every".
+    - Missing telemetry is **missing evidence**, not proof of a reload and not itself a deviation. `unplanned_reload` stays `null` where it cannot be established.
+    - **Combined case:** if one call proves an unexpected load and another call lacks telemetry, **both facts are kept**. Missing evidence never erases a known deviation: `gates.js` reads a deviation from the aggregate `unplanned_reload` **or** from the per-call `load_calls` under the call-position rule, so even if the aggregate is `null` the per-call deviation is listed in `protocol_deviations` and gates the result, and the row is also in `load_telemetry_missing` with its missing call numbers.
+    - **Verdict:** `incomplete` when evidence/deviation is the only issue; `fail` when an ordinary quality/time gate (Q1-Q4) fails; never `pass` or clean in either case.
+    - **Unlaunched items:** `missing` and `resource_blocked` keep their own outcomes. They are neither `load_telemetry_missing` nor deviations, they keep the profile incomplete, and they never let a full planned batch qualify. No retries, no replacement rows.
+    - Tests: `test/unit/kan106-eval-v2-gates.test.js` and `test/unit/kan106-eval-v2-batch.test.js` (the `10886` tests; through the producer `score.js` → `gates.js`).
   - The pinned model is unloaded again after the last item.
   - The keep-alive behaviour and this detection rule (including what `load_duration` reports) must be re-checked against the **pinned Ollama server version** before launch, and the pinned version and QB's instrumentation must be shown to supply per-call load telemetry (pre-launch gate 4, §9). Absence of telemetry is not proof of a clean environment.
 - Fixture tests cover cold, warm and keep-alive on macOS and Linux (`test/unit/kan106-eval-v2-gate.test.js`).
@@ -158,7 +173,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 ## 9. Approvals and inputs needed before any run (none is given here)
 1. **Senior:**
    - review this candidate;
-   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8` and `2d4e726` are superseded candidates (proposal in `plan.json` `proposed`);
+   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd` and `2c02e1b` are superseded candidates (proposal in `plan.json` `proposed`: `8fca5a5`);
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
    - write the 12 specs and post the spec manifest hash;
@@ -175,11 +190,11 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 6. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `a4ef0d92af281d997a04601177f4f904c6456e95283e82bbaa7be4060afdb5aa`
+plan.json sha256: `181fe9bed147cfdd7c07742913c72977837b78a665150b8b06830aa95f28b063`
 
 | key | value |
 |---|---|
-| `status.version` | `6` |
+| `status.version` | `7` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
@@ -272,10 +287,16 @@ plan.json sha256: `a4ef0d92af281d997a04601177f4f904c6456e95283e82bbaa7be4060afdb
 | `resource_gate.keep_alive.release_after_batch` | `true` |
 | `resource_gate.keep_alive.verify_against_pinned_ollama_before_launch` | `true` |
 | `resource_gate.keep_alive.reload_detection_basis` | `"per-call load_ms (Ollama load_duration) >= reload_detect_load_ms; never inferred from elapsed time or slowness"` |
+| `resource_gate.keep_alive.reload_rule` | `"call position (10886): WARM-admitted item: a detected load on ANY call is a deviation; COLD-admitted item: only a detected load on the FIRST model call is exempt, a detected load on call 2 or later is a deviation even if it is the only load in the item; never \"wait for two detected loads\""` |
 | `resource_gate.keep_alive.planned_cold_loads` | `"normal: only the initial planned cold load of an item (item 1 by design; any item held to the cold rule); never a deviation"` |
 | `resource_gate.keep_alive.unplanned_warm_reload` | `"environment/protocol deviation (10868): evidence kept and scored; all load time kept in Q4; not a semantic model failure; profile incomplete for a clean qualification claim"` |
-| `resource_gate.keep_alive.unplanned_cold_reload` | `"environment/protocol deviation (10878): a second detected load in a cold-admitted item; evidence and Q1-Q3 scoring kept; all time charged to Q4; reported separately; profile incomplete unless an ordinary gate already fails it; never pass or clean"` |
-| `resource_gate.keep_alive.load_telemetry` | `"complete only when every call records load_ms; missing telemetry is reported apart from an observed no-load (load_telemetry_missing) and blocks a clean qualification; it is not a reload and not a deviation"` |
+| `resource_gate.keep_alive.unplanned_cold_reload` | `"environment/protocol deviation (10878, 10886): a detected load on call 2 or later in a cold-admitted item (even the only load in that item); evidence and Q1-Q3 scoring kept; all time charged to Q4; reported separately; profile incomplete unless an ordinary gate already fails it; never pass or clean"` |
+| `resource_gate.keep_alive.load_telemetry` | `"complete only when the item has at least one captured call and every call records a valid load_ms; missing telemetry is reported apart from an observed no-load (load_telemetry_missing, with the missing call numbers) and blocks a clean qualification; it is not a reload and not a deviation; unplanned_reload stays null where it cannot be established"` |
+| `resource_gate.keep_alive.load_ms_valid` | `"a finite number >= 0; 0 is a valid observed no-load; null, absent, a string, a negative or a non-finite value, or a call entry that is not an object, is missing evidence for that call, never evidence of no load"` |
+| `resource_gate.keep_alive.empty_calls` | `"a launched item with zero captured calls is load_telemetry missing, never complete"` |
+| `resource_gate.keep_alive.missing_with_known_deviation` | `"both are kept: the per-call known deviation is listed in protocol_deviations and gates the result even when the aggregate unplanned_reload is null; the missing call numbers are listed in load_telemetry_missing; missing evidence never erases a known deviation"` |
+| `resource_gate.keep_alive.verdict_on_deviation_or_missing_telemetry` | `"incomplete when evidence/deviation is the only issue; fail when an ordinary quality/time gate (Q1-Q4) fails; never pass or clean in either case"` |
+| `resource_gate.keep_alive.unlaunched_items` | `"missing and resource_blocked keep their own outcomes (not load_telemetry_missing, not deviations) and keep the profile incomplete; they never qualify a full planned batch"` |
 | `resource_gate.keep_alive.retry_or_replace_on_deviation` | `false` |
 | `profiles.P-Mac.platform` | `"darwin"` |
 | `profiles.P-Mac.arch` | `"arm64"` |
