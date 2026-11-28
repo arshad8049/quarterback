@@ -17,8 +17,10 @@ const SB = path.join(__dirname, '..', '..', 'lib', 'sandbox');
 function loadAuth({ volumeExists = false, chownFails = false } = {}) {
   const calls = [];
   let imageBuilt = false; let exists = volumeExists;
+  // A declared fake path (lib/offline.js): offline mode refuses a Docker binary that is not one.
+  const FAKE_DOCKER = path.join(os.tmpdir(), 'qb31-authvol-fake-docker');
   const docker = {
-    DOCKER: 'docker',
+    DOCKER: FAKE_DOCKER,
     runLabels: () => [],
     contentTag: (repo) => `${repo}:c-x`,
     removeRun: async () => {},
@@ -39,7 +41,7 @@ function loadAuth({ volumeExists = false, chownFails = false } = {}) {
   const realProc = require('../../lib/proc');
   // Only the interactive sign-in is faked; other proc use (e.g. the auth lock's process identity) is real.
   const proc = { ...realProc, run: (cmd, args, o) => {
-    if (cmd === 'docker' && args.includes('-it')) { calls.push('interactive login'); return { status: 0 }; }
+    if (cmd === FAKE_DOCKER && args.includes('-it')) { calls.push('interactive login'); return { status: 0 }; }
     return realProc.run(cmd, args, o);
   } };
   const stubs = { [path.join(SB, 'docker.js')]: docker, [path.join(SB, 'agent.js')]: agent, [path.join(SB, 'egress.js')]: egress, [path.join(SB, '..', 'proc.js')]: proc };

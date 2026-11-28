@@ -85,6 +85,9 @@ describe('T-AUTH (fake credential)', { skip: !ENABLED && 'set QB_INTEGRATION=1 (
   test('a failed pre-run refresh → AUTH_REFRESH_FAILED (real official binary, fake token)', async () => {
     await writeFakeCredential(-60_000);
     const w = await newWs();
+    // The default (live) refresh needs the CLI's explicit opt-in (incident 2026-11-28). Here it is deliberate: a fake
+    // credential in this file's own test volume (QB_AUTH_VOLUME above), on the integration host, never the user's login.
+    A.allowLiveCredentials('integration test: fake credential in a per-test volume');
     await assert.rejects(A.credentialsForRun(w, stateDir, { stageDeadlineMs: 600_000, env: {} }),
       (e) => e.code === 'AUTH_REFRESH_FAILED');
   });

@@ -492,6 +492,8 @@ If E1 shows that persistent refresh *from execution* is unavoidable, that needs 
 
 **`qb auth logout`** runs the official `/logout` in an auth container, then removes `qb-claude-auth`.
 
+**Live-credential separation:** the step-1 refresh runs only from the `qb` CLI's explicit opt-in, and never in offline mode (`QB_OFFLINE=1`, every `npm test`); see [incident 2026-11-28](../review/incidents/2026-11-28-live-auth-call.md).
+
 ### 5.3 Mode K: API key or long-lived token (opt-in)
 
 - The user supplies `ANTHROPIC_API_KEY`, or a `CLAUDE_CODE_OAUTH_TOKEN` from the official `claude setup-token`, in the environment they start QB with. QB does not prompt for it, store it or generate it.

@@ -461,6 +461,11 @@ function buildLayersUsed(opts) {
   return layers.join(',');
 }
 
+// The explicit live-credential opt-in (incident 2026-11-28, docs/review/incidents/2026-11-28-live-auth-call.md): only
+// this CLI entry point, run as the main program, may use the stored subscription login for the Mode S refresh. A
+// `require('./qb.js')` or a library import of lib/sandbox never holds it. Offline mode (QB_OFFLINE=1) refuses anyway.
+if (require.main === module) require('./lib/sandbox/auth').allowLiveCredentials('qb.js run');
+
 main().catch(e => {
   // KAN-103/104 re-review 1: the corrective call failed outright; keep QB's rejected draft(s).
   if (e && e.recovery && currentRun) {

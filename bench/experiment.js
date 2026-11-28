@@ -38,7 +38,9 @@ const toBytes = (v) => (Buffer.isBuffer(v) ? v : typeof v === 'string' ? Buffer.
 
 /** stdout of a successful argv command (lib/proc.js, never a shell), or null. */
 function output(cmd, args, opts = {}) {
-  const r = proc.run(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+  let r;
+  // offline mode (QB_OFFLINE=1) refuses a real docker/claude before it starts: the pin reads as unknown
+  try { r = proc.run(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], ...opts }); } catch (e) { if (e.code === 'OFFLINE_LIVE_CALL_BLOCKED') return null; throw e; }
   return !r.error && r.status === 0 ? r.stdout : null;
 }
 

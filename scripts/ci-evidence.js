@@ -44,7 +44,9 @@ function parseTap(tap) {
 }
 
 function version(cmd, args) {
-  const r = run(cmd, args, { timeout: 15_000 });
+  let r;
+  // offline mode (QB_OFFLINE=1, unit tests) refuses a real docker before it starts: recorded as not available
+  try { r = run(cmd, args, { timeout: 15_000 }); } catch (e) { if (e.code === 'OFFLINE_LIVE_CALL_BLOCKED') return null; throw e; }
   return r.status === 0 ? String(r.stdout).trim() : null;
 }
 
