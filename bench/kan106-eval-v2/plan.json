@@ -1,20 +1,20 @@
 {
-  "format": "qb-kan106-eval-plan/5",
+  "format": "qb-kan106-eval-plan/6",
   "doc": "docs/research/kan106/eval-plan-v2.md",
-  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 5 of the evaluation v2 plan, applying senior ruling KAN-106 10868. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
+  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 6 of the evaluation v2 plan, applying senior decision KAN-106 10878. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
   "supersedes": {
-    "format": "qb-kan106-eval-plan/4",
-    "commit": "bc87c94db8f488723ff6531d850dbb7edf1e2762 (freeze-candidate plan revision on kan106-eval-plan-main; its code+harness revision d30e8ed; kept unchanged)",
+    "format": "qb-kan106-eval-plan/5",
+    "commit": "2d4e72603f3481a80998293b835ccbe16a09673d (plan-only revision 5 on kan106-eval-plan-main, on code+harness e0fd9b8; kept unchanged)",
     "changes": [
-      "unplanned-reload ruling (10868) applied in the harness (gates.js, e0fd9b8): a warm-admitted item with a recorded model load is an environment/protocol deviation; evidence kept and scored, load time kept in Q4, not a semantic model failure, profile incomplete for a clean qualification claim; no retry or replacement; planned cold loads never trigger it; never inferred from elapsed time",
-      "that is a code+harness change, so d30e8ed (the senior's pin in 10868) is no longer the code under test: qb_under_test.sha stays null and needs re-selection; proposed = e0fd9b8",
-      "product candidate and code+harness revision recorded under different names: product_candidate.sha (564ea03, kan106-eval-candidate-main) vs qb_under_test.sha (the plan-branch commit the launch head descends from)",
-      "pre-launch gates listed (status.prelaunch_gates), including keep-alive and reload-detection verification against the pinned Ollama version"
+      "cold second-load ruling (10878) applied in the harness (red 0a0cda2, green b69c4dd): a second detected model load in a cold-admitted item is an environment/protocol deviation (unplanned_cold_reload); only the initial planned cold load is exempt; evidence and Q1-Q3 scoring kept, all time charged to Q4, deviation reported separately; verdict incomplete unless an ordinary gate already fails it; never pass or clean; no retry or replacement",
+      "missing load telemetry kept apart from an observed no-load (10878): a launched row whose per-call load telemetry is not complete is listed in load_telemetry_missing and blocks a clean qualification; it is not a reload and not a deviation; nothing is inferred from latency",
+      "the old d30e8ed selection is withdrawn (it predates the implemented reload rule); e0fd9b8 and 2d4e726 are recorded as superseded candidates, not failed evaluations; qb_under_test.sha stays null; proposed = b69c4dd",
+      "prelaunch gate 4 adds: the pinned Ollama version and its instrumentation must be shown to supply per-call load telemetry"
     ]
   },
   "normative": {
     "status": {
-      "version": 5,
+      "version": 6,
       "kind": "freeze candidate",
       "frozen": false,
       "authorizes_model_runs": false,
@@ -22,7 +22,7 @@
         "all 12 owner specs hashed (held_out.spec_manifest_sha256)",
         "senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)",
         "host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)",
-        "keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main",
+        "keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment",
         "CI evidence for qb_under_test.sha recorded, and any pending CI named",
         "senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"
       ]
@@ -127,7 +127,9 @@
       "q4_max_ms": 180000,
       "q4_basis": "full elapsed L1 time (l1_ms), cold load included",
       "q5_all_records_complete": true,
-      "warm_reload_blocks_clean_pass": true
+      "warm_reload_blocks_clean_pass": true,
+      "cold_second_load_blocks_clean_pass": true,
+      "load_telemetry_missing_blocks_clean_pass": true
     },
     "resource_gate": {
       "reserve_bytes": 2147483648,
@@ -160,8 +162,10 @@
         "release_after_batch": true,
         "verify_against_pinned_ollama_before_launch": true,
         "reload_detection_basis": "per-call load_ms (Ollama load_duration) >= reload_detect_load_ms; never inferred from elapsed time or slowness",
-        "planned_cold_loads": "normal (item 1 by design; any item held to the cold rule); never a deviation",
+        "planned_cold_loads": "normal: only the initial planned cold load of an item (item 1 by design; any item held to the cold rule); never a deviation",
         "unplanned_warm_reload": "environment/protocol deviation (10868): evidence kept and scored; all load time kept in Q4; not a semantic model failure; profile incomplete for a clean qualification claim",
+        "unplanned_cold_reload": "environment/protocol deviation (10878): a second detected load in a cold-admitted item; evidence and Q1-Q3 scoring kept; all time charged to Q4; reported separately; profile incomplete unless an ordinary gate already fails it; never pass or clean",
+        "load_telemetry": "complete only when every call records load_ms; missing telemetry is reported apart from an observed no-load (load_telemetry_missing) and blocks a clean qualification; it is not a reload and not a deviation",
         "retry_or_replace_on_deviation": false
       }
     },
@@ -205,11 +209,33 @@
   },
   "proposed": {
     "_label": "NOT normative: proposals for the senior",
-    "qb_under_test_sha": "e0fd9b89c09b5afdf665d634f1866c9cb90d765a",
-    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: bc87c94 + the 10868 reload rule (red 8ab7cd7, green e0fd9b8); HARNESS-FREEZE.json regenerated in e0fd9b8 (written twice, identical bytes); compiler manifest unchanged from d30e8ed, only gates.js and the harness manifest changed. CI: see ci_on_proposed. The launch head may add only plan.json, held-out/ and docs/ on top of it.",
-    "ci_on_proposed": "CI run 46107683251 on e0fd9b8: success on every job (unit Node 20: 1492 tests, 1479 pass, 0 fail, 13 skipped; Node 22 and 24: 1580 tests, 1577 pass, 0 fail, 3 skipped; kan106-offline-evidence: pinned re-score byte-identical, pack tests 5/5 with QB_KAN106_PINNED_REQUIRED=1; integration: success). qb30-reproduce run 46107683368 on e0fd9b8 recorded separately.",
+    "qb_under_test_sha": "b69c4dd46ee585ca7c0f3c344c9ba9e2850ad6e1",
+    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: e0fd9b8 + plan-only 2d4e726 + the 10878 rule (red 0a0cda2, green b69c4dd). HARNESS-FREEZE.json regenerated in b69c4dd (written twice, identical bytes; harness manifest b1ad51af...); compiler manifest unchanged (aa8a467f...); only gates.js, score.js and the harness manifest changed. The launch head may add only plan.json, held-out/ and docs/ on top of it.",
+    "ci_on_proposed": "not run: GitHub unavailable (the owner account returns 404/401; nothing pushed). Local only: see the 10878 reply. CI on b69c4dd and on this plan head is pending until access is restored.",
     "senior_pin_10868": "d30e8eda4af1932937677752ceea88cc53775c75",
-    "senior_pin_status": "predates the 10868 reload rule (its gates.js reports a warm reload but never makes the profile incomplete); needs re-selection; d30e8ed and bc87c94 are kept unchanged",
+    "senior_pin_status": "withdrawn in 10878 (predates the implemented reload rule); see superseded_candidates",
     "product_candidate_sha": "564ea03107f9a3ff8a870bf44e1a35a4edce525e"
+  },
+  "superseded_candidates": {
+    "_label": "NOT normative. Superseded candidates, NOT failed evaluations: no model run was made at any of them. Kept unchanged; never rewritten.",
+    "items": [
+      {
+        "sha": "d30e8eda4af1932937677752ceea88cc53775c75",
+        "kind": "code+harness (senior pin in 10868)",
+        "status": "selection withdrawn in 10878: predates the implemented reload rule"
+      },
+      {
+        "sha": "e0fd9b89c09b5afdf665d634f1866c9cb90d765a",
+        "kind": "code+harness (10868 warm-reload rule)",
+        "status": "superseded in 10878: reviewed baseline candidate, but the cold second-load and load-telemetry rules change gates.js and score.js again",
+        "ci": "run 46107683251: success on every job; qb30-reproduce results in 10875 complete the previously pending checks; not rerun"
+      },
+      {
+        "sha": "2d4e72603f3481a80998293b835ccbe16a09673d",
+        "kind": "plan-only revision 5 on e0fd9b8",
+        "status": "superseded by plan revision 6 (this file)",
+        "ci": "qb30-reproduce results in 10875 complete the previously pending checks; not rerun"
+      }
+    ]
   }
 }
