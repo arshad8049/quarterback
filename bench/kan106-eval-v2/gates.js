@@ -26,12 +26,17 @@
  * Profile: pass only if Q1-Q5 all pass AND there is no protocol deviation; fail if any of Q1-Q4 fails; otherwise
  * incomplete.
  *
- * Unplanned reloads (senior ruling KAN-106 10868). Detection is score.js timingExtras: a per-call load_ms (Ollama's
- * load_duration) >= reload_detect_load_ms; never inferred from elapsed time. A WARM-admitted item with such a load is an
- * environment/protocol deviation: its evidence is kept and scored as usual, all its load time stays in Q4's full l1_ms,
- * it is never a semantic model failure, and it makes the profile incomplete for a clean qualification claim (an
- * observed Q1-Q4 failure is still a fail). No retry, no replacement. Cold-admitted items are never a deviation: the
- * cold rule charged a load (item 1 is cold by design); a second load there is still reported in Q5.unplanned_reloads.
+ * Unplanned reloads (senior rulings KAN-106 10868, 10878). Detection is score.js timingExtras: a per-call load_ms
+ * (Ollama's load_duration) >= reload_detect_load_ms; never inferred from elapsed time. Only the initial planned cold
+ * load is exempt. A WARM-admitted item with any detected load (unplanned_warm_reload), and a COLD-admitted item with
+ * a detected load after its first call (unplanned_cold_reload, 10878), are environment/protocol deviations: the
+ * evidence is kept and scored as usual (Q1-Q3 unchanged), all its time stays in Q4's full l1_ms, it is never a
+ * semantic model failure, and it is reported separately in protocol_deviations. The profile is then incomplete for a
+ * clean qualification claim (an observed Q1-Q4 failure is still a fail); never pass, never clean. No retry, no
+ * replacement.
+ * Load telemetry (10878). Missing telemetry is not an observed no-load: a launched row (not missing, not
+ * resource_blocked) whose load_telemetry is not 'complete' (absent field included) is listed in load_telemetry_missing and blocks a clean qualification (verdict
+ * incomplete unless Q1-Q4 already fail). It is not a protocol deviation and not a reload.
  */
 'use strict';
 
@@ -40,6 +45,12 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const n = s.le
 const finalizedRow = (r) => r.result === 'checklist' || (r.result === 'not_refused' && r.structural === 'finalized');
 /** 10868: a load recorded in an item the resource gate admitted under the WARM rule (detection: score.js timingExtras). */
 const warmReload = (v) => v.r.admitted_rule === 'warm' && v.r.unplanned_reload === true;
+/** 10878: a load after the first call in an item admitted under the COLD rule; the initial planned cold load is exempt. */
+const coldReload = (v) => v.r.admitted_rule === 'cold' && v.r.unplanned_reload === true;
+/** 10878: a launched row (it ran: not missing, not resource_blocked) whose load telemetry is not shown complete;
+ *  absence of telemetry is not proof of a clean environment. */
+const NOT_LAUNCHED = new Set(['missing', 'resource_blocked']);
+const telemetryMissing = (v) => !NOT_LAUNCHED.has(v.r.result) && v.r.load_telemetry !== 'complete';
 const needsRuling = (r, expected) => finalizedRow(r) || (expected === 'refuse' && COMPLETE.has(r.result));
 
 function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
@@ -115,18 +126,23 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
   const pending = view.filter((v) => v.pending).map((v) => v.id);
   const Q5 = { complete: view.filter((v) => v.complete).length, of: roster.length, not_complete: notComplete, pending_ruling: pending,
     // keep-alive policy: every model load the admission did not plan for is REPORTED here (its time is already inside
-    // Q4's full l1_ms). Only a warm-admitted one is a protocol deviation (10868; see protocol_deviations).
+    // Q4's full l1_ms). Warm-admitted (10868) and cold-admitted second loads (10878) are protocol deviations.
     unplanned_reloads: view.filter((v) => v.r.unplanned_reload === true).map((v) => v.id),
     warm_reload_deviations: view.filter(warmReload).map((v) => v.id),
+    cold_reload_deviations: view.filter(coldReload).map((v) => v.id),
+    load_telemetry_missing: view.filter(telemetryMissing).map((v) => v.id),
     status: notComplete.length || pending.length || problems.length ? 'fail' : 'pass' };
 
-  const protocolDeviations = view.filter(warmReload).map((v) => ({ id: v.id, kind: 'unplanned_warm_reload',
-    note: 'environment/protocol deviation (10868): admitted warm, then a model load was recorded; evidence kept and scored, load time kept in Q4, not a semantic model failure; profile incomplete for a clean qualification claim; no retry or replacement',
-    load_calls: v.r.load_calls || [] }));
+  const devNote = (what) => `environment/protocol deviation (${what}); evidence kept and scored, all its time kept in Q4, not a semantic model failure; profile incomplete for a clean qualification claim; no retry or replacement`;
+  const protocolDeviations = view.filter((v) => warmReload(v) || coldReload(v)).map((v) => (warmReload(v)
+    ? { id: v.id, kind: 'unplanned_warm_reload', note: devNote('10868: admitted warm, then a model load was recorded'), load_calls: v.r.load_calls || [] }
+    : { id: v.id, kind: 'unplanned_cold_reload', note: devNote('10878: admitted cold, then a second model load was recorded after the planned initial load'), load_calls: v.r.load_calls || [] }));
+  const loadTelemetryMissing = view.filter(telemetryMissing).map((v) => ({ id: v.id, calls: v.r.load_telemetry_missing_calls || [] }));
   const gates = { Q1, Q2, Q3, Q4, Q5 };
   const verdict = ['Q1', 'Q2', 'Q3', 'Q4'].some((g) => gates[g].status === 'fail') ? 'fail'
-    : Object.values(gates).every((g) => g.status === 'pass') && !protocolDeviations.length ? 'pass' : 'incomplete';
-  return { schema: 'qb-kan106-eval-v2-gates/2', profile, verdict, clean_qualification: verdict === 'pass', protocol_deviations: protocolDeviations,
+    : Object.values(gates).every((g) => g.status === 'pass') && !protocolDeviations.length && !loadTelemetryMissing.length ? 'pass' : 'incomplete';
+  return { schema: 'qb-kan106-eval-v2-gates/3', profile, verdict, clean_qualification: verdict === 'pass', protocol_deviations: protocolDeviations,
+    load_telemetry_missing: loadTelemetryMissing,
     roster_problems: problems, gates,
     note: 'One profile only; never pooled or inferred from another. An incomplete profile is not passed; observed failures are reported regardless.' };
 }

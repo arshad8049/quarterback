@@ -28,20 +28,30 @@ function rosterOf(n, itemsRoot) {
 /**
  * Secondary timing facts: load-excluded L1 time, whether the item paid a model load, and whether a load happened
  * that the admission did not plan for (keep-alive policy, plan.json resource_gate.keep_alive): ANY load in an item
- * admitted under the warm rule, or a load after the first call in an item admitted under the cold rule.
+ * admitted under the warm rule, or a load after the first call in an item admitted under the cold rule (10878: only
+ * the initial planned cold load is exempt). A load is only ever read from the recorded per-call load_ms, never
+ * inferred from elapsed time.
+ * Load telemetry (10878): 'complete' only when every call recorded a finite load_ms; otherwise 'missing', with the
+ * calls that lack it. Missing telemetry is not an observed no-load: unplanned_reload is then null (unknown) unless a
+ * load was detected on a call that does have telemetry.
  */
 function timingExtras(runDir, { admittedRule = null, loadMs = 1000 } = {}) {
+  const noTelemetry = { load_telemetry: 'missing', load_telemetry_missing_calls: [], unplanned_reload: null };
   try {
     const t = v1.loadRun(runDir).timings;
-    if (!t) return {};
+    if (!t) return noTelemetry;
     const calls = t.calls || [];
     const loads = calls.map((c) => c.load_ms).filter(Number.isFinite);
     const sum = loads.reduce((a, b) => a + b, 0);
     const big = calls.map((c, i) => ({ i, ms: c.load_ms })).filter((x) => Number.isFinite(x.ms) && x.ms >= loadMs);
-    const unplanned = admittedRule === 'warm' ? big.length > 0 : admittedRule === 'cold' ? big.some((x) => x.i > 0) : null;
+    const missingCalls = calls.map((c, i) => (Number.isFinite(c.load_ms) ? null : i + 1)).filter((x) => x !== null);
+    const telemetry = calls.length && !missingCalls.length ? 'complete' : 'missing';
+    const seen = admittedRule === 'warm' ? big.length > 0 : admittedRule === 'cold' ? big.some((x) => x.i > 0) : null;
+    const unplanned = seen === true ? true : seen === false && telemetry === 'complete' ? false : null;
     return { l1_load_excluded_ms: Number.isFinite(t.l1_ms) ? t.l1_ms - sum : null, load_ms_total: sum, cold_load: big.length > 0,
-      admitted_rule: admittedRule, unplanned_reload: unplanned, load_calls: big.map((x) => ({ call: x.i + 1, load_ms: x.ms })) };
-  } catch { return {}; }
+      admitted_rule: admittedRule, unplanned_reload: unplanned, load_calls: big.map((x) => ({ call: x.i + 1, load_ms: x.ms })),
+      load_telemetry: telemetry, load_telemetry_missing_calls: missingCalls };
+  } catch { return noTelemetry; }
 }
 
 function scoreProfile({ batch, runs, runsRoot, itemsRoot, plan, profile, rulings = {} }) {
