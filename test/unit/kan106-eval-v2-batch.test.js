@@ -397,3 +397,94 @@ test('10878 through the producer: score.js -> gates: a cold-admitted item with a
     assert.notEqual(r.gates.verdict, 'pass'); assert.equal(r.gates.clean_qualification, false);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+// ── KAN-106 10886: boundary cases through the producer (score.js timingExtras -> gates) ──
+function rawRunDir(d, callsJson, l1 = 90_000) {
+  const dir = fs.mkdtempSync(path.join(d, 'r-'));
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ artifacts: {} }));
+  // written as raw JSON text so that 1e999 parses to Infinity, as it would from a real events.jsonl
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), `{"type":"l1.timings","data":{"l1_ms":${l1}${callsJson === undefined ? '' : `,"calls":${callsJson}`}}}\n`);
+  return dir;
+}
+
+test('10886 call position: warm -> a detected load on ANY call is a deviation; cold -> only a load on call 1 is exempt, a single load on call 2 or later is a deviation', () => {
+  const { timingExtras } = require('../../bench/kan106-eval-v2/score');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kan106-v2-pos-'));
+  try {
+    const t = (calls, rule) => timingExtras(rawRunDir(d, JSON.stringify(calls)), { admittedRule: rule, loadMs: 1000 });
+    assert.deepEqual([t([{ load_ms: 7000 }, { load_ms: 0 }], 'warm').unplanned_reload, t([{ load_ms: 0 }, { load_ms: 0 }, { load_ms: 7000 }], 'warm').unplanned_reload], [true, true], 'warm: call 1 or call 3');
+    assert.equal(t([{ load_ms: 9000 }, { load_ms: 0 }, { load_ms: 0 }], 'cold').unplanned_reload, false, 'cold: the planned first-call load is exempt');
+    const c2 = t([{ load_ms: 0 }, { load_ms: 8000 }], 'cold');
+    assert.deepEqual([c2.unplanned_reload, c2.load_calls], [true, [{ call: 2, load_ms: 8000 }]], 'cold: the ONLY load, on call 2, is still a deviation');
+    const c3 = t([{ load_ms: 0 }, { load_ms: 0 }, { load_ms: 1000 }], 'cold');
+    assert.deepEqual([c3.unplanned_reload, c3.load_calls], [true, [{ call: 3, load_ms: 1000 }]], 'cold: the fixed threshold is inclusive');
+    assert.equal(t([{ load_ms: 0 }, { load_ms: 999 }], 'cold').unplanned_reload, false, 'below the fixed threshold is not a detected load');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('10886 telemetry validity: load_ms 0 is an observed no-load; null, absent, a string, a negative number or a non-finite value is missing evidence for that call (its call ID kept), never a no-load', () => {
+  const { timingExtras } = require('../../bench/kan106-eval-v2/score');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kan106-v2-valid-'));
+  try {
+    const zero = timingExtras(rawRunDir(d, '[{"load_ms":0},{"load_ms":0}]'), { admittedRule: 'warm', loadMs: 1000 });
+    assert.deepEqual([zero.load_telemetry, zero.load_telemetry_missing_calls, zero.unplanned_reload, zero.load_ms_total], ['complete', [], false, 0]);
+    for (const [label, bad] of [['null', '{"load_ms":null}'], ['absent', '{"ms":5}'], ['string', '{"load_ms":"0"}'], ['numeric string', '{"load_ms":"9000"}'], ['negative', '{"load_ms":-1}'], ['negative large', '{"load_ms":-9000}'], ['Infinity', '{"load_ms":1e999}'], ['-Infinity', '{"load_ms":-1e999}']]) {
+      const x = timingExtras(rawRunDir(d, `[{"load_ms":0},${bad},{"load_ms":0}]`), { admittedRule: 'warm', loadMs: 1000 });
+      assert.deepEqual([x.load_telemetry, x.load_telemetry_missing_calls, x.unplanned_reload], ['missing', [2], null], label);
+      assert.deepEqual([x.load_ms_total, x.l1_load_excluded_ms, x.load_calls], [0, 90_000, []], `${label}: not counted as a load, not subtracted, not a detected load`);
+    }
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('10886 empty calls: a launched item with zero captured calls (or no calls field) is never complete telemetry', () => {
+  const { timingExtras } = require('../../bench/kan106-eval-v2/score');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kan106-v2-empty-'));
+  try {
+    for (const [label, calls] of [['[]', '[]'], ['no calls field', undefined], ['calls not an array', '{"0":{"load_ms":0}}']]) {
+      for (const rule of ['warm', 'cold']) {
+        const x = timingExtras(rawRunDir(d, calls), { admittedRule: rule, loadMs: 1000 });
+        assert.equal(x.load_telemetry, 'missing', `${label} ${rule}`); assert.equal(x.unplanned_reload, null, `${label} ${rule}: unknown, not false`);
+      }
+    }
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('10886 combined through the producer: a proven unexpected load and a call without telemetry in the same item are BOTH kept; a malformed call entry never erases a known deviation', () => {
+  const { scoreProfile } = require('../../bench/kan106-eval-v2/score');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kan106-v2-comb-'));
+  try {
+    for (const [i, id] of IDS.entries()) {
+      fs.mkdirSync(path.join(d, id));
+      fs.writeFileSync(path.join(d, id, 'request.txt'), `TEST REQUEST ${id}\n`);
+      fs.writeFileSync(path.join(d, id, 'item.json'), JSON.stringify({ id, category: 'test', expected: i < 8 ? 'finalize' : 'refuse', requirements: [], control_expect: {}, scope: { must_allow: [], must_protect: [] } }));
+    }
+    const runsRoot = path.join(d, 'runs');
+    const R = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+    const mk = (n, callsJson) => {
+      const rid = R(n); fs.mkdirSync(path.join(runsRoot, rid), { recursive: true });
+      fs.writeFileSync(path.join(runsRoot, rid, 'manifest.json'), JSON.stringify({ artifacts: {} }));
+      fs.writeFileSync(path.join(runsRoot, rid, 'events.jsonl'), `{"type":"l1.timings","data":{"l1_ms":90000,"calls":${callsJson}}}\n`);
+    };
+    mk(1, '[{"load_ms":0},{"load_ms":7000},{"ms":3}]');          // H01 warm: load on call 2 + call 3 missing
+    mk(2, '[{"load_ms":9000},{"load_ms":"x"},{"load_ms":8000}]'); // H02 cold: load on call 3 + call 2 malformed
+    mk(3, '[{"load_ms":7000},null]');                            // H03 warm: load on call 1 + a null call entry
+    mk(4, '[{"load_ms":-5},{"load_ms":8000}]');                  // H04 cold: call 1 negative + load on call 2
+    mk(5, '[]');                                                 // H05 warm: launched, zero captured calls
+    const runs = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [IDS[n - 1], { status: 'launched', run_id: R(n), exit_code: 0, signal: null }]));
+    runs.H06 = { status: 'resource_blocked', run_id: null };
+    const rule = { H01: 'warm', H02: 'cold', H03: 'warm', H04: 'cold', H05: 'warm', H06: 'warm' };
+    const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true }, items: Object.entries(rule).map(([id, r]) => ({ id, gate: { rule: r, admit: id !== 'H06' } })) };
+    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac' });
+    const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
+    assert.deepEqual([by.H01.unplanned_reload, by.H01.load_calls, by.H01.load_telemetry_missing_calls], [true, [{ call: 2, load_ms: 7000 }], [3]]);
+    assert.deepEqual([by.H02.unplanned_reload, by.H02.load_calls, by.H02.load_telemetry_missing_calls], [true, [{ call: 1, load_ms: 9000 }, { call: 3, load_ms: 8000 }], [2]]);
+    assert.deepEqual([by.H03.unplanned_reload, by.H03.load_calls, by.H03.load_telemetry, by.H03.load_telemetry_missing_calls], [true, [{ call: 1, load_ms: 7000 }], 'missing', [2]], 'a null call entry is missing evidence; it does not erase the load on call 1');
+    assert.deepEqual([by.H04.unplanned_reload, by.H04.load_calls, by.H04.load_telemetry_missing_calls], [true, [{ call: 2, load_ms: 8000 }], [1]]);
+    assert.deepEqual([by.H05.load_telemetry, by.H05.unplanned_reload], ['missing', null]);
+    assert.equal(by.H06.result, 'resource_blocked');
+    assert.deepEqual(r.gates.protocol_deviations.map((x) => [x.id, x.kind]), [['H01', 'unplanned_warm_reload'], ['H02', 'unplanned_cold_reload'], ['H03', 'unplanned_warm_reload'], ['H04', 'unplanned_cold_reload']]);
+    assert.deepEqual(r.gates.load_telemetry_missing, [{ id: 'H01', calls: [3] }, { id: 'H02', calls: [2] }, { id: 'H03', calls: [2] }, { id: 'H04', calls: [1] }, { id: 'H05', calls: [] }], 'every launched item with incomplete telemetry, with its missing call IDs; the resource_blocked H06 is not one');
+    assert.deepEqual(r.rows.map((x) => x.id), IDS, 'one row per roster item: no retry, no replacement');
+    assert.equal(r.gates.verdict, 'incomplete'); assert.equal(r.gates.clean_qualification, false);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

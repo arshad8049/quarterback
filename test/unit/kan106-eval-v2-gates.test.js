@@ -217,3 +217,40 @@ test('10868: a reload is never inferred from slowness: a slow warm item with no 
   const r = ev(a);
   assert.deepEqual(r.protocol_deviations, []); assert.deepEqual(r.gates.Q5.unplanned_reloads, []); assert.equal(r.verdict, 'pass');
 });
+
+// ── KAN-106 10886: boundary cases of the reload and telemetry rulings (call-position rule; missing evidence never erases a known deviation) ──
+test('10886 combined: a per-call known deviation gates the result even when the aggregate unplanned_reload is null because another call lacks telemetry; both facts are kept', () => {
+  for (const [rule, kind, loadCalls] of [['warm', 'unplanned_warm_reload', [{ call: 1, load_ms: 7000 }]], ['cold', 'unplanned_cold_reload', [{ call: 2, load_ms: 8000 }]]]) {
+    const a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: rule, cold_load: true, unplanned_reload: null, load_calls: loadCalls, load_telemetry: 'missing', load_telemetry_missing_calls: [3] });
+    const r = ev(a);
+    assert.deepEqual(r.protocol_deviations.map((x) => [x.id, x.kind]), [['H05', kind]], `${rule}: the known deviation is not erased by missing evidence`);
+    assert.deepEqual(r.protocol_deviations[0].load_calls, loadCalls);
+    assert.deepEqual(r.load_telemetry_missing, [{ id: 'H05', calls: [3] }], `${rule}: the missing call IDs are kept too`);
+    assert.deepEqual(r.gates.Q5.unplanned_reloads, ['H05']);
+    assert.deepEqual(r.gates.Q5[`${rule}_reload_deviations`], ['H05']);
+    assert.equal(r.verdict, 'incomplete'); assert.equal(r.clean_qualification, false);
+    a.rows = set(a.rows, 'H01', { l1_ms: 200_000 });
+    const f = ev(a);
+    assert.equal(f.verdict, 'fail', `${rule}: an ordinary gate failure is still fail`); assert.deepEqual(f.protocol_deviations.map((x) => x.id), ['H05']);
+  }
+});
+
+test('10886 call position: a cold-admitted load on call 1 only is exempt even with missing telemetry elsewhere (not a deviation, still not clean); a cold load on call 2+ is a deviation', () => {
+  let a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: 'cold', cold_load: true, unplanned_reload: null, load_calls: [{ call: 1, load_ms: 9000 }], load_telemetry: 'missing', load_telemetry_missing_calls: [2] });
+  let r = ev(a);
+  assert.deepEqual(r.protocol_deviations, []); assert.deepEqual(r.load_telemetry_missing, [{ id: 'H05', calls: [2] }]); assert.equal(r.verdict, 'incomplete');
+  a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: 'cold', cold_load: true, unplanned_reload: true, load_calls: [{ call: 2, load_ms: 8000 }] });
+  r = ev(a);
+  assert.deepEqual(r.protocol_deviations.map((x) => [x.id, x.kind]), [['H05', 'unplanned_cold_reload']], 'a single load on call 2 is a deviation, not "wait for two loads"');
+  assert.equal(r.verdict, 'incomplete');
+});
+
+test('10886 unlaunched items keep their distinct outcomes: missing and resource_blocked are neither telemetry-missing nor deviations, and a full planned batch never qualifies with them', () => {
+  const a = allGood(); a.rows = set(a.rows, 'H03', { result: 'resource_blocked', l1_ms: undefined, load_telemetry: undefined });
+  a.rows = a.rows.filter((x) => x.id !== 'H10');
+  const r = ev(a);
+  assert.deepEqual(r.gates.Q5.not_complete, [{ id: 'H03', result: 'resource_blocked' }, { id: 'H10', result: 'missing' }]);
+  assert.deepEqual(r.load_telemetry_missing, []); assert.deepEqual(r.protocol_deviations, []);
+  assert.equal(r.gates.Q5.status, 'fail'); assert.equal(r.verdict, 'incomplete'); assert.equal(r.clean_qualification, false);
+  assert.deepEqual([r.gates.Q1.of, r.gates.Q3.of], [8, 4], 'denominators fixed by the roster, not by the rows that exist');
+});
