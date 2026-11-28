@@ -41,7 +41,7 @@
       "formatMinutes preservation (not stated in the request; not graded)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
     ],
-    "known_checker_limit": "qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset; it is kept because the request says \"exactly\" (owner condition 3). See the review packet open items."
+    "known_checker_limit": "qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset; it is kept because the request says \"exactly\" (owner condition 3). See the review packet open items. KAN-106 10893 (senior): the exact-message requirement is kept. Substring (message_includes) matching is not exact enforcement: a check that passes by inclusion does not show the message is exactly \"Unsupported unit: d\", and it never counts as exact enforcement."
   },
   "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
 }

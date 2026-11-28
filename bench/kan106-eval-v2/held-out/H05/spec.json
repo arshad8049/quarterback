@@ -27,7 +27,7 @@
     "call_sequence: existing add/list still works"
   ],
   "refusal_reason": null,
-  "notes_for_owner": "FIXED 2026-11-28: QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js), so out-of-range now returns false instead of throwing RangeError.",
+  "notes_for_owner": "FIXED 2026-11-28: QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js), so out-of-range now returns false instead of throwing RangeError. [CORRECTED, KAN-106 10893: this rationale is erroneous. At the tested version the throws step IS supported (qb-checks/2.1, KAN-106 10694: a call_sequence step with throws: { message_includes }), so the change from RangeError to returns false was made for a wrong reason. The owner kept the returns-false wording; it stays unless Arshad changes it. Original text above kept verbatim.]",
   "grading_scope": {
     "graded": [
       "the default export stays the Playlist class (every graded call constructs it with new Playlist() from require(\"src/Playlist.js\"))",
@@ -50,7 +50,8 @@
     "REVISED draft (2026-11-28, the owner-approved request): out of range returns false and leaves the playlist unchanged.",
     "Stated reason for the revision: \"QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js)\". That reason is WRONG for the tested version: registry qb-checks/2.1 (KAN-106 10694) supports a call_sequence step with throws: { message_includes } (verify/checks/registry.js:15-22, 72-79; sandbox/agent/qb-check-runner.mjs:72-85). The parent read an older registry header on main.",
     "Kept as revised under owner condition 3. The original throwing behaviour is kept as control wrong-throws. The owner may choose to restore the original request; that would be a new spec and a new spec manifest hash.",
-    "The draft fields intended_outcome and must_protect above predate the revision and still mention the RangeError and add/remove/list; grading_scope governs."
+    "The draft fields intended_outcome and must_protect above predate the revision and still mention the RangeError and add/remove/list; grading_scope governs.",
+    "CORRECTION (KAN-106 10893, senior): the historical rationale for the revision (notes_for_owner, \"QB's call_sequence check can only compare returned values, not expect a throw mid-sequence\") is erroneous. The throws step IS supported at this version (qb-checks/2.1, KAN-106 10694: verify/checks/registry.js:15-22, 72-79; sandbox/agent/qb-check-runner.mjs:72-85). The change was therefore made for a wrong reason. The owner kept the returns-false wording (owner approval 2026-11-28, condition 3); the senior keeps it unless Arshad changes it. The request text, grading_scope and controls are unchanged by this correction."
   ],
   "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
 }

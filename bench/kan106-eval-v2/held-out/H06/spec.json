@@ -44,7 +44,7 @@
       "adding new exports (not forbidden by the request)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
     ],
-    "time_zone_note": "reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone: wrong-tz is distinguishable by a generated check only on a host west of UTC. See the review packet open items."
+    "time_zone_note": "reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone: wrong-tz is distinguishable by a generated check only on a host west of UTC. See the review packet open items. KAN-106 10893 S-4: grading is pinned to America/Chicago (plan launch.grading_tz). score.js refuses to grade unless a child with the check runner's env reports that zone; items.js pins TZ for every child it starts. items.js zones (zone-probe.test.js, no inner TZ): wrong-tz is rejected under America/Chicago and accepted under UTC and Asia/Tokyo. Time-zone independence is not claimed."
   },
   "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
 }

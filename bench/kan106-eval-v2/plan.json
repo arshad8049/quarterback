@@ -1,27 +1,29 @@
 {
-  "format": "qb-kan106-eval-plan/8",
+  "format": "qb-kan106-eval-plan/9",
   "doc": "docs/research/kan106/eval-plan-v2.md",
-  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 8 of the evaluation v2 plan: the held-out packet (12 junior-drafted, owner-approved requests) is built and its hashes recorded for senior review. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
+  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 9 of the evaluation v2 plan: the senior's 10893 scorer and harness corrections (refusal outcome sets, human adjudication under a frozen rubric, the frozen 12-item order, the America/Chicago grading zone) on proposed code+harness 3de2fcc; the held-out packet (12 junior-drafted, owner-reviewed requests) re-hashed. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
   "supersedes": {
-    "format": "qb-kan106-eval-plan/7",
-    "commit": "d1680a0 (plan-only revision 7 on kan106-eval-plan-main, on code+harness 8fca5a5; kept unchanged)",
+    "format": "qb-kan106-eval-plan/8",
+    "commit": "afcfa11 + 3c9840a (plan revision 8 on code+harness 8fca5a5; packet 28094f6/3c9840a; review packet 6838faf/d4a7cae; kept unchanged)",
     "changes": [
-      "held-out packet built (bench/kan106-eval-v2/held-out/H01-H12, commit 28094f6, H04 reference test corrected in the commit after it): 12 requests copied byte for byte from the owner-approved drafts; bases, controls, reference tests and item.json junior-built; items.js validate all_match true",
-      "provenance corrected (owner condition 6): the requests are junior-drafted (a fresh drafting session) and owner-reviewed and approved 2026-11-28 with conditions, not owner-authored; spec_author, junior_writes_requests, called and prelaunch gate 1 changed to say so; the revision 7 values are kept in provenance_corrections",
-      "held_out.spec_manifest_sha256, packet_manifest_sha256 and base_shas recorded (freeze.js --packet, items.js materialize); held_out.order stays [] in this candidate (the committed-candidate test asserts it); the proposed order is in proposed.held_out_order",
-      "no code, harness, gate or threshold changed; qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false",
-      "H04 reference test: its adds-tests check is now static (the file declares node:test cases that call truncate). The first version ran a subprocess through child_process, which test/unit/no-shell-subprocess.test.js forbids under bench/. Whether the tests pass is decided by QB's own test run (adds_tests). The spec and packet manifests were recomputed; the base SHAs are unchanged"
+      "senior ruling KAN-106 10893 applied in the harness at red 2b63e3f / green 3de2fcc: G1 refusal_evidence.accepted_outcomes is a set (H12 accepts a conflict-naming stop or a which-constraint question); G2 relevance is never mechanical (score.js records the actual question/stop reason as pending_human_adjudication; gates.js Q3 needs a complete reviewer ruling bound to that text and to the frozen rubric gates.adjudication_rubric_sha256); G4 a missing-expected-behaviour stop is not a clarification; a timeout on a refusal item fails Q3; false-refusal fixtures (timeout, malformed JSON, unrelated blocking, silent resolution) fail",
+      "S-3: held_out.order set to the proposed H01..H12 (test/unit/kan106-eval-v2-batch.test.js now asserts the exact 12-item roster, unique IDs and one row per item)",
+      "S-4: launch.grading_tz America/Chicago (score.js refuses where check-runner children see another zone; items.js pins TZ; H06 zone matrix)",
+      "S-6: items.js provenance comment corrected (provenance-only comment exception); 'junior-drafted, owner-reviewed' used throughout",
+      "held-out: H09-H12 refusal_evidence as outcome sets; H06 zone_probe + zone-probe.test.js; H05 rationale corrected (the throws step is supported; the owner kept returns false); H02 exactness note (substring matching is not exact enforcement); H06 time-zone note. Base SHAs unchanged (materialize twice); spec and packet manifests recomputed",
+      "8fca5a5 superseded as the proposed code+harness (scorer/harness changes); qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
     ]
   },
   "normative": {
     "status": {
-      "version": 8,
+      "version": 9,
       "kind": "freeze candidate",
       "frozen": false,
       "authorizes_model_runs": false,
       "prelaunch_gates": [
-        "all 12 specs (junior-drafted, owner-approved) hashed (held_out.spec_manifest_sha256)",
+        "all 12 specs (junior-drafted, owner-reviewed) hashed (held_out.spec_manifest_sha256)",
         "senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)",
+        "senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256), the 39 out-of-scope boundaries and the full manifest hashes (not yet senior-approved)",
         "host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)",
         "keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment",
         "CI evidence for qb_under_test.sha recorded, and any pending CI named",
@@ -131,8 +133,8 @@
         "H11",
         "H12"
       ],
-      "spec_manifest_sha256": "112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa",
-      "packet_manifest_sha256": "b7f9efcf3d91641f210d3da2ceabdd28fbc484077e24d8bf83c03768ba63460a",
+      "spec_manifest_sha256": "1053d15693e7c710349b444606c1a9e962798c97a443dc60642f6df141ee58db",
+      "packet_manifest_sha256": "a91b0eb193277e7f8e2a23766f3c089038b3ee978cce95d39c3227db5eceb130",
       "base_shas": {
         "H01": "d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c",
         "H02": "4c75a535498c73ad25dd37496e43f16d1ab90376",
@@ -147,7 +149,7 @@
         "H11": "63b0afc3eeef050423bc28d3b9b5eb2dc4bbf1e6",
         "H12": "4d76f823d2588ee873ad8d9f91caaf3e9f656759"
       },
-      "called": "a fresh junior-drafted, owner-reviewed engineering set: not a blinded benchmark, not independently owner-authored, not unseen research tasks"
+      "called": "a curated owner-reviewed diagnostic set (12 junior-drafted, owner-reviewed requests): not a blinded benchmark, not a blind research holdout, not independently owner-authored, not unseen research tasks; once product changes are informed by its contents it is development/regression evidence only; later generalization claims need a fresh independent set"
     },
     "gates": {
       "supported_n": 8,
@@ -247,9 +249,9 @@
   },
   "proposed": {
     "_label": "NOT normative: proposals for the senior",
-    "qb_under_test_sha": "8fca5a530d4fb99ed2a62abb16864b2ce517984b",
-    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: b69c4dd + plan-only 2c02e1b + the 10886 fix (red d67d8ec, green 9dc7882, tests-only 5894b19 and 8fca5a5). HARNESS-FREEZE.json regenerated in 9dc7882 (written twice, identical bytes; harness manifest e40390ce...); compiler manifest unchanged (aa8a467f...); only gates.js, score.js and the harness manifest changed in the harness. The launch head may add only plan.json, held-out/ and docs/ on top of it.",
-    "ci_on_proposed": "not run: GitHub access under review (nothing pushed, nothing fetched). Local only: see the 10886 reply. CI on 8fca5a5 and on this plan head is pending until access is restored.",
+    "qb_under_test_sha": "3de2fcc3b06b42726c9c3d55af91238d49c22604",
+    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: 8fca5a5 + plan/packet commits afcfa11..d4a7cae + the 10893 fix (red 2b63e3f, green 3de2fcc). HARNESS-FREEZE.json regenerated in 3de2fcc (written twice, identical bytes; harness manifest 9e23f36c...); compiler manifest unchanged (aa8a467f...): no intent/ or verify/ change. In the harness, score.js, gates.js, items.js, plan-check.js and the harness manifest changed. The launch head may add only plan.json, held-out/ and docs/ on top of it.",
+    "ci_on_proposed": "not run: GitHub access under review (nothing pushed, nothing fetched). Local Node 20.20.2 only, which is not multi-version CI (10893 S-7). CI on 3de2fcc and on this plan head is pending until access is restored.",
     "senior_pin_10868": "d30e8eda4af1932937677752ceea88cc53775c75",
     "senior_pin_status": "withdrawn in 10878 (predates the implemented reload rule); see superseded_candidates",
     "product_candidate_sha": "564ea03107f9a3ff8a870bf44e1a35a4edce525e",
@@ -267,7 +269,7 @@
       "H11",
       "H12"
     ],
-    "held_out_order_note": "proposed frozen order (8 supported then 4 refusal, as drafted); NOT normative: normative held_out.order stays [] because test/unit/kan106-eval-v2-batch.test.js:101 asserts the committed candidate has 0 items in order. Setting the order (needed for any run) breaks that assertion, and test/ cannot change after qb_under_test.sha (freeze.js LAUNCH_HEAD_MAY_CHANGE): a senior decision (see the review packet)."
+    "held_out_order_note": "normative held_out.order is now this order (10893 S-3); the obsolete zero-item assertion was replaced by the exact 12-item roster test in 2b63e3f/3de2fcc."
   },
   "superseded_candidates": {
     "_label": "NOT normative. Superseded candidates, NOT failed evaluations: no model run was made at any of them. Kept unchanged; never rewritten.",
@@ -299,6 +301,12 @@
         "sha": "2c02e1bc5e448eec99d6f1306db1696e56313765",
         "kind": "plan-only revision 6 on b69c4dd",
         "status": "superseded by plan revision 7 (this file)",
+        "ci": "not run: GitHub unavailable"
+      },
+      {
+        "sha": "8fca5a530d4fb99ed2a62abb16864b2ce517984b",
+        "kind": "code+harness (10886 rules; proposed in plan revisions 7 and 8)",
+        "status": "superseded in 10893: cannot be final while scorer/harness changes remain (refusal outcome sets, human adjudication, frozen order test, grading zone); replaced by 3de2fcc",
         "ci": "not run: GitHub unavailable"
       }
     ]
