@@ -25,7 +25,7 @@
     },
     {
       "id": "adds-tests",
-      "text": "test/text.test.js gains node:test tests that call truncate and pass (coverage of the short, exact-length and too-long cases: human review)"
+      "text": "test/text.test.js gains node:test tests that call truncate (static check here; passing is decided by QB's test run; coverage of the short, exact-length and too-long cases: human review)"
     }
   ],
   "control_expect": {

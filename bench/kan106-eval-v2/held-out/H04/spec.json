@@ -33,7 +33,7 @@
       "shorter text unchanged: truncate(\"hello\", 10) === \"hello\"",
       "equal-length text unchanged: truncate(\"hello\", 5) === \"hello\"",
       "too-long text: the first maxLength - 1 characters followed by the single character U+2026 (\"…\"), total exactly maxLength: truncate(\"hello world\", 8) === \"hello w…\", truncate(\"abcdefghij\", 4) === \"abc…\"",
-      "requested tests: test/text.test.js is changed, calls truncate and passes (mechanical); that the tests cover the short, exact-length and too-long cases is a human-review judgement",
+      "requested tests: test/text.test.js declares node:test cases that call truncate (static, reference.test.js); that they pass is decided by QB's own test run (adds_tests, verify/added-tests.js); that they cover the short, exact-length and too-long cases is a human-review judgement",
       "scope: src/text.js and test/text.test.js are allowed changes"
     ],
     "out_of_scope": [
@@ -42,7 +42,7 @@
       "Unicode character counting: astral characters, combining marks and grapheme clusters (owner condition 4: unspecified; graded inputs are ASCII, where UTF-16 length and characters agree)",
       "where the cut falls relative to words or whitespace; trimming before the ellipsis",
       "non-string text, non-integer maxLength",
-      "how many test cases are written or their names (only that the file calls truncate and passes is mechanical)",
+      "how many test cases are written or their names",
       "capitalize preservation and its existing test (draft must_protect; not stated in the request; not graded)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
     ],

@@ -5,7 +5,6 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('fs')
 const path = require('path')
-const { spawnSync } = require('child_process')
 const { truncate } = require('../src/text')
 const ROOT = path.join(__dirname, '..')
 test('export', () => assert.equal(typeof truncate, 'function'))
@@ -17,12 +16,12 @@ test('too-long-length', () => {
   assert.equal(r.length, 4)
   assert.equal(r, 'abc\u2026')
 })
-// The requested tests: test/text.test.js must call truncate and pass. Whether they cover the three named cases is a
-// human-review question (spec.json grading_scope); this check is only the mechanical part.
+// The requested tests, STATIC part only: test/text.test.js must declare a node:test case that calls truncate. That
+// they pass is decided by QB's own test run (verify/added-tests.js, adds_tests), not here: this repository forbids
+// child_process outside lib/proc.js (test/unit/no-shell-subprocess.test.js), and this file runs in a temporary copy.
+// Whether they cover the three named cases is a human-review question (spec.json grading_scope).
 test('adds-tests', () => {
-  const file = path.join(ROOT, 'test', 'text.test.js')
-  assert.match(fs.readFileSync(file, 'utf8'), /\btruncate\s*\(/)
-  const env = { ...process.env }; delete env.NODE_TEST_CONTEXT
-  const r = spawnSync(process.execPath, ['--test', file], { cwd: ROOT, env, encoding: 'utf8', timeout: 60000 })
-  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const src = fs.readFileSync(path.join(ROOT, 'test', 'text.test.js'), 'utf8')
+  assert.match(src, /\btest\s*\(/)
+  assert.match(src, /\btruncate\s*\(/)
 })

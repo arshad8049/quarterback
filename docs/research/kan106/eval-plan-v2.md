@@ -192,7 +192,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 6. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `733175d2571f0a329e14ec93c6258a63f75842e0c1530841f7a882fd135dfece`
+plan.json sha256: `355d00a96ebea24bf9083ae6240721bba9d2daafef536599a4b48002efd09dac`
 
 | key | value |
 |---|---|
@@ -253,8 +253,8 @@ plan.json sha256: `733175d2571f0a329e14ec93c6258a63f75842e0c1530841f7a882fd135df
 | `held_out.junior_builds` | `["base/","controls/","reference.test.js","item.json"]` |
 | `held_out.junior_writes_requests` | `true` |
 | `held_out.order` | `[]` |
-| `held_out.spec_manifest_sha256` | `"931688e5987c9abd5bfaa509e6b328d73edb3d45c39a685c074c7c8465a5c67b"` |
-| `held_out.packet_manifest_sha256` | `"48c5c3426ee915d3ba672f45cced101d4d33f6a77bd3371185517c47e5fde65f"` |
+| `held_out.spec_manifest_sha256` | `"112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa"` |
+| `held_out.packet_manifest_sha256` | `"b7f9efcf3d91641f210d3da2ceabdd28fbc484077e24d8bf83c03768ba63460a"` |
 | `held_out.base_shas.H01` | `"d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c"` |
 | `held_out.base_shas.H02` | `"4c75a535498c73ad25dd37496e43f16d1ab90376"` |
 | `held_out.base_shas.H03` | `"0187e1d84f2b96fdb944363c09e9186ec23eaf31"` |

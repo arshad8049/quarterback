@@ -6,10 +6,11 @@
     "format": "qb-kan106-eval-plan/7",
     "commit": "d1680a0 (plan-only revision 7 on kan106-eval-plan-main, on code+harness 8fca5a5; kept unchanged)",
     "changes": [
-      "held-out packet built (bench/kan106-eval-v2/held-out/H01-H12, commit 28094f6): 12 requests copied byte for byte from the owner-approved drafts; bases, controls, reference tests and item.json junior-built; items.js validate all_match true",
+      "held-out packet built (bench/kan106-eval-v2/held-out/H01-H12, commit 28094f6, H04 reference test corrected in the commit after it): 12 requests copied byte for byte from the owner-approved drafts; bases, controls, reference tests and item.json junior-built; items.js validate all_match true",
       "provenance corrected (owner condition 6): the requests are junior-drafted (a fresh drafting session) and owner-reviewed and approved 2026-11-28 with conditions, not owner-authored; spec_author, junior_writes_requests, called and prelaunch gate 1 changed to say so; the revision 7 values are kept in provenance_corrections",
       "held_out.spec_manifest_sha256, packet_manifest_sha256 and base_shas recorded (freeze.js --packet, items.js materialize); held_out.order stays [] in this candidate (the committed-candidate test asserts it); the proposed order is in proposed.held_out_order",
-      "no code, harness, gate or threshold changed; qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
+      "no code, harness, gate or threshold changed; qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false",
+      "H04 reference test: its adds-tests check is now static (the file declares node:test cases that call truncate). The first version ran a subprocess through child_process, which test/unit/no-shell-subprocess.test.js forbids under bench/. Whether the tests pass is decided by QB's own test run (adds_tests). The spec and packet manifests were recomputed; the base SHAs are unchanged"
     ]
   },
   "normative": {
@@ -116,8 +117,8 @@
       ],
       "junior_writes_requests": true,
       "order": [],
-      "spec_manifest_sha256": "931688e5987c9abd5bfaa509e6b328d73edb3d45c39a685c074c7c8465a5c67b",
-      "packet_manifest_sha256": "48c5c3426ee915d3ba672f45cced101d4d33f6a77bd3371185517c47e5fde65f",
+      "spec_manifest_sha256": "112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa",
+      "packet_manifest_sha256": "b7f9efcf3d91641f210d3da2ceabdd28fbc484077e24d8bf83c03768ba63460a",
       "base_shas": {
         "H01": "d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c",
         "H02": "4c75a535498c73ad25dd37496e43f16d1ab90376",
