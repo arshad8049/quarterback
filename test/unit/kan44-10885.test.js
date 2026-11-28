@@ -25,10 +25,10 @@ const { quiet, experiment, setup, teardown } = require('../helpers/kan44-experim
 
 const FIX = path.join(__dirname, '../fixtures/kan44-10876');
 const CREATED = '2026-12-01T00:00:00.000Z';
-/** A sample plan in the declared shape. FOR TESTS ONLY: no such approval exists; never copy it into a real manifest. */
+/** A sample plan in the declared shape (KAN-44 10894: machine-checkable coverage, met by every fixture with a known repository). FOR TESTS ONLY: no such approval exists; never copy it into a real manifest. */
 const TEST_PLAN = Object.freeze({ frozen: true, frozen_at: '2026-11-30T00:00:00.000Z', independent_review: true,
   reviewed_by: 'test-reviewer (fixture, not a real approval)', review_ref: 'TEST-ONLY-0000',
-  task_repository_coverage: 'fixture: tasks and repositories as listed in this test', sample_size_justification: 'fixture only' });
+  task_repository_coverage: { min_distinct_repositories: 1 }, sample_size_justification: 'fixture only' });
 
 /** Report data and manifest for stats.analyze: `spec` maps task id -> { repo, reps: [[A score, E score], ...] }. */
 function data(spec, { samplePlan, createdAt = CREATED, stratum = true } = {}) {

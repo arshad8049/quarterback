@@ -59,9 +59,10 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
  * One experiment (A and E) run through the real producer. `agentFor(call)` picks the stand-in agent's reply per call.
  * Returns the experiment dir, the runs dir, the agent and grader call counts, and a `rerun()` that resumes it.
  * `legacyManifest: true` removes `analysis_plan` from the stored manifest before any trial runs: a manifest frozen
- * before KAN-44 10876, as an existing experiment directory has it.
+ * before KAN-44 10876, as an existing experiment directory has it. `analysisPlan` replaces the default analysis plan
+ * (KAN-44 10894: a test-only sample plan).
  */
-async function experiment(label, { repetitions, agentFor, legacyManifest = false }) {
+async function experiment(label, { repetitions, agentFor, legacyManifest = false, analysisPlan }) {
   const f = gradingFixture(); fixtures.push(f);
   const q = await qualify({ spec: f.spec, suitesRoot: f.suitesRoot, runSandboxed: graderRunner(), reference: f.patch('correct'),
     incorrect: [{ label: '5m', patch: f.patch('fiveMinutes') }, { label: 'off-by-one', patch: f.patch('offByOne') }] });
@@ -70,7 +71,7 @@ async function experiment(label, { repetitions, agentFor, legacyManifest = false
     images: {}, node: process.version, grader: { files: Object.fromEntries(GRADER_FILES.map((g) => [g, S.sha256File(path.join(__dirname, '../..', g))])) }, models: [] };
   const { dir } = createExperiment({ dir: path.join(tmp, label), kind: 'exploratory', tasks: taskEntries([spec]), arms: armDefinitions(['A', 'E']),
     primary_comparison: ['A', 'E'], budget: { agent_time_ms: 60_000, trial_deadline_ms: 120_000, model_call_deadline_ms: 30_000, total_compute_controlled: false },
-    repetitions, pins, memory: { starting_store_sha256: null } });
+    repetitions, pins, memory: { starting_store_sha256: null }, ...(analysisPlan ? { analysis_plan: analysisPlan } : {}) });
   if (legacyManifest) {
     const mf = path.join(dir, 'manifest.json');
     const j = JSON.parse(fs.readFileSync(mf, 'utf8'));
