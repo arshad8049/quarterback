@@ -256,6 +256,12 @@
     else visible = true;
     let rt2 = 0;
     window.addEventListener('resize', () => { clearTimeout(rt2); rt2 = setTimeout(decide, 120); }, { passive: true });
+    // Re-measure whenever the stage or a tile changes size. Safari can run this deferred script before the stylesheet
+    // has laid out the stage, and a radius measured then (stage still at its unstyled height) would stay wrong until a
+    // window resize (live site, 2026-11-28: tiles ~1600px off-screen). Also re-measure once the page has loaded.
+    const remeasure = () => { if (mode === 'orbit') { size(); place(); } };
+    if ('ResizeObserver' in window) { const ro = new ResizeObserver(remeasure); ro.observe(stage); ro.observe(cards[0]); }
+    window.addEventListener('load', remeasure);
     [wide, fine].forEach((q) => on(q, decide));
     on(motionQ, (e) => { reduced = e.matches; decide(); });
     decide();
