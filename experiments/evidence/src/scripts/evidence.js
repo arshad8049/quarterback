@@ -256,6 +256,10 @@
     else visible = true;
     let rt2 = 0;
     window.addEventListener('resize', () => { clearTimeout(rt2); rt2 = setTimeout(decide, 120); }, { passive: true });
+    // Re-measure whenever the stage or a tile changes size (Safari can run this before the stylesheet lays out the stage).
+    const remeasure = () => { if (mode === 'orbit') { size(); place(); } };
+    if ('ResizeObserver' in window) { const ro = new ResizeObserver(remeasure); ro.observe(stage); ro.observe(cards[0]); }
+    window.addEventListener('load', remeasure);
     [wide, fine].forEach((q) => on(q, decide));
     on(motionQ, (e) => { reduced = e.matches; decide(); });
     decide();
