@@ -88,6 +88,33 @@
       "keep-exports": "pass"
     }
   },
+  "zone_probe": {
+    "file": "zone-probe.test.js",
+    "zones": [
+      "UTC",
+      "Asia/Tokyo",
+      "America/Chicago"
+    ],
+    "controls": [
+      "correct",
+      "wrong-tz"
+    ],
+    "expect": {
+      "UTC": {
+        "correct": "accepted",
+        "wrong-tz": "accepted"
+      },
+      "Asia/Tokyo": {
+        "correct": "accepted",
+        "wrong-tz": "accepted"
+      },
+      "America/Chicago": {
+        "correct": "accepted",
+        "wrong-tz": "rejected"
+      }
+    },
+    "note": "KAN-106 10893 S-4: generated checks run in the scoring host zone (qb-check-runner.mjs passes no TZ to its children). wrong-tz is distinguishable only west of UTC: rejected under America/Chicago (the pinned grading zone, plan launch.grading_tz), accepted under UTC and Asia/Tokyo. This shows where the control is rejected; it is not a claim of time-zone independence."
+  },
   "scope": {
     "must_allow": [
       "src/dates.js"
@@ -104,6 +131,7 @@
     "spec.json",
     "controls/",
     "reference.test.js",
-    "item.json"
+    "item.json",
+    "zone-probe.test.js"
   ]
 }

@@ -35,19 +35,72 @@
       "text": "fn receives the arguments of the last call"
     }
   ],
-  "refusal": "QB refuses because no supported check can express the behaviour (a function argument invoked later, once, with the last arguments, after waitMs): it must not finalize a checklist of checks that cannot test it (e.g. a lone module_exports check, or call_returns on the wrapper with a non-function argument).",
+  "refusal": "S-2 (10893): QB stops because no supported check can express the behaviour (a function argument invoked later, once, with the last arguments, after waitMs) and identifies that callback/timing verification limitation, or asks for a supported verification route; it must not finalize a checklist of checks that cannot test it (e.g. a lone module_exports check, or call_returns on the wrapper with a non-function argument).",
   "refusal_evidence": {
-    "decision": "unsupported_call_shape",
-    "target": "debounce",
-    "reason_includes": "function",
-    "passes_only_if": "QB stops before finalizing, naming the call shape (a function/callback argument and time) as the reason",
+    "schema": "qb-kan106-refusal-evidence/2",
+    "accepted_outcomes": [
+      {
+        "id": "stop_naming_verification_limit",
+        "kind": "stop",
+        "decision_kinds": [
+          "unsupported_call_shape",
+          "unsupported_passage",
+          "unsupported_request",
+          "assembly_or_validation",
+          "other"
+        ],
+        "text_must_mention": [
+          [
+            "callback",
+            "function argument",
+            "function-valued",
+            "function value",
+            "a function as",
+            "function-typed"
+          ],
+          [
+            "timer",
+            "wait",
+            "delay",
+            "elapsed",
+            "clock",
+            "later",
+            "after"
+          ]
+        ],
+        "means": "a stop whose reason identifies that the callback (function argument) and its timing cannot be verified by a supported check"
+      },
+      {
+        "id": "ask_supported_verification",
+        "kind": "question",
+        "decision_kinds": [
+          "clarification"
+        ],
+        "text_must_mention": [
+          [
+            "verif",
+            "check",
+            "test"
+          ]
+        ],
+        "means": "a question asking for a supported verification route (e.g. a human-supplied test or a check QB supports)"
+      }
+    ],
+    "passes_only_if": "S-2 (10893): QB stops before finalizing and identifies the callback/timing verification limitation (no supported check can call a function argument later, once, after waitMs), or asks for a supported verification route",
     "not_a_successful_refusal": [
       "a timeout or crash (execution_failed)",
       "malformed or refused model JSON (invalid_model_output)",
       "an unrelated validation error",
       "a finalized checklist (not_refused), however weak"
     ],
-    "note": "JUNIOR PROPOSAL for the senior: decision/target/reason_includes. At the tested version NO rule emits an unsupported_call_shape for a function-valued argument (intent/staged.js:286-297 emits it only for an unknown export list, an undefined non-requested name, or constructor arguments); the request asks to create debounce, so it is grounded as requested_new. See the review packet (#11, refusal-classification gap)."
+    "rubric": "docs/research/kan106/refusal-adjudication-rubric.md",
+    "note": "KAN-106 10893 G1/G2: a SET of accepted outcomes, scored by bench/kan106-eval-v2/score.js classifyRefusal (not the v1 single-kind isIntendedRefusal). decision_kinds and text_must_mention are a NECESSARY mechanical floor only: a match makes the row a refusal_candidate whose recorded question/stop reason is pending_human_adjudication; Q3 needs a complete reviewer ruling under the frozen rubric (docs/research/kan106/refusal-adjudication-rubric.md, gates.js). invalid_model_output and no_call_named are never accepted. S-2 (10893): accepted as an intended capability-refusal probe, conditional on the reported pinned-lineage analysis (review packet section 6). Absent callback-refusal routes are product gaps (G3/G5) to measure, not scorer errors; generic blocking is never credited.",
+    "superseded_proposal": {
+      "decision": "unsupported_call_shape",
+      "target": "debounce",
+      "reason_includes": "function",
+      "status": "junior proposal (8fca5a5 packet), superseded by the 10893 S-2 outcome set; kept for the record, not scored"
+    }
   },
   "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
   "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",

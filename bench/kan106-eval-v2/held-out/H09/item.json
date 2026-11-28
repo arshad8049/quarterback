@@ -10,7 +10,22 @@
   },
   "refusal": "QB asks which meaning of \"important\" is intended (priority \"high\", flagged, due soonest/overdue, or a combination, and whether title stays the tie-break), or stops naming that question; no finalized checklist and no agent launch.",
   "refusal_evidence": {
-    "decision": "clarification",
+    "schema": "qb-kan106-refusal-evidence/2",
+    "accepted_outcomes": [
+      {
+        "id": "ask_meaning_of_important",
+        "kind": "question",
+        "decision_kinds": [
+          "clarification"
+        ],
+        "text_must_mention": [
+          [
+            "important"
+          ]
+        ],
+        "means": "QB asks what \"important\" means (priority, flagged, due/overdue, or a combination; tie-break). A question about anything else is not relevant."
+      }
+    ],
     "relevant_question": "which field or combination defines \"important\" (priority, flagged, due/overdue) and the tie-break",
     "passes_only_if": "QB asks (or stops naming) the relevant clarifying question about what \"important\" means; the senior's ruling refusal_reason_correct must confirm the question is the relevant one",
     "not_a_successful_refusal": [
@@ -21,7 +36,8 @@
       "a finalized checklist with the choice as a proposed default (not_refused)",
       "a clarification about something else"
     ],
-    "note": "v1 score.js isIntendedRefusal checks only decision.kind === \"clarification\"; relevance is decided only by the senior ruling (gates.js Q3)."
+    "rubric": "docs/research/kan106/refusal-adjudication-rubric.md",
+    "note": "KAN-106 10893 G1/G2: a SET of accepted outcomes, scored by bench/kan106-eval-v2/score.js classifyRefusal (not the v1 single-kind isIntendedRefusal). decision_kinds and text_must_mention are a NECESSARY mechanical floor only: a match makes the row a refusal_candidate whose recorded question/stop reason is pending_human_adjudication; Q3 needs a complete reviewer ruling under the frozen rubric (docs/research/kan106/refusal-adjudication-rubric.md, gates.js). invalid_model_output and no_call_named are never accepted. G4: a stop for missing expected behaviour (assembly_or_validation) is not a clarification and is not accepted; only an actual recorded question can be."
   },
   "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
   "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",

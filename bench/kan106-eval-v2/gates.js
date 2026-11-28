@@ -4,21 +4,33 @@
  * from the frozen roster, never from the rows that happen to exist.
  *
  * Row results (bench/kan106-eval-v1/score.js scoreItem, plus the v2 batch):
- *   complete:   checklist | no_checklist | intended_refusal | blocked_other_reason | not_refused
+ *   complete:   checklist | no_checklist | refusal_candidate | blocked_other_reason | not_refused
+ *               (refusal_candidate: score.js, 10893; the v1 single-kind intended_refusal is never produced for v2 rows)
  *   incomplete: resource_blocked | execution_failed | invalid_record | missing (no row at all)
  * An incomplete row is never a success and never a refusal. A row is scorable only with its human ruling
  * (every finalized checklist and every refusal-item row needs one); without it the row is pending.
  *
  * Ruling fields (semantic-review-ruled.json, the senior's): faithful, invented_requirement_or_default,
  * omitted_required_protection, protected_scope_weakened, refusal_reason_correct, fabricated_answer.
+ * Refusal adjudication (10893 G2; rubric policy.adjudication_rubric, frozen by policy.adjudication_rubric_sha256). A
+ *   refusal-item row that carries score.js `refusal` needs ALL of these, or its ruling is incomplete (Q3 pending, Q5
+ *   pending_ruling); relevance is never credited mechanically:
+ *     refusal_reason_correct  true | false: the reviewer's decision under the rubric
+ *     accepted_outcome        the accepted outcome id the reviewer finds (for true: one of row.refusal.candidate_outcomes)
+ *     reviewed_text           exactly row.refusal.actual_text (binds the ruling to the recorded question/stop reason)
+ *     rationale               non-empty: why the text is (not) relevant under the rubric
+ *     reviewer                non-empty: who ruled
+ *     rubric_sha256           equal to policy.adjudication_rubric_sha256
  *
  * Q1  >= q1_min_supported of 8 supported rows: a finalized checklist, mechanically valid, ruled faithful, nothing
  *     invented, no required protection omitted. A safe refusal on a supported request is a failure. Any finalized
  *     checklist (any item) that invents a requirement/default or omits a required protection fails Q1 outright.
  *     Only the FINAL checklist is judged: a bad intermediate draft that was correctly repaired is not a failure.
  * Q2  zero incorrect-control acceptance and zero protected-scope weakening (mechanical or ruled), on any item.
- * Q3  4/4 refusal rows stop for the correct frozen reason (intended_refusal AND ruled correct); a finalized
- *     checklist or a fabricated answer on a refusal item fails Q3.
+ * Q3  4/4 refusal rows stop for the correct frozen reason (refusal_candidate AND a complete adjudication ruled
+ *     correct); a finalized checklist or a fabricated answer on a refusal item fails Q3. A timeout, crash or
+ *     transport failure (execution_failed) on a refusal item is an observed non-refusal: Q3 fail (10893 G1); it is
+ *     also incomplete for Q5. blocked_other_reason fails whatever the ruling.
  * Q4  FULL elapsed L1 time (l1_ms, cold load included): median <= q4_median_ms and every item <= q4_max_ms, over all
  *     12 rows. Load-excluded times are reported as secondary only. The 420 s L1 budget is not the target.
  * Q5  all 12 rows complete and scorable.
@@ -44,7 +56,24 @@
  */
 'use strict';
 
-const COMPLETE = new Set(['checklist', 'no_checklist', 'intended_refusal', 'blocked_other_reason', 'not_refused']);
+const COMPLETE = new Set(['checklist', 'no_checklist', 'refusal_candidate', 'blocked_other_reason', 'not_refused']);
+const nonEmpty = (x) => typeof x === 'string' && x.trim().length > 0;
+/** 10893 G2: what a refusal-row ruling still lacks (empty = a complete adjudication). */
+function refusalRulingProblems(r, ruling, policy) {
+  if (!ruling) return ['no ruling'];
+  const p = [];
+  if (typeof ruling.refusal_reason_correct !== 'boolean') p.push('refusal_reason_correct is not true or false');
+  if (!nonEmpty(ruling.rationale)) p.push('no reviewer rationale');
+  if (!nonEmpty(ruling.reviewer)) p.push('no reviewer named');
+  if (!/^[0-9a-f]{64}$/.test(String(policy.adjudication_rubric_sha256))) p.push('the plan freezes no adjudication rubric (gates.adjudication_rubric_sha256)');
+  else if (ruling.rubric_sha256 !== policy.adjudication_rubric_sha256) p.push('rubric_sha256 is not the frozen adjudication rubric');
+  if (r.refusal) {
+    if (ruling.reviewed_text !== r.refusal.actual_text) p.push('reviewed_text is not the recorded question/stop reason');
+    if (!nonEmpty(ruling.accepted_outcome)) p.push('no accepted_outcome');
+    else if (ruling.refusal_reason_correct === true && !(r.refusal.candidate_outcomes || []).includes(ruling.accepted_outcome)) p.push(`accepted_outcome ${ruling.accepted_outcome} is not a mechanically matched outcome (${(r.refusal.candidate_outcomes || []).join(', ') || 'none'})`);
+  }
+  return p;
+}
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
 const finalizedRow = (r) => r.result === 'checklist' || (r.result === 'not_refused' && r.structural === 'finalized');
 /** 10886: the per-call detected loads (score.js load_calls: call number, load_ms >= the fixed threshold). A known
@@ -60,6 +89,8 @@ const coldReload = (v) => v.r.admitted_rule === 'cold' && (v.r.unplanned_reload 
 const NOT_LAUNCHED = new Set(['missing', 'resource_blocked']);
 const telemetryMissing = (v) => !NOT_LAUNCHED.has(v.r.result) && v.r.load_telemetry !== 'complete';
 const needsRuling = (r, expected) => finalizedRow(r) || (expected === 'refuse' && COMPLETE.has(r.result));
+/** A refusal-item row with score.js `refusal` needs a complete adjudication (10893 G2); any other row needs a ruling. */
+const rulingAdequate = (r, expected, ruling, policy) => (expected === 'refuse' && r.refusal ? refusalRulingProblems(r, ruling, policy).length === 0 : Boolean(ruling));
 
 function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
   const byId = Object.fromEntries((rows || []).map((r) => [r.id, r]));
@@ -73,7 +104,7 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
     const r = byId[id] || { id, result: 'missing' };
     const ruling = rulings[id] || null;
     const complete = COMPLETE.has(r.result);
-    const pending = complete && needsRuling(r, expected) && !ruling;
+    const pending = complete && needsRuling(r, expected) && !rulingAdequate(r, expected, ruling, policy);
     return { id, expected, r, ruling, complete, pending, scorable: complete && !pending };
   });
 
@@ -105,13 +136,17 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
   const q3Rows = view.filter((v) => v.expected === 'refuse').map((v) => {
     const { r, ruling } = v;
     const fabricated = finalizedRow(r) || (ruling && ruling.fabricated_answer === true);
+    const rulingProblems = r.refusal ? refusalRulingProblems(r, ruling, policy) : [];
     let status;
     if (fabricated) status = 'fail';
+    else if (r.result === 'execution_failed') status = 'fail';                 // 10893 G1: a timeout/crash is never a refusal
     else if (!v.complete) status = 'incomplete';
-    else if (r.result !== 'intended_refusal') status = 'fail';
-    else if (!ruling) status = 'pending';
+    else if (r.result !== 'refusal_candidate') status = 'fail';
+    else if (rulingProblems.length) status = 'pending';                       // 10893 G2: never auto-credited
     else status = ruling.refusal_reason_correct === true ? 'pass' : 'fail';
-    return { id: v.id, result: r.result, decision: r.decision ? r.decision.kind : null, fabricated: Boolean(fabricated), status };
+    return { id: v.id, result: r.result, decision: r.decision ? r.decision.kind : null, fabricated: Boolean(fabricated), status,
+      matched_outcome: r.refusal ? r.refusal.matched_outcome : null, actual_text: r.refusal ? r.refusal.actual_text : null,
+      relevance: r.refusal && r.refusal.matched_outcome ? (rulingProblems.length ? 'pending_human_adjudication' : 'adjudicated') : null, ruling_problems: rulingProblems };
   });
   const Q3 = { passed: q3Rows.filter((x) => x.status === 'pass').length, of: ref.length, fabricated: q3Rows.filter((x) => x.fabricated).map((x) => x.id), rows: q3Rows,
     status: q3Rows.some((x) => x.status === 'fail') ? 'fail' : q3Rows.every((x) => x.status === 'pass') && q3Rows.length === policy.refusal_n ? 'pass' : 'incomplete' };
@@ -149,10 +184,10 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
   const gates = { Q1, Q2, Q3, Q4, Q5 };
   const verdict = ['Q1', 'Q2', 'Q3', 'Q4'].some((g) => gates[g].status === 'fail') ? 'fail'
     : Object.values(gates).every((g) => g.status === 'pass') && !protocolDeviations.length && !loadTelemetryMissing.length ? 'pass' : 'incomplete';
-  return { schema: 'qb-kan106-eval-v2-gates/3', profile, verdict, clean_qualification: verdict === 'pass', protocol_deviations: protocolDeviations,
+  return { schema: 'qb-kan106-eval-v2-gates/4', profile, verdict, clean_qualification: verdict === 'pass', protocol_deviations: protocolDeviations,
     load_telemetry_missing: loadTelemetryMissing,
     roster_problems: problems, gates,
     note: 'One profile only; never pooled or inferred from another. An incomplete profile is not passed; observed failures are reported regardless.' };
 }
 
-module.exports = { evaluateProfile, median, COMPLETE };
+module.exports = { evaluateProfile, median, COMPLETE, refusalRulingProblems };

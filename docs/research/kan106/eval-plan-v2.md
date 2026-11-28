@@ -192,7 +192,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 6. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `355d00a96ebea24bf9083ae6240721bba9d2daafef536599a4b48002efd09dac`
+plan.json sha256: `c7813709d2fe299f6b0b87beb22b644384b28bfb4c0a4dcdd66f6405207ce83a`
 
 | key | value |
 |---|---|
@@ -235,6 +235,7 @@ plan.json sha256: `355d00a96ebea24bf9083ae6240721bba9d2daafef536599a4b48002efd09
 | `launch.l2_model_calls` | `false` |
 | `launch.l4_model_calls` | `false` |
 | `launch.child_timeout_ms` | `1200000` |
+| `launch.grading_tz` | `"America/Chicago"` |
 | `batch.items_per_profile` | `12` |
 | `batch.supported` | `8` |
 | `batch.refusal` | `4` |
@@ -252,7 +253,7 @@ plan.json sha256: `355d00a96ebea24bf9083ae6240721bba9d2daafef536599a4b48002efd09
 | `held_out.spec_review_and_freeze` | `"senior"` |
 | `held_out.junior_builds` | `["base/","controls/","reference.test.js","item.json"]` |
 | `held_out.junior_writes_requests` | `true` |
-| `held_out.order` | `[]` |
+| `held_out.order` | `["H01","H02","H03","H04","H05","H06","H07","H08","H09","H10","H11","H12"]` |
 | `held_out.spec_manifest_sha256` | `"112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa"` |
 | `held_out.packet_manifest_sha256` | `"b7f9efcf3d91641f210d3da2ceabdd28fbc484077e24d8bf83c03768ba63460a"` |
 | `held_out.base_shas.H01` | `"d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c"` |
@@ -278,6 +279,8 @@ plan.json sha256: `355d00a96ebea24bf9083ae6240721bba9d2daafef536599a4b48002efd09
 | `gates.warm_reload_blocks_clean_pass` | `true` |
 | `gates.cold_second_load_blocks_clean_pass` | `true` |
 | `gates.load_telemetry_missing_blocks_clean_pass` | `true` |
+| `gates.adjudication_rubric` | `"docs/research/kan106/refusal-adjudication-rubric.md"` |
+| `gates.adjudication_rubric_sha256` | `"42a30f5ffc0828d4d7c80c6c128eca40503452efe0c194661caba706e7be9d5f"` |
 | `resource_gate.reserve_bytes` | `2147483648` |
 | `resource_gate.cold_runtime_bytes` | `11811160064` |
 | `resource_gate.num_ctx` | `8192` |

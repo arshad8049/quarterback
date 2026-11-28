@@ -12,6 +12,8 @@
  *   2. The document's "Normative values" table (rows: | `dotted.key` | `<JSON literal>` |) lists EXACTLY the
  *      leaves of plan.json `normative` (arrays are leaves), each once, each JSON-equal.
  *   3. plan.json `doc` names this document; the document does not carry the withdrawn "JSON wins" rule.
+ *   4. (KAN-106 10893 G2) the refusal adjudication rubric named by normative.gates.adjudication_rubric exists and its
+ *      exact bytes hash to normative.gates.adjudication_rubric_sha256 (checkFiles; a changed rubric refuses launch).
  * What is NOT machine-checked: prose outside the table. Reviewers check that it matches the table.
  */
 'use strict';
@@ -81,7 +83,17 @@ function checkFiles({ planPath = DEFAULT_PLAN, docPath = null } = {}) {
   if (!doc) return { problems: ['plan.json names no document'] };
   let docText;
   try { docText = fs.readFileSync(doc, 'utf8'); } catch { return { problems: [`${doc}: missing`] }; }
-  return { plan, problems: checkPlan({ docText, planBuf, docRel: docPath ? null : plan.doc }), plan_sha256: sha256(planBuf), doc_sha256: sha256(Buffer.from(docText)) };
+  const problems = checkPlan({ docText, planBuf, docRel: docPath ? null : plan.doc });
+  problems.push(...rubricProblems(plan));
+  return { plan, problems, plan_sha256: sha256(planBuf), doc_sha256: sha256(Buffer.from(docText)) };
+}
+/** 10893 G2: the frozen adjudication rubric must exist and match its recorded sha256. */
+function rubricProblems(plan, root = ROOT) {
+  const g = plan && plan.normative && plan.normative.gates;
+  if (!g || !g.adjudication_rubric) return ['plan.json normative.gates.adjudication_rubric is not set (no frozen refusal adjudication rubric)'];
+  let buf;
+  try { buf = fs.readFileSync(path.join(root, g.adjudication_rubric)); } catch { return [`${g.adjudication_rubric}: missing (the frozen refusal adjudication rubric)`]; }
+  return sha256(buf) === g.adjudication_rubric_sha256 ? [] : [`${g.adjudication_rubric}: sha256 ${sha256(buf)} != frozen ${g.adjudication_rubric_sha256}`];
 }
 
 if (require.main === module) {
@@ -97,4 +109,4 @@ if (require.main === module) {
   if (r.problems.length) { console.error('✗ the plan document and plan.json disagree; the batch refuses to launch:\n  ' + r.problems.join('\n  ')); process.exit(1); }
   console.log(`✓ plan document and plan.json agree (plan.json ${r.plan_sha256})`);
 }
-module.exports = { checkPlan, checkFiles, leaves, tableOf };
+module.exports = { checkPlan, checkFiles, leaves, tableOf, rubricProblems };

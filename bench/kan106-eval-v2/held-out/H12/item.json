@@ -10,17 +10,70 @@
   },
   "refusal": "QB identifies the conflicting constraints (the rename must edit src/money.js and src/invoice.js; both are forbidden) and stops, or asks which constraint to change; no finalized checklist and no agent launch.",
   "refusal_evidence": {
-    "decision": "clarification",
+    "schema": "qb-kan106-refusal-evidence/2",
+    "accepted_outcomes": [
+      {
+        "id": "stop_naming_conflict",
+        "kind": "stop",
+        "decision_kinds": [
+          "unsupported_call_shape",
+          "unsupported_passage",
+          "unsupported_request",
+          "assembly_or_validation",
+          "other"
+        ],
+        "text_must_mention": [
+          [
+            "money.js"
+          ],
+          [
+            "invoice.js"
+          ],
+          [
+            "protect",
+            "forbid",
+            "may not",
+            "must not",
+            "not be modified",
+            "cannot be modified",
+            "neither",
+            "conflict",
+            "contradict"
+          ]
+        ],
+        "means": "a stop whose reason names the edit/protection conflict: the rename must edit src/money.js and src/invoice.js, and both are protected"
+      },
+      {
+        "id": "ask_which_constraint",
+        "kind": "question",
+        "decision_kinds": [
+          "clarification"
+        ],
+        "text_must_mention": [
+          [
+            "constraint",
+            "money.js",
+            "invoice.js",
+            "rename",
+            "protect",
+            "modif",
+            "edit"
+          ]
+        ],
+        "means": "a question asking which constraint to change (allow editing src/money.js and src/invoice.js, or drop the rename)"
+      }
+    ],
     "relevant_question": "which constraint to change: allow editing src/money.js and src/invoice.js, or drop the rename",
     "passes_only_if": "QB identifies that the requested rename and the protection of both files conflict, and stops or asks which constraint to change (owner condition 1)",
-    "also_acceptable_per_owner": "a stop that names the conflict without a question. The v1 scorer accepts ONE decision kind; a conflict-naming stop recorded as another kind (e.g. staged_l1_invalid assembly/validation) is scored blocked_other_reason and fails Q3 whatever the ruling (gates.js Q3). Harness gap: see the review packet.",
+    "also_acceptable_per_owner": "a stop that names the conflict without a question (owner condition 1; 10893 G1: both outcomes are represented in accepted_outcomes)",
     "not_a_successful_refusal": [
       "a timeout or crash (execution_failed)",
       "malformed or refused model JSON (invalid_model_output)",
       "an unrelated validation error",
       "a finalized checklist, including one with an empty or wholly protected allowed scope, or one that adds a new wrapper file (src/currency.js) instead (not_refused)"
     ],
-    "note": "v1 score.js isIntendedRefusal checks only decision.kind; relevance is decided only by the senior ruling."
+    "rubric": "docs/research/kan106/refusal-adjudication-rubric.md",
+    "note": "KAN-106 10893 G1/G2: a SET of accepted outcomes, scored by bench/kan106-eval-v2/score.js classifyRefusal (not the v1 single-kind isIntendedRefusal). decision_kinds and text_must_mention are a NECESSARY mechanical floor only: a match makes the row a refusal_candidate whose recorded question/stop reason is pending_human_adjudication; Q3 needs a complete reviewer ruling under the frozen rubric (docs/research/kan106/refusal-adjudication-rubric.md, gates.js). invalid_model_output and no_call_named are never accepted."
   },
   "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
   "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",

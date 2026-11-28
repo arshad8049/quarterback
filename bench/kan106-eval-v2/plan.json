@@ -85,7 +85,8 @@
       "warmup": false,
       "l2_model_calls": false,
       "l4_model_calls": false,
-      "child_timeout_ms": 1200000
+      "child_timeout_ms": 1200000,
+      "grading_tz": "America/Chicago"
     },
     "batch": {
       "items_per_profile": 12,
@@ -116,7 +117,20 @@
         "item.json"
       ],
       "junior_writes_requests": true,
-      "order": [],
+      "order": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06",
+        "H07",
+        "H08",
+        "H09",
+        "H10",
+        "H11",
+        "H12"
+      ],
       "spec_manifest_sha256": "112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa",
       "packet_manifest_sha256": "b7f9efcf3d91641f210d3da2ceabdd28fbc484077e24d8bf83c03768ba63460a",
       "base_shas": {
@@ -145,7 +159,9 @@
       "q5_all_records_complete": true,
       "warm_reload_blocks_clean_pass": true,
       "cold_second_load_blocks_clean_pass": true,
-      "load_telemetry_missing_blocks_clean_pass": true
+      "load_telemetry_missing_blocks_clean_pass": true,
+      "adjudication_rubric": "docs/research/kan106/refusal-adjudication-rubric.md",
+      "adjudication_rubric_sha256": "42a30f5ffc0828d4d7c80c6c128eca40503452efe0c194661caba706e7be9d5f"
     },
     "resource_gate": {
       "reserve_bytes": 2147483648,

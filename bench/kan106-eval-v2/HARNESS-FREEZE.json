@@ -2,7 +2,7 @@
   "format": "qb-kan106-eval-v2-harness-freeze/1",
   "_label": "Harness freeze, made BEFORE the junior sees any held-out spec. The batch refuses if any listed file changes. Not a run authorization.",
   "compiler_source_rev": "2150ab6690c4444c7cc5b9ba45e375d00d5e36a3",
-  "note": "candidate 564ea03 (kan106-eval-candidate-main) = f1ddad4 + main bb56ff6; f1ddad4 = 2150ab6 + KAN-118 (5ebb8c8); main adds only d5048aa's docs and website files; qb.js, intent/, verify/, context/ byte-identical to 2150ab6; lib/sandbox/* from KAN-118; bench/kan106-eval-v1/score.js and FREEZE.json are v1 freeze v4 (labels only) carried from e5c460d; harness: gates.js applies senior ruling 10868 (a warm-admitted item that reloads is a protocol deviation and makes the profile incomplete), on top of bc87c94; gates.js and score.js apply senior decision 10878 (a second detected load in a cold-admitted item is a protocol deviation, unplanned_cold_reload; missing load telemetry is kept apart from an observed no-load and blocks a clean qualification), on top of 2d4e726; gates.js and score.js apply senior ruling 10886 (call-position reload rule; load_ms evidence only when a finite number >= 0; a malformed call entry is missing evidence and never erases a detected load; a per-call known deviation gates the result even when the aggregate unplanned_reload is null), on top of 2c02e1b",
+  "note": "candidate 564ea03 (kan106-eval-candidate-main) = f1ddad4 + main bb56ff6; f1ddad4 = 2150ab6 + KAN-118 (5ebb8c8); main adds only d5048aa's docs and website files; qb.js, intent/, verify/, context/ byte-identical to 2150ab6; lib/sandbox/* from KAN-118; bench/kan106-eval-v1/score.js and FREEZE.json are v1 freeze v4 (labels only) carried from e5c460d; harness: gates.js applies senior ruling 10868 (a warm-admitted item that reloads is a protocol deviation and makes the profile incomplete), on top of bc87c94; gates.js and score.js apply senior decision 10878 (a second detected load in a cold-admitted item is a protocol deviation, unplanned_cold_reload; missing load telemetry is kept apart from an observed no-load and blocks a clean qualification), on top of 2d4e726; gates.js and score.js apply senior ruling 10886 (call-position reload rule; load_ms evidence only when a finite number >= 0; a malformed call entry is missing evidence and never erases a detected load; a per-call known deviation gates the result even when the aggregate unplanned_reload is null), on top of 2c02e1b; score.js, gates.js, items.js and plan-check.js apply senior ruling 10893 (G1 a set of accepted refusal outcomes per item, scored by score.js classifyRefusal; G2 relevance never mechanical: the recorded question/stop reason is pending_human_adjudication and Q3 needs a complete reviewer ruling bound to that text and to the frozen rubric; G4 a missing-expected-behaviour stop is not a clarification; a timeout on a refusal item fails Q3; S-4 grading zone America/Chicago: score.js refuses where check-runner children see another zone, items.js pins TZ for every child and adds the zones matrix; S-6 items.js provenance comment), on top of 8fca5a5",
   "compiler": {
     "qb.js": "99d51f290379fd9c015201b1cc62350cc8f7e669faffd800c630414cc95a4b08",
     "intent/api-grounding.js": "08854041e7dc50c17af56b2656e25e0395bbf5be58146532b9eeff195b491823",
@@ -99,14 +99,14 @@
     "bench/kan106-eval-v2/batch.js": "b0a6bccb9184b7c3a3c376424cfefe34804004e50b8c2946dd1429f58610f765",
     "bench/kan106-eval-v2/host-snapshot.js": "6b26a60c10beaf345682f7f2591e2df559a51d9bfbcd15a0ce6d14350e370849",
     "bench/kan106-eval-v2/resource-gate.js": "5344d6c2adc9f32363490a60725056b620be7534982ef841d6d61afba9ba0b13",
-    "bench/kan106-eval-v2/plan-check.js": "0a0340506a0437a0cad5c8897c66b4def0f792f43c4d16013794c0f82ccce4dc",
+    "bench/kan106-eval-v2/plan-check.js": "7c07cc615b8bd86c5fa08442da03e48b96f28d1dc8fb61a167b23d134fb81450",
     "bench/kan106-eval-v2/freeze.js": "3b5a414fe5305d7aaa704976e380a1afcdc61afb83a586ce1e05cef0de249499",
-    "bench/kan106-eval-v2/gates.js": "7778c8ad7e98339ddaac30c2ea8d0d4086a8cbe2f3fe2245f82dead941bf31ef",
-    "bench/kan106-eval-v2/score.js": "b3555ea601cc5972b06fe3b47cd819ccd1857230403ae71d8fc69cc0a53d7255",
-    "bench/kan106-eval-v2/items.js": "3e32071bf800ab3f0956d98a808d2af91b03c8a6778d62f236eff08fb6a34b00",
+    "bench/kan106-eval-v2/gates.js": "8401d165dc3d6fbfc8e99f646013c08ee440e7f65889c40f6dab84411c1d492e",
+    "bench/kan106-eval-v2/score.js": "f500a0a5378366fb47fae7c4da886ac8c8da6e6a9b8c43dadde860253ccdf5f7",
+    "bench/kan106-eval-v2/items.js": "478351ff0bbe6709d8cf2a2caaf3e24f011e7b40c2e0828f09ec519f6c241563",
     "bench/kan106-eval-v2/rescore-pinned.js": "309b3f71c1ea6332b4f3431ab9e44d26455b5bdfec1a2bac7169da703a2f4a41",
     "bench/kan106-eval-v2/run-batch.sh": "45437fe1398eb1dc252cbaf0b08804ef8f3b488641d4477b9cf1dae50151f4b5"
   },
   "compiler_manifest_sha256": "aa8a467fdd77bd590aab0ea94b82ed9bc51593f652eea790859a1bc5d8837ada",
-  "harness_manifest_sha256": "e40390ce9d4e5de8381e79789b4b4ab9f8fb76ef6d88dc3c424194b449ef8930"
+  "harness_manifest_sha256": "9e23f36c92574a9bbd9e52f3848a8f5f97597db5dd5dedea0778d3d7f1607e70"
 }
