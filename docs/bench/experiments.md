@@ -60,7 +60,7 @@ node bench/report.js --legacy bench/results [--format table|markdown|json]
   - `incomplete`, `not_recorded`.
 
   QB's own verdict (`internal_verdict`) is listed separately and never scored.
-- **The primary comparison uses matched pairs only:** same task and repetition, with both primary arms scored. Every unmatched pair is listed with each arm's category, so filtering can't hide attrition. A missing baseline stays missing, never a loss or a win.
+- **Matched pairs (completed pairs only) are the corroborating check, not the primary result:** same task and repetition, with both arms of the primary comparison scored. Every unmatched pair is listed with each arm's category, so filtering can't hide attrition. A missing baseline stays missing, never a loss or a win. The primary result is the operational one over the planned denominator, in which attrition counts as no success (KAN-44 10876; `docs/bench/protocol.md` §5). A manifest frozen before that decision has no `analysis_plan` and is still reported as `qb-report/1`, unchanged.
 - **Each trial row links** to its `patch.diff` and `grade.json`.
 - **`per_task`** holds per-task repetitions and matched pass counts, the input for QB-30's cluster bootstrap over tasks and repositories. The report itself has counts only; no rates, CIs or lift.
 - **Byte-identical output:** no clock, stable sort (task, repetition, arm order A–F). The same stored files always give the same bytes, in-process or via the CLI.

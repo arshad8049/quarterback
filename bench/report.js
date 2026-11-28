@@ -17,6 +17,10 @@
  * - The matched-pairs comparison (same task + repetition, both arms scored) is completed pairs only, so it is labelled
  *   secondary and selection-limited (KAN-44 10865); planned pairs and those without a usable pair are counted.
  * - security_hold (a patch on credential hold) is attrition: never graded, no success, counted by arm.
+ * - KAN-44 10876: an experiment whose manifest carries `analysis_plan` gets a qb-report/2. Its primary result is the
+ *   operational one over the planned denominator (`analysis.primary`), the completed-pairs result is the corroborating
+ *   check (`analysis.corroborating`), and `analysis.claim` applies the claim rule. A manifest without the plan gets the
+ *   qb-report/1 it always got. `endpointsOf()` reads either schema from its serialized JSON without reinterpreting it.
  * - Output is a pure function of the stored files: no clock, stable ordering, so the same
  *   experiment always gives byte-identical output. (Re-running agents is NOT reproducible.)
  * - The old bench/results/*.json files are shown only with --legacy, per file, labelled
@@ -30,7 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const S = require('./schemas');
 const { loadExperiment, graderHash, diffPaths, fingerprintPins, launchProblems } = require('./experiment');
-const { analyze } = require('./stats');
+const { analyze, ENDPOINTS, MIN_COMPLETE_PAIR_TASKS } = require('./stats');
 
 const ARM_ORDER = S.ARM_IDS;
 // KAN-44 10846: security_hold = a patch on credential hold, never scored.
@@ -176,7 +180,8 @@ function reportData(expDir, { allowMixed = false } = {}) {
 
   const task = (id) => m.tasks.find((t) => t.id === id);
   const data = {
-    schema: 'qb-report/1',
+    schema: m.analysis_plan ? 'qb-report/2' : 'qb-report/1',
+    ...(m.analysis_plan ? { analysis_plan: m.analysis_plan } : {}),
     experiment_id: m.experiment_id,
     kind: m.kind,
     mixed: mixed.length > 0,
@@ -250,9 +255,24 @@ function lines(d, md) {
   const an = d.analysis;
   h(`Analysis — unit: ${an.unit}`);
   const fmtCI = (c) => (c.estimate === null ? `no estimate (${c.note || 'no matched task'})` : `mean task effect ${c.estimate} (95% CI ${c.ci95[0]} to ${c.ci95[1]}; ${c.method}, B=${c.B}; ${c.n_tasks} task(s), ${c.n_repositories} repositor${c.n_repositories === 1 ? 'y' : 'ies'})${c.note ? ` — ${c.note}` : ''}`);
-  L.push(`Complete-case ${an.primary.comparison.join(' vs ')} (completed pairs only; secondary, selection-limited): ${fmtCI(an.primary)}.`);
-  L.push(`Tasks without a matched pair (no effect, not counted as 0): ${an.primary.unmatched_tasks.length ? an.primary.unmatched_tasks.join(', ') : 'none'}.`);
-  L.push(`Operational ${an.operational.comparison.join(' vs ')} (predeclared; planned denominator: success per assigned repetition, attrition including security_hold counts as no success): ${fmtCI(an.operational)}.`);
+  if (an.analysis_version) {
+    // KAN-44 10876 (qb-analysis/2): the operational result is the primary; completed pairs are the corroborating check.
+    L.push(`Analysis plan: ${an.analysis_version} (${d.analysis_plan.decided_by}): primary ${an.endpoints.primary}; corroborating ${an.endpoints.corroborating}.`);
+    L.push(`Primary: operational ${an.primary.comparison.join(' vs ')} (planned denominator: a usable, independently passing result per assigned trial; attrition including security_hold counts as no success): ${fmtCI(an.primary)}.`);
+    L.push(`Corroborating check: complete-case ${an.corroborating.comparison.join(' vs ')} (completed pairs only; secondary, selection-limited): ${fmtCI(an.corroborating)}.`);
+    L.push(`Tasks without a matched pair (no effect, not counted as 0): ${an.corroborating.unmatched_tasks.length ? an.corroborating.unmatched_tasks.join(', ') : 'none'}.`);
+    const REASON = { no_operational_estimate: 'no operational estimate', insufficient_complete_pairs: `insufficient complete pairs (fewer than ${MIN_COMPLETE_PAIR_TASKS} tasks with a completed pair)`,
+      operational_interval_crosses_zero: 'the operational interval includes 0', completed_pairs_interval_crosses_zero: 'the completed-pairs interval includes 0',
+      discordant: 'the two intervals point in opposite directions (discordant)', both_intervals_negative: 'both intervals are below 0' };
+    const c = an.claim;
+    L.push(`Claim (${c.rule} rule): ${c.statement}${c.reasons.length ? ` Reasons: ${c.reasons.map((r) => REASON[r] || r).join('; ')}.` : ''}${c.harm.length ? ` Reported as harm: ${c.harm.join(', ')}.` : ''}`);
+    L.push(`Attrition by arm (disclosed with any claim): ${Object.entries(an.completion).map(([a, x]) => `${a} ${x.scored}/${x.planned} scored, ${Object.entries(x.attrition).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'no attrition'}`).join('; ')}; planned pairs without a usable pair: ${d.matched_pairs.planned_pairs_without_usable_pair} of ${d.matched_pairs.planned_pairs}.`);
+  } else {
+    // qb-report/1: exactly the text a manifest frozen before KAN-44 10876 always got.
+    L.push(`Complete-case ${an.primary.comparison.join(' vs ')} (completed pairs only; secondary, selection-limited): ${fmtCI(an.primary)}.`);
+    L.push(`Tasks without a matched pair (no effect, not counted as 0): ${an.primary.unmatched_tasks.length ? an.primary.unmatched_tasks.join(', ') : 'none'}.`);
+    L.push(`Operational ${an.operational.comparison.join(' vs ')} (predeclared; planned denominator: success per assigned repetition, attrition including security_hold counts as no success): ${fmtCI(an.operational)}.`);
+  }
   for (const s2 of an.secondary) L.push(`Ablation ${s2.comparison.join(' vs ')} (exploratory; completed pairs only; secondary, selection-limited): ${fmtCI(s2)}.`);
   L.push(`Not used: ${an.not_used}.`);
   L.push('Completion and attrition per arm (completion = scored / planned):');
@@ -273,6 +293,39 @@ function lines(d, md) {
     L.push(md ? `| ${vals.join(' | ')} |` : vals.join('\t'));
   }
   return `${L.join('\n')}\n`;
+}
+
+/**
+ * KAN-44 10876: which endpoint is which in a SERIALIZED report (`--format json`), read by its schema version.
+ * qb-report/1 (no analysis_version) is read as the old schema: `analysis.primary` holds the completed-pairs calculation
+ * and `analysis.operational` (when present) the planned-denominator one, with their stored role labels; no claim is
+ * computed for it. Unknown or inconsistent versions are refused, never guessed.
+ */
+function endpointsOf(r) {
+  const an = (r && r.analysis) || {};
+  const ref = (key, endpoint, x) => (x ? { key, endpoint, role: x.role === undefined ? null : x.role, result: x } : null);
+  if (r && r.schema === 'qb-report/1') {
+    if (an.analysis_version !== undefined) throw new Error('a qb-report/1 has no analysis_version; refusing an inconsistent report');
+    return {
+      schema: 'qb-report/1', analysis_version: null, reinterpreted: false,
+      primary: ref('analysis.primary', ENDPOINTS.complete_case, an.primary),
+      operational: ref('analysis.operational', ENDPOINTS.operational, an.operational),
+      corroborating: null, claim: null,
+      note: 'old schema (frozen before KAN-44 10876): read as serialized, with its own labels; not reinterpreted under the later analysis plan',
+    };
+  }
+  if (r && r.schema === 'qb-report/2') {
+    if (an.analysis_version !== 'qb-analysis/2' || !an.endpoints) throw new Error('a qb-report/2 must carry analysis_version qb-analysis/2 and endpoints');
+    return {
+      schema: 'qb-report/2', analysis_version: an.analysis_version, reinterpreted: false,
+      primary: ref('analysis.primary', an.endpoints.primary, an.primary),
+      operational: null,
+      corroborating: ref('analysis.corroborating', an.endpoints.corroborating, an.corroborating),
+      claim: an.claim,
+      note: 'qb-analysis/2 (KAN-44 10876): operational result primary, completed-pairs result corroborating',
+    };
+  }
+  throw new Error(`unknown report schema ${r && r.schema}`);
 }
 
 /** The report text for one experiment directory (deterministic). */
@@ -321,7 +374,7 @@ function legacyReport(dir, { format = 'table' } = {}) {
   return `${L.join('\n')}\n`;
 }
 
-module.exports = { buildReport, reportData, legacyReport, legacyData, LEGACY_LABEL, ATTRITION, categorize };
+module.exports = { buildReport, reportData, endpointsOf, legacyReport, legacyData, LEGACY_LABEL, ATTRITION, categorize };
 
 if (require.main === module) {
   const { program } = require('commander');

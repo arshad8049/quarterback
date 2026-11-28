@@ -136,6 +136,22 @@ const Approval = z.object({
   note: z.string().optional(),
 }).strict();
 
+// KAN-44 10876: the predeclared analysis plan, recorded in every manifest created from now on. The operational result
+// over the planned (assigned) denominator is the PRIMARY endpoint; the completed-pairs (complete-case) result is the
+// corroborating check. A manifest without it was frozen before this decision and is reported as qb-report/1, unchanged.
+const ANALYSIS_PLAN = Object.freeze({
+  version: 'qb-analysis/2',
+  primary_endpoint: 'operational_planned_denominator',
+  corroborating_endpoint: 'complete_case_completed_pairs',
+  decided_by: 'KAN-44 10876 (senior decision, 2026-11-28)',
+});
+const ExperimentAnalysisPlan = z.object({
+  version: z.literal(ANALYSIS_PLAN.version),
+  primary_endpoint: z.literal(ANALYSIS_PLAN.primary_endpoint),
+  corroborating_endpoint: z.literal(ANALYSIS_PLAN.corroborating_endpoint),
+  decided_by: z.literal(ANALYSIS_PLAN.decided_by),
+}).strict();
+
 const Experiment = z.object({
   schema: z.literal('qb-experiment/1'),
   experiment_id: Id,
@@ -163,6 +179,7 @@ const Experiment = z.object({
     stratum: z.object({ type: z.enum(TASK_TYPES), repository: z.string().min(1) }).strict().optional() }).strict()).min(1),
   arms: z.array(ArmDefinition).min(1),
   primary_comparison: z.tuple([z.enum(ARM_IDS), z.enum(ARM_IDS)]),
+  analysis_plan: ExperimentAnalysisPlan.optional(),   // KAN-44 10876; absent = frozen before it (qb-report/1)
   budget: z.object({
     agent_time_ms:          z.number().int().positive(),   // the SAME total agent wall-clock for every arm
     trial_deadline_ms:      z.number().int().positive(),   // overall deadline per arm-trial (all stages)
@@ -256,7 +273,7 @@ function holdoutSetHash(tasks) {
 }
 
 module.exports = {
-  TaskSpec, SpecLock, Experiment, ArmDefinition, Approval, TrialResult, Grade, Adjudication,
+  TaskSpec, SpecLock, Experiment, ExperimentAnalysisPlan, ANALYSIS_PLAN, ArmDefinition, Approval, TrialResult, Grade, Adjudication,
   TASK_TYPES, ARM_IDS, GRADE_OUTCOMES, SCORED_OUTCOMES, TRIAL_STATUSES,
   sha256, hashOf, sha256File, fileHashes, treeHash, holdoutSetHash, specHash,
 };

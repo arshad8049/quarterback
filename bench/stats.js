@@ -19,6 +19,11 @@
  *                 has no score, so an arm that errors out on hard tasks could look better among
  *                 its surviving runs; this endpoint is reported next to it, with the same bootstrap.
  *
+ * KAN-44 10876: for an experiment whose manifest carries `analysis_plan` (qb-analysis/2, every experiment created from
+ * now on), the operational result is the PRIMARY endpoint (`analysis.primary`) and the completed-pairs result is the
+ * corroborating check (`analysis.corroborating`, secondary, selection-limited); `claimFor` applies the claim rule.
+ * A manifest without the plan was frozen before that decision: it gets the earlier output, unchanged (`analyzeV1`).
+ *
  * Ordinary McNemar over all trial rows is deliberately NOT used: it treats repeated trials
  * of one task as independent and overstates the evidence.
  */
@@ -124,11 +129,10 @@ function clusterBootstrap(effects, { B = B_DEFAULT, seed }) {
 }
 
 /**
- * The predeclared analysis for an experiment's report data.
- * @param {object} d   reportData() output (rows, arms, primary_comparison)
- * @param {object} m   the manifest (tasks with stratum, arms, seed)
+ * The analysis as it was before KAN-44 10876 (qb-report/1). Kept byte-for-byte for manifests frozen without an
+ * analysis plan: their reports must not be silently reinterpreted.
  */
-function analyze(d, m) {
+function analyzeV1(d, m) {
   const [X, Y] = d.primary_comparison;
   const stratum = (id) => { const t = m.tasks.find((x) => x.id === id); return (t && t.stratum) || { type: 'unknown', repository: 'unknown' }; };
   const seed = `${m.experiment_id}\0${m.trial_plan.seed}`;
@@ -166,4 +170,82 @@ function analyze(d, m) {
   };
 }
 
-module.exports = { taskEffects, operationalEffects, clusterBootstrap, analyze, B_DEFAULT };
+
+const ENDPOINTS = Object.freeze({ operational: S.ANALYSIS_PLAN.primary_endpoint, complete_case: S.ANALYSIS_PLAN.corroborating_endpoint });
+
+// KAN-44 10876: fewer tasks with a completed pair than this is "insufficient complete pairs". With a single task the
+// bootstrap interval collapses to one point, which would "exclude 0" without any evidence of spread.
+const MIN_COMPLETE_PAIR_TASKS = 2;
+
+// The claim wording, frozen in docs/bench/protocol.md §5 (a test checks the protocol carries these exact strings).
+const CLAIM_WORDING = Object.freeze({
+  broad: 'Broad improvement claim supported: the primary operational result and the corroborating completed-pairs check both exclude 0 in the positive direction. Bounded to the tested task distribution and strata.',
+  none: 'No broad improvement claim.',
+  scoped: "Scoped operational observation only, attrition disclosed: on the tested tasks, the second arm's assigned trials produced a usable, independently passing result more often than the first arm's. This is not proof of better code or of less human review.",
+});
+
+/** Which side of 0 a 95% interval lies on: 'positive', 'negative', 'crosses_zero' (a bound at 0 included), or null. */
+function side(c) {
+  if (!c || c.estimate === null || c.estimate === undefined || !c.ci95) return null;
+  if (c.ci95[0] > 0) return 'positive';
+  if (c.ci95[1] < 0) return 'negative';
+  return 'crosses_zero';
+}
+
+/**
+ * KAN-44 10876 claim rule. A broad improvement claim needs BOTH the primary (operational) and the corroborating
+ * (completed-pairs) 95% intervals to exclude 0 in the positive direction, with enough complete pairs. Otherwise there
+ * is no broad claim, with the reasons. A positive operational interval alone is only a scoped operational observation.
+ * Any interval entirely below 0 is reported as harm (protocol §5).
+ * @param {{ primary, corroborating }} an  intervals as produced by clusterBootstrap
+ */
+function claimFor({ primary, corroborating }) {
+  const p = side(primary);
+  const enough = Boolean(corroborating) && corroborating.estimate !== null && (corroborating.n_tasks || 0) >= MIN_COMPLETE_PAIR_TASKS;
+  const c = enough ? side(corroborating) : null;
+  const reasons = [];
+  if (p === null) reasons.push('no_operational_estimate');
+  else {
+    if (!enough) reasons.push('insufficient_complete_pairs');
+    if (p === 'crosses_zero') reasons.push('operational_interval_crosses_zero');
+    if (c === 'crosses_zero') reasons.push('completed_pairs_interval_crosses_zero');
+    if ((p === 'positive' && c === 'negative') || (p === 'negative' && c === 'positive')) reasons.push('discordant');
+    if (p === 'negative' && c === 'negative') reasons.push('both_intervals_negative');
+  }
+  const broad = p === 'positive' && c === 'positive';
+  const scoped = !broad && p === 'positive';
+  const harm = [[ENDPOINTS.operational, p], [ENDPOINTS.complete_case, side(corroborating)]].filter(([, x]) => x === 'negative').map(([e]) => e);
+  return {
+    rule: 'KAN-44 10876',
+    verdict: broad ? 'broad_improvement' : 'no_broad_claim',
+    reasons,
+    scoped_operational_observation: scoped,
+    harm,
+    statement: broad ? CLAIM_WORDING.broad : scoped ? `${CLAIM_WORDING.none} ${CLAIM_WORDING.scoped}` : CLAIM_WORDING.none,
+  };
+}
+
+/**
+ * The predeclared analysis for an experiment's report data.
+ * @param {object} d   reportData() output (rows, arms, primary_comparison)
+ * @param {object} m   the manifest (tasks with stratum, arms, seed; `analysis_plan` from KAN-44 10876 on)
+ */
+function analyze(d, m) {
+  const v1 = analyzeV1(d, m);
+  if (!m.analysis_plan) return v1;   // frozen before KAN-44 10876: never reinterpreted
+  const { primary: completeCase, operational, ...rest } = v1;
+  const primary = { endpoint: ENDPOINTS.operational, ...operational,
+    role: 'primary: operational, planned denominator (success = a usable, independently passing result per assigned trial; attrition, security_hold included, counts as no success)' };
+  const corroborating = { endpoint: ENDPOINTS.complete_case, ...completeCase,
+    role: 'corroborating check: complete-case (completed pairs only); secondary, selection-limited' };
+  return {
+    analysis_version: m.analysis_plan.version,
+    endpoints: { primary: ENDPOINTS.operational, corroborating: ENDPOINTS.complete_case },
+    unit: rest.unit, not_used: rest.not_used,
+    primary, corroborating,
+    secondary: rest.secondary, strata: rest.strata, completion: rest.completion,
+    claim: claimFor({ primary, corroborating }),
+  };
+}
+
+module.exports = { taskEffects, operationalEffects, clusterBootstrap, analyze, analyzeV1, claimFor, ENDPOINTS, CLAIM_WORDING, MIN_COMPLETE_PAIR_TASKS, B_DEFAULT };

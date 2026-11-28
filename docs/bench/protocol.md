@@ -57,19 +57,27 @@ The arms are defined in `docs/bench/arms.md` (`bench/arms.js` `ARMS`). Each one 
 
 ## 5. Analysis (predeclared; `bench/stats.js`)
 
+- **Primary endpoint (KAN-44 10876): operational, planned denominator.** The question is whether an assigned trial produces a usable, independently passing result, not only whether surviving completed pairs look good. Success per **assigned** repetition: over the repetitions planned for both arms, anything but an external `pass` (fail, agent error, timeout, infra or grader error, security hold, missing) counts as no success. Task effect `o_t = (successes of E − successes of A) / assigned pairs` (`bench/stats.js` `operationalEffects`).
+  - A security hold stays ungraded (`grade_outcome` null), contributes no success and stays in the assigned denominator. No replacement trial and no silent exclusion.
+  - Hold counts, infrastructure and other attrition, and planned pairs without a usable pair are reported by arm.
+- **Corroborating check: complete-case (completed pairs only).** This is secondary and selection-limited, not a second primary. Task effect `d_t = (passes of E − passes of A) / matched pairs` over that task's matched repetitions (both arms scored). A task with no matched pair has **no** effect and is listed, never set to 0.
+  - Why it is not primary: it drops a pair when either arm has no score, so an arm that errors out on hard tasks could look better among its surviving runs.
+- **Machine-readable endpoints:** a manifest created from now on records `analysis_plan` (`qb-analysis/2`: primary `operational_planned_denominator`, corroborating `complete_case_completed_pairs`). Its report is `qb-report/2`, with `analysis.analysis_version`, `analysis.endpoints`, `analysis.primary` (the operational result), `analysis.corroborating` (the completed-pairs result) and `analysis.claim`.
+  - A manifest without `analysis_plan` was frozen before this decision. It is still reported as `qb-report/1`, unchanged: there `analysis.primary` holds the completed-pairs calculation and `analysis.operational` the planned-denominator one. A stored `qb-report/1` is read as that old schema and never reinterpreted (`bench/report.js` `endpointsOf`).
 - **Unit of analysis: the task.** Repeated trials are nested within a task, and tasks are grouped by repository. Trials are never treated as independent observations.
-- **Task effect:** `d_t = (passes of E − passes of A) / matched pairs` over that task's matched repetitions (both arms scored). A task with no matched pair has **no** effect and is listed, never set to 0.
-- **Estimate:** the mean of task effects. Every task weighs the same.
+- **Estimate:** for both endpoints, the mean of task effects. Every task weighs the same.
 - **Uncertainty:** a two-stage **cluster bootstrap**. Resample repositories with replacement, then tasks within each sampled repository, B = 2000, percentile 95% CI, seeded from the experiment so reports are reproducible.
   - With fewer than two repositories, the interval is labelled as not generalizing across repositories.
 - **Not used:** McNemar's test (or any test) over all trial rows. It treats repeated trials of one task as independent and overstates the evidence.
-- **Operational endpoint (predeclared, reported next to the primary):** success per **assigned** repetition. Over the repetitions planned for both arms, anything but a pass (fail, agent error, timeout, infra or grader error, missing) counts as no success. Task effect `o_t = (successes of E − successes of A) / assigned pairs`; same estimate and cluster bootstrap as the primary (`bench/stats.js` `operationalEffects`).
-  - Why: the primary is complete-case. It drops a pair when either arm has no score, so an arm that errors out on hard tasks could look better among its surviving runs.
 - **Strata:** mean effect and matched-task counts by task type and by repository.
-- **Labelling (KAN-44 10865):** every analysis over completed pairs only (the matched-pairs effect above, the ablations and the strata) is reported labelled **secondary and selection-limited**. Whether the operational endpoint becomes the primary is open for the reviewer ("Open items", item 4).
+- **Labelling (KAN-44 10865, 10876):** every analysis over completed pairs only (the corroborating check, the ablations and the strata) is reported labelled **secondary and selection-limited**. Only the operational result is called primary.
 - **Reported alongside correctness:** completion rate and attrition per arm, agent-stage time, elapsed time, QB model calls, tokens and cost where reported (unknown stays unknown), human interventions, and every failed or missing run.
+- **Claim rule (KAN-44 10876; `bench/stats.js` `claimFor`):**
+  - a **broad improvement claim** requires **both** the primary operational 95% CI and the corroborating completed-pairs 95% CI to exclude 0 in the same (positive) direction. Wording: "Broad improvement claim supported: the primary operational result and the corroborating completed-pairs check both exclude 0 in the positive direction. Bounded to the tested task distribution and strata."
+  - otherwise there is **no broad claim**, with the reason: discordant intervals, insufficient complete pairs (fewer than 2 tasks with a completed pair), or either interval including 0 (a bound at exactly 0 counts as including it). Wording: "No broad improvement claim."
+  - a positive operational interval without that support may only be reported as: "Scoped operational observation only, attrition disclosed: on the tested tasks, the second arm's assigned trials produced a usable, independently passing result more often than the first arm's. This is not proof of better code or of less human review." The report prints the attrition by arm next to it.
+  - this wording is frozen before any new confirmatory trial. Changing it is a protocol change (§6).
 - **Interpretation:**
-  - a claim of improvement requires the primary 95% CI to exclude 0 **and** the operational endpoint's 95% CI to exclude 0 in the same direction. When they disagree, both are reported and no improvement is claimed;
   - a CI containing 0 is reported as "no detectable effect", not as a win;
   - a negative CI is reported as harm;
   - claims are bounded to the tested task distribution and strata.
@@ -92,4 +100,4 @@ The reviewer's approval goes in the manifest as `approval`. Not a name alone; it
 1. **Task curation:** the dev set (KAN-62, `docs/bench/curation.md`) and the independently written holdout (KAN-63), with qualified hidden suites.
 2. **Independent protocol review**, and the approval record above (KAN-63).
 3. **The evaluation run itself:** paid agent time, and a Claude Code login (`qb auth login`) (KAN-64): the capped dev pilot first, then the official holdout run (§3, Sequence).
-4. **For the reviewer:** whether the operational endpoint should be primary rather than reported alongside, and whether a further sensitivity analysis for attrition is needed.
+4. **Resolved (KAN-44 senior decision 10876, 2026-11-28):** the operational planned-denominator result is the primary endpoint for the next prospectively frozen evaluation; the completed-pairs result is the corroborating check (secondary, selection-limited); the claim rule is in §5. This resolves the endpoint question only. It is not the independent protocol review (item 2), which is still required. Whether a further sensitivity analysis for attrition is needed remains for the independent reviewer.
