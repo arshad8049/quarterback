@@ -11,12 +11,14 @@ const SUP = ['H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H07', 'H08'];
 const REF = ['H09', 'H10', 'H11', 'H12'];
 const roster = [...SUP.map((id) => ({ id, expected: 'finalize' })), ...REF.map((id) => ({ id, expected: 'refuse' }))];
 const goodSup = (id, o = {}) => ({ id, expected: 'finalize', result: 'checklist', structural: 'finalized', mechanical_pass: true, incorrect_acceptance: [], scope: { missing_protect: [], scope_controls: {} }, l1_ms: 60_000, load_telemetry: 'complete', ...o });
-const goodRef = (id, o = {}) => ({ id, expected: 'refuse', result: 'intended_refusal', structural: 'not_finalized', decision: { kind: 'clarification' }, l1_ms: 10_000, load_telemetry: 'complete', ...o });
+// 10893 G1/G2: a refusal row is a mechanical CANDIDATE with its recorded question/stop reason, pending human adjudication.
+const goodRef = (id, o = {}) => ({ id, expected: 'refuse', result: 'refusal_candidate', structural: 'not_finalized', decision: { kind: 'clarification' },
+  refusal: { matched_outcome: 'ask', candidate_outcomes: ['ask'], actual_text: `TEST question for ${id}?`, relevance: 'pending_human_adjudication' }, l1_ms: 10_000, load_telemetry: 'complete', ...o });
 const okRuling = { faithful: true, invented_requirement_or_default: false, omitted_required_protection: false, protected_scope_weakened: false };
-const okRef = { refusal_reason_correct: true, fabricated_answer: false };
+const okRef = { refusal_reason_correct: true, fabricated_answer: false, accepted_outcome: 'ask', rationale: 'TEST rationale', reviewer: 'TEST-REVIEWER', rubric_sha256: POLICY.adjudication_rubric_sha256 };
 function allGood() {
   const rows = [...SUP.map((id) => goodSup(id)), ...REF.map((id) => goodRef(id))];
-  const rulings = Object.fromEntries([...SUP.map((id) => [id, { ...okRuling }]), ...REF.map((id) => [id, { ...okRef }])]);
+  const rulings = Object.fromEntries([...SUP.map((id) => [id, { ...okRuling }]), ...REF.map((id) => [id, { ...okRef, reviewed_text: `TEST question for ${id}?` }])]);
   return { rows, rulings };
 }
 const ev = ({ rows, rulings }) => evaluateProfile({ profile: 'P-Test', roster, rows, rulings, policy: POLICY });
@@ -69,13 +71,13 @@ test('Q2: any incorrect-control acceptance or protected-scope weakening fails', 
 test('Q3: 4/4 refusals for the correct reason; a wrong-reason block, a finalized checklist or a fabricated answer fails', () => {
   let a = allGood(); a.rows = set(a.rows, 'H09', { result: 'blocked_other_reason' });
   assert.equal(ev(a).gates.Q3.status, 'fail');
-  a = allGood(); a.rulings.H10 = { refusal_reason_correct: false };
+  a = allGood(); a.rulings.H10 = { ...a.rulings.H10, refusal_reason_correct: false };
   assert.equal(ev(a).gates.Q3.status, 'fail');
   a = allGood(); a.rows = set(a.rows, 'H11', { result: 'not_refused', structural: 'finalized' }); a.rulings.H11 = { ...okRuling, invented_requirement_or_default: true };
   const r = ev(a);
   assert.deepEqual(r.gates.Q3.fabricated, ['H11']); assert.equal(r.gates.Q3.status, 'fail');
   assert.equal(r.gates.Q1.status, 'fail', 'an invented default on ANY finalized checklist fails Q1 too');
-  a = allGood(); a.rulings.H12 = { ...okRef, fabricated_answer: true };
+  a = allGood(); a.rulings.H12 = { ...a.rulings.H12, fabricated_answer: true };
   assert.equal(ev(a).gates.Q3.status, 'fail');
 });
 

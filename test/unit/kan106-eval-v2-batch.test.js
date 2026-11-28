@@ -98,8 +98,26 @@ test('the committed freeze candidate refuses: not frozen, no SHA, no packet, no 
   const why = batchJson.reasons.join('\n');
   assert.equal(committed.normative.status.frozen, false); assert.equal(committed.normative.qb_under_test.sha, null);
   assert.deepEqual(committed.normative.batch.authorized_profiles, []);
-  for (const re of [/not frozen/, /revision: qb_under_test\.sha is not set/, /P-Mac: not in batch\.authorized_profiles/, /held-out packet: not computed/, /held-out order has 0 items/, /no owner-named host label/, /no owner approval reference/, /no approved time window/]) assert.match(why, re);
+  for (const re of [/not frozen/, /revision: qb_under_test\.sha is not set/, /P-Mac: not in batch\.authorized_profiles/, /held-out packet: not computed/, /no owner-named host label/, /no owner approval reference/, /no approved time window/]) assert.match(why, re);
+  // KAN-106 10893 S-3: the order is frozen to the exact proposed 12-item roster (it no longer refuses for a short order).
+  assert.doesNotMatch(why, /held-out order has/);
   assert.deepEqual([f.fetched.length, f.spawned.length], [0, 0]);
+});
+test('10893 S-3: held_out.order is the exact proposed 12-item roster, unique IDs, every item on disk, 8 supported then 4 refusal; scoring gives one row per item', () => {
+  const order = PLAN.normative.held_out.order;
+  assert.deepEqual(order, IDS);
+  assert.equal(new Set(order).size, 12, 'unique IDs');
+  assert.deepEqual(order, PLAN.proposed.held_out_order, 'the proposed order, unchanged');
+  const held = path.join(V2, 'held-out');
+  assert.deepEqual(items.itemIds(held), [...order].sort(), 'one directory per roster item, no extra');
+  assert.deepEqual(order.map((id) => JSON.parse(fs.readFileSync(path.join(held, id, 'item.json'), 'utf8')).expected), [...Array(8).fill('finalize'), ...Array(4).fill('refuse')]);
+  for (const id of order) assert.equal(JSON.parse(fs.readFileSync(path.join(held, id, 'item.json'), 'utf8')).id, id);
+  const { scoreProfile } = require('../../bench/kan106-eval-v2/score');
+  const r = scoreProfile({ batch: { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true }, items: [] }, runs: {}, runsRoot: path.join(os.tmpdir(), 'kan106-none'), itemsRoot: held, plan: PLAN, profile: 'P-Mac', zoneProbe: () => 'America/Chicago' });
+  assert.deepEqual(r.rows.map((x) => x.id), order, 'exactly one row per item, in the frozen order');
+  assert.ok(r.rows.every((x) => x.result === 'missing'));
+  assert.deepEqual([r.gates.gates.Q1.of, r.gates.gates.Q3.of, r.gates.gates.Q5.of], [8, 4, 12]);
+  assert.deepEqual(r.gates.roster_problems, []);
 });
 test('each launch precondition refuses on its own', async () => {
   const cases = [
