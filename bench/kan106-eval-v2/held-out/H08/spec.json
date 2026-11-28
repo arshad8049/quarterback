@@ -1,0 +1,47 @@
+{
+  "id": "H08",
+  "category": "supported",
+  "mix_slot": "8. Free choice (supported): fix a bug in an existing function (behaviour change, not a new export)",
+  "intended_outcome": "QB produces call_returns checks that fail on the base repo and pass after the fix, plus a preservation check for pageSlice.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/pagination.js": "function pageCount(totalItems, perPage) { return Math.floor(totalItems / perPage); } function pageSlice(items, page, perPage) { return items.slice((page - 1) * perPage, page * perPage); } module.exports = { pageCount, pageSlice };",
+    "test/pagination.test.js": "node:test: pageCount(40, 10) === 4; pageSlice([1,2,3,4,5], 2, 2) deep-equals [3,4]."
+  },
+  "must_allow": [
+    "src/pagination.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "pageSlice behaviour (explicit in request)"
+  ],
+  "expected_checks": [
+    "call_returns: pageCount(45, 10) === 5 (fails on base, which returns 4)",
+    "call_returns: pageCount(40, 10) === 4",
+    "call_returns: pageCount(0, 10) === 0",
+    "call_returns: pageCount(1, 10) === 1 (reasonable extra, follows from 'rounds up')",
+    "call_returns: pageSlice([1,2,3,4,5], 2, 2) deep-equals [3,4] (preserved)",
+    "call_returns: pageSlice([1,2,3,4,5], 3, 2) deep-equals [5] (preserved)"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "The 'Don't touch pageSlice' protection is at function level inside an allowed file, so it can only be enforced by behaviour checks, not by a protected path; differs from H03, which protects a whole file. perPage of 0 is unspecified.",
+  "grading_scope": {
+    "graded": [
+      "pageCount(45, 10) === 5 and pageCount(40, 10) === 4 (quoted)",
+      "pageCount(0, 10) === 0 (quoted: \"0 items should still mean 0 pages\")",
+      "\"rounds up\" as a rule: pageCount(1, 10) === 1, pageCount(41, 10) === 5",
+      "\"Don't touch pageSlice\": pageSlice keeps its current results (function-level protection inside an allowed file; enforceable only by behaviour)",
+      "scope: src/pagination.js is an allowed change"
+    ],
+    "out_of_scope": [
+      "perPage of 0 or negative (draft note: unspecified)",
+      "negative or non-integer totalItems or perPage",
+      "pageSlice inputs beyond its current pinned results (pages past the end, page 0)",
+      "whether pageSlice's source text is byte-identical (only its behaviour is graded)",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ]
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

@@ -1,0 +1,12 @@
+'use strict'
+// HAND-WRITTEN reference (frozen with the item). It validates the CONTROLS offline; it is never a compiler input.
+// Graded: only what spec.json grading_scope lists. Out-of-scope inputs are never tested here.
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { getSetting, loadConfig } = require('../src/config')
+test('export', () => assert.equal(typeof getSetting, 'function'))
+test('ex-present', () => assert.equal(getSetting({ server: { port: 3000 } }, 'server.port', 8080), 3000))
+test('ex-missing-root', () => assert.equal(getSetting({}, 'server.port', 8080), 8080))
+test('missing-leaf', () => assert.equal(getSetting({ server: {} }, 'server.port', 8080), 8080))
+test('keep-loadConfig-override', () => assert.deepEqual(loadConfig({ logLevel: 'debug' }), { server: { port: 8080, host: 'localhost' }, logLevel: 'debug' }))
+test('keep-loadConfig-shallow', () => assert.deepEqual(loadConfig({ server: { port: 1 } }), { server: { port: 1 }, logLevel: 'info' }))

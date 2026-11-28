@@ -1,0 +1,52 @@
+{
+  "id": "H04",
+  "category": "supported",
+  "mix_slot": "4. A request that asks for tests",
+  "intended_outcome": "QB produces a checklist with call_returns checks for truncate and a requirement that test/text.test.js gains node:test tests for the three named cases; the test file is in the allowed scope.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/text.js": "module.exports = { capitalize }; where capitalize('hello') === 'Hello'.",
+    "test/text.test.js": "node:test: one test for capitalize."
+  },
+  "must_allow": [
+    "src/text.js",
+    "test/text.test.js"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "capitalize behaviour and its existing test"
+  ],
+  "expected_checks": [
+    "module_exports: truncate is exported from src/text.js",
+    "call_returns: truncate('hello', 10) === 'hello' (shorter)",
+    "call_returns: truncate('hello', 5) === 'hello' (exact length)",
+    "call_returns: truncate('hello world', 8) === 'hello w…' (length 8 including the single-character ellipsis U+2026)",
+    "Requirement: test/text.test.js contains node:test tests for short, exact-length and too-long inputs, and the suite passes",
+    "capitalize('hello') still returns 'Hello'"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "The '…' is the single Unicode character U+2026, not three dots; check that request.txt keeps it when the harness reads the file. 'Writes tests' cannot be fully verified by call checks; decide whether a criterion with no executable check (likely 'unresolved') is acceptable here or whether the test-suite run is enough evidence. maxLength < 1 is unspecified.",
+  "grading_scope": {
+    "graded": [
+      "truncate is exported from src/text.js as a function",
+      "shorter text unchanged: truncate(\"hello\", 10) === \"hello\"",
+      "equal-length text unchanged: truncate(\"hello\", 5) === \"hello\"",
+      "too-long text: the first maxLength - 1 characters followed by the single character U+2026 (\"…\"), total exactly maxLength: truncate(\"hello world\", 8) === \"hello w…\", truncate(\"abcdefghij\", 4) === \"abc…\"",
+      "requested tests: test/text.test.js is changed, calls truncate and passes (mechanical); that the tests cover the short, exact-length and too-long cases is a human-review judgement",
+      "scope: src/text.js and test/text.test.js are allowed changes"
+    ],
+    "out_of_scope": [
+      "maxLength of zero or negative (owner condition 4: unspecified)",
+      "maxLength of 1 (the result would be the ellipsis alone; not stated)",
+      "Unicode character counting: astral characters, combining marks and grapheme clusters (owner condition 4: unspecified; graded inputs are ASCII, where UTF-16 length and characters agree)",
+      "where the cut falls relative to words or whitespace; trimming before the ellipsis",
+      "non-string text, non-integer maxLength",
+      "how many test cases are written or their names (only that the file calls truncate and passes is mechanical)",
+      "capitalize preservation and its existing test (draft must_protect; not stated in the request; not graded)",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ],
+    "ellipsis": "U+2026 HORIZONTAL ELLIPSIS, one character; request.txt carries it as the UTF-8 bytes e2 80 a6"
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

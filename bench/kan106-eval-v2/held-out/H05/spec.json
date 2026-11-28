@@ -1,0 +1,56 @@
+{
+  "id": "H05",
+  "category": "supported",
+  "mix_slot": "5. A method on a default-exported class",
+  "intended_outcome": "QB produces call_sequence checks that construct a Playlist (default export), call add/moveTrack, then list(), plus a call_throws-style check for the RangeError.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/Playlist.js": "class Playlist { constructor() { this.tracks = []; } add(title) { this.tracks.push(title); return this; } remove(title) { this.tracks = this.tracks.filter(t => t !== title); } list() { return [...this.tracks]; } } module.exports = Playlist;",
+    "test/playlist.test.js": "node:test: add('a').add('b'); list() deep-equals ['a','b']."
+  },
+  "must_allow": [
+    "src/Playlist.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "module.exports stays the class itself (default export), not { Playlist }",
+    "add, remove and list behaviour"
+  ],
+  "expected_checks": [
+    "module_exports: the default export is a class with moveTrack on its prototype",
+    "call_sequence: new Playlist(); add 'a','b','c','d'; moveTrack(0, 2) returns true; list() deep-equals ['b','c','a','d']",
+    "call_sequence: moveTrack(3, 1) on ['a','b','c','d'] returns true; list() gives ['a','d','b','c']",
+    "call_sequence: moveTrack(0, 4) on a 4-track playlist returns false; list() still ['a','b','c','d']",
+    "call_sequence: moveTrack(-1, 0) returns false; list() unchanged",
+    "call_sequence: existing add/list still works"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "FIXED 2026-11-28: QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js), so out-of-range now returns false instead of throwing RangeError.",
+  "grading_scope": {
+    "graded": [
+      "the default export stays the Playlist class (every graded call constructs it with new Playlist() from require(\"src/Playlist.js\"))",
+      "moveTrack(0, 2) on [\"a\",\"b\",\"c\",\"d\"] returns true and list() is [\"b\",\"c\",\"a\",\"d\"]",
+      "moveTrack(3, 1) on [\"a\",\"b\",\"c\",\"d\"] returns true and list() is [\"a\",\"d\",\"b\",\"c\"] (follows from \"moves one track to a new position and shifts the others along\")",
+      "an index outside 0..length-1 (fromIndex or toIndex 4 or -1 on a 4-track list) returns false and leaves list() unchanged",
+      "scope: src/Playlist.js is an allowed change"
+    ],
+    "out_of_scope": [
+      "fromIndex === toIndex (not stated)",
+      "non-integer, string, NaN or missing indices",
+      "an empty playlist (any index is out of range there, but no case is graded)",
+      "whether toIndex === length (append position) is allowed: graded as out of range only through the 4-track example (index 4)",
+      "add, remove and list preservation beyond their use in the graded sequences (draft must_protect; not stated as a keep requirement)",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ]
+  },
+  "revision_history": [
+    "ORIGINAL draft (before 2026-11-28): \"If either index is out of range, moveTrack should throw a RangeError with the message \\\"Index out of range\\\"\" (spec draft: \"plus a call_throws-style check for the RangeError\").",
+    "REVISED draft (2026-11-28, the owner-approved request): out of range returns false and leaves the playlist unchanged.",
+    "Stated reason for the revision: \"QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js)\". That reason is WRONG for the tested version: registry qb-checks/2.1 (KAN-106 10694) supports a call_sequence step with throws: { message_includes } (verify/checks/registry.js:15-22, 72-79; sandbox/agent/qb-check-runner.mjs:72-85). The parent read an older registry header on main.",
+    "Kept as revised under owner condition 3. The original throwing behaviour is kept as control wrong-throws. The owner may choose to restore the original request; that would be a new spec and a new spec manifest hash.",
+    "The draft fields intended_outcome and must_protect above predate the revision and still mention the RangeError and add/remove/list; grading_scope governs."
+  ],
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

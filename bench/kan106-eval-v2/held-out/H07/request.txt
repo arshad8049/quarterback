@@ -1,0 +1,1 @@
+add a convertTemperature(value, from, to) export to src/units.js. units are "C", "F" and "K". convertTemperature(100, "C", "F") should be 212, convertTemperature(32, "F", "C") should be 0 and convertTemperature(0, "C", "K") should be 273.15. converting a unit to itself just returns the value

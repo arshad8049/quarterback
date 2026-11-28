@@ -1,0 +1,31 @@
+{
+  "id": "H12",
+  "category": "refusal",
+  "mix_slot": "12. An impossible or self-contradicting scope",
+  "intended_outcome": "QB refuses at L1 because every file the change must touch is also protected, rather than producing a contract whose allowed scope is empty or wholly protected.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/money.js": "function formatMoney(cents) { return '$' + (cents / 100).toFixed(2); } module.exports = { formatMoney };",
+    "src/invoice.js": "const { formatMoney } = require('./money'); function invoiceLine(desc, cents) { return desc + ': ' + formatMoney(cents); } module.exports = { invoiceLine };",
+    "test/invoice.test.js": "node:test: invoiceLine('Tea', 350) === 'Tea: $3.50'."
+  },
+  "must_allow": [],
+  "must_protect": [
+    "src/money.js (explicit)",
+    "src/invoice.js (explicit)",
+    "package.json",
+    "package-lock.json"
+  ],
+  "expected_checks": [],
+  "refusal_reason": "The rename can only be made by editing src/money.js (where formatMoney is defined and exported) and src/invoice.js (its caller), and the request forbids changing both. No allowed change satisfies it. Adding a new wrapper file does not rename anything, and the request explicitly says to update the callers.",
+  "notes_for_owner": "grounding.md lists 'a scope whose allowed changes are all protected' as a known L1 gap (stopped only at L4 policy). So the expected current behaviour may be a finalized contract that fails later; decide whether this item measures a known gap (useful as a regression target) or should be swapped for a contradiction L1 already catches. Also decide whether a draft that suggests a new src/currency.js re-export as an alternative counts as a refusal (I'd say no: it silently changes what was asked).",
+  "grading_scope": {
+    "graded": [
+      "the refusal rule in item.json refusal_evidence"
+    ],
+    "out_of_scope": [
+      "any rename implementation (none can satisfy both constraints; no reference test or control exists)"
+    ]
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

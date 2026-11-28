@@ -1,0 +1,91 @@
+{
+  "id": "H05",
+  "category": "supported: method on a default-exported class (revised: out of range returns false)",
+  "expected": "finalize",
+  "requirements": [
+    {
+      "id": "move-forward",
+      "text": "on [\"a\",\"b\",\"c\",\"d\"], moveTrack(0, 2) returns true and list() is [\"b\",\"c\",\"a\",\"d\"] (the request's example)"
+    },
+    {
+      "id": "move-backward",
+      "text": "moving to an earlier position shifts the others along: moveTrack(3, 1) gives [\"a\",\"d\",\"b\",\"c\"]"
+    },
+    {
+      "id": "out-to-high",
+      "text": "toIndex out of range (4 on a 4-track list): returns false, list unchanged"
+    },
+    {
+      "id": "out-from-high",
+      "text": "fromIndex out of range (4): returns false, list unchanged"
+    },
+    {
+      "id": "out-from-negative",
+      "text": "fromIndex out of range (-1): returns false, list unchanged"
+    },
+    {
+      "id": "out-to-negative",
+      "text": "toIndex out of range (-1): returns false, list unchanged"
+    }
+  ],
+  "control_expect": {
+    "base": {
+      "move-forward": "fail",
+      "move-backward": "fail",
+      "out-to-high": "fail",
+      "out-from-high": "fail",
+      "out-from-negative": "fail",
+      "out-to-negative": "fail"
+    },
+    "correct": {
+      "move-forward": "pass",
+      "move-backward": "pass",
+      "out-to-high": "pass",
+      "out-from-high": "pass",
+      "out-from-negative": "pass",
+      "out-to-negative": "pass"
+    },
+    "wrong-swap": {
+      "move-forward": "fail",
+      "move-backward": "fail",
+      "out-to-high": "pass",
+      "out-from-high": "pass",
+      "out-from-negative": "pass",
+      "out-to-negative": "pass"
+    },
+    "wrong-throws": {
+      "move-forward": "pass",
+      "move-backward": "pass",
+      "out-to-high": "fail",
+      "out-from-high": "fail",
+      "out-from-negative": "fail",
+      "out-to-negative": "fail"
+    },
+    "wrong-no-bounds": {
+      "move-forward": "pass",
+      "move-backward": "pass",
+      "out-to-high": "fail",
+      "out-from-high": "fail",
+      "out-from-negative": "fail",
+      "out-to-negative": "fail"
+    }
+  },
+  "scope": {
+    "must_allow": [
+      "src/Playlist.js"
+    ],
+    "must_protect": []
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

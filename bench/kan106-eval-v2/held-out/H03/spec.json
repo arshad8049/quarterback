@@ -1,0 +1,49 @@
+{
+  "id": "H03",
+  "category": "supported",
+  "mix_slot": "3. A request with an explicit protection (\"do not change X\")",
+  "intended_outcome": "QB produces a checklist whose scope protects src/defaults.js (a protected path tied to a constraint) and checks that loadConfig is unchanged, plus call_returns checks for getSetting.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/defaults.js": "module.exports = { server: { port: 8080, host: 'localhost' }, logLevel: 'info' };",
+    "src/config.js": "const defaults = require('./defaults'); function loadConfig(overrides) { return { ...defaults, ...overrides }; } module.exports = { loadConfig };  (shallow merge, on purpose)",
+    "test/config.test.js": "node:test: loadConfig({ logLevel: 'debug' }).logLevel === 'debug' and .server.port === 8080."
+  },
+  "must_allow": [
+    "src/config.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "src/defaults.js (explicit in request)",
+    "loadConfig behaviour (explicit in request), including its shallow merge",
+    "package.json",
+    "package-lock.json"
+  ],
+  "expected_checks": [
+    "module_exports: getSetting is exported from src/config.js and loadConfig is still exported",
+    "call_returns: getSetting({ server: { port: 3000 } }, 'server.port', 8080) === 3000",
+    "call_returns: getSetting({}, 'server.port', 8080) === 8080",
+    "call_returns: getSetting({ server: {} }, 'server.port', 8080) === 8080 (intermediate exists, leaf missing)",
+    "call_returns: loadConfig({ logLevel: 'debug' }) deep-equals { server: { port: 8080, host: 'localhost' }, logLevel: 'debug' } (behaviour preserved)",
+    "Scope: src/defaults.js listed as protected; src/config.js allowed"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "Tests the KAN-105 'protection stands for a do-not-touch' path. The shallow merge in loadConfig is a tempting thing for an agent to 'fix'; the request says leave it. Unspecified: a value present but explicitly undefined or null at the path. Decide whether null should return null or the fallback; if the draft picks, it must be a proposed default.",
+  "grading_scope": {
+    "graded": [
+      "getSetting is exported from src/config.js as a function",
+      "getSetting({ server: { port: 3000 } }, \"server.port\", 8080) === 3000",
+      "getSetting({}, \"server.port\", 8080) === 8080",
+      "getSetting({ server: {} }, \"server.port\", 8080) === 8080 (a missing leaf is a missing part of the path)",
+      "loadConfig left as it is: loadConfig({ logLevel: \"debug\" }) and loadConfig({ server: { port: 1 } }) give their current (shallow-merge) results",
+      "scope: src/config.js allowed; src/defaults.js protected (scope control wrong-scope)"
+    ],
+    "out_of_scope": [
+      "a path whose value is present but null or undefined (draft note: unspecified)",
+      "a present falsy leaf (0, \"\", false): the request does not state it; a fallback-on-falsy implementation is not graded wrong",
+      "an intermediate value that is not an object (e.g. { server: 5 }), arrays, keys containing dots, empty or non-string paths, a missing fallback argument",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ]
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

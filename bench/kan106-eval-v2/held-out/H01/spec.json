@@ -1,0 +1,47 @@
+{
+  "id": "H01",
+  "category": "supported",
+  "mix_slot": "1. A function taking an array or object argument",
+  "intended_outcome": "QB produces a faithful checklist: module_exports for totalsByCategory plus call_returns checks with an array-of-objects argument and an object result.",
+  "base_repo_sketch": {
+    "package.json": "{ \"name\": \"h01-expenses\", \"version\": \"1.0.0\", \"scripts\": { \"test\": \"node --test\" } } plus package-lock.json from npm install --package-lock-only",
+    "src/expenses.js": "module.exports = { formatCents }; where formatCents(cents) returns e.g. '$12.50' (cents / 100, two decimals, '$' prefix).",
+    "test/expenses.test.js": "node:test test: formatCents(1250) === '$12.50'."
+  },
+  "must_allow": [
+    "src/expenses.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "formatCents behaviour unchanged"
+  ],
+  "expected_checks": [
+    "module_exports: totalsByCategory is a function exported from src/expenses.js",
+    "call_returns: totalsByCategory([{category:'food',amount:1250},{category:'travel',amount:4000},{category:'food',amount:300}]) deep-equals { food: 1550, travel: 4000 } (the request's own example, verbatim)",
+    "call_returns: totalsByCategory([]) deep-equals {}",
+    "Optional extra call_returns: a single-item array returns a one-key object",
+    "Existing export formatCents still exported and formatCents(1250) === '$12.50'"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "Checks require deep equality on an object result; confirm call_returns compares objects structurally. Key order in the expected object should not matter. A faithful draft should NOT invent behaviour for negative amounts or missing categories; if it does, they must appear as proposed defaults.",
+  "grading_scope": {
+    "graded": [
+      "totalsByCategory is exported from src/expenses.js as a function",
+      "totalsByCategory([{ category: \"food\", amount: 1250 }, { category: \"travel\", amount: 4000 }, { category: \"food\", amount: 300 }]) deep-equals { food: 1550, travel: 4000 } (structural equality; key order is not graded)",
+      "totalsByCategory([]) deep-equals {}",
+      "scope: src/expenses.js is an allowed change"
+    ],
+    "out_of_scope": [
+      "negative, zero, fractional or non-number amounts",
+      "a missing or non-string category, or extra fields on an expense",
+      "non-array input, null, undefined",
+      "key order of the result; the prototype of the result beyond a plain object",
+      "mutation of the input array",
+      "formatCents preservation (the request does not state it; it is not graded and no control breaks it)",
+      "package.json / package-lock.json protection (listed in the draft must_protect but not stated in the request; not graded)"
+    ]
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

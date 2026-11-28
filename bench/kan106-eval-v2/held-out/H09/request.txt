@@ -1,0 +1,1 @@
+Can you make sortTasks in src/tasks.js put the important tasks first? Right now it just sorts by title.

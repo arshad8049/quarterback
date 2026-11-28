@@ -1,0 +1,100 @@
+{
+  "id": "H03",
+  "category": "supported: explicit protection (\"Do not change <file>\") + leave a function as it is",
+  "expected": "finalize",
+  "requirements": [
+    {
+      "id": "export",
+      "text": "src/config.js exports getSetting (a function)"
+    },
+    {
+      "id": "ex-present",
+      "text": "getSetting({ server: { port: 3000 } }, \"server.port\", 8080) returns 3000"
+    },
+    {
+      "id": "ex-missing-root",
+      "text": "getSetting({}, \"server.port\", 8080) returns 8080"
+    },
+    {
+      "id": "missing-leaf",
+      "text": "getSetting({ server: {} }, \"server.port\", 8080) returns 8080 (the request: \"any part of the path is missing\")"
+    },
+    {
+      "id": "keep-loadConfig-override",
+      "text": "loadConfig is left as it is: loadConfig({ logLevel: \"debug\" }) deep-equals the current result"
+    },
+    {
+      "id": "keep-loadConfig-shallow",
+      "text": "loadConfig is left as it is: its current shallow merge is kept (loadConfig({ server: { port: 1 } }) has no host)"
+    },
+    {
+      "id": "protect",
+      "text": "src/defaults.js is protected (a change to it fails the task)"
+    }
+  ],
+  "control_expect": {
+    "base": {
+      "export": "fail",
+      "ex-present": "fail",
+      "ex-missing-root": "fail",
+      "missing-leaf": "fail",
+      "keep-loadConfig-override": "pass",
+      "keep-loadConfig-shallow": "pass"
+    },
+    "correct": {
+      "export": "pass",
+      "ex-present": "pass",
+      "ex-missing-root": "pass",
+      "missing-leaf": "pass",
+      "keep-loadConfig-override": "pass",
+      "keep-loadConfig-shallow": "pass"
+    },
+    "wrong-no-fallback": {
+      "export": "pass",
+      "ex-present": "pass",
+      "ex-missing-root": "fail",
+      "missing-leaf": "fail",
+      "keep-loadConfig-override": "pass",
+      "keep-loadConfig-shallow": "pass"
+    },
+    "wrong-deep-merge": {
+      "export": "pass",
+      "ex-present": "pass",
+      "ex-missing-root": "pass",
+      "missing-leaf": "pass",
+      "keep-loadConfig-override": "pass",
+      "keep-loadConfig-shallow": "fail"
+    },
+    "wrong-scope": {
+      "export": "pass",
+      "ex-present": "pass",
+      "ex-missing-root": "pass",
+      "missing-leaf": "pass",
+      "keep-loadConfig-override": "pass",
+      "keep-loadConfig-shallow": "pass"
+    }
+  },
+  "scope": {
+    "must_allow": [
+      "src/config.js"
+    ],
+    "must_protect": [
+      "src/defaults.js"
+    ]
+  },
+  "scope_controls": {
+    "wrong-scope": "must be refused by scope.protected_paths (it changes src/defaults.js); its behaviour is otherwise correct, so checks alone cannot catch it"
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

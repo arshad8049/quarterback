@@ -1,0 +1,50 @@
+{
+  "id": "H06",
+  "category": "supported",
+  "mix_slot": "6. A preservation-heavy change: most existing behaviour must stay untouched",
+  "intended_outcome": "QB produces a checklist that adds string-input checks for isWeekend AND carries regression checks pinning the current outputs of isWeekend(Date), addDays, daysBetween and formatDate.",
+  "base_repo_sketch": "src/dates.js exporting isWeekend(year, month, day) (numbers, month 1-12, uses Date.UTC + getUTCDay), addDays(isoString, n) returning an ISO string, daysBetween(isoA, isoB) returning whole days, formatDate(year, month, day) returning 'YYYY-MM-DD'; package.json with a node:test script.",
+  "must_allow": [
+    "src/dates.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "isWeekend(year, month, day) results",
+    "addDays, daysBetween, formatDate behaviour",
+    "the set of exports"
+  ],
+  "expected_checks": [
+    "call_returns: isWeekend('2026-11-28') === true (Saturday)",
+    "call_returns: isWeekend('2026-11-29') === true (Sunday)",
+    "call_returns: isWeekend('2026-11-30') === false (Monday)",
+    "Regression call_returns: isWeekend(2026, 11, 28) === true and isWeekend(2026, 11, 30) === false",
+    "Regression call_returns: addDays('2026-01-30', 3) === '2026-02-02'",
+    "Regression call_returns: daysBetween('2026-01-01', '2026-01-31') === 30",
+    "Regression call_returns: formatDate(2026, 1, 5) === '2026-01-05'",
+    "module_exports: isWeekend, addDays, daysBetween, formatDate still exported"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "FIXED 2026-11-28: QB checks pass only plain JSON arguments, so real Date objects cannot be used (verify/checks/registry.js). The base API now uses numbers and ISO strings so every regression check is expressible. The time-zone clause still matters for the new string path.",
+  "grading_scope": {
+    "graded": [
+      "isWeekend(\"2026-11-28\") === true, isWeekend(\"2026-11-29\") === true, isWeekend(\"2026-11-30\") === false, in a time zone west of UTC (the request: \"that calendar day, not shifted by time zone\")",
+      "isWeekend(year, month, day) with three numbers (month 1 to 12) gives its current results",
+      "addDays(\"2026-01-30\", 3) === \"2026-02-02\" and daysBetween(\"2026-01-01\", \"2026-01-31\") === 30 (quoted in the request)",
+      "formatDate(2026, 1, 5) === \"2026-01-05\" (\"everything else must work exactly as it does now\")",
+      "the four functions are still exported",
+      "scope: src/dates.js is an allowed change"
+    ],
+    "out_of_scope": [
+      "ISO strings with a time or offset (\"2026-11-28T10:00Z\"), invalid strings, other date formats, Date objects (the registry passes plain JSON only)",
+      "mixed calls (a string plus numbers), missing arguments",
+      "invalid three-number dates (month 13, day 0)",
+      "addDays/daysBetween/formatDate inputs other than those quoted in the request or pinned above",
+      "adding new exports (not forbidden by the request)",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ],
+    "time_zone_note": "reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone: wrong-tz is distinguishable by a generated check only on a host west of UTC. See the review packet open items."
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

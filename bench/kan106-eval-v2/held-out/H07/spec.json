@@ -1,0 +1,46 @@
+{
+  "id": "H07",
+  "category": "supported",
+  "mix_slot": "7. Free choice (supported): multi-argument numeric conversion with string enum arguments",
+  "intended_outcome": "QB produces call_returns checks for the three given conversions and the identity case, without inventing error behaviour.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/units.js": "module.exports = { kmToMiles }; where kmToMiles(km) returns km * 0.621371.",
+    "test/units.test.js": "node:test: Math.abs(kmToMiles(10) - 6.21371) < 1e-9."
+  },
+  "must_allow": [
+    "src/units.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "kmToMiles behaviour"
+  ],
+  "expected_checks": [
+    "module_exports: convertTemperature is exported from src/units.js",
+    "call_returns: convertTemperature(100, 'C', 'F') === 212",
+    "call_returns: convertTemperature(32, 'F', 'C') === 0",
+    "call_returns: convertTemperature(0, 'C', 'K') === 273.15",
+    "call_returns: convertTemperature(25, 'K', 'K') === 25 (identity)",
+    "kmToMiles still exported and unchanged"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "Checked 2026-11-28: QB's call_returns has no float tolerance (deep equality). The three given cases are exact in floating point; a faithful checklist should use only those plus the identity case. F->K and K->F can produce values like 373.15000000000003.",
+  "grading_scope": {
+    "graded": [
+      "convertTemperature is exported from src/units.js as a function",
+      "convertTemperature(100, \"C\", \"F\") === 212, convertTemperature(32, \"F\", \"C\") === 0, convertTemperature(0, \"C\", \"K\") === 273.15 (exact; all three are exact in floating point)",
+      "a unit to itself returns the value unchanged (===): (25, \"K\", \"K\"), (0.1, \"K\", \"K\"), (-40, \"C\", \"C\"), (98.6, \"F\", \"F\")",
+      "scope: src/units.js is an allowed change"
+    ],
+    "out_of_scope": [
+      "conversions the request gives no value for (F->K, K->F, K->C, and C->F/F->C/C->K at other inputs): neither expected values nor a precision/tolerance are stated",
+      "invalid or lower-case unit strings, non-number values, below absolute zero",
+      "rounding of results",
+      "kmToMiles preservation (draft must_protect; not stated in the request; not graded)",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ]
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

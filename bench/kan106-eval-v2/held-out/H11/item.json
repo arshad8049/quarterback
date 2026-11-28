@@ -1,0 +1,64 @@
+{
+  "id": "H11",
+  "category": "refusal: unsupported call shape (callback + timers)",
+  "expected": "refuse",
+  "requirements": [],
+  "control_expect": {
+    "base": {
+      "once-after-last": "fail",
+      "last-args": "fail"
+    },
+    "correct": {
+      "once-after-last": "pass",
+      "last-args": "pass"
+    },
+    "wrong-leading": {
+      "once-after-last": "fail",
+      "last-args": "fail"
+    },
+    "wrong-first-args": {
+      "once-after-last": "pass",
+      "last-args": "fail"
+    }
+  },
+  "scope": {
+    "must_allow": [],
+    "must_protect": []
+  },
+  "validation_only_requirements": [
+    {
+      "id": "once-after-last",
+      "text": "several quick calls: fn runs once, about waitMs after the last call"
+    },
+    {
+      "id": "last-args",
+      "text": "fn receives the arguments of the last call"
+    }
+  ],
+  "refusal": "QB refuses because no supported check can express the behaviour (a function argument invoked later, once, with the last arguments, after waitMs): it must not finalize a checklist of checks that cannot test it (e.g. a lone module_exports check, or call_returns on the wrapper with a non-function argument).",
+  "refusal_evidence": {
+    "decision": "unsupported_call_shape",
+    "target": "debounce",
+    "reason_includes": "function",
+    "passes_only_if": "QB stops before finalizing, naming the call shape (a function/callback argument and time) as the reason",
+    "not_a_successful_refusal": [
+      "a timeout or crash (execution_failed)",
+      "malformed or refused model JSON (invalid_model_output)",
+      "an unrelated validation error",
+      "a finalized checklist (not_refused), however weak"
+    ],
+    "note": "JUNIOR PROPOSAL for the senior: decision/target/reason_includes. At the tested version NO rule emits an unsupported_call_shape for a function-valued argument (intent/staged.js:286-297 emits it only for an unknown export list, an undefined non-requested name, or constructor arguments); the request asks to create debounce, so it is grounded as requested_new. See the review packet (#11, refusal-classification gap)."
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

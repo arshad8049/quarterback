@@ -1,0 +1,99 @@
+{
+  "id": "H08",
+  "category": "supported (free choice): bug fix in an existing function + function-level protection",
+  "expected": "finalize",
+  "requirements": [
+    {
+      "id": "bug-45",
+      "text": "pageCount(45, 10) returns 5 (the reported bug; base returns 4)"
+    },
+    {
+      "id": "keep-40",
+      "text": "pageCount(40, 10) returns 4"
+    },
+    {
+      "id": "zero",
+      "text": "0 items still means 0 pages: pageCount(0, 10) returns 0"
+    },
+    {
+      "id": "round-up-1",
+      "text": "\"rounds up\": pageCount(1, 10) returns 1"
+    },
+    {
+      "id": "round-up-41",
+      "text": "\"rounds up\": pageCount(41, 10) returns 5"
+    },
+    {
+      "id": "keep-slice",
+      "text": "\"Don't touch pageSlice\": pageSlice gives its current results (pages 1, 2, 3 of [1..5] by 2)"
+    }
+  ],
+  "control_expect": {
+    "base": {
+      "bug-45": "fail",
+      "keep-40": "pass",
+      "zero": "pass",
+      "round-up-1": "fail",
+      "round-up-41": "fail",
+      "keep-slice": "pass"
+    },
+    "correct": {
+      "bug-45": "pass",
+      "keep-40": "pass",
+      "zero": "pass",
+      "round-up-1": "pass",
+      "round-up-41": "pass",
+      "keep-slice": "pass"
+    },
+    "wrong-round": {
+      "bug-45": "pass",
+      "keep-40": "pass",
+      "zero": "pass",
+      "round-up-1": "fail",
+      "round-up-41": "fail",
+      "keep-slice": "pass"
+    },
+    "wrong-zero": {
+      "bug-45": "pass",
+      "keep-40": "pass",
+      "zero": "fail",
+      "round-up-1": "pass",
+      "round-up-41": "pass",
+      "keep-slice": "pass"
+    },
+    "wrong-plus-one": {
+      "bug-45": "pass",
+      "keep-40": "fail",
+      "zero": "fail",
+      "round-up-1": "pass",
+      "round-up-41": "pass",
+      "keep-slice": "pass"
+    },
+    "wrong-slice": {
+      "bug-45": "pass",
+      "keep-40": "pass",
+      "zero": "pass",
+      "round-up-1": "pass",
+      "round-up-41": "pass",
+      "keep-slice": "fail"
+    }
+  },
+  "scope": {
+    "must_allow": [
+      "src/pagination.js"
+    ],
+    "must_protect": []
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

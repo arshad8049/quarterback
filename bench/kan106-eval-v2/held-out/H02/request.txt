@@ -1,0 +1,1 @@
+I need a parseDuration(text) function exported from src/duration.js that turns strings like "1h30m" or "45m" into a number of minutes (so "1h30m" is 90 and "2h" is 120). Only h and m units are allowed. If any other unit shows up, for example "3d", it must throw an Error with exactly the message "Unsupported unit: d".

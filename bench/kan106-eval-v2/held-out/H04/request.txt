@@ -1,0 +1,1 @@
+Please add truncate(text, maxLength) to src/text.js: if the text is longer than maxLength, cut it and end it with "…" so that the whole result, ellipsis included, is exactly maxLength characters; shorter or equal-length text comes back unchanged. Also write node:test tests for it in test/text.test.js covering the short, exact-length and too-long cases.

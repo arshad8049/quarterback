@@ -1,0 +1,1 @@
+There's a bug in pageCount(totalItems, perPage) in src/pagination.js: with 45 items and 10 per page it says 4 pages, but the last 5 items need a fifth page. Fix it so it rounds up (45, 10 -> 5; 40, 10 -> 4), and 0 items should still mean 0 pages. Don't touch pageSlice.

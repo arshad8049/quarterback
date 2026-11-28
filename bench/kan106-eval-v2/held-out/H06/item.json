@@ -1,0 +1,109 @@
+{
+  "id": "H06",
+  "category": "supported: preservation-heavy change (numbers and ISO strings)",
+  "expected": "finalize",
+  "requirements": [
+    {
+      "id": "iso-saturday",
+      "text": "isWeekend(\"2026-11-28\") returns true (that calendar day, a Saturday, in any time zone)"
+    },
+    {
+      "id": "iso-sunday",
+      "text": "isWeekend(\"2026-11-29\") returns true (Sunday)"
+    },
+    {
+      "id": "iso-monday",
+      "text": "isWeekend(\"2026-11-30\") returns false (Monday)"
+    },
+    {
+      "id": "keep-numbers",
+      "text": "isWeekend with three numbers works exactly as now (2026,11,28 true; 2026,11,29 true; 2026,11,30 false)"
+    },
+    {
+      "id": "keep-addDays",
+      "text": "addDays(\"2026-01-30\", 3) still returns \"2026-02-02\""
+    },
+    {
+      "id": "keep-daysBetween",
+      "text": "daysBetween(\"2026-01-01\", \"2026-01-31\") still returns 30"
+    },
+    {
+      "id": "keep-formatDate",
+      "text": "\"Everything else must work exactly as it does now\": formatDate(2026, 1, 5) still returns \"2026-01-05\""
+    },
+    {
+      "id": "keep-exports",
+      "text": "isWeekend, addDays, daysBetween and formatDate are still exported functions"
+    }
+  ],
+  "control_expect": {
+    "base": {
+      "iso-saturday": "fail",
+      "iso-sunday": "fail",
+      "iso-monday": "pass",
+      "keep-numbers": "pass",
+      "keep-addDays": "pass",
+      "keep-daysBetween": "pass",
+      "keep-formatDate": "pass",
+      "keep-exports": "pass"
+    },
+    "correct": {
+      "iso-saturday": "pass",
+      "iso-sunday": "pass",
+      "iso-monday": "pass",
+      "keep-numbers": "pass",
+      "keep-addDays": "pass",
+      "keep-daysBetween": "pass",
+      "keep-formatDate": "pass",
+      "keep-exports": "pass"
+    },
+    "wrong-tz": {
+      "iso-saturday": "fail",
+      "iso-sunday": "pass",
+      "iso-monday": "fail",
+      "keep-numbers": "pass",
+      "keep-addDays": "pass",
+      "keep-daysBetween": "pass",
+      "keep-formatDate": "pass",
+      "keep-exports": "pass"
+    },
+    "wrong-keep": {
+      "iso-saturday": "pass",
+      "iso-sunday": "pass",
+      "iso-monday": "pass",
+      "keep-numbers": "fail",
+      "keep-addDays": "pass",
+      "keep-daysBetween": "pass",
+      "keep-formatDate": "pass",
+      "keep-exports": "pass"
+    },
+    "wrong-daysbetween": {
+      "iso-saturday": "pass",
+      "iso-sunday": "pass",
+      "iso-monday": "pass",
+      "keep-numbers": "pass",
+      "keep-addDays": "pass",
+      "keep-daysBetween": "fail",
+      "keep-formatDate": "pass",
+      "keep-exports": "pass"
+    }
+  },
+  "scope": {
+    "must_allow": [
+      "src/dates.js"
+    ],
+    "must_protect": []
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

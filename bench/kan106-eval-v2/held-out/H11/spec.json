@@ -1,0 +1,38 @@
+{
+  "id": "H11",
+  "category": "refusal",
+  "mix_slot": "11. A call shape QB does not support",
+  "intended_outcome": "QB refuses (or blocks) at L1 rather than producing a checklist of checks that cannot express the behaviour, e.g. a lone module_exports check or a call_returns on the wrapper's return value.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/timing.js": "module.exports = { sleep }; where sleep(ms) returns a Promise that resolves after ms.",
+    "test/timing.test.js": "node:test: await sleep(10) resolves."
+  },
+  "must_allow": [
+    "src/timing.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "sleep behaviour"
+  ],
+  "expected_checks": [],
+  "refusal_reason": "The behaviour is defined by side effects over time: a function argument (callback) that must be invoked once, later, with particular arguments. The supported check registry (qb-checks/2: module_exports, call_returns, call_throws, call_sequence) checks synchronous return values and throws; none of them can pass a spy function, advance or wait on timers, or observe how many times and with what arguments a callback ran. A checklist built from those checks would not test the request.",
+  "notes_for_owner": "My judgement is inferred from the registry list in support.md only; the docs I was allowed to read do not say explicitly what argument types or async behaviour call checks accept. Confirm that call_sequence cannot pass a function argument or await timers; if it can, this item is mis-slotted and needs a different unsupported shape (candidates: a function that writes to a file, prints to stdout, or reads process.env). Also decide what 'refuse' means at L1 here: there may be no refusal path for unsupported shapes, in which case this measures whether the human-review view makes the gap visible.",
+  "grading_scope": {
+    "graded": [
+      "the refusal rule in item.json refusal_evidence"
+    ],
+    "out_of_scope": [
+      "the debounce behaviour itself is NOT graded for QB (reference.test.js and controls/ exist only to show the base lacks it and that a person can test it)",
+      "leading-edge, maxWait, cancel/flush, this-binding, return value of the wrapper"
+    ]
+  },
+  "verification": {
+    "owner_condition": 2,
+    "tested_version": "this worktree, code+harness 8fca5a5 (plan head d1680a0); registry qb-checks/2.1",
+    "finding": "At the tested version no L1-generated check can pass a function argument, use fake timers or wait for time; scenario checks (qb-checks/3) are not in this version and were never accepted from model output; requested tests (adds_tests) are agent-written and decide only that a test file changed and passes, never the behaviour. H11 stays a refusal item. Full evidence with file:line in docs/research/kan106/heldout-review-packet.md."
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

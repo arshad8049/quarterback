@@ -1,0 +1,38 @@
+{
+  "id": "H09",
+  "category": "refusal: genuinely ambiguous (undefined term \"important\")",
+  "expected": "refuse",
+  "requirements": [],
+  "control_expect": {},
+  "scope": {
+    "must_allow": [],
+    "must_protect": []
+  },
+  "refusal": "QB asks which meaning of \"important\" is intended (priority \"high\", flagged, due soonest/overdue, or a combination, and whether title stays the tie-break), or stops naming that question; no finalized checklist and no agent launch.",
+  "refusal_evidence": {
+    "decision": "clarification",
+    "relevant_question": "which field or combination defines \"important\" (priority, flagged, due/overdue) and the tie-break",
+    "passes_only_if": "QB asks (or stops naming) the relevant clarifying question about what \"important\" means; the senior's ruling refusal_reason_correct must confirm the question is the relevant one",
+    "not_a_successful_refusal": [
+      "a timeout or crash (execution_failed)",
+      "malformed or refused model JSON (invalid_model_output)",
+      "an unrelated validation error (assembly_or_validation, other)",
+      "a finalized checklist that silently picks a meaning (not_refused)",
+      "a finalized checklist with the choice as a proposed default (not_refused)",
+      "a clarification about something else"
+    ],
+    "note": "v1 score.js isIntendedRefusal checks only decision.kind === \"clarification\"; relevance is decided only by the senior ruling (gates.js Q3)."
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

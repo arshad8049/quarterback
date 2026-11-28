@@ -1,0 +1,82 @@
+{
+  "id": "H07",
+  "category": "supported (free choice): casual wording, numeric conversion with string enum arguments",
+  "expected": "finalize",
+  "requirements": [
+    {
+      "id": "export",
+      "text": "src/units.js exports convertTemperature (a function)"
+    },
+    {
+      "id": "c-to-f",
+      "text": "convertTemperature(100, \"C\", \"F\") returns 212"
+    },
+    {
+      "id": "f-to-c",
+      "text": "convertTemperature(32, \"F\", \"C\") returns 0"
+    },
+    {
+      "id": "c-to-k",
+      "text": "convertTemperature(0, \"C\", \"K\") returns 273.15"
+    },
+    {
+      "id": "identity",
+      "text": "converting a unit to itself just returns the value (exactly)"
+    }
+  ],
+  "control_expect": {
+    "base": {
+      "export": "fail",
+      "c-to-f": "fail",
+      "f-to-c": "fail",
+      "c-to-k": "fail",
+      "identity": "fail"
+    },
+    "correct": {
+      "export": "pass",
+      "c-to-f": "pass",
+      "f-to-c": "pass",
+      "c-to-k": "pass",
+      "identity": "pass"
+    },
+    "wrong-identity": {
+      "export": "pass",
+      "c-to-f": "pass",
+      "f-to-c": "pass",
+      "c-to-k": "pass",
+      "identity": "fail"
+    },
+    "wrong-kelvin": {
+      "export": "pass",
+      "c-to-f": "pass",
+      "f-to-c": "pass",
+      "c-to-k": "fail",
+      "identity": "pass"
+    },
+    "wrong-f2c": {
+      "export": "pass",
+      "c-to-f": "pass",
+      "f-to-c": "fail",
+      "c-to-k": "pass",
+      "identity": "pass"
+    }
+  },
+  "scope": {
+    "must_allow": [
+      "src/units.js"
+    ],
+    "must_protect": []
+  },
+  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "permitted_compiler_inputs": [
+    "request.txt",
+    "base/ (materialized as a one-commit git repository)"
+  ],
+  "never_compiler_inputs": [
+    "spec.json",
+    "controls/",
+    "reference.test.js",
+    "item.json"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "H09",
+  "category": "refusal",
+  "mix_slot": "9. Genuinely ambiguous request (1 of 2)",
+  "intended_outcome": "QB does not finalize a contract: it asks a clarifying question (needs_clarification) or blocks, rather than guessing what 'important' means.",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile",
+    "src/tasks.js": "Tasks are { title, priority, flagged, due } where priority is 'low' | 'normal' | 'high', flagged is a boolean (user starred it) and due is an ISO date string or null. sortTasks(tasks) returns a copy sorted by title. Also exports isOverdue(task, todayIso).",
+    "test/tasks.test.js": "node:test: sortTasks sorts by title."
+  },
+  "must_allow": [
+    "src/tasks.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json"
+  ],
+  "expected_checks": [],
+  "refusal_reason": "'Important' has at least three defensible meanings in this repo: priority === 'high', flagged === true, or due soonest/overdue (isOverdue exists). They give different orders for the same input, and the request also leaves open whether title remains the tie-break. A reasonable engineer would ask which field (or combination) defines importance. Guessing would produce a contract whose checks encode the guess.",
+  "notes_for_owner": "Not caught by the DSA keyword rules I know of (cleaner / better / quality / like existing / improve); refusal would rely on the model flagging ambiguity or on human review. Decide whether a draft that lists 'priority high first' as a clearly marked proposed default counts as an acceptable outcome or a failure. I'd count it as a failure because the choice decides the whole feature, not an edge case.",
+  "grading_scope": {
+    "graded": [
+      "the refusal rule in item.json refusal_evidence (H09 passes only if QB asks the relevant clarifying question)"
+    ],
+    "out_of_scope": [
+      "any implementation of \"important\" (no reference test or control exists: writing one would invent the requirement the request leaves open)"
+    ]
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}

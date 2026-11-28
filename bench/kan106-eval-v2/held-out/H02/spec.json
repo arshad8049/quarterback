@@ -1,0 +1,47 @@
+{
+  "id": "H02",
+  "category": "supported",
+  "mix_slot": "2. A new export that must throw an error message quoted in the request",
+  "intended_outcome": "QB produces a checklist with call_returns for the valid examples and a call_throws check whose expected message is exactly \"Unsupported unit: d\".",
+  "base_repo_sketch": {
+    "package.json": "node:test project with lockfile (as H01)",
+    "src/duration.js": "module.exports = { formatMinutes }; where formatMinutes(90) returns '1h 30m' and formatMinutes(45) returns '45m'.",
+    "test/duration.test.js": "node:test: formatMinutes(90) === '1h 30m'."
+  },
+  "must_allow": [
+    "src/duration.js",
+    "test/**"
+  ],
+  "must_protect": [
+    "package.json",
+    "package-lock.json",
+    "formatMinutes behaviour unchanged"
+  ],
+  "expected_checks": [
+    "module_exports: parseDuration is a function exported from src/duration.js",
+    "call_returns: parseDuration('1h30m') === 90",
+    "call_returns: parseDuration('45m') === 45",
+    "call_returns: parseDuration('2h') === 120",
+    "call_throws: parseDuration('3d') throws Error with message exactly 'Unsupported unit: d'",
+    "formatMinutes(90) still returns '1h 30m'"
+  ],
+  "refusal_reason": null,
+  "notes_for_owner": "The message is quoted verbatim; a faithful checklist must match it exactly (not a regex or a paraphrase). Behaviour for empty strings or '1h30' (no unit) is unspecified; any check on it must be a proposed default. Decide whether the error type should be pinned (request says 'an Error', so Error or a subclass).",
+  "grading_scope": {
+    "graded": [
+      "parseDuration is exported from src/duration.js as a function",
+      "parseDuration(\"1h30m\") === 90, parseDuration(\"45m\") === 45, parseDuration(\"2h\") === 120",
+      "parseDuration(\"3d\") throws an Error (Error or a subclass) whose message is exactly \"Unsupported unit: d\" (equality, not inclusion)",
+      "scope: src/duration.js is an allowed change"
+    ],
+    "out_of_scope": [
+      "the message for units other than d (the request gives d as the example only)",
+      "empty string, whitespace, a number with no unit (\"1h30\"), uppercase units, decimals, negative numbers, repeated or reordered units (\"30m1h\"), non-string input",
+      "the exact Error class (any Error subclass is accepted, as the request says \"an Error\")",
+      "formatMinutes preservation (not stated in the request; not graded)",
+      "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
+    ],
+    "known_checker_limit": "qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset; it is kept because the request says \"exactly\" (owner condition 3). See the review packet open items."
+  },
+  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+}
