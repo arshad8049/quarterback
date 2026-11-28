@@ -21,6 +21,8 @@
  *   operational one over the planned denominator (`analysis.primary`), the completed-pairs result is the corroborating
  *   check (`analysis.corroborating`), and `analysis.claim` applies the claim rule. A manifest without the plan gets the
  *   qb-report/1 it always got. `endpointsOf()` reads either schema from its serialized JSON without reinterpreting it.
+ * - KAN-44 10894: with an approved sample plan, the actual coverage is checked (`analysis.coverage`); a reviewer's
+ *   `coverage-signoff.json` in the experiment directory is read when present. Unverified coverage is `coverage_not_verified`.
  * - Output is a pure function of the stored files: no clock, stable ordering, so the same
  *   experiment always gives byte-identical output. (Re-running agents is NOT reproducible.)
  * - The old bench/results/*.json files are shown only with --legacy, per file, labelled
@@ -208,7 +210,12 @@ function reportData(expDir, { allowMixed = false } = {}) {
     rows,
   };
   // QB-30: the predeclared analysis — task as the unit, cluster bootstrap, strata, attrition next to completion
-  data.analysis = analyze(data, m);
+  // KAN-44 10894: a reviewer's coverage sign-off, when there is one, is coverage-signoff.json in the experiment directory.
+  // An unreadable file is passed on as an invalid sign-off, so coverage fails closed instead of the report stopping.
+  const sf = path.join(expDir, 'coverage-signoff.json');
+  let coverage_signoff;
+  if (m.analysis_plan && fs.existsSync(sf)) { try { coverage_signoff = JSON.parse(fs.readFileSync(sf, 'utf8')); } catch { coverage_signoff = null; } }
+  data.analysis = analyze(data, m, { coverage_signoff });
   return data;
 }
 
@@ -271,7 +278,14 @@ function lines(d, md) {
     const repos = g.repositories === null ? 'repository unknown'
       : `${plural(g.distinct_repositories, 'distinct repository', 'distinct repositories')}${g.repositories.length ? ` (${g.repositories.join(', ')})` : ''}${g.repository_unknown_tasks.length ? `; repository unknown for ${g.repository_unknown_tasks.join(', ')}` : ''}`;
     L.push(`Completed-pairs guard (KAN-44 10885; minimum reporting guard only, not a sample-size rule): ${plural(g.distinct_tasks, 'distinct task', 'distinct tasks')} with a completed pair${g.completed_pairs === null ? '' : ` (${plural(g.completed_pairs, 'completed pair', 'completed pairs')})`}, ${repos}; ${g.met ? 'met' : `not met (needs ${g.min_distinct_tasks} distinct tasks; repetitions of one task do not count)`}.`);
-    const ELIG = { sample_plan_not_approved: `sample_plan_not_approved: ${an.sample_plan ? an.sample_plan.detail : 'no approved sample plan'}; no independently reviewed, prospectively frozen sample plan specifies task/repository coverage and a sample-size justification` };
+    const cv = an.coverage;
+    const ELIG = { sample_plan_not_approved: `sample_plan_not_approved: ${an.sample_plan ? an.sample_plan.detail : 'no approved sample plan'}; no independently reviewed, prospectively frozen sample plan specifies task/repository coverage and a sample-size justification`,
+      coverage_not_verified: `coverage_not_verified: ${cv && cv.detail.length ? cv.detail.join('; ') : 'coverage not verified'}` };
+    if (cv) {
+      // KAN-44 10894: the coverage check, and the two hashes a reviewer's sign-off must name.
+      L.push(`Coverage (KAN-44 10894): ${cv.verified ? `verified by ${cv.method === 'reviewer_signoff' ? `reviewer sign-off (${cv.signoff.reviewed_by}, ${cv.signoff.review_ref}, ${cv.signoff.signed_at})` : 'the plan\'s task_repository_coverage'}` : `not verified (coverage_not_verified: ${cv.detail.join('; ')})`}. Sample plan sha256: ${cv.sample_plan_sha256 || 'none'}; analysis sha256: ${cv.analysis_sha256} (a coverage-signoff.json must name both).`);
+      L.push('Independent review: a human assertion, not verified by code; requires review.');
+    }
     L.push(`Broad claim allowed: ${c.broad_claim_allowed ? 'yes' : 'no'}${c.broad_claim_blocked_by.length ? ` (${c.broad_claim_blocked_by.map((r) => ELIG[r] || r).join('; ')})` : ''}.`);
     L.push(`Cross-repository claim: ${c.cross_repository_claim_allowed ? 'not blocked by repository clustering' : `none (${c.cross_repository_blocked_by.join(', ')})`}.`);
     L.push(`Claim (${c.rule} rule): ${c.statement}${c.reasons.length ? ` Reasons: ${c.reasons.map((r) => REASON[r] || r).join('; ')}.` : ''}${c.harm.length ? ` Reported as harm: ${c.harm.join(', ')}.` : ''}`);

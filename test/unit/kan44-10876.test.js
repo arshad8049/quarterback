@@ -201,8 +201,8 @@ describe('KAN-44 10876: the claim rule', () => {
   const claim = (primary, corroborating) => stats.claimFor({ primary, corroborating });
   const W = stats.CLAIM_WORDING;
 
-  test('both intervals exclude 0 in the positive direction: broad improvement only with an approved sample plan (KAN-44 10885)', () => {
-    const c = stats.claimFor({ primary: ci(0.1, 0.5), corroborating: ci(0.05, 0.4), sample_plan: { approved: true } });
+  test('both intervals exclude 0 in the positive direction: broad improvement only with an approved sample plan (KAN-44 10885) and verified coverage (KAN-44 10894)', () => {
+    const c = stats.claimFor({ primary: ci(0.1, 0.5), corroborating: ci(0.05, 0.4), sample_plan: { approved: true }, coverage: { verified: true } });
     assert.deepEqual([c.verdict, c.reasons, c.scoped_operational_observation], ['broad_improvement', [], false]);
     assert.ok(c.statement.startsWith(W.broad));
     assert.equal(c.rule, 'KAN-44 10876');

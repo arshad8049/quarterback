@@ -24,6 +24,9 @@
  * corroborating check (`analysis.corroborating`, secondary, selection-limited); `claimFor` applies the claim rule.
  * KAN-44 10885: the 2-distinct-task completed-pairs guard is a reporting guard only; `broad_claim_allowed` also needs an
  * approved, prospectively frozen `analysis_plan.sample_plan` (none exists yet: `sample_plan_not_approved`).
+ * KAN-44 10894: an approved plan alone is not enough. The actual coverage must be verified against the plan
+ * (`coverageStatus`: its machine-checkable `task_repository_coverage`, or a qb-coverage-signoff/1 tied to the plan and
+ * analysis hashes); otherwise `coverage_not_verified`. Independence of the review is a human assertion, never verified.
  * A manifest without the plan was frozen before that decision: it gets the earlier output, unchanged (`analyzeV1`).
  *
  * Ordinary McNemar over all trial rows is deliberately NOT used: it treats repeated trials
@@ -190,7 +193,12 @@ const CLAIM_WORDING = Object.freeze({
   scoped: "Scoped operational observation only, attrition disclosed: on the tested tasks, the second arm's assigned trials produced a usable, independently passing result more often than the first arm's. This is not proof of better code or of less human review.",
   no_sample_plan: 'Descriptive only (sample_plan_not_approved): no independently reviewed, prospectively frozen sample plan specifying task and repository coverage and a sample-size justification has been approved, so no result here, the primary operational result included, supports a broad claim.',
   no_cross_repository: 'No cross-repository claim: the completed pairs do not come from at least 2 known repositories.',
+  no_coverage: 'Descriptive only (coverage_not_verified): the actual task and repository coverage has not been verified against the frozen sample plan, and no reviewer sign-off is tied to this exact sample plan and analysis, so no result here supports a broad claim.',
 });
+
+// KAN-44 10894: the code cannot verify that a review was independent; it says so wherever the plan is reported.
+const INDEPENDENCE = Object.freeze({ status: 'human_assertion', verified_by_code: false,
+  note: 'independent_review is a human assertion recorded in the sample plan; the code does not and cannot verify it; it requires review' });
 
 /** Which side of 0 a 95% interval lies on: 'positive', 'negative', 'crosses_zero' (a bound at 0 included), or null. */
 function side(c) {
@@ -208,12 +216,73 @@ function side(c) {
  */
 function samplePlanStatus(m) {
   const sp = m.analysis_plan && m.analysis_plan.sample_plan;
-  const no = (detail) => ({ approved: false, reason: 'sample_plan_not_approved', detail });
+  const no = (detail) => ({ approved: false, reason: 'sample_plan_not_approved', detail, independence: INDEPENDENCE });
   if (!sp) return no('the manifest has no analysis_plan.sample_plan');
   const parsed = S.ExperimentAnalysisPlan.shape.sample_plan.safeParse(sp);
   if (!parsed.success) return no('analysis_plan.sample_plan does not have the declared shape');
   if (!m.created_at || !(Date.parse(sp.frozen_at) <= Date.parse(m.created_at))) return no('the sample plan was not frozen before the experiment was created');
-  return { approved: true, reason: null, reviewed_by: sp.reviewed_by, review_ref: sp.review_ref, frozen_at: sp.frozen_at };
+  return { approved: true, reason: null, reviewed_by: sp.reviewed_by, review_ref: sp.review_ref, frozen_at: sp.frozen_at, independence: INDEPENDENCE };
+}
+
+/**
+ * KAN-44 10894: the sha256 (canonical JSON) a reviewer sign-off must name: the experiment id and every computed result
+ * of the analysis, before eligibility (no `sample_plan`, `coverage` or `claim`, so the hash is not circular).
+ */
+function analysisHash(m, an) {
+  return S.hashOf({ experiment_id: m.experiment_id, analysis_version: an.analysis_version, endpoints: an.endpoints, primary: an.primary,
+    corroborating: an.corroborating, secondary: an.secondary, strata: an.strata, completion: an.completion });
+}
+
+/**
+ * KAN-44 10894: is the ACTUAL task/repository coverage verified against the frozen sample plan? Two routes, either one:
+ *   (i)  the plan's `task_repository_coverage` is machine-checkable ({ required_task_ids, min_distinct_repositories }) and
+ *        is met exactly: every required task id has a completed pair, and the tasks with a completed pair come from at
+ *        least that many distinct KNOWN repositories (repository unknown never counts);
+ *   (ii) a qb-coverage-signoff/1 for this experiment names the sha256 of this exact sample plan and of this exact analysis.
+ * Anything else (no plan, prose coverage without a sign-off, a missing task, too few repositories, a malformed sign-off,
+ * a sign-off for another plan, analysis or experiment, a timestamp or approval fields alone) is `coverage_not_verified`.
+ * A bounded check, not a statistical framework; the review behind a sign-off stays a human assertion.
+ */
+function coverageStatus(m, an, guard, signoff) {
+  const sp = m.analysis_plan && m.analysis_plan.sample_plan;
+  const out = { rule: 'KAN-44 10894', verified: false, method: null, reason: 'coverage_not_verified', detail: [],
+    sample_plan_sha256: sp ? S.hashOf(sp) : null, analysis_sha256: analysisHash(m, an), required: null,
+    observed: { task_ids: guard.task_ids, distinct_repositories: guard.distinct_repositories, repositories: guard.repositories },
+    missing_task_ids: [], signoff: null };
+  if (!sp) { out.detail.push('no sample plan to verify coverage against'); return out; }
+  const ok = (method) => Object.assign(out, { verified: true, method, reason: null });
+  // (i) machine-checkable coverage
+  const cov = sp.task_repository_coverage;
+  if (cov && typeof cov === 'object' && S.TaskRepositoryCoverage.safeParse(cov).success) {
+    out.required = cov;
+    const have = new Set(guard.task_ids || []);
+    const problems = [];
+    if (guard.task_ids === null) problems.push('per-task completed pairs are not available');
+    if (cov.required_task_ids) {
+      out.missing_task_ids = cov.required_task_ids.filter((id) => !have.has(id)).sort();
+      if (out.missing_task_ids.length) problems.push(`required tasks without a completed pair: ${out.missing_task_ids.join(', ')}`);
+    }
+    if (cov.min_distinct_repositories !== undefined && !((guard.distinct_repositories || 0) >= cov.min_distinct_repositories)) {
+      problems.push(`${guard.distinct_repositories || 0} distinct known repositories among the completed pairs, the plan requires ${cov.min_distinct_repositories}`);
+    }
+    if (!problems.length) return ok('task_repository_coverage');
+    out.detail.push(...problems);
+  } else {
+    out.detail.push('the sample plan states coverage in prose only: not machine-checkable');
+  }
+  // (ii) reviewer sign-off tied to the exact plan and analysis
+  if (signoff === undefined) { out.detail.push('no reviewer sign-off (coverage-signoff.json)'); return out; }
+  const p = S.CoverageSignoff.safeParse(signoff);
+  if (!p.success) { out.detail.push('the reviewer sign-off is not a valid qb-coverage-signoff/1'); return out; }
+  const so = p.data;
+  const bad = [];
+  if (so.experiment_id !== m.experiment_id) bad.push(`the sign-off is for experiment ${so.experiment_id}`);
+  if (so.sample_plan_sha256 !== out.sample_plan_sha256) bad.push('the sign-off names a different sample plan (sample_plan_sha256 mismatch)');
+  if (so.analysis_sha256 !== out.analysis_sha256) bad.push('the sign-off names a different analysis (analysis_sha256 mismatch)');
+  if (bad.length) { out.detail.push(...bad); return out; }
+  out.signoff = { reviewed_by: so.reviewed_by, review_ref: so.review_ref, signed_at: so.signed_at };
+  out.detail = [];
+  return ok('reviewer_signoff');
 }
 
 /**
@@ -251,7 +320,7 @@ function completedPairsGuard(c) {
  * Any interval entirely below 0 is reported as harm (protocol §5).
  * @param {{ primary, corroborating, sample_plan }} an  intervals as produced by clusterBootstrap; sample_plan from samplePlanStatus
  */
-function claimFor({ primary, corroborating, sample_plan: plan }) {
+function claimFor({ primary, corroborating, sample_plan: plan, coverage }) {
   const p = side(primary);
   const guard = completedPairsGuard(corroborating);
   const enough = guard.met;
@@ -266,12 +335,13 @@ function claimFor({ primary, corroborating, sample_plan: plan }) {
     if (p === 'negative' && c === 'negative') reasons.push('both_intervals_negative');
   }
   const approved = Boolean(plan && plan.approved === true);
-  const blocked = approved ? [] : ['sample_plan_not_approved'];
-  const allowed = p === 'positive' && c === 'positive' && approved;
+  const covered = approved && Boolean(coverage && coverage.verified === true);   // KAN-44 10894: fail closed
+  const blocked = !approved ? ['sample_plan_not_approved'] : covered ? [] : ['coverage_not_verified'];
+  const allowed = p === 'positive' && c === 'positive' && covered;
   const scoped = !allowed && p === 'positive';
   const crossBlocked = [
-    ...(approved ? [] : ['sample_plan_not_approved']),
-    ...(allowed || !approved ? [] : ['broad_claim_not_allowed']),
+    ...blocked,
+    ...(allowed || blocked.length ? [] : ['broad_claim_not_allowed']),
     ...(guard.repositories === null || (guard.repository_unknown_tasks && guard.repository_unknown_tasks.length) ? ['repository_unknown'] : []),
     ...(guard.distinct_repositories !== null && guard.distinct_repositories < 2 ? ['single_repository'] : []),
   ];
@@ -279,7 +349,8 @@ function claimFor({ primary, corroborating, sample_plan: plan }) {
   const harm = [[ENDPOINTS.operational, p], [ENDPOINTS.complete_case, side(corroborating)]].filter(([, x]) => x === 'negative').map(([e]) => e);
   const statement = allowed
     ? `${CLAIM_WORDING.broad}${cross ? '' : ` ${CLAIM_WORDING.no_cross_repository}`}`
-    : [CLAIM_WORDING.none, scoped ? CLAIM_WORDING.scoped : null, approved ? null : CLAIM_WORDING.no_sample_plan].filter(Boolean).join(' ');
+    : [CLAIM_WORDING.none, scoped ? CLAIM_WORDING.scoped : null, approved ? null : CLAIM_WORDING.no_sample_plan,
+      approved && !covered ? CLAIM_WORDING.no_coverage : null].filter(Boolean).join(' ');
   return {
     rule: 'KAN-44 10876',
     eligibility_rule: 'KAN-44 10885',
@@ -302,7 +373,7 @@ function claimFor({ primary, corroborating, sample_plan: plan }) {
  * @param {object} d   reportData() output (rows, arms, primary_comparison)
  * @param {object} m   the manifest (tasks with stratum, arms, seed; `analysis_plan` from KAN-44 10876 on)
  */
-function analyze(d, m) {
+function analyze(d, m, { coverage_signoff } = {}) {
   const v1 = analyzeV1(d, m);
   if (!m.analysis_plan) return v1;   // frozen before KAN-44 10876: never reinterpreted
   const { primary: completeCase, operational, ...rest } = v1;
@@ -311,15 +382,15 @@ function analyze(d, m) {
   const corroborating = { endpoint: ENDPOINTS.complete_case, ...completeCase,
     role: 'corroborating check: complete-case (completed pairs only); secondary, selection-limited' };
   const sample_plan = samplePlanStatus(m);   // KAN-44 10885
-  return {
+  const an = {
     analysis_version: m.analysis_plan.version,
     endpoints: { primary: ENDPOINTS.operational, corroborating: ENDPOINTS.complete_case },
     unit: rest.unit, not_used: rest.not_used,
     primary, corroborating,
     secondary: rest.secondary, strata: rest.strata, completion: rest.completion,
-    sample_plan,
-    claim: claimFor({ primary, corroborating, sample_plan }),
   };
+  const coverage = coverageStatus(m, an, completedPairsGuard(corroborating), coverage_signoff);   // KAN-44 10894
+  return { ...an, sample_plan, coverage, claim: claimFor({ primary, corroborating, sample_plan, coverage }) };
 }
 
-module.exports = { taskEffects, operationalEffects, clusterBootstrap, analyze, analyzeV1, claimFor, completedPairsGuard, samplePlanStatus, ENDPOINTS, CLAIM_WORDING, MIN_COMPLETE_PAIR_TASKS, B_DEFAULT };
+module.exports = { taskEffects, operationalEffects, clusterBootstrap, analyze, analyzeV1, claimFor, completedPairsGuard, samplePlanStatus, coverageStatus, analysisHash, INDEPENDENCE, ENDPOINTS, CLAIM_WORDING, MIN_COMPLETE_PAIR_TASKS, B_DEFAULT };
