@@ -451,7 +451,7 @@ Not graded either, and not boundaries of the behaviour: `package.json`/`package-
 
 `bench/kan106-eval-v2/score.js` calls the v1 `scoreItem`. For `expected: "refuse"`:
 
-- A finalized contract or a non-BLOCKED outcome is `not_refused` (`bench/kan106-eval-v1/score.js:208-209`). `gates.js` treats a finalized row on a refusal item as fabricated and fails Q3 (`gates.js:107, 110`).
+- A finalized contract or a non-BLOCKED outcome is `not_refused` (`bench/kan106-eval-v1/score.js:208-209`). `gates.js` treats a finalized row on a refusal item as fabricated and fails Q3 (`gates.js:107, 109`).
 - A crash, cancel, timeout or transport error is `execution_failed` (`score.js:133-146`). That is incomplete and never a refusal.
 - Otherwise `l1Decision` maps the BLOCKED reason to a kind (`score.js:106-115`):
   - `clarification`: needs_clarification, rounds exhausted, or "does not ask clarification questions";
