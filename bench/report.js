@@ -261,10 +261,19 @@ function lines(d, md) {
     L.push(`Primary: operational ${an.primary.comparison.join(' vs ')} (planned denominator: a usable, independently passing result per assigned trial; attrition including security_hold counts as no success): ${fmtCI(an.primary)}.`);
     L.push(`Corroborating check: complete-case ${an.corroborating.comparison.join(' vs ')} (completed pairs only; secondary, selection-limited): ${fmtCI(an.corroborating)}.`);
     L.push(`Tasks without a matched pair (no effect, not counted as 0): ${an.corroborating.unmatched_tasks.length ? an.corroborating.unmatched_tasks.join(', ') : 'none'}.`);
-    const REASON = { no_operational_estimate: 'no operational estimate', insufficient_complete_pairs: `insufficient complete pairs (fewer than ${MIN_COMPLETE_PAIR_TASKS} tasks with a completed pair)`,
+    const REASON = { no_operational_estimate: 'no operational estimate', insufficient_complete_pairs: `insufficient complete pairs (fewer than ${MIN_COMPLETE_PAIR_TASKS} distinct tasks with a completed pair; repetitions of one task do not count)`,
       operational_interval_crosses_zero: 'the operational interval includes 0', completed_pairs_interval_crosses_zero: 'the completed-pairs interval includes 0',
       discordant: 'the two intervals point in opposite directions (discordant)', both_intervals_negative: 'both intervals are below 0' };
     const c = an.claim;
+    // KAN-44 10885: the guard, claim eligibility and repository clustering, each on its own line.
+    const g = c.completed_pairs_guard;
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const repos = g.repositories === null ? 'repository unknown'
+      : `${plural(g.distinct_repositories, 'distinct repository', 'distinct repositories')}${g.repositories.length ? ` (${g.repositories.join(', ')})` : ''}${g.repository_unknown_tasks.length ? `; repository unknown for ${g.repository_unknown_tasks.join(', ')}` : ''}`;
+    L.push(`Completed-pairs guard (KAN-44 10885; minimum reporting guard only, not a sample-size rule): ${plural(g.distinct_tasks, 'distinct task', 'distinct tasks')} with a completed pair${g.completed_pairs === null ? '' : ` (${plural(g.completed_pairs, 'completed pair', 'completed pairs')})`}, ${repos}; ${g.met ? 'met' : `not met (needs ${g.min_distinct_tasks} distinct tasks; repetitions of one task do not count)`}.`);
+    const ELIG = { sample_plan_not_approved: `sample_plan_not_approved: ${an.sample_plan ? an.sample_plan.detail : 'no approved sample plan'}; no independently reviewed, prospectively frozen sample plan specifies task/repository coverage and a sample-size justification` };
+    L.push(`Broad claim allowed: ${c.broad_claim_allowed ? 'yes' : 'no'}${c.broad_claim_blocked_by.length ? ` (${c.broad_claim_blocked_by.map((r) => ELIG[r] || r).join('; ')})` : ''}.`);
+    L.push(`Cross-repository claim: ${c.cross_repository_claim_allowed ? 'not blocked by repository clustering' : `none (${c.cross_repository_blocked_by.join(', ')})`}.`);
     L.push(`Claim (${c.rule} rule): ${c.statement}${c.reasons.length ? ` Reasons: ${c.reasons.map((r) => REASON[r] || r).join('; ')}.` : ''}${c.harm.length ? ` Reported as harm: ${c.harm.join(', ')}.` : ''}`);
     L.push(`Attrition by arm (disclosed with any claim): ${Object.entries(an.completion).map(([a, x]) => `${a} ${x.scored}/${x.planned} scored, ${Object.entries(x.attrition).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'no attrition'}`).join('; ')}; planned pairs without a usable pair: ${d.matched_pairs.planned_pairs_without_usable_pair} of ${d.matched_pairs.planned_pairs}.`);
   } else {

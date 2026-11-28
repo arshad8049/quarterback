@@ -22,6 +22,8 @@
  * KAN-44 10876: for an experiment whose manifest carries `analysis_plan` (qb-analysis/2, every experiment created from
  * now on), the operational result is the PRIMARY endpoint (`analysis.primary`) and the completed-pairs result is the
  * corroborating check (`analysis.corroborating`, secondary, selection-limited); `claimFor` applies the claim rule.
+ * KAN-44 10885: the 2-distinct-task completed-pairs guard is a reporting guard only; `broad_claim_allowed` also needs an
+ * approved, prospectively frozen `analysis_plan.sample_plan` (none exists yet: `sample_plan_not_approved`).
  * A manifest without the plan was frozen before that decision: it gets the earlier output, unchanged (`analyzeV1`).
  *
  * Ordinary McNemar over all trial rows is deliberately NOT used: it treats repeated trials
@@ -173,15 +175,21 @@ function analyzeV1(d, m) {
 
 const ENDPOINTS = Object.freeze({ operational: S.ANALYSIS_PLAN.primary_endpoint, complete_case: S.ANALYSIS_PLAN.corroborating_endpoint });
 
-// KAN-44 10876: fewer tasks with a completed pair than this is "insufficient complete pairs". With a single task the
-// bootstrap interval collapses to one point, which would "exclude 0" without any evidence of spread.
+// KAN-44 10876 / 10885: fewer DISTINCT tasks with a completed pair than this is "insufficient complete pairs". With a
+// single task the bootstrap interval collapses to one point, which would "exclude 0" without any evidence of spread.
+// Two repetitions of one task do not meet it. This is a minimum reporting/degeneracy guard ONLY (KAN-44 10885): it is not
+// a sample-size rule for a broad claim and not proof that the intervals are reliable. Claim eligibility is separate and
+// needs an approved sample plan (samplePlanStatus). No larger number is chosen here, and nothing runs more tasks.
 const MIN_COMPLETE_PAIR_TASKS = 2;
+const UNKNOWN_REPOSITORY = 'unknown';   // what analyzeV1 records for a manifest task without a stratum
 
 // The claim wording, frozen in docs/bench/protocol.md §5 (a test checks the protocol carries these exact strings).
 const CLAIM_WORDING = Object.freeze({
   broad: 'Broad improvement claim supported: the primary operational result and the corroborating completed-pairs check both exclude 0 in the positive direction. Bounded to the tested task distribution and strata.',
   none: 'No broad improvement claim.',
   scoped: "Scoped operational observation only, attrition disclosed: on the tested tasks, the second arm's assigned trials produced a usable, independently passing result more often than the first arm's. This is not proof of better code or of less human review.",
+  no_sample_plan: 'Descriptive only (sample_plan_not_approved): no independently reviewed, prospectively frozen sample plan specifying task and repository coverage and a sample-size justification has been approved, so no result here, the primary operational result included, supports a broad claim.',
+  no_cross_repository: 'No cross-repository claim: the completed pairs do not come from at least 2 known repositories.',
 });
 
 /** Which side of 0 a 95% interval lies on: 'positive', 'negative', 'crosses_zero' (a bound at 0 included), or null. */
@@ -193,15 +201,60 @@ function side(c) {
 }
 
 /**
- * KAN-44 10876 claim rule. A broad improvement claim needs BOTH the primary (operational) and the corroborating
- * (completed-pairs) 95% intervals to exclude 0 in the positive direction, with enough complete pairs. Otherwise there
- * is no broad claim, with the reasons. A positive operational interval alone is only a scoped operational observation.
- * Any interval entirely below 0 is reported as harm (protocol §5).
- * @param {{ primary, corroborating }} an  intervals as produced by clusterBootstrap
+ * KAN-44 10885: is the manifest's sample plan approved? Approved only when `analysis_plan.sample_plan` is present, has the
+ * declared shape (frozen, independently reviewed, reviewer and review reference, coverage, justification) and was frozen
+ * no later than the manifest's created_at (prospective). Anything else is `sample_plan_not_approved`. No manifest so far
+ * has one. The code cannot judge the review itself; it only refuses to treat a missing or late plan as approval.
  */
-function claimFor({ primary, corroborating }) {
+function samplePlanStatus(m) {
+  const sp = m.analysis_plan && m.analysis_plan.sample_plan;
+  const no = (detail) => ({ approved: false, reason: 'sample_plan_not_approved', detail });
+  if (!sp) return no('the manifest has no analysis_plan.sample_plan');
+  const parsed = S.ExperimentAnalysisPlan.shape.sample_plan.safeParse(sp);
+  if (!parsed.success) return no('analysis_plan.sample_plan does not have the declared shape');
+  if (!m.created_at || !(Date.parse(sp.frozen_at) <= Date.parse(m.created_at))) return no('the sample plan was not frozen before the experiment was created');
+  return { approved: true, reason: null, reviewed_by: sp.reviewed_by, review_ref: sp.review_ref, frozen_at: sp.frozen_at };
+}
+
+/**
+ * KAN-44 10885: the completed-pairs guard, counted by DISTINCT task id among tasks with at least one completed pair, with
+ * the distinct repositories they come from. A task without a repository is listed as repository unknown, never guessed.
+ * Without per-task rows (an interval passed on its own), the count falls back to n_tasks and repositories are unknown.
+ */
+function completedPairsGuard(c) {
+  const role = 'minimum reporting/degeneracy guard only (KAN-44 10885): not a sample-size rule for a broad claim, not proof that the intervals are reliable';
+  const base = { rule: 'KAN-44 10885', role, min_distinct_tasks: MIN_COMPLETE_PAIR_TASKS };
+  if (!c || c.estimate === null || c.estimate === undefined) {
+    return { ...base, completed_pairs: 0, distinct_tasks: 0, task_ids: [], distinct_repositories: 0, repositories: [], repository_unknown_tasks: [], met: false };
+  }
+  if (!Array.isArray(c.tasks)) {
+    const n = c.n_tasks || 0;
+    return { ...base, completed_pairs: null, distinct_tasks: n, task_ids: null, distinct_repositories: null, repositories: null, repository_unknown_tasks: null, met: n >= MIN_COMPLETE_PAIR_TASKS };
+  }
+  const withPair = c.tasks.filter((t) => t.effect !== null && t.effect !== undefined);
+  const ids = [...new Set(withPair.map((t) => t.task_id))].sort();
+  const repoOf = new Map(withPair.map((t) => [t.task_id, t.repository]));
+  const known = (r) => typeof r === 'string' && r !== '' && r !== UNKNOWN_REPOSITORY;
+  const repositories = [...new Set(ids.map((id) => repoOf.get(id)).filter(known))].sort();
+  return { ...base, completed_pairs: withPair.reduce((a, t) => a + (t.matched || 0), 0), distinct_tasks: ids.length, task_ids: ids,
+    distinct_repositories: repositories.length, repositories, repository_unknown_tasks: ids.filter((id) => !known(repoOf.get(id))),
+    met: ids.length >= MIN_COMPLETE_PAIR_TASKS };
+}
+
+/**
+ * KAN-44 10876 claim rule, with KAN-44 10885 eligibility. The statistical rule: a broad improvement needs BOTH the primary
+ * (operational) and the corroborating (completed-pairs) 95% intervals to exclude 0 in the positive direction, with the
+ * completed-pairs guard met (`reasons` lists what stands against it). Separately, `broad_claim_allowed` also needs an
+ * approved, prospectively frozen sample plan; without one it is false with `sample_plan_not_approved`, whatever the
+ * intervals. A positive operational interval is then at most a scoped operational observation, and the result is
+ * descriptive only. A cross-repository claim further needs at least 2 known repositories among the completed pairs.
+ * Any interval entirely below 0 is reported as harm (protocol §5).
+ * @param {{ primary, corroborating, sample_plan }} an  intervals as produced by clusterBootstrap; sample_plan from samplePlanStatus
+ */
+function claimFor({ primary, corroborating, sample_plan: plan }) {
   const p = side(primary);
-  const enough = Boolean(corroborating) && corroborating.estimate !== null && (corroborating.n_tasks || 0) >= MIN_COMPLETE_PAIR_TASKS;
+  const guard = completedPairsGuard(corroborating);
+  const enough = guard.met;
   const c = enough ? side(corroborating) : null;
   const reasons = [];
   if (p === null) reasons.push('no_operational_estimate');
@@ -212,16 +265,35 @@ function claimFor({ primary, corroborating }) {
     if ((p === 'positive' && c === 'negative') || (p === 'negative' && c === 'positive')) reasons.push('discordant');
     if (p === 'negative' && c === 'negative') reasons.push('both_intervals_negative');
   }
-  const broad = p === 'positive' && c === 'positive';
-  const scoped = !broad && p === 'positive';
+  const approved = Boolean(plan && plan.approved === true);
+  const blocked = approved ? [] : ['sample_plan_not_approved'];
+  const allowed = p === 'positive' && c === 'positive' && approved;
+  const scoped = !allowed && p === 'positive';
+  const crossBlocked = [
+    ...(approved ? [] : ['sample_plan_not_approved']),
+    ...(allowed || !approved ? [] : ['broad_claim_not_allowed']),
+    ...(guard.repositories === null || (guard.repository_unknown_tasks && guard.repository_unknown_tasks.length) ? ['repository_unknown'] : []),
+    ...(guard.distinct_repositories !== null && guard.distinct_repositories < 2 ? ['single_repository'] : []),
+  ];
+  const cross = allowed && crossBlocked.length === 0;
   const harm = [[ENDPOINTS.operational, p], [ENDPOINTS.complete_case, side(corroborating)]].filter(([, x]) => x === 'negative').map(([e]) => e);
+  const statement = allowed
+    ? `${CLAIM_WORDING.broad}${cross ? '' : ` ${CLAIM_WORDING.no_cross_repository}`}`
+    : [CLAIM_WORDING.none, scoped ? CLAIM_WORDING.scoped : null, approved ? null : CLAIM_WORDING.no_sample_plan].filter(Boolean).join(' ');
   return {
     rule: 'KAN-44 10876',
-    verdict: broad ? 'broad_improvement' : 'no_broad_claim',
+    eligibility_rule: 'KAN-44 10885',
+    verdict: allowed ? 'broad_improvement' : 'no_broad_claim',
     reasons,
+    completed_pairs_guard: guard,
+    broad_claim_allowed: allowed,
+    broad_claim_blocked_by: blocked,
+    cross_repository_claim_allowed: cross,
+    cross_repository_blocked_by: crossBlocked,
     scoped_operational_observation: scoped,
+    descriptive_only: !allowed,
     harm,
-    statement: broad ? CLAIM_WORDING.broad : scoped ? `${CLAIM_WORDING.none} ${CLAIM_WORDING.scoped}` : CLAIM_WORDING.none,
+    statement,
   };
 }
 
@@ -238,14 +310,16 @@ function analyze(d, m) {
     role: 'primary: operational, planned denominator (success = a usable, independently passing result per assigned trial; attrition, security_hold included, counts as no success)' };
   const corroborating = { endpoint: ENDPOINTS.complete_case, ...completeCase,
     role: 'corroborating check: complete-case (completed pairs only); secondary, selection-limited' };
+  const sample_plan = samplePlanStatus(m);   // KAN-44 10885
   return {
     analysis_version: m.analysis_plan.version,
     endpoints: { primary: ENDPOINTS.operational, corroborating: ENDPOINTS.complete_case },
     unit: rest.unit, not_used: rest.not_used,
     primary, corroborating,
     secondary: rest.secondary, strata: rest.strata, completion: rest.completion,
-    claim: claimFor({ primary, corroborating }),
+    sample_plan,
+    claim: claimFor({ primary, corroborating, sample_plan }),
   };
 }
 
-module.exports = { taskEffects, operationalEffects, clusterBootstrap, analyze, analyzeV1, claimFor, ENDPOINTS, CLAIM_WORDING, MIN_COMPLETE_PAIR_TASKS, B_DEFAULT };
+module.exports = { taskEffects, operationalEffects, clusterBootstrap, analyze, analyzeV1, claimFor, completedPairsGuard, samplePlanStatus, ENDPOINTS, CLAIM_WORDING, MIN_COMPLETE_PAIR_TASKS, B_DEFAULT };

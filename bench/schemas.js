@@ -150,6 +150,17 @@ const ExperimentAnalysisPlan = z.object({
   primary_endpoint: z.literal(ANALYSIS_PLAN.primary_endpoint),
   corroborating_endpoint: z.literal(ANALYSIS_PLAN.corroborating_endpoint),
   decided_by: z.literal(ANALYSIS_PLAN.decided_by),
+  // KAN-44 10885: an independently reviewed, prospectively frozen sample plan. Without one (every manifest so far),
+  // broad_claim_allowed stays false with sample_plan_not_approved. The default plan never carries one.
+  sample_plan: z.object({
+    frozen: z.literal(true),
+    frozen_at: Iso,                                   // no later than the manifest's created_at (checked in bench/stats.js)
+    independent_review: z.literal(true),
+    reviewed_by: z.string().min(1),
+    review_ref: z.string().min(1),                    // where the review is recorded (e.g. a Jira comment id)
+    task_repository_coverage: z.string().min(1),
+    sample_size_justification: z.string().min(1),
+  }).strict().optional(),
 }).strict();
 
 const Experiment = z.object({
