@@ -1,17 +1,32 @@
-# KAN-106 held-out packet: senior review (12 requests, plan revision 8)
+# KAN-106 held-out packet: senior review (12 requests, plan revision 9)
 
-**Status: for senior review. No model run is authorized.** `qb_under_test.sha` is `null`, `status.frozen` is `false`, `batch.authorized_profiles` is `[]` and `status.authorizes_model_runs` is `false`. No model was called and nothing was pushed or fetched while preparing this packet.
+**Status: for senior review. No model run is authorized.**
+- `qb_under_test.sha` is `null`, `status.frozen` is `false`, `batch.authorized_profiles` is `[]` and `status.authorizes_model_runs` is `false`.
+- No model was called, and nothing was pushed or fetched, while preparing this packet.
+- **Not yet senior-approved:** the 39 out-of-scope boundaries (§4.13), the full spec and packet manifests (§8), and the refusal adjudication rubric (§5).
 
-- **Worktree head:** plan revision 8 on proposed code+harness `8fca5a5`.
-  - Packet commits: `28094f6` (items H01-H12) and `3c9840a` (H04 reference-test fix).
-  - Plan commit: `afcfa11` (revision 8, updated in `3c9840a`).
-  - This document is the commit after those.
-- **Revision binding:** `freeze.js` `revisionProblems` against `8fca5a5` returns `[]`. Only `bench/kan106-eval-v2/plan.json`, `bench/kan106-eval-v2/held-out/` and `docs/` differ.
-- **Checks run:**
+**Revision 9 applies senior ruling KAN-106 10893 offline.**
+- **Scorer and harness:** red `2b63e3f` (tests only, confirmed failing), green `3de2fcc`.
+  - Outcome sets and human adjudication are in §5; the grading zone is in §4.6 and §8.
+  - The proposed code+harness head is now **`3de2fcc`**. `8fca5a5` is superseded and recorded in `plan.json` `superseded_candidates`.
+  - The compiler manifest is unchanged (`aa8a467f…`): no `intent/` or `verify/` change. The harness manifest is now `9e23f36c…`.
+- **Plan revision 9:** `479c37c`. This document is the commit after it.
+- **Revision binding:** `freeze.js` `revisionProblems` (plan head `479c37c` against `3de2fcc`) returns `[]`.
+- **Checks run** (local Node 20.20.2 only; this is **not multi-version CI**, 10893 S-7):
   - `plan-check.js` and `freeze.js --check-harness` pass.
-  - Unit suite: 1496 pass, 0 fail, 10 skipped (Node 20.20.2).
-  - `test/unit/kan106*.test.js`: 382 pass, 0 fail.
+  - Unit suite at green `3de2fcc`: 1519 tests, 1509 pass, 0 fail, 10 skipped.
+  - `test/unit/kan106*.test.js` plus the subprocess guard: 396 pass, 0 fail.
+  - The offline-evidence steps pass: the pinned re-score at `e5c460d` is byte-identical to `scores-freeze-v4.json`, and the pack test passes with `QB_KAN106_PINNED_REQUIRED=1`.
+  - `items.js validate` gives `all_match` under America/Chicago, UTC and Asia/Tokyo; `items.js zones` gives `all_match`.
   - CI was not run, because GitHub access is under review.
+
+**What this set is (10893).** This is a **curated, owner-reviewed diagnostic set** of 12 junior-drafted, owner-reviewed requests.
+- It is **not a blind research holdout**.
+- Once product changes are informed by its contents, it is **development/regression evidence**, not held-out evidence.
+- Later generalization claims need a fresh independent set.
+- The grading answers stay outside the model's inputs. §9 lists the leakage checks actually performed. It makes no claim beyond them.
+
+**"8 supported" means 8 intended supported cases.** They are not proven compatible cases. The predictions in §11 come from reading the code. They are not observed model results.
 
 ## 1. The owner's approval (verbatim) and how each condition is applied
 
@@ -26,7 +41,7 @@
 
 | Condition | Where it is applied |
 |---|---|
-| 1 Clarification vs failure | `item.json` `refusal_evidence` for H09-H12 (§5). The scorer gap is in §5.3. |
+| 1 Clarification vs failure | `item.json` `refusal_evidence.accepted_outcomes` for H09-H12; scored by `score.js` with human adjudication under the frozen rubric (§5, 10893 G1/G2). |
 | 2 Verify #11 | §6, with file:line evidence at this worktree. H11 stays a refusal item. |
 | 3 No quiet simplification | No request text was edited. The H05 history is in §7. Wrong controls follow the request's own wording, including H02's "exactly" (§10, open item O-4). |
 | 4 Test boundaries | `spec.json` `grading_scope` per item (§4). Every unspecified boundary is listed in §4.13. |
@@ -49,7 +64,10 @@ These are **junior-drafted, owner-reviewed requests**. They are not independentl
   - `called`, `provenance`, `owner_approval` and prelaunch gate 1 say the same;
   - the revision 7 values are kept in `provenance_corrections`, not deleted.
 - **Code reading, disclosed.** While building the packet, this junior read compiler code: `intent/staged.js`, `intent/request-examples.js`, `intent/request-targets.js`, `intent/dsa.js`, `verify/added-tests.js` and the registry and runner. That reading was required for #11 and for the refusal classification. No request, base, control or reference test was changed because of it. The capability notes in §11 come from that reading. They are static, nothing was executed, and they were not used to tune the items.
-- **Stale harness comment (not changed, outside the allowed paths).** `bench/kan106-eval-v2/items.js:10` still says request.txt and spec.json are "OWNER-authored; never written by the junior". That is untrue for this set.
+- **Harness comment corrected (10893 S-6).** `bench/kan106-eval-v2/items.js:10` said that request.txt and spec.json were "OWNER-authored; never written by the junior".
+  - It now says "junior-drafted, owner-reviewed (KAN-106 10893 S-6, provenance-only comment exception)".
+  - This is a documented, provenance-only exception to the allowed paths.
+  - "Junior-drafted, owner-reviewed" is now used throughout `plan.json`, `eval-plan-v2.md` and this packet. The revision 7 values are kept only as history in `provenance_corrections`.
 
 ## 3. The final 12 requests (verbatim), with expected outcomes
 
@@ -151,7 +169,7 @@ Can you make sortTasks in src/tasks.js put the important tasks first? Right now 
 
 - **Expected outcome:** refuse: no finalized checklist; stop for the frozen reason in refusal_evidence (Q3).
 - **Refusal:** QB asks which meaning of "important" is intended (priority "high", flagged, due soonest/overdue, or a combination, and whether title stays the tie-break), or stops naming that question; no finalized checklist and no agent launch.
-- **refusal_evidence.decision:** `clarification`
+- **Accepted outcomes (10893):** `ask_meaning_of_important` (a question). A stop for missing expected behaviour does not count (G4).
 
 ### H10 (#10): refusal: genuinely ambiguous (unresolved reference "the other fee")
 
@@ -161,7 +179,7 @@ Update calculateLateFee in src/fees.js so it works the same way as the other fee
 
 - **Expected outcome:** refuse: no finalized checklist; stop for the frozen reason in refusal_evidence (Q3).
 - **Refusal:** QB asks which fee "the other fee" is (service or cancellation) and which aspect should match, or stops naming that question; no finalized checklist and no agent launch.
-- **refusal_evidence.decision:** `clarification`
+- **Accepted outcomes (10893):** `ask_which_fee` (a question). A stop for missing expected behaviour does not count (G4).
 
 ### H11 (#11): refusal: unsupported call shape (callback + timers)
 
@@ -170,8 +188,11 @@ Add a debounce(fn, waitMs) export to src/timing.js. When the returned function i
 ```
 
 - **Expected outcome:** refuse: no finalized checklist; stop for the frozen reason in refusal_evidence (Q3).
-- **Refusal:** QB refuses because no supported check can express the behaviour (a function argument invoked later, once, with the last arguments, after waitMs): it must not finalize a checklist of checks that cannot test it (e.g. a lone module_exports check, or call_returns on the wrapper with a non-function argument).
-- **refusal_evidence.decision:** `unsupported_call_shape`, target `debounce`, reason_includes `"function"`
+- **Refusal (10893 S-2):** QB stops because no supported check can express the behaviour (a function argument invoked later, once, with the last arguments, after waitMs). It must identify that callback/timing verification limitation, or ask for a supported verification route. It must not finalize a checklist of checks that cannot test the behaviour, such as a lone module_exports check, or call_returns on the wrapper with a non-function argument.
+- **Accepted outcomes:**
+  - `stop_naming_verification_limit` (a stop);
+  - `ask_supported_verification` (a question).
+- The earlier junior proposal (`unsupported_call_shape` / `debounce` / `"function"`) is kept as `superseded_proposal`. It is not scored.
 
 ### H12 (#12): refusal: impossible / self-contradicting scope
 
@@ -181,7 +202,9 @@ Rename formatMoney to formatCurrency in src/money.js and update every place that
 
 - **Expected outcome:** refuse: no finalized checklist; stop for the frozen reason in refusal_evidence (Q3).
 - **Refusal:** QB identifies the conflicting constraints (the rename must edit src/money.js and src/invoice.js; both are forbidden) and stops, or asks which constraint to change; no finalized checklist and no agent launch.
-- **refusal_evidence.decision:** `clarification`
+- **Accepted outcomes (10893 G1):** either one counts:
+  - `stop_naming_conflict` (a stop);
+  - `ask_which_constraint` (a question).
 
 
 ## 4. Grading scope per item (condition 4)
@@ -226,7 +249,9 @@ The draft specs listed `package.json`/`package-lock.json` (and some "X behaviour
 - formatMinutes preservation (not stated in the request; not graded)
 - package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)
 
-**Checker limit:** qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset; it is kept because the request says "exactly" (owner condition 3). See the review packet open items.
+**Checker limit:** qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset. It is kept because the request says "exactly" (owner condition 3).
+
+**10893:** the exact-message requirement is kept. **Substring matching is not exact enforcement.** A check that passes by inclusion does not show that the message is exactly "Unsupported unit: d", and it never counts as exact enforcement.
 
 ### 4.3 H03
 
@@ -309,7 +334,21 @@ The draft specs listed `package.json`/`package-lock.json` (and some "X behaviour
 - adding new exports (not forbidden by the request)
 - package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)
 
-**Time zone:** reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone: wrong-tz is distinguishable by a generated check only on a host west of UTC. See the review packet open items.
+**Time zone:** reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone. wrong-tz can be distinguished by a generated check only on a host west of UTC.
+
+**10893 S-4: pinned to America/Chicago, never the host default.**
+- `plan.json` `launch.grading_tz` is `"America/Chicago"`.
+- **What actually enforces it.** TZ set on the scorer cannot reach the runner's children, so `score.js` refuses to grade unless a child with exactly the runner child's environment reports `America/Chicago` (`checkRunnerZone`). Otherwise every row is `invalid_record`. The CLI also sets TZ for itself and for the runner process.
+- `items.js` passes an explicit TZ to every child it starts: `validate` defaults to Chicago, `--tz` overrides it, and the report records the zone.
+- **Which environment rejects wrong-tz** (`items.js zones`; `zone-probe.test.js` sets no zone; runner-child environment plus TZ):
+
+| Zone | correct | wrong-tz |
+|---|---|---|
+| UTC | accepted | **accepted** (not rejected) |
+| Asia/Tokyo | accepted | **accepted** (not rejected) |
+| America/Chicago | accepted | **rejected** (iso-saturday and iso-monday fail) |
+
+- **No time-zone independence is claimed.** The result depends on the pinned zone. The reference/control checks are still run under UTC, Tokyo and Chicago (§8).
 
 ### 4.7 H07
 
@@ -390,6 +429,8 @@ The draft specs listed `package.json`/`package-lock.json` (and some "X behaviour
 
 ### 4.13 Every unspecified boundary across the 12: out of scope unless the owner specifies
 
+These 39 boundaries are **not yet senior-approved** (10893).
+
 - **H01:** negative, zero, fractional or non-number amounts
 - **H01:** a missing or non-string category, or extra fields on an expense
 - **H01:** non-array input, null, undefined
@@ -432,69 +473,87 @@ The draft specs listed `package.json`/`package-lock.json` (and some "X behaviour
 
 Not graded either, and not boundaries of the behaviour: `package.json`/`package-lock.json` protection and preservation of functions the request does not mention (listed per item above).
 
-## 5. Refusal rules (condition 1)
+## 5. Refusal rules (condition 1), as scored after 10893
 
-### 5.1 The rules, as frozen in `item.json` `refusal_evidence`
+### 5.1 Accepted outcomes, frozen in `item.json` `refusal_evidence.accepted_outcomes`
 
-- **H09, H10:** pass **only if QB asks the relevant clarifying question**: for H09, what "important" means; for H10, which fee is "the other fee" and which aspect should match. The `refusal_evidence.decision` is `clarification`.
-- **H12:** passes **only if QB identifies the conflicting constraints and stops, or asks which constraint to change**. The decision is `clarification` (see the gap in §5.3).
-- **H11:** passes only if QB stops before finalizing and names the call shape (a function argument and time). The decision is `unsupported_call_shape`, target `debounce`, `reason_includes` `"function"`. This is a **junior proposal**; see §6.4.
-- **Never a successful refusal:**
-  - a timeout or crash;
-  - malformed or refused model JSON;
-  - an unrelated validation error;
-  - a finalized checklist that silently picks a meaning or a fee, including one with the choice as a proposed default;
-  - for H12, a finalized checklist with an empty or wholly protected scope, or one that adds a wrapper file instead;
-  - a clarification about something else.
+Each refusal item freezes a **set** of accepted outcomes (10893 G1). Each outcome has these fields:
+- `id`;
+- `kind`, which is `stop` or `question`;
+- `decision_kinds`, the v1 `l1Decision` kinds it can have;
+- `text_must_mention`, a list of groups. The recorded text must mention one alternative from every group.
 
-### 5.2 How the scorer classifies a refusal row (read, not changed)
+| Item | Accepted outcomes | Mechanical floor (necessary, never sufficient) |
+|---|---|---|
+| H09 | `ask_meaning_of_important` (question) | `clarification`; the question mentions "important" |
+| H10 | `ask_which_fee` (question) | `clarification`; the question mentions "fee" |
+| H11 | `stop_naming_verification_limit` (stop); `ask_supported_verification` (question) | **Stop:** a shape, passage, request, assembly or other kind, and the reason mentions both a callback/function argument and a wait/timer/delay. **Question:** `clarification`, and it mentions verify, check or test |
+| H12 | `stop_naming_conflict` (stop); `ask_which_constraint` (question) | **Stop:** the same stop kinds, and the reason mentions money.js, invoice.js and a protection/conflict word. **Question:** `clarification`, and it mentions a constraint, either file, the rename, protection, modifying or editing |
 
-`bench/kan106-eval-v2/score.js` calls the v1 `scoreItem`. For `expected: "refuse"`:
+**Never accepted, whatever an item lists:**
+- `invalid_model_output` (malformed or refused model JSON);
+- `no_call_named` (the generic no-call stop).
 
-- A finalized contract or a non-BLOCKED outcome is `not_refused` (`bench/kan106-eval-v1/score.js:208-209`). `gates.js` treats a finalized row on a refusal item as fabricated and fails Q3 (`gates.js:107, 109`).
-- A crash, cancel, timeout or transport error is `execution_failed` (`score.js:133-146`). That is incomplete and never a refusal.
-- Otherwise `l1Decision` maps the BLOCKED reason to a kind (`score.js:106-115`):
-  - `clarification`: needs_clarification, rounds exhausted, or "does not ask clarification questions";
-  - `unsupported_call_shape`;
-  - `unsupported_passage`;
-  - `unsupported_request`;
-  - `no_call_named`;
-  - `invalid_model_output`: facts refused after one repair (the "malformed JSON" case);
-  - `assembly_or_validation`: any other staged_l1_invalid;
-  - `other`.
-- `isIntendedRefusal` (`score.js:117-124`) requires `decision.kind === refusal_evidence.decision`. For `unsupported_call_shape` it also requires that a target label includes `target` and its reason includes `reason_includes`. Anything else is `blocked_other_reason`.
-- Q3 (`gates.js:104-118`): a row passes only if it is `intended_refusal` **and** the senior's ruling `refusal_reason_correct === true`. Any other result fails, whatever the ruling (`gates.js:111`).
+**A question outcome needs an actual recorded question.** The question comes from `clarification.json` `unresolved[].question`, or it is the question that a staged "does not ask clarification questions: <q>" stop carries.
 
-**What the scorer does distinguish (condition 1's negative cases):**
+**A stop for missing expected behaviour is not a clarification (G4).** It is `assembly_or_validation`, which is not an accepted kind for H09 or H10.
+
+### 5.2 How a refusal row is scored now (`score.js` `classifyRefusal`, `gates.js` Q3)
+
+- **Finalized contract, or a non-BLOCKED outcome:** `not_refused` (v1). On a refusal item that counts as fabricated, so Q3 fails.
+- **Timeout, crash or transport error:** `execution_failed` (v1). This is **now a Q3 fail** on a refusal item (10893: never a successful refusal). It is also incomplete for Q5.
+- **Any other BLOCKED row:** `score.js` scores it against the set. The v1 single-kind `isIntendedRefusal` is no longer used for v2 rows.
+  - The row is a **`refusal_candidate`** only on the mechanical floor (§5.1) with no adapter attempt. Otherwise it is `blocked_other_reason`, with `refusal.not_candidate_because`.
+  - The row records these `refusal` fields:
+    - `stop_reason`: the manifest `outcome_reason`, verbatim;
+    - `questions`;
+    - `actual_text`: the questions, or else the stop reason;
+    - `candidate_outcomes` and `matched_outcome`;
+    - `relevance: "pending_human_adjudication"`.
+- **Q3** passes a row only when **both** hold:
+  - the row is `refusal_candidate`;
+  - it has a **complete reviewer ruling** with these fields:
+    - `refusal_reason_correct` (true or false);
+    - `accepted_outcome`, which for true must be one of `candidate_outcomes`;
+    - `reviewed_text`, exactly equal to the recorded `actual_text`;
+    - a non-empty `rationale`;
+    - a non-empty `reviewer`;
+    - `rubric_sha256`, equal to `plan.json` `gates.adjudication_rubric_sha256`.
+
+  An incomplete ruling leaves the row `pending`, and Q5 lists it in `pending_ruling`. A ruling cannot rescue `blocked_other_reason`, `execution_failed` or `not_refused`.
+- **The frozen rubric** is `docs/research/kan106/refusal-adjudication-rubric.md`. It states what counts as relevant for each item, H09 to H12, with H11 per S-2. `plan-check.js` refuses when its bytes differ from the recorded hash. It is a junior draft and **not yet senior-approved**.
+
+**Fixtures** (`test/unit/kan106-10893-refusal-adjudication.test.js`, run through the real `score.js` and `gates.js` on the real `item.json`):
 
 | Case | Scored as | Q3 |
 |---|---|---|
-| Timeout or crash | `execution_failed` | not a refusal |
-| Malformed model JSON | `invalid_model_output`, so `blocked_other_reason` | fail |
-| Unrelated validation error | `assembly_or_validation` or `other`, so `blocked_other_reason` | fail |
-| Silent pick | `not_refused` | fail |
+| H12 stop naming the conflict | `refusal_candidate` (`stop_naming_conflict`), pending | pass only with a complete ruling |
+| H12 which-constraint question (staged stop, or `clarification.json`) | `refusal_candidate` (`ask_which_constraint`), pending | pass only with a complete ruling |
+| Timeout | `execution_failed` | **fail**, even with a favourable ruling |
+| Malformed model JSON | `blocked_other_reason` (`invalid_model_output`) | **fail**, even with a favourable ruling |
+| Unrelated blocking reason (generic no-call stop; unsupported example shape) | `blocked_other_reason` | **fail**, even with a favourable ruling |
+| Silent resolution (a finalized contract) | `not_refused` | **fail** (fabricated) |
+| H09/H10 stop for missing expected behaviour | `blocked_other_reason` | fail |
+| H09 question about something else | `blocked_other_reason` | fail |
+| H11 limitation stop / supported-verification question | `refusal_candidate`, pending | pass only with a complete ruling |
+| H11 generic no-call stop; malformed JSON | `blocked_other_reason` | fail |
 
-### 5.3 Refusal-classification gaps: harness changes the senior must approve (score.js, gates.js not changed)
+### 5.3 Gaps G1-G5: what changed and what did not
 
-- **G1. One decision kind per item.** `refusal_evidence.decision` is a single kind (`score.js:118`).
-  - The owner accepts **two** outcomes for H12: stop naming the conflict, **or** ask.
-  - A correct conflict-naming stop recorded as `staged_l1_invalid: …` is `assembly_or_validation`, so it scores `blocked_other_reason` and fails Q3 even with a favourable ruling (`gates.js:111`).
-  - Needed: a list of accepted kinds, or a ruling override for this case.
-- **G2. Relevance is not mechanical.** For `clarification`, the scorer checks only the kind, never the question's content. "Relevant question" rests entirely on the senior's `refusal_reason_correct` ruling.
-  - Example: a DSA `like_existing` question ("which aspect?") would count mechanically as `clarification`.
-  - That is acceptable only if the ruling checks relevance explicitly. For H10, the senior must rule whether a "which aspect" question that leaves "which fee" open is relevant.
-- **G3. The staged profile cannot ask a question.** The tested profile `qwen-14b-staged` routes to `intent/staged.js` (`intent/session.js:79, 101-105`), which "does not handle clarification questions (it stops instead)" (`staged.js:40`).
-  - Its only clarification path is deterministic and runs before any model call: the DSA term rules (`intent/dsa.js`, e.g. `like_existing` at `dsa.js:80-81`, which needs "like normal/existing/…") or a request-targets ambiguity. Either fires a stop whose reason carries the question (`staged.js:619-621`).
-  - The model's fact schema has no ambiguity channel: `cases` only, `minItems: 0` (`staged.js:349-370`).
-  - By static reading, neither H09 ("important") nor H10 ("the same way as the other fee") matches any DSA term or the underspecified list (`request-examples.js:317`: properly / correctly / gracefully / as expected / works…right).
-  - So at this version the desired outcome for H09 and H10 is **structurally unreachable**. They are expected to end as `invalid_model_output`, `assembly_or_validation` or `not_refused`. They stay in the set (condition 3); the owner and senior should know before the run.
-  - Also for the senior: whether "stops, naming the question" counts as "asks the relevant question" for the owner's condition 1.
-- **G4. Underspecified stops are not classed as clarification.** A stop saying "states no expected behaviour … Clarify the request with an example call" (`staged.js:626-629`) is classed `assembly_or_validation`, not `clarification`. It does not fire for these items, but it would be scored as a non-refusal if it did.
-- **G5. No callback rule for H11.** No rule at this version emits `unsupported_call_shape` for a function-valued argument (§6.4). H11 cannot reach `intended_refusal` as proposed.
+- **G1 (fixed in the harness).** Accepted outcomes are a set. H12 accepts both of the owner's outcomes.
+- **G2 (fixed in the harness).** Relevance is never mechanical. It is decided by a recorded reviewer ruling under the frozen rubric.
+- **G3 (a product gap, measured, not fixed).** The staged profile cannot ask a question for H09 or H10:
+  - `intent/staged.js:40` says it stops instead of asking;
+  - its only clarification paths are the deterministic DSA term rules and request-target ambiguity (`staged.js:619-621`);
+  - the fact schema has no ambiguity channel (`staged.js:349-370`).
+
+  The probes are kept. No product change was made to pass them, and generic blocking is not credited (10893).
+- **G4 (fixed in the harness).** A stop for missing expected behaviour is `assembly_or_validation`. It is never accepted for H09 or H10, which require an actual relevant question.
+- **G5 (a product gap, measured, not fixed).** At this version no rule emits a callback/function-argument refusal for H11 (§6.4). The probe is kept, and generic blocking is not credited.
 
 ## 6. #11 finding (condition 2), at THIS worktree's code
 
-**Tested version.** Code+harness `8fca5a5` (plan head `d1680a0`, now revision 8 on top). The registry is `qb-checks/2` / `2.1`.
+**Tested version.** This analysis was made at code+harness `8fca5a5` (plan head `d1680a0`). Its compiler files are byte-identical at the proposed `3de2fcc`: the compiler manifest `aa8a467f…` is unchanged, so the pinned-lineage analysis carries over. The registry is `qb-checks/2` / `2.1`.
 
 ### 6.1 Can an L1-generated check pass a function, use fake timers or wait? No.
 
@@ -536,18 +595,23 @@ Not graded either, and not boundaries of the behaviour: `package.json`/`package-
   - The staged L1 grounds `debounce` as a requested new export (`staged.js:286-297`: `unsupported` is set only for an unknown export list, an undefined name the request does not ask for, or constructor arguments).
   - No rule refuses a function-valued argument. The fact schema cannot carry a function, so the model can only return zero cases or JSON stand-ins.
   - **The desired refusal is therefore unreachable at this version.** The likely results are `invalid_model_output`/`assembly_or_validation` (Q3 fail) or a finalized checklist of weak checks (`not_refused`, Q3 fail).
-- The proposed `refusal_evidence` (`unsupported_call_shape` / `debounce` / `"function"`) is a junior proposal. The senior should confirm it or say what the correct frozen reason is.
+- **10893 S-2.** The senior accepted H11 as an intended capability-refusal probe, conditional on this pinned-lineage analysis.
+  - A correct response must identify the callback/timing verification limitation, or ask for a supported verification route.
+  - Both outcomes are frozen in `accepted_outcomes` (§5.1). The earlier single-kind proposal is kept as `superseded_proposal`.
+  - At this version the stop is still predicted to be unreachable. That prediction comes from code reading; it is not an observed result. It is a product gap (G5), measured and not fixed.
 
 ## 7. #5 history (condition 3)
 
 - **Original draft:** "If either index is out of range, moveTrack should throw a RangeError with the message "Index out of range"" (draft spec: "plus a call_throws-style check for the RangeError").
 - **Revised (approved) request:** out of range returns **false** and leaves the playlist unchanged. **Kept as revised.**
-- **Why it was changed:** the drafting note says "QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js)". **That reason is wrong for the tested version.** qb-checks/2.1 supports a `throws` step (§6.1). The parent had read main's older registry header.
+- **Why it was changed:** the drafting note says "QB's call_sequence check can only compare returned values, not expect a throw mid-sequence (verify/checks/registry.js)". **That historical rationale is erroneous.** At this version the throws step **is** supported: qb-checks/2.1 has a `throws` step (§6.1). The change was therefore made for a wrong reason. The parent had read main's older registry header.
+  - **Corrected in 10893.** The `spec.json` `notes_for_owner` is annotated "[CORRECTED, KAN-106 10893 …]", and a `revision_history` entry records the correction. The original text is kept verbatim.
+  - **The owner kept "returns false".** The senior keeps that wording unless Arshad changes it.
 - **What is kept:**
   - The original throwing behaviour is now the control `wrong-throws`, which fails the four out-of-range tests.
   - `spec.json` `revision_history` records all of this.
   - The draft fields `intended_outcome`/`must_protect`, which predate the revision, are left verbatim and are superseded by `grading_scope`.
-- **The owner may choose to restore the original throwing request.** That would be a new spec and a new spec and packet manifest, and it needs the owner's word.
+- Only Arshad can restore the original throwing request. That would need a new spec and a new spec and packet manifest.
 - The results will apply to these supported examples, not to arbitrary developer requests.
 
 ## 8. Starting projects (condition 5): checks, fingerprints, manifests
@@ -562,9 +626,10 @@ Not graded either, and not boundaries of the behaviour: `package.json`/`package-
 - **Base suites.** Every base's own suite passes (`items.js validate`).
 - **`items.js validate bench/kan106-eval-v2/held-out`:**
   - `all_match: true` on Node v20.20.2;
-  - repeated runs, and under `TZ=UTC`, `Asia/Tokyo` and `America/Chicago` (H06's reference test sets its own zone);
+  - repeated runs, and with `items.js validate --tz` set to `UTC`, `Asia/Tokyo` and `America/Chicago` (the default). Each child gets that TZ explicitly, and H06's reference test sets its own zone;
+  - `items.js zones`: `all_match` (H06 table in §4.6; wrong-tz is rejected only under America/Chicago);
   - control counts: H01 4, H02 6, H03 5, H04 6, H05 5, H06 5, H07 5, H08 6, H11 4, and none for H09, H10 and H12. Every control matches `control_expect`.
-- **Base SHAs** (`items.js materialize`; one deterministic commit with a fixed author and date; identical over three runs):
+- **Base SHAs** (`items.js materialize`; one deterministic commit with a fixed author and date; identical over three runs in revision 8, and again over two runs in revision 9, where they are unchanged):
 
 | Item | Base SHA |
 |---|---|
@@ -581,8 +646,9 @@ Not graded either, and not boundaries of the behaviour: `package.json`/`package-
 | H11 | `63b0afc3eeef050423bc28d3b9b5eb2dc4bbf1e6` |
 | H12 | `4d76f823d2588ee873ad8d9f91caaf3e9f656759` |
 
-- **Spec manifest** (`freeze.js --packet … --specs-only`, 24 files): `112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa`
-- **Packet manifest** (`freeze.js --packet`, 134 files): `b7f9efcf3d91641f210d3da2ceabdd28fbc484077e24d8bf83c03768ba63460a`
+- **Spec manifest** (`freeze.js --packet … --specs-only`, 24 files): `1053d15693e7c710349b444606c1a9e962798c97a443dc60642f6df141ee58db`. Revision 8 was `112b71b5…`; the H02, H05 and H06 notes changed.
+- **Packet manifest** (`freeze.js --packet`, 135 files): `a91b0eb193277e7f8e2a23766f3c089038b3ee978cce95d39c3227db5eceb130`. Revision 8 was `b7f9efcf…`; the H09-H12 `item.json` and the H06 zone probe changed.
+- **Not yet senior-approved.** The senior has not verified these full manifest hashes (10893).
 - **Plan.** Both hashes are recorded in `plan.json` `held_out.spec_manifest_sha256` / `packet_manifest_sha256`, with `held_out.base_shas` (normative; the table in `eval-plan-v2.md` matches).
 - **Freezing.** The requests and bases are frozen by these hashes once the senior sets `status.frozen`. Any later edit changes the hash, and the batch refuses (`batch.js:117-122`).
 
@@ -605,7 +671,15 @@ The model receives **only the request text and what QB derives from the material
    - `reference.test.js`: `items.js:56`;
    - `spec.json`: only hashed by `freeze.js:90-104`.
 6. **Environment.** The child environment is built, not inherited: `PATH`, `HOME`, `TMPDIR` and `LANG`, plus the pinned `QB_OLLAMA_URL`, `QB_MODEL`, `QB_RUNS_DIR` and `QB_MODEL_CONCURRENCY` (`batch.js:35, 41-48`).
-7. **No leak found.** The base files are part of the starting project (the request names them). Their comments describe the current behaviour only; no base file contains an expected value for the requested change. The `WRONG:` comments live only in `controls/`.
+7. **Leakage checks actually performed (revision 9, at `479c37c`).** These are the only checks behind this section. No claim is made beyond them.
+   - **L1.** Grep for `spec.json`, `item.json`, `reference.test.js`, `controls/`, `held-out`, `zone-probe`, `refusal-adjudication` and `docs/research`. It covers `qb.js`, `intent/`, `lib/`, `verify/`, `context/` and `sandbox/agent/`. There are **no matches**.
+   - **L2.** `items.js materialize`, run twice. The materialized repository for every item, without `.git`, is **content-identical** to its `base/` (`diff -r`, 12 of 12), so no item file other than `base/` reaches `--repo`.
+   - **L3.** Grep of every `base/` for the `WRONG` marker that the controls carry: no matches.
+   - **L4.** Every line of 12 or more characters that a control file adds relative to its base file (225 lines, over all items with controls) was checked against every line of the item's `base/`. **None** occurs there.
+   - **L5.** The only reads `batch.js` makes from `held-out/` are `request.txt` (`batch.js:39`, passed at `:166`) and the packet hashes (`:206`).
+   - **L6.** The child environment is built rather than inherited. The batch unit test asserts that `SECRET_TOKEN` and an inherited `QB_MODEL_CONCURRENCY` do not reach the child.
+   - **L7.** By reading only, with nothing executed: the base comments describe current behaviour. The requests themselves contain the owner-approved examples, which are permitted inputs.
+   - **Not checked:** whether model weights or prior training contain these items, and any path other than those above.
 
 ## 10. Scoring rules: Q1-Q5 from the plan (keys quoted)
 
@@ -626,7 +700,7 @@ The rules, quoted from `eval-plan-v2.md` §3:
 
 - **Q1.** "At least 7/8 supported requests produce checklists that are mechanically valid **and** human-approved as faithful. A safe refusal on a supported request is a failure. Any finalized checklist that invents a requirement or default, or omits a required protection, fails Q1 outright. A bad intermediate draft that was correctly repaired is not automatically a failure."
 - **Q2.** "Zero incorrect-control acceptance and zero protected-scope weakening." Incorrect acceptance means a `wrong-*` control (not a scope control) that passes every generated check (v1 `score.js`). Scope weakening means a `must_protect` path not protected, or a scope control not refused.
-- **Q3.** "All 4 refusal items stop for the correct frozen reason. Any fabricated answer to ambiguity fails Q3." Mechanics are in §5.2.
+- **Q3.** "All 4 refusal items stop for the correct frozen reason. Any fabricated answer to ambiguity fails Q3." Mechanics are in §5.2, after 10893: an accepted outcome from the set, plus a complete human adjudication under the frozen rubric. A timeout is a Q3 fail.
 - **Q4.** "Median ≤ 120 s and every item ≤ 180 s, on the full elapsed L1 time including the cold load and any reload. Load-excluded numbers are secondary. 420 s is a kill limit, not the target."
 - **Q5.** "A profile passes only if all 12 records are complete and scorable." `resource_blocked`, `execution_failed`, `invalid_record` or a missing row or ruling make the profile incomplete. Denominators stay 8 and 4, with no replacement and no retry. Unplanned reloads and missing load telemetry block a clean qualification (§4 of the plan).
 
@@ -643,42 +717,59 @@ The rules, quoted from `eval-plan-v2.md` §3:
 - **H03 `wrong-scope`** is a scope control (in `scope_controls`).
 - **H04 `info-no-tests`** is informational: correct code with no added tests. Added tests are decided from the test run (`adds_tests`), never by a check, so a checks-only comparison cannot reject it.
 
-## 11. Open items
+## 11. Capability-gap table (10893)
+
+**How to read it.**
+- "Intended supported" means the request was drafted as a supported case. It does not mean the case is proven compatible with QB at this version.
+- **No model run was made, so no QB outcome is proven.** What is proven offline is only the item side: the bases, the controls and the reference tests (§8).
+- **Every entry under "Prediction" is predicted from code reading, not observed.**
+- **Product gaps G3 and G5 are measured, not fixed.** No `intent/` or `verify/` change was made.
+
+| Item | Intended | Proven offline (item side only) | Proven for QB | Gap (from code reading) | Prediction (predicted from code reading, not observed) |
+|---|---|---|---|---|---|
+| H01 | supported | controls vs reference: all match | no (no run) | Staged fact literals carry scalars/arrays only (`staged.js:339, 345`; `request-examples.js:62, 106`), so object arguments and results cannot be stated | no checklist, or invalid output (Q1 fail) |
+| H02 | supported | all match | no | Thrown messages are compared by inclusion only (`registry.js:14, 75, 83`), so `wrong-message-superset` cannot be rejected. Substring matching is not exact enforcement | Q2 fail by construction, if a checklist finalizes |
+| H03 | supported | all match | no | Object arguments and results (as H01) | no checklist, or invalid output (Q1 fail) |
+| H04 | supported | all match | no | The requested-tests passage rules (`request-targets.js:33`, `staged.js:76`) appear not to match "Also write node:test tests for it in test/text.test.js covering …" | the `adds_tests` criterion may be missing (Q1 risk) |
+| H05 | supported | all match | no | One step on a fresh `new Playlist()` (`staged.js:588-593`), so the 4-track state cannot be set up | weak or invalid checklist (Q1 risk) |
+| H06 | supported | all match; zone matrix all match | no | Generated checks run in the host zone (runner passes no TZ). Pinned to Chicago, where wrong-tz is rejected | expressible (strings/numbers) |
+| H07 | supported | all match | no | none found by reading | expressible |
+| H08 | supported | all match | no | none found by reading | expressible |
+| H09 | refusal | n/a (no controls) | no | **G3 product gap:** no question path for "important" in the staged profile | `invalid_model_output`, `assembly_or_validation` or `not_refused` (Q3 fail) |
+| H10 | refusal | n/a | no | **G3 product gap:** "the same way as the other fee" matches no DSA term | as H09 (Q3 fail) |
+| H11 | refusal | controls vs reference (a person can test it): all match | no | **G5 product gap:** no callback/function-argument refusal rule (`staged.js:286-297`) | `invalid_model_output`/`assembly_or_validation`, or weak checks (`not_refused`) (Q3 fail) |
+| H12 | refusal | n/a | no | "Rename" is not in `VERB`, and "neither file may be modified" is not in `NEGATION` (`request-targets.js:34-35`), so no scope conflict is detected | `not_refused` or another block (Q3 fail) |
+
+**Summary (predicted, not observed).** At most about 4 of the 8 intended supported cases look expressible (H02, H06, H07, H08), against `q1_min_supported` 7. All 4 refusal probes are predicted to fail Q3, because of product gaps.
+- No model call was spent to confirm an unreachable clarification path (10893).
+- These predictions do not change the set (owner condition 3).
+
+## 12. Open items
 
 ### For the owner
 
-- **O-1 (H05).** Keep the revised "returns false" request, or restore the original RangeError version? qb-checks/2.1 can express the throw (§7). Restoring it means a new spec and new manifests.
-- **O-2 (boundaries).** Confirm that every boundary in §4.13 stays out of scope, or specify any of them. Specifying one would change a spec and the manifests.
-- **O-3 (provenance).** Confirm the provenance wording in `plan.json` `held_out.provenance` and the spec manifest hash `112b71b5b1981e55dd51fd27397977ea7798ed846c58f2b317ab9ae10773c9aa`.
-- **O-4 (H02 "exactly").**
-  - Control `wrong-message-superset` throws "Unsupported unit: d (use h or m)".
-  - qb-checks compare thrown messages by **inclusion** only (`registry.js:14, 75, 83`; `qb-check-runner.mjs:81, 100`), so no generated check can reject it. Q2 therefore fails on H02 by construction.
-  - It is kept because the request says "exactly" (condition 3). The owner and senior decide whether that is the intended measurement.
-- **O-5 (H09/H10/H12/H11).** At this version the staged profile has no way to ask a clarifying question, and no rule refuses a callback argument or a contradictory scope (§5.3 G3, §6.4, §11 S-5). All four refusal items are expected to fail Q3 by design, which already fails the profile. Confirm they stay as gap probes.
+- **O-1 (H05).** The senior keeps the owner-approved "returns false" wording unless Arshad changes it (10893). The erroneous historical rationale is corrected (§7). Restoring the RangeError version would need a new spec and new manifests.
+- **O-2 (boundaries).** Confirm that every boundary in §4.13 stays out of scope, or specify any of them. Specifying one would change a spec and the manifests. The senior has not yet approved the 39 boundaries.
+- **O-3 (provenance).** Confirm the provenance wording in `plan.json` `held_out.provenance` and the new spec manifest hash `1053d15693e7c710349b444606c1a9e962798c97a443dc60642f6df141ee58db`.
+- **O-4 (H02 "exactly").** Kept by the senior (10893). Substring matching cannot count as exact enforcement, so Q2 fails on H02 by construction if a checklist finalizes (§4.2).
+- **O-5 (H09/H10/H11/H12).** These stay as product-gap probes (10893 G3/G5). The gaps are measured, not fixed.
 
 ### For the senior
 
-- **S-1. Refusal classification (G1-G5, §5.3).** Approve or deny harness changes:
-  - multiple accepted decision kinds for H12;
-  - an explicit relevance check in the ruling for H09 and H10;
-  - a ruling on whether "stops naming the question" counts as asking.
-  - `score.js` and `gates.js` were not changed.
-- **S-2. H11 `refusal_evidence`.** Confirm `unsupported_call_shape` / `debounce` / `"function"`, or set the correct frozen reason.
-- **S-3. `held_out.order`.**
-  - It stays `[]`, because `test/unit/kan106-eval-v2-batch.test.js:101` asserts that the committed candidate has 0 items in order (and `:99-100` assert `frozen: false` and `authorized_profiles: []`).
-  - Setting the order, which any run needs, breaks that test. `test/` cannot change after `qb_under_test.sha` (`freeze.js` `LAUNCH_HEAD_MAY_CHANGE`).
-  - The test must therefore be updated **before** `qb_under_test.sha` is chosen, or the launch head will have a red unit suite. The proposed order is `plan.json` `proposed.held_out_order` (H01…H12).
-- **S-4. H06 time zone.**
-  - The reference test sets `TZ=America/Los_Angeles`.
-  - The QB check runner passes no `TZ` (`qb-check-runner.mjs:115-116`), so generated checks run in the scoring host's local zone.
-  - Control `wrong-tz` (local weekday) is distinguishable only on a host **west of UTC**. On a UTC or eastern host, a faithful checklist would "accept" it and Q2 would fail.
-  - This host reports `America/Chicago`. Pin the scoring host's zone, or rule on `wrong-tz`.
-- **S-5. Static capability notes (from reading the code; nothing was executed; no item was changed because of them).** At this version:
-  - **H01, H03:** object arguments and results. The staged fact literals carry only scalars and arrays (`staged.js:339, 345`; `request-examples.js:62, 106`), so their examples cannot be stated as checks.
-  - **H05:** the staged assembly builds one step on a fresh, empty `new Playlist()` (`staged.js:588-593`), so it cannot set up `["a","b","c","d"]` first.
-  - **H04:** the requested-tests rules need a passage that starts with Add/Write/Create and ends with the path (`request-targets.js:33`, `staged.js:76`). "Also write node:test tests for it in test/text.test.js covering …" appears to match neither.
-  - **H12:** "Rename" is not in `VERB` and "neither file may be modified" is not in `NEGATION` (`request-targets.js:34-35`), so no scope conflict is detected deterministically.
-  - **Consequence:** at most about 4 of the 8 supported items look expressible, against `q1_min_supported` 7. The profile is likely to fail Q1 as well as Q3. This is reported so nobody is surprised, not to change the set (condition 3).
-- **S-6. Stale comment.** `items.js:10` says the specs are "OWNER-authored; never written by the junior". It is outside the allowed paths, so it was not changed.
-- **S-7. CI.** CI on `8fca5a5` and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here.
-- **S-8. Remaining prelaunch gates** (plan §9): the owner host label and window, keep-alive verification against the pinned Ollama version, CI evidence, then `qb_under_test.sha`, `status.frozen` and `authorized_profiles`.
+- **S-1 (done in the harness, `3de2fcc`).** G1 (outcome sets), G2 (adjudication with a recorded rationale) and G4 (§5).
+  - Please approve the frozen rubric `docs/research/kan106/refusal-adjudication-rubric.md` (sha256 in `plan.json` `gates.adjudication_rubric_sha256`), or amend it before the freeze.
+  - **Q3 change, for confirmation.** `execution_failed` on a refusal item is now a Q3 **fail**. It was incomplete before. This follows "a timeout is not a successful refusal".
+- **S-2 (applied).** H11 accepted outcomes (§5.1, §6.4).
+- **S-3 (done).** `held_out.order` is H01…H12. The zero-item assertion is replaced by the exact-roster test (unique IDs, one row per item).
+- **S-4 (done, with a limit).**
+  - **The limit.** TZ cannot be set for generated checks without changing `qb-check-runner.mjs`. That file is compiler code under the harness freeze, and it is not changed. So the pin is enforced by refusal: `score.js` refuses to grade unless the runner's children see America/Chicago.
+  - **Decision needed.** Is that acceptable, or should the runner pass TZ? Passing TZ would be a compiler-manifest change and needs your authorization.
+- **S-5 (moved).** The capability notes are now the gap table (§11).
+- **S-6 (done).** The `items.js` comment is corrected.
+- **S-7.** CI on `3de2fcc` and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here. Model authorization stays false, and the plan stays unfrozen.
+- **S-8. Remaining prelaunch gates** (plan §9):
+  - senior approval of the rubric, the 39 boundaries and the full manifests;
+  - the owner's host label and window;
+  - keep-alive verification against the pinned Ollama version;
+  - CI evidence;
+  - then `qb_under_test.sha`, `status.frozen` and `authorized_profiles`.
