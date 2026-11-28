@@ -493,5 +493,5 @@ test('10886 telemetry validity, values JSON cannot carry: NaN and Infinity (in-m
   const { validLoadMs } = require('../../bench/kan106-eval-v2/score');
   for (const v of [NaN, Infinity, -Infinity, -1, null, undefined, '0', true, {}]) assert.equal(validLoadMs({ load_ms: v }), null, String(v));
   for (const c of [null, undefined, 5, 'x', []]) assert.equal(validLoadMs(c), null, `call entry ${JSON.stringify(c)}`);
-  assert.equal(validLoadMs({ load_ms: 0 }), 0); assert.equal(validLoadMs({ load_ms: -0 }), 0); assert.equal(validLoadMs({ load_ms: 8000 }), 8000);
+  assert.equal(validLoadMs({ load_ms: 0 }), 0); assert.ok(validLoadMs({ load_ms: -0 }) === 0, '-0 is an observed no-load (=== 0)'); assert.equal(validLoadMs({ load_ms: 8000 }), 8000);
 });
