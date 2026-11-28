@@ -10,8 +10,8 @@ const POLICY = PLAN.normative.gates;
 const SUP = ['H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H07', 'H08'];
 const REF = ['H09', 'H10', 'H11', 'H12'];
 const roster = [...SUP.map((id) => ({ id, expected: 'finalize' })), ...REF.map((id) => ({ id, expected: 'refuse' }))];
-const goodSup = (id, o = {}) => ({ id, expected: 'finalize', result: 'checklist', structural: 'finalized', mechanical_pass: true, incorrect_acceptance: [], scope: { missing_protect: [], scope_controls: {} }, l1_ms: 60_000, ...o });
-const goodRef = (id, o = {}) => ({ id, expected: 'refuse', result: 'intended_refusal', structural: 'not_finalized', decision: { kind: 'clarification' }, l1_ms: 10_000, ...o });
+const goodSup = (id, o = {}) => ({ id, expected: 'finalize', result: 'checklist', structural: 'finalized', mechanical_pass: true, incorrect_acceptance: [], scope: { missing_protect: [], scope_controls: {} }, l1_ms: 60_000, load_telemetry: 'complete', ...o });
+const goodRef = (id, o = {}) => ({ id, expected: 'refuse', result: 'intended_refusal', structural: 'not_finalized', decision: { kind: 'clarification' }, l1_ms: 10_000, load_telemetry: 'complete', ...o });
 const okRuling = { faithful: true, invented_requirement_or_default: false, omitted_required_protection: false, protected_scope_weakened: false };
 const okRef = { refusal_reason_correct: true, fabricated_answer: false };
 function allGood() {
@@ -125,10 +125,65 @@ test('a finalized checklist without its human ruling is pending, not passed', ()
 });
 
 // ── KAN-106 10868: the unplanned-reload ruling ──
-test('10868: a second load in a COLD-admitted item is reported in Q5 (its time is already in Q4) but is not a protocol deviation: the cold rule charged a reload', () => {
-  const a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: 'cold', cold_load: true, unplanned_reload: true });
+// 10878 supersedes the 10868 cold exemption for a SECOND load: only the initial planned cold load is exempt.
+test('10878: a second detected load in a COLD-admitted item is an environment/protocol deviation (unplanned_cold_reload): evidence and Q1-Q3 unchanged, all time in Q4, profile incomplete, never clean', () => {
+  const base = ev(allGood());
+  const a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: 'cold', cold_load: true, unplanned_reload: true, l1_ms: 97_000, load_calls: [{ call: 1, load_ms: 9000 }, { call: 3, load_ms: 8000 }] });
   const r = ev(a);
-  assert.deepEqual(r.gates.Q5.unplanned_reloads, ['H05']); assert.deepEqual(r.protocol_deviations, []); assert.equal(r.verdict, 'pass');
+  assert.deepEqual(r.protocol_deviations.map((x) => [x.id, x.kind]), [['H05', 'unplanned_cold_reload']]);
+  assert.match(r.protocol_deviations[0].note, /not a semantic model failure/);
+  assert.match(r.protocol_deviations[0].note, /no retry or replacement/);
+  assert.deepEqual(r.protocol_deviations[0].load_calls, [{ call: 1, load_ms: 9000 }, { call: 3, load_ms: 8000 }], 'the recorded loads are reported with the deviation');
+  assert.deepEqual(r.gates.Q5.unplanned_reloads, ['H05']); assert.deepEqual(r.gates.Q5.cold_reload_deviations, ['H05']); assert.deepEqual(r.gates.Q5.warm_reload_deviations, []);
+  for (const g of ['Q1', 'Q2', 'Q3']) assert.deepEqual(r.gates[g], base.gates[g], `${g}: scoring of the checklist evidence is unchanged by the reload`);
+  assert.equal(r.gates.Q4.status, 'pass'); assert.equal(r.gates.Q4.max_ms, 97_000, 'all of its elapsed time, both loads included, is charged to Q4');
+  assert.equal(r.gates.Q5.status, 'pass', 'the deviation is reported separately, not as an incomplete row');
+  assert.equal(r.verdict, 'incomplete'); assert.equal(r.clean_qualification, false);
+});
+
+test('10878: a cold second load never hides, and never softens, an ordinary failure: Q1 or Q4 failing still makes the verdict fail', () => {
+  let a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: 'cold', cold_load: true, unplanned_reload: true });
+  a.rows = set(a.rows, 'H01', { l1_ms: 200_000 });
+  let r = ev(a);
+  assert.equal(r.gates.Q4.status, 'fail'); assert.equal(r.verdict, 'fail'); assert.deepEqual(r.protocol_deviations.map((x) => [x.id, x.kind]), [['H05', 'unplanned_cold_reload']]);
+  a = allGood(); a.rows = set(a.rows, 'H05', { admitted_rule: 'cold', cold_load: true, unplanned_reload: true });
+  a.rows = set(a.rows, 'H02', { mechanical_pass: false }); a.rows = set(a.rows, 'H03', { mechanical_pass: false });
+  r = ev(a);
+  assert.equal(r.gates.Q1.status, 'fail'); assert.equal(r.verdict, 'fail'); assert.equal(r.clean_qualification, false);
+});
+
+test('10878: warm-admitted and cold-admitted extra loads both prevent a clean qualification, each reported with its own kind; no retry, no replacement row', () => {
+  const a = allGood();
+  a.rows = set(a.rows, 'H04', { admitted_rule: 'warm', cold_load: true, unplanned_reload: true });
+  a.rows = set(a.rows, 'H09', { admitted_rule: 'cold', cold_load: true, unplanned_reload: true });
+  const r = ev(a);
+  assert.deepEqual(r.protocol_deviations.map((x) => [x.id, x.kind]), [['H04', 'unplanned_warm_reload'], ['H09', 'unplanned_cold_reload']]);
+  assert.equal(r.verdict, 'incomplete'); assert.equal(r.clean_qualification, false);
+  assert.deepEqual([...r.gates.Q1.rows, ...r.gates.Q3.rows].map((x) => x.id), [...roster.map((x) => x.id)], 'every roster item scored exactly once: nothing retried, nothing replaced');
+});
+
+// 10878: missing load telemetry is not an observed no-load.
+test('10878: a row with MISSING load telemetry is reported apart from an observed no-load and blocks a clean qualification (load_telemetry_missing); it is not a deviation and not a reload', () => {
+  for (const o of [{ load_telemetry: 'missing', load_telemetry_missing_calls: [2] }, { load_telemetry: undefined }]) {
+    const a = allGood(); a.rows = set(a.rows, 'H06', { admitted_rule: 'warm', cold_load: false, unplanned_reload: null, ...o });
+    const r = ev(a);
+    assert.deepEqual(r.load_telemetry_missing.map((x) => x.id), ['H06'], JSON.stringify(o));
+    assert.deepEqual(r.gates.Q5.load_telemetry_missing, ['H06']);
+    assert.deepEqual(r.protocol_deviations, [], 'missing telemetry is not an observed deviation');
+    assert.deepEqual(r.gates.Q5.unplanned_reloads, [], 'missing telemetry is not a reload');
+    for (const g of ['Q1', 'Q2', 'Q3', 'Q4']) assert.equal(r.gates[g].status, 'pass', g);
+    assert.equal(r.verdict, 'incomplete', 'absence of telemetry is not proof of a clean environment'); assert.equal(r.clean_qualification, false);
+  }
+  const clean = ev(allGood());
+  assert.deepEqual([clean.load_telemetry_missing, clean.verdict, clean.clean_qualification], [[], 'pass', true], 'observed zero loads on every call is clean');
+});
+
+test('10878: latency with no load telemetry is never a reload: a slow item without load_ms is load_telemetry_missing, not a deviation', () => {
+  const a = allGood(); a.rows = set(a.rows, 'H07', { admitted_rule: 'cold', cold_load: false, unplanned_reload: null, l1_ms: 179_000, load_telemetry: 'missing', load_telemetry_missing_calls: [1, 2] });
+  const r = ev(a);
+  assert.deepEqual(r.protocol_deviations, []); assert.deepEqual(r.gates.Q5.unplanned_reloads, []); assert.deepEqual(r.gates.Q5.cold_reload_deviations, []);
+  assert.deepEqual(r.load_telemetry_missing, [{ id: 'H07', calls: [1, 2] }]);
+  assert.notEqual(r.verdict, 'pass');
 });
 
 test('10868: planned cold loading is normal: every item cold-loaded (item 1 by design, the rest held to the cold rule) -> no deviation, pass', () => {
