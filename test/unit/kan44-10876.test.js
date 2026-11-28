@@ -201,11 +201,13 @@ describe('KAN-44 10876: the claim rule', () => {
   const claim = (primary, corroborating) => stats.claimFor({ primary, corroborating });
   const W = stats.CLAIM_WORDING;
 
-  test('both intervals exclude 0 in the positive direction: broad improvement', () => {
-    const c = claim(ci(0.1, 0.5), ci(0.05, 0.4));
+  test('both intervals exclude 0 in the positive direction: broad improvement only with an approved sample plan (KAN-44 10885)', () => {
+    const c = stats.claimFor({ primary: ci(0.1, 0.5), corroborating: ci(0.05, 0.4), sample_plan: { approved: true } });
     assert.deepEqual([c.verdict, c.reasons, c.scoped_operational_observation], ['broad_improvement', [], false]);
-    assert.equal(c.statement, W.broad);
+    assert.ok(c.statement.startsWith(W.broad));
     assert.equal(c.rule, 'KAN-44 10876');
+    const d = claim(ci(0.1, 0.5), ci(0.05, 0.4));
+    assert.deepEqual([d.verdict, d.reasons, d.broad_claim_allowed, d.broad_claim_blocked_by], ['no_broad_claim', [], false, ['sample_plan_not_approved']]);
   });
 
   test('discordant intervals: no broad claim, reason discordant', () => {
@@ -236,12 +238,12 @@ describe('KAN-44 10876: the claim rule', () => {
     const c = claim(ci(0.1, 0.4), ci(-0.2, 0.3));
     assert.equal(c.verdict, 'no_broad_claim');
     assert.equal(c.scoped_operational_observation, true);
-    assert.equal(c.statement, `${W.none} ${W.scoped}`);
+    assert.equal(c.statement, `${W.none} ${W.scoped} ${W.no_sample_plan}`);
     assert.match(W.scoped, /scoped operational observation/i);
     assert.match(W.scoped, /attrition disclosed/i);
     assert.match(W.scoped, /not proof of better code or of less human review/i);
     assert.equal(claim(ci(-0.1, 0.4), ci(0.1, 0.3)).scoped_operational_observation, false, 'no scoped observation without a positive operational interval');
-    assert.equal(claim(ci(-0.1, 0.4), ci(0.1, 0.3)).statement, W.none);
+    assert.equal(claim(ci(-0.1, 0.4), ci(0.1, 0.3)).statement, `${W.none} ${W.no_sample_plan}`);
   });
 
   test('negative intervals: no improvement claim; each is reported as harm (§5)', () => {
