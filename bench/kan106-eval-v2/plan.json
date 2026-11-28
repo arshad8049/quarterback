@@ -1,25 +1,25 @@
 {
-  "format": "qb-kan106-eval-plan/7",
+  "format": "qb-kan106-eval-plan/8",
   "doc": "docs/research/kan106/eval-plan-v2.md",
-  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 7 of the evaluation v2 plan, applying senior ruling KAN-106 10886. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
+  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 8 of the evaluation v2 plan: the held-out packet (12 junior-drafted, owner-approved requests) is built and its hashes recorded for senior review. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
   "supersedes": {
-    "format": "qb-kan106-eval-plan/6",
-    "commit": "2c02e1bc5e448eec99d6f1306db1696e56313765 (plan-only revision 6 on kan106-eval-plan-main, on code+harness b69c4dd; kept unchanged)",
+    "format": "qb-kan106-eval-plan/7",
+    "commit": "d1680a0 (plan-only revision 7 on kan106-eval-plan-main, on code+harness 8fca5a5; kept unchanged)",
     "changes": [
-      "call-position reload rule (10886) recorded explicitly: WARM-admitted item -> a detected load on ANY call is a deviation; COLD-admitted item -> only a detected load on the FIRST model call is exempt, and a detected load on call 2 or later is a deviation even when it is the only load in the item (not \"wait for two detected loads\"); fixed detector threshold kept; nothing inferred from elapsed time",
-      "load telemetry validity (10886): load_ms is evidence only when it is a finite number >= 0 (0 is a valid observed no-load); null, absent, a string, a negative or a non-finite value, or a call entry that is not an object, is missing evidence for that call, with its call number kept; zero captured calls is never complete; missing evidence is not a reload and not a deviation, and keeps unplanned_reload null where it cannot be established",
-      "combined case (10886): a known deviation on one call and missing telemetry on another are BOTH kept; missing evidence never erases a known deviation; the per-call deviation gates the result even if the aggregate unplanned_reload is null",
-      "harness fixed for 10886 (red d67d8ec, green 9dc7882, tests 5894b19 and 8fca5a5): a negative load_ms was counted as an observed no-load; a null call entry dropped a detected load; gates read deviations only from the aggregate; b69c4dd and 2c02e1b are recorded as superseded candidates, not failed evaluations; proposed = 8fca5a5; qb_under_test.sha stays null"
+      "held-out packet built (bench/kan106-eval-v2/held-out/H01-H12, commit 28094f6): 12 requests copied byte for byte from the owner-approved drafts; bases, controls, reference tests and item.json junior-built; items.js validate all_match true",
+      "provenance corrected (owner condition 6): the requests are junior-drafted (a fresh drafting session) and owner-reviewed and approved 2026-11-28 with conditions, not owner-authored; spec_author, junior_writes_requests, called and prelaunch gate 1 changed to say so; the revision 7 values are kept in provenance_corrections",
+      "held_out.spec_manifest_sha256, packet_manifest_sha256 and base_shas recorded (freeze.js --packet, items.js materialize); held_out.order stays [] in this candidate (the committed-candidate test asserts it); the proposed order is in proposed.held_out_order",
+      "no code, harness, gate or threshold changed; qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
     ]
   },
   "normative": {
     "status": {
-      "version": 7,
+      "version": 8,
       "kind": "freeze candidate",
       "frozen": false,
       "authorizes_model_runs": false,
       "prelaunch_gates": [
-        "all 12 owner specs hashed (held_out.spec_manifest_sha256)",
+        "all 12 specs (junior-drafted, owner-approved) hashed (held_out.spec_manifest_sha256)",
         "senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)",
         "host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)",
         "keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment",
@@ -104,7 +104,9 @@
     },
     "held_out": {
       "items_dir": "bench/kan106-eval-v2/held-out",
-      "spec_author": "owner",
+      "spec_author": "junior-drafted (fresh drafting session); owner-reviewed and approved 2026-11-28 with conditions; not owner-authored",
+      "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks",
+      "owner_approval": "2026-11-28: the 12 requests approved as the proposed test set, with six binding conditions (docs/research/kan106/heldout-review-packet.md section 1)",
       "spec_review_and_freeze": "senior",
       "junior_builds": [
         "base/",
@@ -112,12 +114,25 @@
         "reference.test.js",
         "item.json"
       ],
-      "junior_writes_requests": false,
+      "junior_writes_requests": true,
       "order": [],
-      "spec_manifest_sha256": null,
-      "packet_manifest_sha256": null,
-      "base_shas": {},
-      "called": "a fresh owner-authored engineering set, not a blinded benchmark"
+      "spec_manifest_sha256": "931688e5987c9abd5bfaa509e6b328d73edb3d45c39a685c074c7c8465a5c67b",
+      "packet_manifest_sha256": "48c5c3426ee915d3ba672f45cced101d4d33f6a77bd3371185517c47e5fde65f",
+      "base_shas": {
+        "H01": "d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c",
+        "H02": "4c75a535498c73ad25dd37496e43f16d1ab90376",
+        "H03": "0187e1d84f2b96fdb944363c09e9186ec23eaf31",
+        "H04": "48cf703225eea1d745d7d0ddbf556cd2f33edaf4",
+        "H05": "e4351b69990dd2b7d0580568a1577ab4c96f7649",
+        "H06": "6417a66f028278ba0e378fe91d17286b973e8262",
+        "H07": "d82a88bd700bb864f3d4c531fc2c933345f851b7",
+        "H08": "e399c501906a06bc29caa38f01f664deec50cea6",
+        "H09": "c926c34fc372ec49465a271fcccafa4b070c2ccc",
+        "H10": "ece4e92051f6f38c2238451af52a0c6dea87b88c",
+        "H11": "63b0afc3eeef050423bc28d3b9b5eb2dc4bbf1e6",
+        "H12": "4d76f823d2588ee873ad8d9f91caaf3e9f656759"
+      },
+      "called": "a fresh junior-drafted, owner-reviewed engineering set: not a blinded benchmark, not independently owner-authored, not unseen research tasks"
     },
     "gates": {
       "supported_n": 8,
@@ -220,7 +235,22 @@
     "ci_on_proposed": "not run: GitHub access under review (nothing pushed, nothing fetched). Local only: see the 10886 reply. CI on 8fca5a5 and on this plan head is pending until access is restored.",
     "senior_pin_10868": "d30e8eda4af1932937677752ceea88cc53775c75",
     "senior_pin_status": "withdrawn in 10878 (predates the implemented reload rule); see superseded_candidates",
-    "product_candidate_sha": "564ea03107f9a3ff8a870bf44e1a35a4edce525e"
+    "product_candidate_sha": "564ea03107f9a3ff8a870bf44e1a35a4edce525e",
+    "held_out_order": [
+      "H01",
+      "H02",
+      "H03",
+      "H04",
+      "H05",
+      "H06",
+      "H07",
+      "H08",
+      "H09",
+      "H10",
+      "H11",
+      "H12"
+    ],
+    "held_out_order_note": "proposed frozen order (8 supported then 4 refusal, as drafted); NOT normative: normative held_out.order stays [] because test/unit/kan106-eval-v2-batch.test.js:101 asserts the committed candidate has 0 items in order. Setting the order (needed for any run) breaks that assertion, and test/ cannot change after qb_under_test.sha (freeze.js LAUNCH_HEAD_MAY_CHANGE): a senior decision (see the review packet)."
   },
   "superseded_candidates": {
     "_label": "NOT normative. Superseded candidates, NOT failed evaluations: no model run was made at any of them. Kept unchanged; never rewritten.",
@@ -255,5 +285,15 @@
         "ci": "not run: GitHub unavailable"
       }
     ]
+  },
+  "provenance_corrections": {
+    "_label": "NOT normative. Revision 7 values replaced in revision 8 under owner condition 6 (kept, not deleted).",
+    "revision_7": {
+      "spec_author": "owner",
+      "junior_writes_requests": false,
+      "called": "a fresh owner-authored engineering set, not a blinded benchmark",
+      "prelaunch_gate_1": "all 12 owner specs hashed (held_out.spec_manifest_sha256)"
+    },
+    "reason": "The 12 requests were drafted by a fresh junior session (given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix) and reviewed and approved by the owner with conditions; the owner did not author them independently."
   }
 }

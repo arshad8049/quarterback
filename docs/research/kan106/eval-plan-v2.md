@@ -1,6 +1,8 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 7 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 8 (FREEZE CANDIDATE, NOT AUTHORIZED)
 
-Written for senior ruling KAN-106 10886. Revision 6 (10878) is plan-only `2c02e1b` on code+harness `b69c4dd`, kept unchanged. Revision 5 (10868) is plan-only `2d4e726` on code+harness `e0fd9b8`, kept unchanged. Revision 4 (10849) is `bc87c94` (code+harness `d30e8ed`) on this branch, kept unchanged. Revision 3 (10838) was `9bdbfa6`, kept as branch `kan106-eval-plan-pre118`. **No model run is authorized by this document.** It becomes the frozen plan only when the senior sets `status.frozen` to `true` and names `qb_under_test.sha`, as a new plan version. The junior sets neither.
+Revision 8 records the built held-out packet for senior review (`docs/research/kan106/heldout-review-packet.md`): the 12 junior-drafted, owner-approved requests (2026-11-28, with conditions), their spec and packet manifest hashes and base SHAs, and a corrected provenance (owner condition 6). It changes no code, harness, gate or threshold. Revision 7 is plan-only `d1680a0` on code+harness `8fca5a5`, kept unchanged.
+
+Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is plan-only `2c02e1b` on code+harness `b69c4dd`, kept unchanged. Revision 5 (10868) is plan-only `2d4e726` on code+harness `e0fd9b8`, kept unchanged. Revision 4 (10849) is `bc87c94` (code+harness `d30e8ed`) on this branch, kept unchanged. Revision 3 (10838) was `9bdbfa6`, kept as branch `kan106-eval-plan-pre118`. **No model run is authorized by this document.** It becomes the frozen plan only when the senior sets `status.frozen` to `true` and names `qb_under_test.sha`, as a new plan version. The junior sets neither.
 
 **This document and `bench/kan106-eval-v2/plan.json` must agree.** `bench/kan106-eval-v2/plan-check.js` compares the "Normative values" table below with `plan.json` `normative`, key by key. It also checks that the plan.json sha256 named below is the file's exact hash. **Any disagreement refuses launch.** Nothing silently takes precedence. Prose outside the table is not machine-checked; reviewers check it against the table.
 
@@ -35,13 +37,13 @@ Written for senior ruling KAN-106 10886. Revision 6 (10878) is plan-only `2c02e1
   - The junior's proposed value is in `plan.json` `proposed` (not normative): `8fca5a530d4fb99ed2a62abb16864b2ce517984b`, i.e. `2c02e1b` + red `d67d8ec` + green `9dc7882` + tests-only `5894b19` and `8fca5a5`. The compiler manifest is unchanged (`aa8a467f…`); only `gates.js`, `score.js` and the harness manifest changed (`e40390ce…`). `HARNESS-FREEZE.json` was regenerated in `9dc7882` (written twice, identical bytes).
   - **CI on `8fca5a5` and on this plan head: not run, GitHub access under review** (nothing pushed, nothing fetched). Recorded in `proposed.ci_on_proposed`.
   - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
-- **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The owner's spec-only manifest is posted first.
+- **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The spec-only manifest (`request.txt` and `spec.json` per item) is posted first for the owner to confirm.
 
 ## 2. Two sets that are never mixed
 - **D, development.** The eight v1 items, the evidence pack `2026-11-19-eval-v1-881a51a` (carried, §8), and the fixtures under `test/fixtures/kan105|kan106|kan107`. The fake-model serialization proof uses D items only.
-- **H, held-out: a fresh owner-authored engineering set, not a blinded benchmark.**
-  - **Authoring.** The owner writes all 12 specs (`request.txt` and `spec.json`). A fresh drafting session may help if it is given only the supported interface and the 8+4 mix.
-  - **The junior's part.** The junior builds bases, controls, reference tests and `item.json` only. The controls are validated independently of the compiler (`items.js`).
+- **H, held-out: a fresh junior-drafted, owner-reviewed engineering set. Not a blinded benchmark, not independently owner-authored, not unseen research tasks** (revision 8, owner condition 6).
+  - **Authoring, as it happened.** Revision 7 planned for the owner to write all 12 specs, with optional help from a fresh drafting session. In fact a fresh junior drafting session wrote all 12 requests and spec drafts, given only `docs/support.md`, `docs/onboarding.md`, `docs/intent/grounding.md` and the 8+4 mix. The owner reviewed them and approved them on 2026-11-28 as the proposed test set, with six binding conditions (review packet §1). `held_out.spec_author`, `junior_writes_requests` and `called` say so; the revision 7 values are kept in `plan.json` `provenance_corrections`.
+  - **The junior's part.** The junior building the packet copied the requests byte for byte and added only `grading_scope` (and, for H05 and H11, `revision_history` and `verification`) to each `spec.json`. It built bases, controls, reference tests and `item.json`. The controls are validated independently of the compiler (`items.js`).
   - **Freezing and retirement.** The senior freezes the specs and the final rulings. No request is ever edited after hashing. H is retired into D after one evaluation.
   - **Composition: 8 supported + 4 refusal.**
     - Supported: an array or object argument; a request-quoted error on a new export; an explicit protection; requested tests; a default-class method; a preservation-heavy item; two of the owner's choice.
@@ -148,7 +150,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 - **P-Linux is optional and not scheduled.** No Linux host is assumed to exist. If one is named later, it gets its own authorization and its own 12 runs. It is never pooled with P-Mac or inferred from it.
 
 ## 7. What this would and would not show
-- **It would show**, for one pinned code commit, the pinned model and each profile run, whether the staged L1 writes faithful, scope-consistent checklists on 8 new owner-authored requests and refuses 4 for the right reason, with latency under recorded load.
+- **It would show**, for one pinned code commit, the pinned model and each profile run, whether the staged L1 writes faithful, scope-consistent checklists on 8 new junior-drafted, owner-approved requests and refuses 4 for the right reason. The results apply to these 12 supported-interface examples, not to arbitrary developer requests (owner condition 3), with latency under recorded load.
 - **It would not show:**
   - a population reliability rate (n = 8 + 4, one run each);
   - run-to-run stability;
@@ -176,13 +178,13 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
    - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd` and `2c02e1b` are superseded candidates (proposal in `plan.json` `proposed`: `8fca5a5`);
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
-   - write the 12 specs and post the spec manifest hash;
+   - ~~write the 12 specs and post the spec manifest hash~~ done differently (revision 8): the owner reviewed and approved 12 junior-drafted requests on 2026-11-28, with conditions; the spec manifest hash is recorded (`held_out.spec_manifest_sha256`) for the owner to confirm;
    - name the Mac by a label, not a hostname, and approve its local-model window (`profiles.P-Mac`);
    - set `OLLAMA_KEEP_ALIVE` for the window and confirm the server version, so the keep-alive behaviour can be re-checked against its source.
-3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash.
+3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash. Done in revision 8 (packet commit `28094f6`; review packet `docs/research/kan106/heldout-review-packet.md`). `held_out.order` stays `[]` in this candidate; the proposed order is in `plan.json` `proposed.held_out_order`.
 
 **Pre-launch gates (normative `status.prelaunch_gates`).** `status.frozen` stays `false`, `batch.authorized_profiles` stays `[]` and `status.authorizes_model_runs` stays `false` until all of these hold:
-1. all 12 owner specs are hashed;
+1. all 12 specs (junior-drafted, owner-approved) are hashed;
 2. the senior has reviewed the complete packet;
 3. the host, the Ollama server and the window are authorized by the owner;
 4. keep-alive behaviour and the reload detection rule are verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB's instrumentation are shown to supply per-call load telemetry (`load_duration` recorded as `load_ms` on every call), since absence of telemetry is not proof of a clean environment;
@@ -190,15 +192,15 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 6. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `181fe9bed147cfdd7c07742913c72977837b78a665150b8b06830aa95f28b063`
+plan.json sha256: `733175d2571f0a329e14ec93c6258a63f75842e0c1530841f7a882fd135dfece`
 
 | key | value |
 |---|---|
-| `status.version` | `7` |
+| `status.version` | `8` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
-| `status.prelaunch_gates` | `["all 12 owner specs hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
+| `status.prelaunch_gates` | `["all 12 specs (junior-drafted, owner-approved) hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
 | `model.name` | `"qwen2.5-coder:14b"` |
 | `model.digest` | `"9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849"` |
 | `model.quantization` | `"Q4_K_M"` |
@@ -244,14 +246,28 @@ plan.json sha256: `181fe9bed147cfdd7c07742913c72977837b78a665150b8b06830aa95f28b
 | `batch.authorized_profiles` | `[]` |
 | `batch.optional_profiles` | `["P-Linux"]` |
 | `held_out.items_dir` | `"bench/kan106-eval-v2/held-out"` |
-| `held_out.spec_author` | `"owner"` |
+| `held_out.spec_author` | `"junior-drafted (fresh drafting session); owner-reviewed and approved 2026-11-28 with conditions; not owner-authored"` |
+| `held_out.provenance` | `"junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks"` |
+| `held_out.owner_approval` | `"2026-11-28: the 12 requests approved as the proposed test set, with six binding conditions (docs/research/kan106/heldout-review-packet.md section 1)"` |
 | `held_out.spec_review_and_freeze` | `"senior"` |
 | `held_out.junior_builds` | `["base/","controls/","reference.test.js","item.json"]` |
-| `held_out.junior_writes_requests` | `false` |
+| `held_out.junior_writes_requests` | `true` |
 | `held_out.order` | `[]` |
-| `held_out.spec_manifest_sha256` | `null` |
-| `held_out.packet_manifest_sha256` | `null` |
-| `held_out.called` | `"a fresh owner-authored engineering set, not a blinded benchmark"` |
+| `held_out.spec_manifest_sha256` | `"931688e5987c9abd5bfaa509e6b328d73edb3d45c39a685c074c7c8465a5c67b"` |
+| `held_out.packet_manifest_sha256` | `"48c5c3426ee915d3ba672f45cced101d4d33f6a77bd3371185517c47e5fde65f"` |
+| `held_out.base_shas.H01` | `"d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c"` |
+| `held_out.base_shas.H02` | `"4c75a535498c73ad25dd37496e43f16d1ab90376"` |
+| `held_out.base_shas.H03` | `"0187e1d84f2b96fdb944363c09e9186ec23eaf31"` |
+| `held_out.base_shas.H04` | `"48cf703225eea1d745d7d0ddbf556cd2f33edaf4"` |
+| `held_out.base_shas.H05` | `"e4351b69990dd2b7d0580568a1577ab4c96f7649"` |
+| `held_out.base_shas.H06` | `"6417a66f028278ba0e378fe91d17286b973e8262"` |
+| `held_out.base_shas.H07` | `"d82a88bd700bb864f3d4c531fc2c933345f851b7"` |
+| `held_out.base_shas.H08` | `"e399c501906a06bc29caa38f01f664deec50cea6"` |
+| `held_out.base_shas.H09` | `"c926c34fc372ec49465a271fcccafa4b070c2ccc"` |
+| `held_out.base_shas.H10` | `"ece4e92051f6f38c2238451af52a0c6dea87b88c"` |
+| `held_out.base_shas.H11` | `"63b0afc3eeef050423bc28d3b9b5eb2dc4bbf1e6"` |
+| `held_out.base_shas.H12` | `"4d76f823d2588ee873ad8d9f91caaf3e9f656759"` |
+| `held_out.called` | `"a fresh junior-drafted, owner-reviewed engineering set: not a blinded benchmark, not independently owner-authored, not unseen research tasks"` |
 | `gates.supported_n` | `8` |
 | `gates.refusal_n` | `4` |
 | `gates.q1_min_supported` | `7` |
