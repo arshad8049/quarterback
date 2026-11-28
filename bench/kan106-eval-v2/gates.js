@@ -37,16 +37,24 @@
  * Load telemetry (10878). Missing telemetry is not an observed no-load: a launched row (not missing, not
  * resource_blocked) whose load_telemetry is not 'complete' (absent field included) is listed in load_telemetry_missing and blocks a clean qualification (verdict
  * incomplete unless Q1-Q4 already fail). It is not a protocol deviation and not a reload.
+ * Combined (10886): missing evidence never erases a known deviation. A deviation is read from the aggregate
+ * unplanned_reload OR from the per-call load_calls under the call-position rule, so a row whose aggregate is null
+ * (another call lacks telemetry) but which has a detected load on a non-exempt call is BOTH a protocol deviation and
+ * load_telemetry_missing, and the deviation gates the verdict.
  */
 'use strict';
 
 const COMPLETE = new Set(['checklist', 'no_checklist', 'intended_refusal', 'blocked_other_reason', 'not_refused']);
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
 const finalizedRow = (r) => r.result === 'checklist' || (r.result === 'not_refused' && r.structural === 'finalized');
-/** 10868: a load recorded in an item the resource gate admitted under the WARM rule (detection: score.js timingExtras). */
-const warmReload = (v) => v.r.admitted_rule === 'warm' && v.r.unplanned_reload === true;
-/** 10878: a load after the first call in an item admitted under the COLD rule; the initial planned cold load is exempt. */
-const coldReload = (v) => v.r.admitted_rule === 'cold' && v.r.unplanned_reload === true;
+/** 10886: the per-call detected loads (score.js load_calls: call number, load_ms >= the fixed threshold). A known
+ *  deviation on one call is kept even when another call lacks telemetry and the aggregate unplanned_reload is null. */
+const detectedCalls = (v) => (Array.isArray(v.r.load_calls) ? v.r.load_calls : []).filter((c) => c && Number.isInteger(c.call) && c.call >= 1);
+/** 10868: a load recorded in an item the resource gate admitted under the WARM rule, on ANY call. */
+const warmReload = (v) => v.r.admitted_rule === 'warm' && (v.r.unplanned_reload === true || detectedCalls(v).length > 0);
+/** 10878/10886: a load on call 2 or later in an item admitted under the COLD rule (call-position rule: only a load on
+ *  the FIRST call is exempt; a single load on call 2+ is a deviation). */
+const coldReload = (v) => v.r.admitted_rule === 'cold' && (v.r.unplanned_reload === true || detectedCalls(v).some((c) => c.call >= 2));
 /** 10878: a launched row (it ran: not missing, not resource_blocked) whose load telemetry is not shown complete;
  *  absence of telemetry is not proof of a clean environment. */
 const NOT_LAUNCHED = new Set(['missing', 'resource_blocked']);
@@ -127,7 +135,7 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
   const Q5 = { complete: view.filter((v) => v.complete).length, of: roster.length, not_complete: notComplete, pending_ruling: pending,
     // keep-alive policy: every model load the admission did not plan for is REPORTED here (its time is already inside
     // Q4's full l1_ms). Warm-admitted (10868) and cold-admitted second loads (10878) are protocol deviations.
-    unplanned_reloads: view.filter((v) => v.r.unplanned_reload === true).map((v) => v.id),
+    unplanned_reloads: view.filter((v) => v.r.unplanned_reload === true || warmReload(v) || coldReload(v)).map((v) => v.id),
     warm_reload_deviations: view.filter(warmReload).map((v) => v.id),
     cold_reload_deviations: view.filter(coldReload).map((v) => v.id),
     load_telemetry_missing: view.filter(telemetryMissing).map((v) => v.id),

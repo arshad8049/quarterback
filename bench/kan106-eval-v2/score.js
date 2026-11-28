@@ -31,21 +31,25 @@ function rosterOf(n, itemsRoot) {
  * admitted under the warm rule, or a load after the first call in an item admitted under the cold rule (10878: only
  * the initial planned cold load is exempt). A load is only ever read from the recorded per-call load_ms, never
  * inferred from elapsed time.
- * Load telemetry (10878): 'complete' only when every call recorded a finite load_ms; otherwise 'missing', with the
- * calls that lack it. Missing telemetry is not an observed no-load: unplanned_reload is then null (unknown) unless a
- * load was detected on a call that does have telemetry.
+ * Load telemetry (10878, 10886): a call's load_ms is evidence only when it is a finite number >= 0 (0 is a valid
+ * observed no-load); null, absent, a string, a negative or a non-finite value, and a call entry that is not an object,
+ * are missing evidence for that call. 'complete' only when there is at least one call and every call has valid
+ * evidence (zero captured calls is never complete); otherwise 'missing', with the call numbers that lack it. Missing
+ * telemetry is not an observed no-load and not a reload: unplanned_reload is then null (unknown) unless a load was
+ * detected on a call that does have telemetry. Missing evidence never erases a detected load.
  */
+const validLoadMs = (c) => (c !== null && typeof c === 'object' && typeof c.load_ms === 'number' && Number.isFinite(c.load_ms) && c.load_ms >= 0 ? c.load_ms : null);
 function timingExtras(runDir, { admittedRule = null, loadMs = 1000 } = {}) {
   const noTelemetry = { load_telemetry: 'missing', load_telemetry_missing_calls: [], unplanned_reload: null };
   try {
     const t = v1.loadRun(runDir).timings;
     if (!t) return noTelemetry;
-    const calls = t.calls || [];
-    const loads = calls.map((c) => c.load_ms).filter(Number.isFinite);
-    const sum = loads.reduce((a, b) => a + b, 0);
-    const big = calls.map((c, i) => ({ i, ms: c.load_ms })).filter((x) => Number.isFinite(x.ms) && x.ms >= loadMs);
-    const missingCalls = calls.map((c, i) => (Number.isFinite(c.load_ms) ? null : i + 1)).filter((x) => x !== null);
-    const telemetry = calls.length && !missingCalls.length ? 'complete' : 'missing';
+    const calls = Array.isArray(t.calls) ? t.calls : [];
+    const obs = calls.map(validLoadMs);
+    const sum = obs.filter((x) => x !== null).reduce((a, b) => a + b, 0);
+    const big = obs.map((ms, i) => ({ i, ms })).filter((x) => x.ms !== null && x.ms >= loadMs);
+    const missingCalls = obs.map((ms, i) => (ms === null ? i + 1 : null)).filter((x) => x !== null);
+    const telemetry = calls.length > 0 && missingCalls.length === 0 ? 'complete' : 'missing';
     const seen = admittedRule === 'warm' ? big.length > 0 : admittedRule === 'cold' ? big.some((x) => x.i > 0) : null;
     const unplanned = seen === true ? true : seen === false && telemetry === 'complete' ? false : null;
     return { l1_load_excluded_ms: Number.isFinite(t.l1_ms) ? t.l1_ms - sum : null, load_ms_total: sum, cold_load: big.length > 0,
@@ -96,4 +100,4 @@ if (require.main === module) {
   const text = JSON.stringify(r, null, 2) + '\n';
   if (opt('--out')) fs.writeFileSync(opt('--out'), text); else process.stdout.write(text);
 }
-module.exports = { scoreProfile, expectFromPlan, timingExtras };
+module.exports = { scoreProfile, expectFromPlan, timingExtras, validLoadMs };
