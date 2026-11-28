@@ -15,7 +15,7 @@ KAN-44 is "Phase 5 - Qualify a supervised beta". This page maps the evidence tha
 |---|---|---|---|
 | 1 | Fresh users complete onboarding and recovery without the founder operating their machine. | **Not met** | Owner: pin the release candidate, recruit at least two fresh users. Junior: session sheet, recovery mapping at the candidate. |
 | 2 | No open critical safety/false-approval findings remain in supported scope. | **Not met** (open findings unclassified; KAN-107 blocks its route) | Senior: assign severity in the gap map below. Junior: reconcile the scope documents; KAN-107. |
-| 3 | Pilot evidence demonstrates useful review-effort reduction at the agreed quality and cost thresholds. | **Thresholds not agreed** (not failed) | Owner: approve or change the senior's proposed thresholds and set the cost ceiling, before any pilot outcome. |
+| 3 | Pilot evidence demonstrates useful review-effort reduction at the agreed quality and cost thresholds. | **Thresholds approved by the owner (2026-11-28), except the cost ceiling: no value set yet** (not failed) | Owner: set the per-task cost ceiling, before any pilot outcome. |
 | 4 | Depends on earlier gates and an independently reviewed evaluation. […] beta readiness is still gated by the core verifier. (owner/dependency line on the card) | **Not met** (independent evaluation); core verifier **partly met** | As for 2 and 3. |
 
 ---
@@ -120,7 +120,7 @@ Recorded here because it governs how any pilot result under criterion 3 may be r
 2. Two fresh users meeting D1, each with an L1 request (D2) and one safe controlled recovery (D3).
 3. The recovery documentation gaps above (expired sign-in, OOM) closed and verified at the candidate.
 4. The session record per D1/D6. 10798 proposes the session sheet; 10885 Q6 sets its primary measure.
-5. **The Nov 23 Velora demo: outcome unknown until the owner supplies an actual outcome.** Nothing in KAN-44 or the repo records whether it happened or how it went; this page does not infer that it occurred or succeeded (10885, "Next junior action"). In any case it would be a supervised demonstration, not this criterion.
+5. **The Nov 23 Velora demo did not take place.** The owner reported on 2026-11-28 that it was postponed to Monday 2026-11-30 because of Thanksgiving. No outcome exists yet; record the actual outcome only when the owner supplies it (10885, "Next junior action"). In any case it would be a supervised demonstration, not this criterion.
 
 ---
 
@@ -144,9 +144,9 @@ The open items are in the gap map below.
 
 ## 3. "Pilot evidence demonstrates useful review-effort reduction at the agreed quality and cost thresholds."
 
-**Status: Thresholds not agreed** (10885 Q7). This criterion is not failed. It cannot be evaluated until the owner approves thresholds, and they must be recorded before any pilot outcome is collected.
+**Status: Thresholds approved by the owner on 2026-11-28, before any pilot outcome was collected; the per-task cost ceiling is still unset** (10885 Q7). This criterion is not failed. It cannot be evaluated until the cost ceiling is set and pilot evidence exists.
 
-**Proposed local-pilot thresholds: PROPOSED BY THE SENIOR (10885 Q7), AWAITING OWNER APPROVAL. NOT AGREED.**
+**Local-pilot thresholds: proposed by the senior (10885 Q7), APPROVED BY THE OWNER on 2026-11-28. The cost ceiling value is still to be chosen by the owner.** These are product decision thresholds, not a statistical research claim; with two users any result remains a small pilot.
 
 | Measure | Proposed value | Owner of the value |
 |---|---|---|
@@ -228,7 +228,7 @@ Outside the three documents: `docs/intent/grounding.md:139` contradicts `docs/ve
 ## Who acts next
 
 - **Senior:** assign severity to G1–G7; confirm whether the junior's routes R1–R6 are the right reading of supported scope.
-- **Owner:** approve or change the proposed thresholds and set the per-task cost ceiling, before any pilot outcome; pin the release candidate; recruit at least two fresh users; supply the actual outcome of the Nov 23 demo, if there is one.
+- **Owner:** set the per-task cost ceiling (thresholds approved 2026-11-28), before any pilot outcome; pin the release candidate; recruit at least two fresh users; supply the outcome of the Velora demo, postponed to 2026-11-30.
 - **Junior:** reconcile X1–X12 on a docs branch for review (no new competing guide); prepare the session sheet with the D6 measures; close the recovery documentation gaps; continue KAN-107 and the `kan44-primary-endpoint` guard offline. When GitHub access returns, publish exact heads and CI for source review.
 
 KAN-44 stays In Progress. Private-beta qualification is **not granted**.
