@@ -66,13 +66,13 @@ The design file's diagnostic runs (45503431684: 4 of 50 Docker misses; 455090677
 | 2026-11-27 03:19 | kan96-oom-producer | d179d71 | [45933453765](https://github.com/arshad8049/quarterback/actions/runs/45933453765) | integration 39/83: "KAN-96: every recorded stage carries its OOM evidence from the real producer (gated and armed on a Linux cgroup v2 host)" |
 | 2026-11-27 16:09 | kan96-oom-producer | 0761bb3 | [46031239493](https://github.com/arshad8049/quarterback/actions/runs/46031239493) | **fixture race:** unit (20) 1020/1032 and unit (24) 1118/1120, one failure each, "KAN-96 run record: the stage evidence is kept (pipeline stageOom)". Cause: the stand-in Docker test fixture wrote fake cgroup files with `writeFileSync`, so a reader could see a truncated file. Test-only |
 
-**Fix of the fixture race:** 1d30d72 ("the stand-in Docker writes fake cgroup files atomically"), test-only. CI at 1d30d72: run [46033621424](https://github.com/arshad8049/quarterback/actions/runs/46033621424), every job green (**unverified: GitHub unavailable**; the run ID and result come from the junior's PR #40 notes, not from a log read for this file). The senior accepted 1d30d72 as a new candidate run in 10866.
+**Fix of the fixture race:** 1d30d72 ("the stand-in Docker writes fake cgroup files atomically"), test-only. CI at 1d30d72: run [46033621424](https://github.com/arshad8049/quarterback/actions/runs/46033621424), every job green (verified from the run's job logs on 2026-11-27, reported in KAN-96 10841/10853). The senior accepted 1d30d72 as a new candidate run in 10866.
 
 Not an OOM miss: run 45934553518 (d0529bf, kan96-oom-producer, 2026-11-27 03:30) failed integration 82/83 on the G5c test "Docker unavailable past the deadline → nothing claimed, retried, infra_error, cleaned up when it returns (G5c)". G5c is tracked separately and is listed here only so nobody counts it as an OOM miss.
 
 ## Fix
 
-#40 (`kan96-oom-producer`, head 1d30d72) merged to main as **824d41f**. ci run [46168360769](https://github.com/arshad8049/quarterback/actions/runs/46168360769): integration 91/91 (**unverified: GitHub unavailable**; the figure comes from the KAN-96 thread, not from a log read for this file).
+#40 (`kan96-oom-producer`, head 1d30d72) merged to main as **824d41f**. ci run [46168360769](https://github.com/arshad8049/quarterback/actions/runs/46168360769): integration 91/91 (verified from the job logs on 2026-11-28: unit 20 1130/1141, 22 and 24 1228/1229, integration 91/91 plus T-LIFE 1/1; KAN-44 10873).
 
 After #40 a miss of this test is a failing integration test only when **both** Docker and the observer miss the kill (a joint miss). Any new row here is reported from ordinary main CI with the first failing logs and exact SHA, without rerunning.
 
