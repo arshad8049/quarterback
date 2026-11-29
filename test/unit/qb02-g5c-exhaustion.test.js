@@ -40,7 +40,7 @@ case "$1" in
 esac
 exit 0
 `, { mode: 0o755 });
-process.env.QB_DOCKER_BIN = STUB;                 // before any lib/sandbox module reads it
+process.env.QB_DOCKER_BIN = require('../helpers/fake-registry').registerFake(STUB);                 // before any lib/sandbox module reads it
 process.env.QB_SANDBOX_RENEW_MS = '300';
 process.env.QB_SANDBOX_LEASE_TIMEOUT_MS = '1500';
 process.env.QB_SANDBOX_KILL_GRACE_MS = '500';

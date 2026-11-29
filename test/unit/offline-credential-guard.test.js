@@ -29,6 +29,7 @@ const DOCKER = path.join(ROOT, 'lib', 'sandbox', 'docker.js');
 const PRELOAD_OFFLINE = path.join(ROOT, 'test', 'helpers', 'preload-offline.js');
 const PRELOAD_OLLAMA = path.join(ROOT, 'test', 'helpers', 'preload-ollama.js');
 const PRELOAD_SPY = path.join(ROOT, 'test', 'helpers', 'preload-sandbox-spy.js');
+const PRELOAD_PROBE = path.join(ROOT, 'test', 'helpers', 'preload-credentials-probe.js');
 const QB = path.join(ROOT, 'qb.js');
 const DUMMY = 'dummy-not-a-real-token-0000';
 
@@ -87,7 +88,7 @@ describe('offline credential guard (incident 2026-11-28)', () => {
           res.runClaude = codeOf(() => proc.run('claude', ['-p', 'Reply with exactly OK.', '--max-turns', '1']));
           try { await proc.runBounded('docker', ['run', '--rm', 'x']); res.bounded = 'ran'; } catch (e) { res.bounded = e.code || e.message; }
           try { proc.spawnDetached('claude', ['-p', 'x'], { logFile: require('path').join(require('os').tmpdir(), 'qb-offline-detached.log') }); res.detached = 'ran'; } catch (e) { res.detached = e.code || e.message; }
-          // the declared fake (QB_DOCKER_BIN in a temp directory) keeps working for the existing tests
+          // the registered fake (test/helpers/fake-registry.js) keeps working for the existing tests
           const D = require(${JSON.stringify(DOCKER)});
           const v = await D.op(['version']);
           res.fakeRan = require('fs').existsSync(process.env.FAKE_BIN_LOG);
@@ -98,12 +99,12 @@ describe('offline credential guard (incident 2026-11-28)', () => {
       assert.ok(out, raw);
       assert.deepEqual([out.runDocker, out.runClaude, out.bounded, out.detached], Array(4).fill('OFFLINE_LIVE_CALL_BLOCKED'), raw);
       assert.deepEqual(f.pathCalls(), [], 'a docker/claude on PATH was invoked');
-      assert.equal(out.fakeRan, true, `the declared fake must still be usable offline\n${raw}`);
+      assert.equal(out.fakeRan, true, `the registered fake must still be usable offline\n${raw}`);
       assert.deepEqual(f.binCalls(), [['version']]);
     } finally { f.cleanup(); }
   });
 
-  test('(i) offline mode refuses a QB_DOCKER_BIN outside the declared fake locations (e.g. a real install path) without spawning it', () => {
+  test('(i) offline mode refuses a QB_DOCKER_BIN that is not a registered fake (e.g. a real install path) without spawning it', () => {
     const f = makeFakes();
     try {
       // A path that does not exist, so even the code before the fix cannot reach anything real.
@@ -122,49 +123,24 @@ describe('offline credential guard (incident 2026-11-28)', () => {
     } finally { f.cleanup(); }
   });
 
-  test('(ii) outside test mode, a library caller (node -e) without the explicit opt-in is refused before any docker call', () => {
+  test('(ii) outside test mode, a library caller (node -e) without the CLI capability is refused before any docker call', () => {
     const f = makeFakes();
     try {
-      const env = f.env({ ANTHROPIC_AUTH_TOKEN: DUMMY });
-      assert.equal(env.QB_OFFLINE, undefined);
+      // QB_OFFLINE=0: the explicit, test-only way to exercise the non-offline code path (lib/offline.js).
+      const env = f.env({ ANTHROPIC_AUTH_TOKEN: DUMMY, QB_OFFLINE: '0' });
       const { out, raw } = child(INCIDENT_CALL(), env);
       assert.ok(out, raw);
-      assert.equal(out.offline, null, raw);
+      assert.equal(out.offline, '0', raw);
       assert.equal(out.ok, false, raw);
       assert.equal(out.code, 'LIVE_CREDENTIALS_NOT_ALLOWED', raw);
-      assert.match(out.message, /allowLiveCredentials|qb CLI/);
+      assert.match(out.message, /qb CLI/);
       assert.deepEqual(f.binCalls(), [], 'docker was called before the refusal');
       assert.deepEqual(f.pathCalls(), []);
     } finally { f.cleanup(); }
   });
 
-  test('(iii) with the CLI opt-in (as qb.js grants it), outside offline mode, Mode S behaves as before: refresh, expiry, copy, through the fakes only', () => {
-    const f = makeFakes();
-    try {
-      const { out, raw } = child(INCIDENT_CALL("A.allowLiveCredentials('qb.js run');"), f.env({ FAKE_DOCKER_MODE: 'answer' }));
-      assert.ok(out, raw);
-      assert.equal(out.ok, true, raw);
-      assert.equal(out.mode, 'S', raw);
-      const calls = f.binCalls().map((c) => c.join(' '));
-      assert.ok(calls.some((c) => c.startsWith('volume inspect qb-test-dummy-auth-volume')), calls.join('\n'));
-      assert.ok(calls.some((c) => /^run .*exec claude -p "Reply with exactly OK\." --max-turns 1/.test(c)), `the refresh ran in the (fake) auth container\n${calls.join('\n')}`);
-      assert.ok(calls.some((c) => /^run .*qb-test-dummy-auth-volume:\/src:ro/.test(c)), 'the credential copy ran');
-      assert.deepEqual(f.pathCalls(), [], 'nothing on PATH was invoked');
-    } finally { f.cleanup(); }
-  });
-
-  test('(iii) the opt-in is still refused in offline mode, even when granted', () => {
-    const f = makeFakes();
-    try {
-      const { out, raw } = child(INCIDENT_CALL("A.allowLiveCredentials('qb.js run');"), f.env({ FAKE_DOCKER_MODE: 'answer' }), [PRELOAD_OFFLINE]);
-      assert.ok(out, raw);
-      assert.equal(out.code, 'OFFLINE_LIVE_CALL_BLOCKED', raw);
-      assert.deepEqual([f.binCalls(), f.pathCalls()], [[], []]);
-    } finally { f.cleanup(); }
-  });
-
-  test('(iii) the real CLI path (qb.js --agent claude-code) holds the opt-in when it launches the sandbox; a library import does not', () => {
-    const f = makeFakes();
+  /** qb.js --agent claude-code on a throwaway repo, with `preloads` (the sandbox launch replaced by a test hook). */
+  function runQb(f, envExtra, preloads) {
     const repo = makeRepo({ 'src/utils.js': 'module.exports = {};\n' });
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-offline-cli-'));
     try {
@@ -178,22 +154,58 @@ describe('offline credential guard (incident 2026-11-28)', () => {
       };
       const contractFile = path.join(tmp, 'contract.json');
       fs.writeFileSync(contractFile, JSON.stringify(contract));
-      const log = path.join(tmp, 'sandbox.log');
-      const r = spawnSync(process.execPath, ['--require', PRELOAD_OFFLINE, '--require', PRELOAD_OLLAMA, '--require', PRELOAD_SPY, QB,
+      const log = path.join(tmp, 'hook.log');
+      const r = spawnSync(process.execPath, [...preloads.flatMap((p) => ['--require', p]), '--require', PRELOAD_OLLAMA, QB,
         'Add a clamp function to src/utils.js', '--repo', repo.dir, '--agent', 'claude-code', '--no-llm-context', '--no-llm-verify',
         '--max-retries', '1', '--contract-file', contractFile], {
-        env: f.env({ QB_TEST_SANDBOX_LOG: log, QB_RUNS_DIR: path.join(tmp, 'runs'), QB_MEMORY_DIR: path.join(tmp, 'mem'),
-          QB_TEST_OLLAMA_REPLY: JSON.stringify(contract), NODE_TEST_CONTEXT: '' }),
+        env: f.env({ QB_TEST_SANDBOX_LOG: log, QB_TEST_CRED_LOG: log, QB_RUNS_DIR: path.join(tmp, 'runs'), QB_MEMORY_DIR: path.join(tmp, 'mem'),
+          QB_TEST_OLLAMA_REPLY: JSON.stringify(contract), NODE_TEST_CONTEXT: '', ...envExtra }),
         encoding: 'utf8', timeout: 60_000 });
       const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
-      assert.ok(lines.length >= 1, `qb.js reached the sandbox\n${r.stdout}\n${r.stderr}`);
-      for (const l of lines) assert.match(l, /live_credentials=true$/, l);
+      return { lines, raw: `status ${r.status}\n${r.stdout}\n${r.stderr}` };
+    } finally { repo.cleanup(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  }
+
+  test('(iii) with the CLI capability (qb.js obtains it and passes it down), outside offline mode, Mode S on the default volume behaves as before: refresh, expiry, copy, through the fakes only', () => {
+    const f = makeFakes();
+    try {
+      // The DEFAULT volume name (qb-claude-auth) reaches only the registered recording fake, never a real daemon.
+      const env = { FAKE_DOCKER_MODE: 'answer', QB_OFFLINE: '0', QB_AUTH_VOLUME: '' };
+      const { lines, raw } = runQb(f, env, [PRELOAD_PROBE]);
+      assert.equal(lines.length >= 1, true, raw);
+      for (const l of lines) assert.deepEqual(JSON.parse(l), { ok: true, mode: 'S' }, raw);
+      const calls = f.binCalls().map((c) => c.join(' '));
+      assert.ok(calls.some((c) => c.startsWith('volume inspect qb-claude-auth')), calls.join('\n'));
+      assert.ok(calls.some((c) => /^run .*exec claude -p "Reply with exactly OK\." --max-turns 1/.test(c)), `the refresh ran in the (fake) auth container\n${calls.join('\n')}`);
+      assert.ok(calls.some((c) => /^run .*qb-claude-auth:\/src:ro/.test(c)), 'the credential copy ran');
+      assert.deepEqual(f.pathCalls(), [], 'nothing on PATH was invoked');
+    } finally { f.cleanup(); }
+  });
+
+  test('(iii) the CLI capability is still refused in offline mode', () => {
+    const f = makeFakes();
+    try {
+      const { lines, raw } = runQb(f, { FAKE_DOCKER_MODE: 'answer', QB_AUTH_VOLUME: '' }, [PRELOAD_OFFLINE, PRELOAD_PROBE]);
+      assert.equal(lines.length >= 1, true, raw);
+      for (const l of lines) assert.equal(JSON.parse(l).code, 'OFFLINE_LIVE_CALL_BLOCKED', raw);
+      assert.deepEqual([f.binCalls(), f.pathCalls()], [[], []]);
+    } finally { f.cleanup(); }
+  });
+
+  test('(iii) the real CLI path (qb.js --agent claude-code) passes a valid capability to the sandbox; a library import holds none', () => {
+    const f = makeFakes();
+    try {
+      const { lines, raw } = runQb(f, {}, [PRELOAD_OFFLINE, PRELOAD_SPY]);
+      assert.ok(lines.length >= 1, `qb.js reached the sandbox\n${raw}`);
+      for (const l of lines) assert.match(l, /live_token=true$/, l);
       assert.deepEqual([f.binCalls(), f.pathCalls()], [[], []], 'nothing real-looking was spawned');
 
-      // a library import of the same modules holds no opt-in
-      const lib = child(`console.log(JSON.stringify({ live: require(${JSON.stringify(AUTH)}).liveCredentialsAllowed() }))`, f.env());
-      assert.deepEqual(lib.out, { live: false }, lib.raw);
-    } finally { repo.cleanup(); f.cleanup(); fs.rmSync(tmp, { recursive: true, force: true }); }
+      // a library import of the same module exposes no grant and cannot mint the capability
+      const lib = child(`const A = require(${JSON.stringify(AUTH)});
+        let issued = 'no-throw'; try { A.issueLiveCredentials(require.main); } catch (e) { issued = e.code || e.message; }
+        console.log(JSON.stringify({ allow: typeof A.allowLiveCredentials, allowed: typeof A.liveCredentialsAllowed, issued }))`, f.env());
+      assert.deepEqual(lib.out, { allow: 'undefined', allowed: 'undefined', issued: 'LIVE_CREDENTIALS_NOT_ALLOWED' }, lib.raw);
+    } finally { f.cleanup(); }
   });
 
   for (const k of ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']) {
@@ -207,8 +219,8 @@ describe('offline credential guard (incident 2026-11-28)', () => {
             console.log(JSON.stringify({ mode: c.mode, variable: c.variable, args: c.credentialArgs, offline: process.env.QB_OFFLINE || null }));
           })().catch((e) => console.log(JSON.stringify({ error: e.code || e.message })));`;
         for (const preloads of [[PRELOAD_OFFLINE], []]) {
-          const { out, raw } = child(code, f.env({ [k]: DUMMY }), preloads);
-          assert.deepEqual(out, { mode: 'K', variable: k, args: ['-e', k], offline: preloads.length ? '1' : null }, raw);
+          const { out, raw } = child(code, f.env({ [k]: DUMMY, ...(preloads.length ? {} : { QB_OFFLINE: '0' }) }), preloads);
+          assert.deepEqual(out, { mode: 'K', variable: k, args: ['-e', k], offline: preloads.length ? '1' : '0' }, raw);
         }
         assert.deepEqual([f.binCalls(), f.pathCalls()], [[], []]);
       } finally { f.cleanup(); }
@@ -220,7 +232,7 @@ describe('offline credential guard (incident 2026-11-28)', () => {
     for (const s of ['test', 'test:ci']) {
       assert.match(pkg.scripts[s], /--require[ =]\.?\/?test\/helpers\/preload-offline\.js/, `package.json "${s}" must load the offline preload`);
     }
-    const env = { ...process.env }; delete env.QB_OFFLINE;
+    const env = { ...process.env }; delete env.QB_OFFLINE; delete env.NODE_OPTIONS;
     const r = spawnSync(process.execPath, ['--require', PRELOAD_OFFLINE, '-e',
       `const c = require('child_process').spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.env.QB_OFFLINE))'], { encoding: 'utf8' });
        process.stdout.write(JSON.stringify({ self: process.env.QB_OFFLINE, child: c.stdout }));`], { env, encoding: 'utf8' });

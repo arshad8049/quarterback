@@ -28,7 +28,7 @@ fs.writeFileSync(bin, [
   '      [ "$FAKE_PS_FAIL" = 1 ] && exit 1; exit 0 ;;',
   'esac',
   'exit 0', ''].join('\n'), { mode: 0o755 });
-process.env.QB_DOCKER_BIN = bin;
+process.env.QB_DOCKER_BIN = require('../helpers/fake-registry').registerFake(bin);   // explicit fake (KAN-44 10908)
 process.env.FAKE_DOCKER_LOG = LOG;
 process.env.QB_OLLAMA_URL = 'http://192.0.2.1:11434';
 process.env.QB_AUTH_VOLUME = 'qb-k44-10846-fake-auth';

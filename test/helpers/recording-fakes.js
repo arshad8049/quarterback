@@ -8,11 +8,13 @@
  *                            like a daemon with a stored login (refresh OK, a far-future expiry, copy OK);
  *                            otherwise every command fails (exit 1).
  *
+ * dir/fake-docker-bin is registered as an explicit fake (KAN-44 10908); dir/docker and dir/claude never are.
  * Every value these fakes see or print is a dummy. Nothing here talks to a real Docker or a real Claude.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { registerFake } = require('./fake-registry');
 
 const FAKE_BIN = `#!${process.execPath}
 const fs = require('fs');
@@ -32,12 +34,15 @@ echo "${name} $*" >> "$(dirname "$0")/path.log"
 exit 1
 `;
 
-function makeFakes() {
+/** `register` (default true): register dir/fake-docker-bin as an explicit fake (test/helpers/fake-registry.js). The PATH
+ *  stand-ins (dir/docker, dir/claude) are NEVER registered: anything reaching them is a live call that slipped through. */
+function makeFakes({ register = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-offline-fakes-'));
   fs.writeFileSync(path.join(dir, 'docker'), PATH_FAKE('docker'), { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'claude'), PATH_FAKE('claude'), { mode: 0o755 });
   const bin = path.join(dir, 'fake-docker-bin');
   fs.writeFileSync(bin, FAKE_BIN, { mode: 0o755 });
+  if (register) registerFake(bin);
   const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean) : []);
   return {
     dir, bin,

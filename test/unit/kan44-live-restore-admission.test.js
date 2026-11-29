@@ -22,7 +22,7 @@ fs.writeFileSync(bin, [
   '  info) case "$FAKE_LR" in true) echo true ;; false) echo false ;; garbage) echo "<no value>" ;; *) exit 1 ;; esac; exit 0 ;;',
   'esac',
   'exit 0', ''].join('\n'), { mode: 0o755 });
-process.env.QB_DOCKER_BIN = bin;          // before any lib/sandbox module is loaded
+process.env.QB_DOCKER_BIN = require('../helpers/fake-registry').registerFake(bin);          // before any lib/sandbox module is loaded
 process.env.FAKE_DOCKER_LOG = LOG;
 process.env.QB_OLLAMA_URL = 'http://192.0.2.1:11434';   // TEST-NET: releaseLocalModel skips a remote server
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));

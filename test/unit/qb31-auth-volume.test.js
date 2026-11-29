@@ -17,8 +17,10 @@ const SB = path.join(__dirname, '..', '..', 'lib', 'sandbox');
 function loadAuth({ volumeExists = false, chownFails = false } = {}) {
   const calls = [];
   let imageBuilt = false; let exists = volumeExists;
-  // A declared fake path (lib/offline.js): offline mode refuses a Docker binary that is not one.
-  const FAKE_DOCKER = path.join(os.tmpdir(), 'qb31-authvol-fake-docker');
+  // An explicitly registered fake (test/helpers/fake-registry.js, KAN-44 10908): offline mode refuses any other Docker binary.
+  const FAKE_DOCKER = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qb31-authvol-')), 'fake-docker');
+  fs.writeFileSync(FAKE_DOCKER, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  require('../helpers/fake-registry').registerFake(FAKE_DOCKER);
   const docker = {
     DOCKER: FAKE_DOCKER,
     runLabels: () => [],
