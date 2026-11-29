@@ -170,3 +170,13 @@ describe('KAN-44 10908 through the real producer: coverage-signoff.json cannot w
     } finally { fs.rmSync(file, { force: true }); }
   });
 });
+
+describe('KAN-44 10908: docs state that a failed machine-checkable requirement is final', () => {
+  test('protocol §5 and experiments.md: sign-off for prose coverage only; no sign-off waives a failed requirement', () => {
+    const doc = fs.readFileSync(path.join(__dirname, '../../docs/bench/protocol.md'), 'utf8');
+    const s5 = doc.slice(doc.indexOf('## 5.'), doc.indexOf('## 6.'));
+    for (const re of [/KAN-44 10908/, /for prose coverage only/, /requirement_failed/, /overridable: false/]) assert.match(s5, re);
+    const ex = fs.readFileSync(path.join(__dirname, '../../docs/bench/experiments.md'), 'utf8');
+    for (const re of [/KAN-44 10908/, /prose \(not machine-checkable\) coverage only/]) assert.match(ex, re);
+  });
+});

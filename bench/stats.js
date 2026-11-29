@@ -239,8 +239,12 @@ function analysisHash(m, an) {
  *        is met exactly: every required task id has a completed pair, and the tasks with a completed pair come from at
  *        least that many distinct KNOWN repositories (repository unknown never counts);
  *   (ii) a qb-coverage-signoff/1 for this experiment names the sha256 of this exact sample plan and of this exact analysis.
- * Anything else (no plan, prose coverage without a sign-off, a missing task, too few repositories, a malformed sign-off,
- * a sign-off for another plan, analysis or experiment, a timestamp or approval fields alone) is `coverage_not_verified`.
+ * Route (ii) applies ONLY when coverage is prose (not machine-checkable). KAN-44 10908: when the plan states a
+ * machine-checkable requirement it is evaluated first, and a failure (a missing task, too few repositories, or an
+ * object that is not a valid requirement) is final: `requirement_failed: true`, `overridable: false`, and a sign-off,
+ * however correctly hashed, is not applied. Anything else (no plan, prose coverage without a sign-off, a malformed
+ * sign-off, a sign-off for another plan, analysis or experiment, a timestamp or approval fields alone) is also
+ * `coverage_not_verified`. Planned-denominator accounting is not touched: coverage only gates the claim.
  * A bounded check, not a statistical framework; the review behind a sign-off stays a human assertion.
  */
 function coverageStatus(m, an, guard, signoff) {
@@ -248,12 +252,19 @@ function coverageStatus(m, an, guard, signoff) {
   const out = { rule: 'KAN-44 10894', verified: false, method: null, reason: 'coverage_not_verified', detail: [],
     sample_plan_sha256: sp ? S.hashOf(sp) : null, analysis_sha256: analysisHash(m, an), required: null,
     observed: { task_ids: guard.task_ids, distinct_repositories: guard.distinct_repositories, repositories: guard.repositories },
-    missing_task_ids: [], signoff: null };
+    missing_task_ids: [], requirement_failed: false, overridable: true, signoff: null };
   if (!sp) { out.detail.push('no sample plan to verify coverage against'); return out; }
   const ok = (method) => Object.assign(out, { verified: true, method, reason: null });
-  // (i) machine-checkable coverage
+  // KAN-44 10908: a failed machine-checkable requirement is final. A sign-off cannot waive it after the results are seen.
+  const failed = (problems) => {
+    Object.assign(out, { requirement_failed: true, overridable: false });
+    out.detail.push(...problems, 'a reviewer sign-off cannot waive a failed machine-checkable coverage requirement (KAN-44 10908)');
+    return out;
+  };
+  // (i) machine-checkable coverage, evaluated first
   const cov = sp.task_repository_coverage;
-  if (cov && typeof cov === 'object' && S.TaskRepositoryCoverage.safeParse(cov).success) {
+  if (cov !== null && typeof cov === 'object') {
+    if (!S.TaskRepositoryCoverage.safeParse(cov).success) return failed(['task_repository_coverage is not a valid machine-checkable requirement']);
     out.required = cov;
     const have = new Set(guard.task_ids || []);
     const problems = [];
@@ -265,12 +276,11 @@ function coverageStatus(m, an, guard, signoff) {
     if (cov.min_distinct_repositories !== undefined && !((guard.distinct_repositories || 0) >= cov.min_distinct_repositories)) {
       problems.push(`${guard.distinct_repositories || 0} distinct known repositories among the completed pairs, the plan requires ${cov.min_distinct_repositories}`);
     }
-    if (!problems.length) return ok('task_repository_coverage');
-    out.detail.push(...problems);
-  } else {
-    out.detail.push('the sample plan states coverage in prose only: not machine-checkable');
+    if (!problems.length) return Object.assign(ok('task_repository_coverage'), { overridable: false });
+    return failed(problems);
   }
-  // (ii) reviewer sign-off tied to the exact plan and analysis
+  out.detail.push('the sample plan states coverage in prose only: not machine-checkable');
+  // (ii) prose coverage only: a reviewer sign-off tied to the exact plan and analysis
   if (signoff === undefined) { out.detail.push('no reviewer sign-off (coverage-signoff.json)'); return out; }
   const p = S.CoverageSignoff.safeParse(signoff);
   if (!p.success) { out.detail.push('the reviewer sign-off is not a valid qb-coverage-signoff/1'); return out; }
