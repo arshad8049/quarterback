@@ -24,6 +24,9 @@ const GiB = 1024 ** 3;
 const SHA = 'a'.repeat(40);
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const IDS = Array.from({ length: 12 }, (_, i) => `H${String(i + 1).padStart(2, '0')}`);
+// KAN-106 10907 CI fix (run 46213167523): every score.js/batch.js call here injects the check-runner zone, so these tests
+// do not depend on the host's system zone (GitHub runners are UTC). The real probe is tested in kan106-10907-ci-zone.test.js.
+const CHICAGO = () => 'America/Chicago';
 
 function frozenPlan(mut = (n) => n) {
   const p = JSON.parse(PLAN_BUF.toString('utf8'));
@@ -262,13 +265,13 @@ test('score.js: resource_blocked stays resource_blocked, an absent entry is miss
     const plan = frozenPlan();
     const runs = { H01: { status: 'resource_blocked', run_id: null }, H02: { status: 'launched', run_id: '00000000-0000-0000-0000-000000000000', exit_code: 1, signal: null } };
     const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true }, items: [{ id: 'H01', gate: { reasons: ['capacity_unknown'] } }] };
-    const r = scoreProfile({ batch, runs, runsRoot: path.join(d, 'runs'), itemsRoot: d, plan, profile: 'P-Mac' });
+    const r = scoreProfile({ batch, runs, runsRoot: path.join(d, 'runs'), itemsRoot: d, plan, profile: 'P-Mac', zoneProbe: CHICAGO });
     const by = Object.fromEntries(r.rows.map((x) => [x.id, x.result]));
     assert.equal(by.H01, 'resource_blocked'); assert.equal(by.H02, 'invalid_record'); assert.equal(by.H12, 'missing');
     assert.equal(r.gates.verdict, 'incomplete');
     assert.equal(r.gates.gates.Q3.passed, 0); assert.equal(r.gates.gates.Q3.of, 4);
     assert.equal(r.gates.gates.Q1.of, 8);
-    const wrongProfile = scoreProfile({ batch, runs, runsRoot: path.join(d, 'runs'), itemsRoot: d, plan, profile: 'P-Linux' });
+    const wrongProfile = scoreProfile({ batch, runs, runsRoot: path.join(d, 'runs'), itemsRoot: d, plan, profile: 'P-Linux', zoneProbe: CHICAGO });
     assert.match(wrongProfile.batch_problems.join(), /batch profile P-Mac, scoring P-Linux/);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
@@ -350,7 +353,7 @@ test('10868 through the producer: score.js -> gates flags a warm-admitted item t
     const runs = { H01: { status: 'launched', run_id: R1, exit_code: 0, signal: null }, H02: { status: 'launched', run_id: R2, exit_code: 0, signal: null } };
     const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true },
       items: [{ id: 'H01', gate: { rule: 'cold', admit: true } }, { id: 'H02', gate: { rule: 'warm', admit: true } }] };
-    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac' });
+    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac', zoneProbe: CHICAGO });
     const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
     assert.deepEqual([by.H01.admitted_rule, by.H01.cold_load, by.H01.unplanned_reload], ['cold', true, false]);
     assert.deepEqual([by.H02.admitted_rule, by.H02.unplanned_reload], ['warm', true]);
@@ -405,7 +408,7 @@ test('10878 through the producer: score.js -> gates: a cold-admitted item with a
     const runs = { H01: { status: 'launched', run_id: R(1), exit_code: 0, signal: null }, H02: { status: 'launched', run_id: R(2), exit_code: 0, signal: null }, H03: { status: 'launched', run_id: R(3), exit_code: 0, signal: null } };
     const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true },
       items: [{ id: 'H01', gate: { rule: 'cold', admit: true } }, { id: 'H02', gate: { rule: 'cold', admit: true } }, { id: 'H03', gate: { rule: 'warm', admit: true } }] };
-    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac' });
+    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac', zoneProbe: CHICAGO });
     const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
     assert.deepEqual([by.H01.admitted_rule, by.H01.cold_load, by.H01.unplanned_reload, by.H01.load_telemetry], ['cold', true, false, 'complete']);
     assert.deepEqual([by.H02.admitted_rule, by.H02.unplanned_reload, by.H02.load_calls], ['cold', true, [{ call: 1, load_ms: 9000 }, { call: 3, load_ms: 8000 }]]);
@@ -493,7 +496,7 @@ test('10886 combined through the producer: a proven unexpected load and a call w
     runs.H06 = { status: 'resource_blocked', run_id: null };
     const rule = { H01: 'warm', H02: 'cold', H03: 'warm', H04: 'cold', H05: 'warm', H06: 'warm' };
     const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true }, items: Object.entries(rule).map(([id, r]) => ({ id, gate: { rule: r, admit: id !== 'H06' } })) };
-    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac' });
+    const r = scoreProfile({ batch, runs, runsRoot, itemsRoot: d, plan: frozenPlan(), profile: 'P-Mac', zoneProbe: CHICAGO });
     const by = Object.fromEntries(r.rows.map((x) => [x.id, x]));
     assert.deepEqual([by.H01.unplanned_reload, by.H01.load_calls, by.H01.load_telemetry_missing_calls], [true, [{ call: 2, load_ms: 7000 }], [3]]);
     assert.deepEqual([by.H02.unplanned_reload, by.H02.load_calls, by.H02.load_telemetry_missing_calls], [true, [{ call: 1, load_ms: 9000 }, { call: 3, load_ms: 8000 }], [2]]);
