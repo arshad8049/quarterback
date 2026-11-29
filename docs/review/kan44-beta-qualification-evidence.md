@@ -1,8 +1,10 @@
-Private-beta qualification: NOT granted (senior KAN-44 10876, 10885).
+Private-beta qualification: NOT granted (senior KAN-44 10876, 10885, 10908).
+
+EXACT BETA SHA: none approved (senior 10908).
 
 # KAN-44 beta qualification: evidence against the exit criteria
 
-KAN-44 is "Phase 5 - Qualify a supervised beta". This page maps the evidence that exists today against each exit criterion on the card. It was first written for senior decision 10876 (decision 3): "link remaining beta qualification evidence against the existing exit criteria." It applies senior ruling **10885** ("THE SEVEN BETA QUESTIONS" and "Next junior action"): the definitions, the re-evaluated criteria and the supported-scope gap map. It now also applies senior ruling **10894**: the owner's three approved pilot targets are recorded (cost ceiling still unset; no pilot evidence exists), the Velora demo is recorded as postponed to Monday 2026-11-30, not completed, the routes R1–R6 are distinctions, not qualifications (R4 defined below), and the senior's risk triage of G1–G7 is recorded. This supersedes the earlier threshold-status and demo-status wording of `9250103` and `d75fa5a`, as already started in `c99b735`.
+KAN-44 is "Phase 5 - Qualify a supervised beta". This page maps the evidence that exists today against each exit criterion on the card. It was first written for senior decision 10876 (decision 3): "link remaining beta qualification evidence against the existing exit criteria." It applies senior ruling **10885** ("THE SEVEN BETA QUESTIONS" and "Next junior action"): the definitions, the re-evaluated criteria and the supported-scope gap map. It now also applies senior ruling **10894**: the owner's three approved pilot targets are recorded (cost ceiling still unset; no pilot evidence exists), the Velora demo is recorded as postponed to Monday 2026-11-30, not completed, the routes R1–R6 are distinctions, not qualifications (R4 defined below), and the senior's risk triage of G1–G7 is recorded. This supersedes the earlier threshold-status and demo-status wording of `9250103` and `d75fa5a`, as already started in `c99b735`. It also applies senior finding **10908** (scope rulings below).
 
 - **Reference:** `main` at `824d41f` (merge of PR #40), 2026-11-28. CI on that head: `ci` run 46168360769 success; `qb31-rehearsal` run 46168360775 success (recorded in KAN-44 comment 10873). KAN-107 comment 10887 reports that the GitHub Actions run history was later wiped, so these run IDs may no longer resolve; the conclusions were read before that.
 - **Sources read:** the KAN-44 description and comments 10483 to 10885; KAN-104, KAN-105, KAN-106, KAN-107; `docs/support.md`, `docs/onboarding.md`, `docs/security/agent-sandbox.md`, `docs/intent/grounding.md`, `docs/verify/scope-policy.md`, the KAN-104/105 tests, `lib/doctor.js`, `lib/sandbox/auth.js` on `main`.
@@ -13,10 +15,23 @@ KAN-44 is "Phase 5 - Qualify a supervised beta". This page maps the evidence tha
 
 | # | Exit criterion (verbatim) | Status | Next |
 |---|---|---|---|
-| 1 | Fresh users complete onboarding and recovery without the founder operating their machine. | **Not met** | Owner: pin the release candidate, recruit at least two fresh users. Junior: session sheet, recovery mapping at the candidate. |
+| 1 | Fresh users complete onboarding and recovery without the founder operating their machine. | **Not met** | Senior: nominate a release SHA after an integration candidate is tested (none approved, 10908). Owner: recruit at least two fresh users. Junior: session sheet, recovery mapping at the candidate. |
 | 2 | No open critical safety/false-approval findings remain in supported scope. | **Not met** (G1–G7 triaged HIGH by the senior in 10894, based on the report, not on reproduced vulnerabilities; KAN-107 blocks its route) | Junior: reconcile the scope documents into one pinned-release scope description and recovery guide from actual code outcomes, linking existing fixes (10894); KAN-107. |
 | 3 | Pilot evidence demonstrates useful review-effort reduction at the agreed quality and cost thresholds. | **Three pilot targets approved by the owner (2026-11-28; recording accepted in 10894); cost ceiling not set yet.** No pilot evidence exists (not failed). | Owner: set the per-task cost ceiling, before any pilot outcome. |
 | 4 | Depends on earlier gates and an independently reviewed evaluation. […] beta readiness is still gated by the core verifier. (owner/dependency line on the card) | **Not met** (independent evaluation); core verifier **partly met** | As for 2 and 3. |
+
+## Scope rulings (senior finding 10908)
+
+Recorded from 10908. They narrow what this page may call validated; they do not qualify anything.
+
+- **EXACT BETA SHA: none approved (senior 10908).** "NONE APPROVED TODAY": there is no automatic pin to `main` and no private-beta qualification. The senior nominates a release SHA only after an integration candidate has been tested.
+- **Mode S (`qb auth login`, R3) is unqualified.** It is not a qualified sign-in route for the beta (G2 open).
+- **macOS is unvalidated.** Limited successful runs, the Velora rehearsal on the owner's Mac included, do not validate it.
+- **The validated profile is the narrow Linux one only:** Ubuntu 24.04 LTS on x86_64 with Docker Engine, validated per commit, and only after a walkthrough at that commit. "Linux x86_64" in general is not validated by this.
+- **There is no qualified "Linux or macOS" path.** No document should present one.
+- **Docker down:** the observed refusal code is to be documented as it is; the runtime is not changed merely for prettier wording (applied on the scope draft, `kan44-scope-recovery`).
+- **These documents are not evidence that G3 (T-POLICY) or G4 (private-code preconditions) are resolved.** Both stay open and HIGH.
+- **Coverage (#41):** a reviewer sign-off cannot waive a failed machine-checkable coverage requirement (`required_task_ids`, `min_distinct_repositories`); human review is for prose coverage only. Fixed on `kan44-primary-endpoint` (PR #41), not on `main`.
 
 ---
 
@@ -89,7 +104,7 @@ Recorded here because it governs how any pilot result under criterion 3 may be r
 
 **Required by 10885 (with 10483's checklist):**
 
-- at least two fresh users (D1), on the pinned release candidate, on supported Linux x86_64 per `docs/support.md` at that SHA (D4);
+- at least two fresh users (D1), on the senior-nominated release SHA (none approved, 10908), on the narrow validated profile only: Ubuntu 24.04 LTS x86_64 with Docker Engine, validated at that SHA after a walkthrough (10908), per `docs/support.md` at that SHA (D4);
 - install from the documented guide, safe authentication, `qb doctor`;
 - a supported **natural-language request through L1**, review of the generated checklist, a usable result (D2). The automatic L1 route itself cannot qualify until KAN-106's gates pass and KAN-107 is merged (D4, gap map G6 and G7);
 - one safe controlled recovery per user: expired/test sign-in or fixture-driven L1 refusal (D3);
@@ -103,7 +118,7 @@ Recorded here because it governs how any pilot result under criterion 3 may be r
 | Onboarding guide and recovery table | `docs/onboarding.md` (§1–§11, "When something goes wrong", Docker stop/start drill) | The documented path | **No.** A document, not a user completing it. |
 | `qb doctor` | `qb.js:47–50`, `lib/doctor.js` | Machine readiness, live-restore check | **No.** Tool exists; no fresh-user use recorded. |
 | Automated rehearsal on a fresh VM | `.github/workflows/qb31-rehearsal.yml`; run 46168360775 on `824d41f` | Install, model, doctor, demo repository and Docker recovery drill on fresh Ubuntu 24.04 | **No** for D1 (no person, `--no-agent`). **Yes, partly** as automated engineering evidence for Docker recovery (D3), once pinned at the candidate. |
-| Velora supervised-demo rehearsal, 2026-11-18, PASS in one attempt | KAN-44 10746, 10751, 10756, 10759; branch `kan44-demo-prep` @ `d30deb8`, not on `main` | QB `2f01d93`, frozen contract sha256 `7fcb8c91…c6a6`, run `0e9eede7…` VERIFIED in 136.3 s | **No.** Junior-preinstalled QB, owner's Mac (macOS not validated), rehearsed, reviewed contract file (D1, D2, D4). A limited approved-contract demonstration only. |
+| Velora supervised-demo rehearsal, 2026-11-18, PASS in one attempt | KAN-44 10746, 10751, 10756, 10759; branch `kan44-demo-prep` @ `d30deb8`, not on `main` | QB `2f01d93`, frozen contract sha256 `7fcb8c91…c6a6`, run `0e9eede7…` VERIFIED in 136.3 s | **No.** Junior-preinstalled QB, owner's Mac (macOS unvalidated, 10908), rehearsed, reviewed contract file (D1, D2, D4). A limited approved-contract demonstration only. |
 
 **Recovery engineering evidence (D3), as it stands on `main` `824d41f`.** None is pinned to a release candidate yet, because none exists.
 
@@ -117,7 +132,7 @@ Recorded here because it governs how any pilot result under criterion 3 may be r
 
 **What is missing**
 
-1. A pinned release candidate (10798 item 1, 10811: "none is pinned").
+1. A release SHA nominated by the senior after an integration candidate is tested (10798 item 1, 10811: "none is pinned"; 10908: "EXACT BETA SHA: NONE APPROVED TODAY").
 2. Two fresh users meeting D1, each with an L1 request (D2) and one safe controlled recovery (D3).
 3. The recovery documentation gaps above (expired sign-in, OOM) closed and verified at the candidate.
 4. The session record per D1/D6. 10798 proposes the session sheet; 10885 Q6 sets its primary measure.
@@ -217,7 +232,7 @@ The open items are in the gap map below.
 | G6 | KAN-107: **HIGH** correctness/false-assurance issue … describe it as **incorrectly accepting a checklist, not proof of a final patch PASS** |
 | G7 | KAN-106: **HIGH** automatic-L1 functional-readiness uncertainty, **not by itself a demonstrated security vulnerability** |
 
-None of these was reproduced for this page. "HIGH" here is the senior's classification of the reported gap, not a finding that a vulnerability was demonstrated. None is cleared.
+None of these was reproduced for this page. Documentation changes, this page and the scope draft included, are **not evidence that G3 or G4 is resolved** (10908). "HIGH" here is the senior's classification of the reported gap, not a finding that a vulnerability was demonstrated. None is cleared.
 
 ### Contradictions between `docs/support.md`, `docs/onboarding.md` and `docs/security/agent-sandbox.md` (on `main` `824d41f`)
 
@@ -227,16 +242,16 @@ To be reconciled before external qualification (D4). Listed, not fixed, on this 
 |---|---|---|
 | X1 | **Sandbox shipped or not.** `agent-sandbox.md` opens "EXPERIMENTAL; not final; the sandbox is not shipped", while `support.md` lists `claude-code` as **supported**, running "in the QB sandbox", and onboarding steps 7–10 depend on it. The same document's §0.2 records the implementation merged and QB-02 accepted. (10798 already flagged this; the consolidation on `kan44-sandbox-status` @ `e7a6a69` is not merged.) | `agent-sandbox.md:3` vs §0.2; `support.md` "Agents" |
 | X2 | **Host-execution paths.** `agent-sandbox.md` "Still open from v2 (QB-03)" says `agent/capture.js` runs `git add` on the host and QB-03 cannot close, and §10's "Beta release gate" lists host paths "until they are replaced"; the next paragraph of §0.2 says they were removed in step 7 and `agent/capture.js` is deleted. | `agent-sandbox.md` §0.2 "Still open from v2", §10 |
-| X3 | **Mode S status.** `support.md` and onboarding step 7 present `qb auth login` as a supported, first-listed sign-in with no caveat; `agent-sandbox.md` makes Mode S "conditional on E1 and §5.5", calls §5.5 a beta blocker, and records that a Mode S login needs re-login after about one token lifetime. Neither user document mentions that limit. | `support.md` "Agents" (Needs); `onboarding.md` step 7; `agent-sandbox.md` §0.1 line 49, §0.2 E1, §5.5 |
-| X4 | **Platform validation.** `support.md`: "Linux x86_64 + Docker Engine: **validated**". `agent-sandbox.md`: platform claims "limited to Linux x86_64 + Docker Engine **until §11 validation passes**", and §11.2 T-POLICY has not run. Onboarding narrows the validated profile to "Ubuntu 24.04 LTS on x86_64", which `support.md` does not. | `support.md` "Platform"; `agent-sandbox.md:5`; `onboarding.md` "What you need" |
-| X5 | **macOS wording.** `agent-sandbox.md`: macOS "is **unsupported** until it is validated separately". `support.md` and onboarding: "limited successful runs; not a validated supported environment", and onboarding step 1 gives macOS install steps and a macOS Docker recovery. | `agent-sandbox.md:5`; `support.md` "Platform"; `onboarding.md` step 1, "When something goes wrong" |
+| X3 | **Mode S status.** `support.md` and onboarding step 7 present `qb auth login` as a supported, first-listed sign-in with no caveat; `agent-sandbox.md` makes Mode S "conditional on E1 and §5.5", calls §5.5 a beta blocker, and records that a Mode S login needs re-login after about one token lifetime. Neither user document mentions that limit. **10908: Mode S is unqualified.** | `support.md` "Agents" (Needs); `onboarding.md` step 7; `agent-sandbox.md` §0.1 line 49, §0.2 E1, §5.5 |
+| X4 | **Platform validation.** `support.md`: "Linux x86_64 + Docker Engine: **validated**". `agent-sandbox.md`: platform claims "limited to Linux x86_64 + Docker Engine **until §11 validation passes**", and §11.2 T-POLICY has not run. Onboarding narrows the validated profile to "Ubuntu 24.04 LTS on x86_64", which `support.md` does not. **10908: the validated profile is Ubuntu 24.04 x86_64 + Docker Engine only, per commit after a walkthrough; no qualified "Linux or macOS" path.** | `support.md` "Platform"; `agent-sandbox.md:5`; `onboarding.md` "What you need" |
+| X5 | **macOS wording.** `agent-sandbox.md`: macOS "is **unsupported** until it is validated separately". `support.md` and onboarding: "limited successful runs; not a validated supported environment", and onboarding step 1 gives macOS install steps and a macOS Docker recovery. **10908: macOS is unvalidated.** | `agent-sandbox.md:5`; `support.md` "Platform"; `onboarding.md` step 1, "When something goes wrong" |
 | X6 | **Mode K credentials.** Onboarding step 7 and `agent-sandbox.md` §5.3 accept `CLAUDE_CODE_OAUTH_TOKEN` as well as `ANTHROPIC_API_KEY`, and `lib/doctor.js:106` checks both; `support.md` ("Needs: `qb auth login` or `ANTHROPIC_API_KEY`") and onboarding's own doctor reference (`agent-auth` row) name only `ANTHROPIC_API_KEY`. | `support.md` "Agents"; `onboarding.md` step 7 vs "Reference" `agent-auth`; `agent-sandbox.md` §5.3 |
 | X7 | **Live-restore requirement.** `agent-sandbox.md` §12 and `lib/doctor.js` require Docker live-restore disabled (doctor fails enabled or unreadable; runs are BLOCKED). `support.md` does not list it as a platform requirement, and onboarding's doctor reference table has no `live-restore` row and no recovery row for the BLOCKED reason. | `agent-sandbox.md` §12; `lib/doctor.js:8`, `:85`; `support.md` "Platform"; `onboarding.md` "Reference" |
 | X8 | **Dedicated account.** `agent-sandbox.md` §5.4 recommends "a dedicated account or workspace for QB use, **stated in user docs**". Neither `support.md` nor `onboarding.md` states it. | `agent-sandbox.md` §5.4; `support.md`; `onboarding.md` |
 | X9 | **Natural-language L1 in scope.** `support.md`, the designated scope authority, says nothing about whether natural-language drafting (R1) is supported. Onboarding says automatic drafting "is still in development and often fails Quarterback's own validation" and recommends a reviewed contract. 10885 Q2 requires L1 for qualification, so the scope authority must state R1's status. | `support.md` (absent); `onboarding.md` "What approving a contract means" |
 | X10 | **Security hold.** `agent-sandbox.md` §5.4 documents the credential-scan hold (no judge, no further attempt, `qb patch` refuses export; overall result never PASS). Onboarding's verdict and recovery sections and `support.md` do not mention a held result or what the user does next (D3: "never bypass a safety hold"). | `agent-sandbox.md` §5.4; `onboarding.md` "Verdicts and run outcomes", "When something goes wrong" |
 | X11 | **Which version.** `support.md` and onboarding tell evaluators to install "the latest `main`" and note its commit; 10885 Q4 makes `support.md` **at the release-candidate SHA** the authority, and `support.md` has no release-candidate entry. Not a contradiction between the three documents, but they must name the candidate before qualification. | `support.md` "Validated commits", "Release"; `onboarding.md` "Which version to install" |
-| X12 | **Docker down outcome.** `agent-sandbox.md` §10 says Docker unavailable is recorded as `BLOCKED: sandbox_unavailable`; onboarding lists "Docker stopping" under Outcome `ERROR`, and its `BLOCKED` row does not mention Docker. Possibly before-run vs during-run; the documents do not say which. | `agent-sandbox.md` §10; `onboarding.md` "When something goes wrong" |
+| X12 | **Docker down outcome.** `agent-sandbox.md` §10 says Docker unavailable is recorded as `BLOCKED: sandbox_unavailable`; onboarding lists "Docker stopping" under Outcome `ERROR`, and its `BLOCKED` row does not mention Docker. Possibly before-run vs during-run; the documents do not say which. **10908: document the observed refusal code; no runtime change for wording** (see the scope draft on `kan44-scope-recovery`). | `agent-sandbox.md` §10; `onboarding.md` "When something goes wrong" |
 
 Outside the three documents: `docs/intent/grounding.md:139` contradicts `docs/verify/scope-policy.md:39` on KAN-105 (G1).
 
@@ -245,7 +260,8 @@ Outside the three documents: `docs/intent/grounding.md:139` contradicts `docs/ve
 ## Who acts next
 
 - **Senior:** done in 10894: G1–G7 triaged HIGH (from the report); routes R1–R6 accepted as distinctions, not qualifications; R4 defined above for review.
-- **Owner:** set the per-task cost ceiling (thresholds approved 2026-11-28), before any pilot outcome; pin the release candidate; recruit at least two fresh users; supply the outcome of the Velora demo, postponed to Monday 2026-11-30 (not completed).
+- **Senior:** 10908: no exact beta SHA approved; nominates one after an integration candidate is tested.
+- **Owner:** set the per-task cost ceiling (thresholds approved 2026-11-28), before any pilot outcome; recruit at least two fresh users; supply the outcome of the Velora demo, postponed to Monday 2026-11-30 (not completed).
 - **Junior:** reconcile X1–X12 into one pinned-release scope description and recovery guide, using actual code outcomes, not guesses, and linking existing fixes (KAN-105, KAN-106, KAN-107, `kan44-sandbox-status` `e7a6a69`) rather than duplicate cards (10894), as a draft for review (no new competing guide); prepare the session sheet with the D6 measures; close the recovery documentation gaps; continue KAN-107 and the `kan44-primary-endpoint` guard offline. When GitHub access returns, publish exact heads and CI for source review.
 
-KAN-44 stays In Progress. Private-beta qualification is **not granted**.
+KAN-44 stays In Progress. Private-beta qualification is **not granted**. EXACT BETA SHA: none approved (senior 10908).
