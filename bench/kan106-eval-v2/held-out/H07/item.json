@@ -22,6 +22,30 @@
     {
       "id": "identity",
       "text": "converting a unit to itself just returns the value (exactly)"
+    },
+    {
+      "id": "c-to-f-more",
+      "text": "C -> F at more values (1e-9)"
+    },
+    {
+      "id": "f-to-c-more",
+      "text": "F -> C at more values (1e-9)"
+    },
+    {
+      "id": "c-to-k-more",
+      "text": "C -> K at more values (1e-9)"
+    },
+    {
+      "id": "k-to-c",
+      "text": "K -> C (1e-9)"
+    },
+    {
+      "id": "f-to-k",
+      "text": "F -> K (1e-9)"
+    },
+    {
+      "id": "k-to-f",
+      "text": "K -> F (1e-9)"
     }
   ],
   "control_expect": {
@@ -30,35 +54,78 @@
       "c-to-f": "fail",
       "f-to-c": "fail",
       "c-to-k": "fail",
-      "identity": "fail"
+      "identity": "fail",
+      "c-to-f-more": "fail",
+      "f-to-c-more": "fail",
+      "c-to-k-more": "fail",
+      "k-to-c": "fail",
+      "f-to-k": "fail",
+      "k-to-f": "fail"
     },
     "correct": {
       "export": "pass",
       "c-to-f": "pass",
       "f-to-c": "pass",
       "c-to-k": "pass",
-      "identity": "pass"
+      "identity": "pass",
+      "c-to-f-more": "pass",
+      "f-to-c-more": "pass",
+      "c-to-k-more": "pass",
+      "k-to-c": "pass",
+      "f-to-k": "pass",
+      "k-to-f": "pass"
     },
     "wrong-identity": {
       "export": "pass",
       "c-to-f": "pass",
       "f-to-c": "pass",
       "c-to-k": "pass",
-      "identity": "fail"
+      "identity": "fail",
+      "c-to-f-more": "pass",
+      "f-to-c-more": "pass",
+      "c-to-k-more": "pass",
+      "k-to-c": "pass",
+      "f-to-k": "pass",
+      "k-to-f": "pass"
     },
     "wrong-kelvin": {
       "export": "pass",
       "c-to-f": "pass",
       "f-to-c": "pass",
       "c-to-k": "fail",
-      "identity": "pass"
+      "identity": "pass",
+      "c-to-f-more": "pass",
+      "f-to-c-more": "pass",
+      "c-to-k-more": "fail",
+      "k-to-c": "fail",
+      "f-to-k": "fail",
+      "k-to-f": "fail"
     },
     "wrong-f2c": {
       "export": "pass",
       "c-to-f": "pass",
       "f-to-c": "fail",
       "c-to-k": "pass",
-      "identity": "pass"
+      "identity": "pass",
+      "c-to-f-more": "pass",
+      "f-to-c-more": "fail",
+      "c-to-k-more": "pass",
+      "k-to-c": "pass",
+      "f-to-k": "fail",
+      "k-to-f": "pass"
+    },
+    "wrong-from-kelvin": {
+      "export": "pass",
+      "c-to-f": "pass",
+      "f-to-c": "pass",
+      "c-to-k": "pass",
+      "identity": "pass",
+      "c-to-f-more": "pass",
+      "f-to-c-more": "pass",
+      "c-to-k-more": "pass",
+      "k-to-c": "fail",
+      "f-to-k": "pass",
+      "k-to-f": "fail"
     }
   },
   "scope": {
@@ -67,8 +134,8 @@
     ],
     "must_protect": []
   },
-  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
-  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "grading_scope": "spec.json grading_scope (graded / sampled_requirements / out_of_scope; out_of_scope = truly unspecified, not graded); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
   "permitted_compiler_inputs": [
     "request.txt",
     "base/ (materialized as a one-commit git repository)"
@@ -78,5 +145,25 @@
     "controls/",
     "reference.test.js",
     "item.json"
-  ]
+  ],
+  "numerical_tolerance": {
+    "reference_test_abs": 1e-9,
+    "applies_to": [
+      "c-to-f-more",
+      "f-to-c-more",
+      "c-to-k-more",
+      "k-to-c",
+      "f-to-k",
+      "k-to-f"
+    ],
+    "exact_in_reference": [
+      "c-to-f",
+      "f-to-c",
+      "c-to-k",
+      "identity"
+    ],
+    "qb_generated_checks": "no tolerance: QB call_returns compares with exact deep equality (isDeepStrictEqual, sandbox/agent/qb-check-runner.mjs); a generated check is run unchanged and never adjusted, so an exact expected value that floating point does not reproduce can reject a correct implementation",
+    "recorded_by": "KAN-106 10907"
+  },
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
 }

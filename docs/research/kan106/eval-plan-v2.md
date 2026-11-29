@@ -224,7 +224,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `ac71361526d32d7f080e22ec44da5b0f3e87e8f6bfa0e8e157e24a223344b3e7`
+plan.json sha256: `1febcbf01411c2045a7cf0b2475e64e6837d5c1e81ef6113cd281eb02ce072d6`
 
 | key | value |
 |---|---|
@@ -232,7 +232,7 @@ plan.json sha256: `ac71361526d32d7f080e22ec44da5b0f3e87e8f6bfa0e8e157e24a223344b
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
-| `status.prelaunch_gates` | `["all 12 specs (junior-drafted, owner-reviewed) hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256), the 39 out-of-scope boundaries and the full manifest hashes (not yet senior-approved)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
+| `status.prelaunch_gates` | `["all 12 specs (junior-drafted, owner-reviewed diagnostic requests) hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256; revised under 10907), the revised boundary split (10907: stated/inferred requirements sampled by reference tests, only truly unspecified inputs out of scope) and the full manifest hashes (not yet senior-approved)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
 | `model.name` | `"qwen2.5-coder:14b"` |
 | `model.digest` | `"9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849"` |
 | `model.quantization` | `"Q4_K_M"` |
@@ -279,8 +279,8 @@ plan.json sha256: `ac71361526d32d7f080e22ec44da5b0f3e87e8f6bfa0e8e157e24a223344b
 | `batch.authorized_profiles` | `[]` |
 | `batch.optional_profiles` | `["P-Linux"]` |
 | `held_out.items_dir` | `"bench/kan106-eval-v2/held-out"` |
-| `held_out.spec_author` | `"junior-drafted (fresh drafting session); owner-reviewed and approved 2026-11-28 with conditions; not owner-authored"` |
-| `held_out.provenance` | `"junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks"` |
+| `held_out.spec_author` | `"junior-drafted, owner-reviewed diagnostic requests; not owner-authored"` |
+| `held_out.provenance` | `"junior-drafted, owner-reviewed diagnostic requests"` |
 | `held_out.owner_approval` | `"2026-11-28: the 12 requests approved as the proposed test set, with six binding conditions (docs/research/kan106/heldout-review-packet.md section 1)"` |
 | `held_out.spec_review_and_freeze` | `"senior"` |
 | `held_out.junior_builds` | `["base/","controls/","reference.test.js","item.json"]` |
@@ -300,7 +300,8 @@ plan.json sha256: `ac71361526d32d7f080e22ec44da5b0f3e87e8f6bfa0e8e157e24a223344b
 | `held_out.base_shas.H10` | `"ece4e92051f6f38c2238451af52a0c6dea87b88c"` |
 | `held_out.base_shas.H11` | `"63b0afc3eeef050423bc28d3b9b5eb2dc4bbf1e6"` |
 | `held_out.base_shas.H12` | `"4d76f823d2588ee873ad8d9f91caaf3e9f656759"` |
-| `held_out.called` | `"a curated owner-reviewed diagnostic set (12 junior-drafted, owner-reviewed requests): not a blinded benchmark, not a blind research holdout, not independently owner-authored, not unseen research tasks; once product changes are informed by its contents it is development/regression evidence only; later generalization claims need a fresh independent set"` |
+| `held_out.called` | `"a curated diagnostic set of 12 junior-drafted, owner-reviewed diagnostic requests: not a blinded benchmark, not a blind research holdout, not independently owner-authored, not unseen research tasks; once product changes are informed by its contents it is development/regression evidence only; later generalization claims need a fresh independent set"` |
+| `held_out.provenance_detail` | `"a fresh junior drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix wrote the 12 requests and spec drafts; the owner reviewed and approved them 2026-11-28 with conditions; not independently owner-authored or unseen research tasks"` |
 | `gates.supported_n` | `8` |
 | `gates.refusal_n` | `4` |
 | `gates.q1_min_supported` | `7` |
@@ -312,7 +313,7 @@ plan.json sha256: `ac71361526d32d7f080e22ec44da5b0f3e87e8f6bfa0e8e157e24a223344b
 | `gates.cold_second_load_blocks_clean_pass` | `true` |
 | `gates.load_telemetry_missing_blocks_clean_pass` | `true` |
 | `gates.adjudication_rubric` | `"docs/research/kan106/refusal-adjudication-rubric.md"` |
-| `gates.adjudication_rubric_sha256` | `"42a30f5ffc0828d4d7c80c6c128eca40503452efe0c194661caba706e7be9d5f"` |
+| `gates.adjudication_rubric_sha256` | `"4f93a003da4bef39cb54b81541e04af39dd985b7d48421449ed575407a83d11c"` |
 | `resource_gate.reserve_bytes` | `2147483648` |
 | `resource_gate.cold_runtime_bytes` | `11811160064` |
 | `resource_gate.num_ctx` | `8192` |

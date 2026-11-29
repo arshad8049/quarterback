@@ -31,17 +31,45 @@
       "totalsByCategory is exported from src/expenses.js as a function",
       "totalsByCategory([{ category: \"food\", amount: 1250 }, { category: \"travel\", amount: 4000 }, { category: \"food\", amount: 300 }]) deep-equals { food: 1550, travel: 4000 } (structural equality; key order is not graded)",
       "totalsByCategory([]) deep-equals {}",
-      "scope: src/expenses.js is an allowed change"
+      "scope: src/expenses.js is an allowed change",
+      "zero and negative whole-cent amounts are summed normally: [{a,0},{b,-250},{b,100}] gives { a: 0, b: -150 }"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "each category maps to the sum of its whole-cent amounts (zero and negative whole cents included)",
+        "source": "stated",
+        "tests": [
+          "example",
+          "zero-negative"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "an empty array returns {}",
+        "source": "stated",
+        "tests": [
+          "empty"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
-      "negative, zero, fractional or non-number amounts",
+      "fractional or non-number amounts (not whole cents)",
       "a missing or non-string category, or extra fields on an expense",
       "non-array input, null, undefined",
       "key order of the result; the prototype of the result beyond a plain object",
       "mutation of the input array",
       "formatCents preservation (the request does not state it; it is not graded and no control breaks it)",
       "package.json / package-lock.json protection (listed in the draft must_protect but not stated in the request; not graded)"
-    ]
+    ],
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "negative, zero, fractional or non-number amounts"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

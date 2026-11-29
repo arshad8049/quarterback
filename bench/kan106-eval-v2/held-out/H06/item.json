@@ -34,6 +34,26 @@
     {
       "id": "keep-exports",
       "text": "isWeekend, addDays, daysBetween and formatDate are still exported functions"
+    },
+    {
+      "id": "iso-more",
+      "text": "more ISO calendar days (sample)"
+    },
+    {
+      "id": "keep-numbers-more",
+      "text": "isWeekend with three numbers: more dates (sample)"
+    },
+    {
+      "id": "keep-addDays-more",
+      "text": "addDays: more inputs (sample)"
+    },
+    {
+      "id": "keep-daysBetween-more",
+      "text": "daysBetween: more inputs (sample)"
+    },
+    {
+      "id": "keep-formatDate-more",
+      "text": "formatDate: more inputs (sample)"
     }
   ],
   "control_expect": {
@@ -45,7 +65,12 @@
       "keep-addDays": "pass",
       "keep-daysBetween": "pass",
       "keep-formatDate": "pass",
-      "keep-exports": "pass"
+      "keep-exports": "pass",
+      "iso-more": "fail",
+      "keep-numbers-more": "pass",
+      "keep-addDays-more": "pass",
+      "keep-daysBetween-more": "pass",
+      "keep-formatDate-more": "pass"
     },
     "correct": {
       "iso-saturday": "pass",
@@ -55,7 +80,12 @@
       "keep-addDays": "pass",
       "keep-daysBetween": "pass",
       "keep-formatDate": "pass",
-      "keep-exports": "pass"
+      "keep-exports": "pass",
+      "iso-more": "pass",
+      "keep-numbers-more": "pass",
+      "keep-addDays-more": "pass",
+      "keep-daysBetween-more": "pass",
+      "keep-formatDate-more": "pass"
     },
     "wrong-tz": {
       "iso-saturday": "fail",
@@ -65,7 +95,12 @@
       "keep-addDays": "pass",
       "keep-daysBetween": "pass",
       "keep-formatDate": "pass",
-      "keep-exports": "pass"
+      "keep-exports": "pass",
+      "iso-more": "fail",
+      "keep-numbers-more": "pass",
+      "keep-addDays-more": "pass",
+      "keep-daysBetween-more": "pass",
+      "keep-formatDate-more": "pass"
     },
     "wrong-keep": {
       "iso-saturday": "pass",
@@ -75,7 +110,12 @@
       "keep-addDays": "pass",
       "keep-daysBetween": "pass",
       "keep-formatDate": "pass",
-      "keep-exports": "pass"
+      "keep-exports": "pass",
+      "iso-more": "pass",
+      "keep-numbers-more": "fail",
+      "keep-addDays-more": "pass",
+      "keep-daysBetween-more": "pass",
+      "keep-formatDate-more": "pass"
     },
     "wrong-daysbetween": {
       "iso-saturday": "pass",
@@ -85,7 +125,12 @@
       "keep-addDays": "pass",
       "keep-daysBetween": "fail",
       "keep-formatDate": "pass",
-      "keep-exports": "pass"
+      "keep-exports": "pass",
+      "iso-more": "pass",
+      "keep-numbers-more": "pass",
+      "keep-addDays-more": "pass",
+      "keep-daysBetween-more": "fail",
+      "keep-formatDate-more": "pass"
     }
   },
   "zone_probe": {
@@ -121,8 +166,8 @@
     ],
     "must_protect": []
   },
-  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
-  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "grading_scope": "spec.json grading_scope (graded / sampled_requirements / out_of_scope; out_of_scope = truly unspecified, not graded); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
   "permitted_compiler_inputs": [
     "request.txt",
     "base/ (materialized as a one-commit git repository)"
@@ -133,5 +178,6 @@
     "reference.test.js",
     "item.json",
     "zone-probe.test.js"
-  ]
+  ],
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
 }

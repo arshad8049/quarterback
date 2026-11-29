@@ -14,7 +14,12 @@
  *   - the held-out packet or its spec manifest differs from the frozen hashes, or the materialized base SHAs differ;
  *   - PROFILE is unknown, has no owner-named host label, no owner approval reference, or now is outside its window;
  *   - this host does not match the profile (platform, arch, minimum RAM);
- *   - intent/.env exists; the endpoint does not list the pinned model with the FULL frozen digest.
+ *   - intent/.env exists; the endpoint does not list the pinned model with the FULL frozen digest;
+ *   - (KAN-106 10907 TZ) preflight_tz: a generated-check child, given exactly the qb-check-runner env (PATH, HOME,
+ *     NODE_ENV=test; host-snapshot.js checkRunnerEnv) built from the inherited env, does not report launch.grading_tz
+ *     (America/Chicago). Checked before any model contact; batch.json records preflight_tz, refusal_kind 'preflight'
+ *     and model_failure false: an evaluator/host refusal before launch is never a model failure. The product check
+ *     runner is not changed (it passes no TZ); score.js keeps the post-run check.
  * Then, strictly one item at a time (each child awaited before the next starts; proven with an instrumented fake
  * model server in test/unit/kan106-eval-v2-serial.test.js):
  *   unload the pinned model once (item 1 is cold by design; --l1-warmup is never used), and for each frozen item:
@@ -29,6 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const proc = require('../../lib/proc');
 const { gate } = require('./resource-gate');
+const { checkRunnerEnv, checkRunnerZone } = require('./host-snapshot');
 
 const DIR = __dirname;
 const QB_ROOT = path.join(DIR, '..', '..');
@@ -92,14 +98,14 @@ async function defaultFetchJson(url) {
 async function runBatch({ out, expectedSha, profile, plan, planProblems = [], harnessProblems = [], revisionProblems = [], packetInfo, itemsRoot,
   inherited = process.env, qbEntry = path.join(QB_ROOT, 'qb.js'), fetchJson = defaultFetchJson, takeSnapshot, releaseModel,
   spawnChild = defaultSpawnChild, dotenvPath = path.join(QB_ROOT, 'intent', '.env'), now = () => Date.now(), log = (m) => process.stdout.write(m),
-  childTimeoutMs = CHILD_TIMEOUT_MS }) {
+  childTimeoutMs = CHILD_TIMEOUT_MS, zoneProbe = checkRunnerZone }) {
   fs.mkdirSync(path.join(out, 'logs'), { recursive: true });
   fs.mkdirSync(path.join(out, 'snapshots'), { recursive: true });
   const runsDir = path.join(out, 'runs');
   const n = (plan && plan.normative) || {};
   const batch = { format: 'qb-kan106-eval-v2-batch/1', profile, qb_revision: expectedSha, qb_under_test: n.qb_under_test ? n.qb_under_test.sha : null, started_utc: utc(new Date(now())), refused: false, preflight: [], items: [] };
   const refuse = (reasons) => {
-    Object.assign(batch, { refused: true, reasons, finished_utc: utc(new Date(now())) });
+    Object.assign(batch, { refused: true, refusal_kind: 'preflight', model_failure: false, reasons, finished_utc: utc(new Date(now())) });
     writeJson(path.join(out, 'batch.json'), batch);
     log(`✗ refused before any model contact:\n  ${reasons.join('\n  ')}\nNothing was run.\n`);
     return { refused: true, reasons };
@@ -127,6 +133,12 @@ async function runBatch({ out, expectedSha, profile, plan, planProblems = [], ha
   let first = null;
   try { first = await takeSnapshot(); } catch { first = null; }
   pre.push(...profileProblems(n, profile, first, now()));
+  // 10907 TZ: the zone generated checks will see, with the check runner's own sanitized env, before any model contact.
+  const wantTz = (n.launch && n.launch.grading_tz) || null;
+  let seenTz = null;
+  try { seenTz = await zoneProbe(checkRunnerEnv(inherited)); } catch { seenTz = null; }
+  batch.preflight_tz = { required: wantTz, observed: seenTz, ok: Boolean(wantTz) && seenTz === wantTz, env_keys: Object.keys(checkRunnerEnv(inherited)) };
+  if (!batch.preflight_tz.ok) pre.push(`preflight_tz: a generated-check child (env ${batch.preflight_tz.env_keys.join(', ')} only, as qb-check-runner.mjs gives it) reports ${JSON.stringify(seenTz)}, launch.grading_tz is ${JSON.stringify(wantTz)}; fix the host zone before launch (an evaluator/host refusal, not a model failure)`);
   batch.preflight = pre;
   if (pre.length) return refuse(pre);
 

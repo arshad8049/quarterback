@@ -12,3 +12,8 @@ test('out-to-high', () => outOfRange(0, 4))
 test('out-from-high', () => outOfRange(4, 0))
 test('out-from-negative', () => outOfRange(-1, 0))
 test('out-to-negative', () => outOfRange(0, -1))
+// KAN-106 10907: on an empty list every index is out of range (false); a same-index move is a valid move that keeps the order.
+test('empty-list', () => { const p = new Playlist(); assert.equal(p.moveTrack(0, 0), false); assert.deepEqual(p.list(), []) })
+test('same-index', () => {
+  for (const i of [0, 1, 3]) { const p = fresh(); assert.equal(p.moveTrack(i, i), true); assert.deepEqual(p.list(), ['a', 'b', 'c', 'd']) }
+})

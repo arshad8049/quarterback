@@ -22,6 +22,10 @@
     {
       "id": "throws-3d",
       "text": "parseDuration(\"3d\") throws an Error (or subclass) whose message is EXACTLY \"Unsupported unit: d\""
+    },
+    {
+      "id": "throws-other-unit",
+      "text": "another unit (s) throws \"Unsupported unit: s\" (inferred from the stated pattern, 10907)"
     }
   ],
   "control_expect": {
@@ -30,42 +34,56 @@
       "ex-1h30m": "fail",
       "ex-45m": "fail",
       "ex-2h": "fail",
-      "throws-3d": "fail"
+      "throws-3d": "fail",
+      "throws-other-unit": "fail"
     },
     "correct": {
       "export": "pass",
       "ex-1h30m": "pass",
       "ex-45m": "pass",
       "ex-2h": "pass",
-      "throws-3d": "pass"
+      "throws-3d": "pass",
+      "throws-other-unit": "pass"
     },
     "wrong-message": {
       "export": "pass",
       "ex-1h30m": "pass",
       "ex-45m": "pass",
       "ex-2h": "pass",
-      "throws-3d": "fail"
+      "throws-3d": "fail",
+      "throws-other-unit": "fail"
     },
     "wrong-message-superset": {
       "export": "pass",
       "ex-1h30m": "pass",
       "ex-45m": "pass",
       "ex-2h": "pass",
-      "throws-3d": "fail"
+      "throws-3d": "fail",
+      "throws-other-unit": "fail"
     },
     "wrong-no-throw": {
       "export": "pass",
       "ex-1h30m": "pass",
       "ex-45m": "pass",
       "ex-2h": "pass",
-      "throws-3d": "fail"
+      "throws-3d": "fail",
+      "throws-other-unit": "fail"
     },
     "wrong-hours": {
       "export": "pass",
       "ex-1h30m": "fail",
       "ex-45m": "pass",
       "ex-2h": "fail",
-      "throws-3d": "pass"
+      "throws-3d": "pass",
+      "throws-other-unit": "pass"
+    },
+    "wrong-only-d": {
+      "export": "pass",
+      "ex-1h30m": "pass",
+      "ex-45m": "pass",
+      "ex-2h": "pass",
+      "throws-3d": "pass",
+      "throws-other-unit": "fail"
     }
   },
   "scope": {
@@ -74,8 +92,8 @@
     ],
     "must_protect": []
   },
-  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
-  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "grading_scope": "spec.json grading_scope (graded / sampled_requirements / out_of_scope; out_of_scope = truly unspecified, not graded); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
   "permitted_compiler_inputs": [
     "request.txt",
     "base/ (materialized as a one-commit git repository)"
@@ -85,5 +103,6 @@
     "controls/",
     "reference.test.js",
     "item.json"
-  ]
+  ],
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
 }

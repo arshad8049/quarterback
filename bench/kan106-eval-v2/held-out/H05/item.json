@@ -26,6 +26,14 @@
     {
       "id": "out-to-negative",
       "text": "toIndex out of range (-1): returns false, list unchanged"
+    },
+    {
+      "id": "empty-list",
+      "text": "an empty playlist: any index is out of range, returns false (10907)"
+    },
+    {
+      "id": "same-index",
+      "text": "a same-index move returns true and keeps the order (10907)"
     }
   ],
   "control_expect": {
@@ -35,7 +43,9 @@
       "out-to-high": "fail",
       "out-from-high": "fail",
       "out-from-negative": "fail",
-      "out-to-negative": "fail"
+      "out-to-negative": "fail",
+      "empty-list": "fail",
+      "same-index": "fail"
     },
     "correct": {
       "move-forward": "pass",
@@ -43,7 +53,9 @@
       "out-to-high": "pass",
       "out-from-high": "pass",
       "out-from-negative": "pass",
-      "out-to-negative": "pass"
+      "out-to-negative": "pass",
+      "empty-list": "pass",
+      "same-index": "pass"
     },
     "wrong-swap": {
       "move-forward": "fail",
@@ -51,7 +63,9 @@
       "out-to-high": "pass",
       "out-from-high": "pass",
       "out-from-negative": "pass",
-      "out-to-negative": "pass"
+      "out-to-negative": "pass",
+      "empty-list": "pass",
+      "same-index": "pass"
     },
     "wrong-throws": {
       "move-forward": "pass",
@@ -59,7 +73,9 @@
       "out-to-high": "fail",
       "out-from-high": "fail",
       "out-from-negative": "fail",
-      "out-to-negative": "fail"
+      "out-to-negative": "fail",
+      "empty-list": "fail",
+      "same-index": "pass"
     },
     "wrong-no-bounds": {
       "move-forward": "pass",
@@ -67,7 +83,19 @@
       "out-to-high": "fail",
       "out-from-high": "fail",
       "out-from-negative": "fail",
-      "out-to-negative": "fail"
+      "out-to-negative": "fail",
+      "empty-list": "fail",
+      "same-index": "pass"
+    },
+    "wrong-same-index": {
+      "move-forward": "pass",
+      "move-backward": "pass",
+      "out-to-high": "pass",
+      "out-from-high": "pass",
+      "out-from-negative": "pass",
+      "out-to-negative": "pass",
+      "empty-list": "pass",
+      "same-index": "fail"
     }
   },
   "scope": {
@@ -76,8 +104,8 @@
     ],
     "must_protect": []
   },
-  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
-  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "grading_scope": "spec.json grading_scope (graded / sampled_requirements / out_of_scope; out_of_scope = truly unspecified, not graded); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
   "permitted_compiler_inputs": [
     "request.txt",
     "base/ (materialized as a one-commit git repository)"
@@ -87,5 +115,6 @@
     "controls/",
     "reference.test.js",
     "item.json"
-  ]
+  ],
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
 }

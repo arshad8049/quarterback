@@ -34,5 +34,6 @@
     "tested_version": "this worktree, code+harness 8fca5a5 (plan head d1680a0); registry qb-checks/2.1",
     "finding": "At the tested version no L1-generated check can pass a function argument, use fake timers or wait for time; scenario checks (qb-checks/3) are not in this version and were never accepted from model output; requested tests (adds_tests) are agent-written and decide only that a test file changed and passes, never the behaviour. H11 stays a refusal item. Full evidence with file:line in docs/research/kan106/heldout-review-packet.md."
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

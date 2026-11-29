@@ -25,3 +25,11 @@ test('adds-tests', () => {
   assert.match(src, /\btest\s*\(/)
   assert.match(src, /\btruncate\s*\(/)
 })
+// KAN-106 10907: maxLength 1 follows the stated rule (the ellipsis alone); the cut keeps exactly maxLength - 1 leading
+// characters, with no extra trimming ("hello world" cut to 7 keeps "hello " and its space).
+test('max-one', () => assert.equal(truncate('hello', 1), '\u2026'))
+test('no-trim', () => {
+  const r = truncate('hello world', 7)
+  assert.equal(r, 'hello \u2026')
+  assert.equal(r.length, 7)
+})

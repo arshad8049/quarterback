@@ -26,6 +26,14 @@
     {
       "id": "keep-slice",
       "text": "\"Don't touch pageSlice\": pageSlice gives its current results (pages 1, 2, 3 of [1..5] by 2)"
+    },
+    {
+      "id": "round-up-more",
+      "text": "\"rounds up\" at more inputs (sample)"
+    },
+    {
+      "id": "keep-slice-more",
+      "text": "pageSlice keeps its current results at more inputs, past the end and page 0 included (sample)"
     }
   ],
   "control_expect": {
@@ -35,7 +43,9 @@
       "zero": "pass",
       "round-up-1": "fail",
       "round-up-41": "fail",
-      "keep-slice": "pass"
+      "keep-slice": "pass",
+      "round-up-more": "fail",
+      "keep-slice-more": "pass"
     },
     "correct": {
       "bug-45": "pass",
@@ -43,7 +53,9 @@
       "zero": "pass",
       "round-up-1": "pass",
       "round-up-41": "pass",
-      "keep-slice": "pass"
+      "keep-slice": "pass",
+      "round-up-more": "pass",
+      "keep-slice-more": "pass"
     },
     "wrong-round": {
       "bug-45": "pass",
@@ -51,7 +63,9 @@
       "zero": "pass",
       "round-up-1": "fail",
       "round-up-41": "fail",
-      "keep-slice": "pass"
+      "keep-slice": "pass",
+      "round-up-more": "fail",
+      "keep-slice-more": "pass"
     },
     "wrong-zero": {
       "bug-45": "pass",
@@ -59,7 +73,9 @@
       "zero": "fail",
       "round-up-1": "pass",
       "round-up-41": "pass",
-      "keep-slice": "pass"
+      "keep-slice": "pass",
+      "round-up-more": "pass",
+      "keep-slice-more": "pass"
     },
     "wrong-plus-one": {
       "bug-45": "pass",
@@ -67,7 +83,9 @@
       "zero": "fail",
       "round-up-1": "pass",
       "round-up-41": "pass",
-      "keep-slice": "pass"
+      "keep-slice": "pass",
+      "round-up-more": "fail",
+      "keep-slice-more": "pass"
     },
     "wrong-slice": {
       "bug-45": "pass",
@@ -75,7 +93,19 @@
       "zero": "pass",
       "round-up-1": "pass",
       "round-up-41": "pass",
-      "keep-slice": "fail"
+      "keep-slice": "fail",
+      "round-up-more": "pass",
+      "keep-slice-more": "fail"
+    },
+    "wrong-slice-clamp": {
+      "bug-45": "pass",
+      "keep-40": "pass",
+      "zero": "pass",
+      "round-up-1": "pass",
+      "round-up-41": "pass",
+      "keep-slice": "pass",
+      "round-up-more": "pass",
+      "keep-slice-more": "fail"
     }
   },
   "scope": {
@@ -84,8 +114,8 @@
     ],
     "must_protect": []
   },
-  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
-  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "grading_scope": "spec.json grading_scope (graded / sampled_requirements / out_of_scope; out_of_scope = truly unspecified, not graded); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
   "permitted_compiler_inputs": [
     "request.txt",
     "base/ (materialized as a one-commit git repository)"
@@ -95,5 +125,6 @@
     "controls/",
     "reference.test.js",
     "item.json"
-  ]
+  ],
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
 }

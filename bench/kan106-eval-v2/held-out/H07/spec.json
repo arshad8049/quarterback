@@ -32,15 +32,70 @@
       "convertTemperature is exported from src/units.js as a function",
       "convertTemperature(100, \"C\", \"F\") === 212, convertTemperature(32, \"F\", \"C\") === 0, convertTemperature(0, \"C\", \"K\") === 273.15 (exact; all three are exact in floating point)",
       "a unit to itself returns the value unchanged (===): (25, \"K\", \"K\"), (0.1, \"K\", \"K\"), (-40, \"C\", \"C\"), (98.6, \"F\", \"F\")",
-      "scope: src/units.js is an allowed change"
+      "scope: src/units.js is an allowed change",
+      "all six directions (C->F, F->C, C->K, K->C, F->K, K->F) at representative values, within an absolute tolerance of 1e-9 in the reference test"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "convertTemperature converts between C, F and K in every direction for ordinary values",
+        "source": "inferred",
+        "tests": [
+          "c-to-f",
+          "f-to-c",
+          "c-to-k",
+          "c-to-f-more",
+          "f-to-c-more",
+          "c-to-k-more",
+          "k-to-c",
+          "f-to-k",
+          "k-to-f"
+        ],
+        "note": "the three request examples are exact; the other values use the recorded 1e-9 tolerance (numerical_tolerance)",
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "a unit to itself returns the value unchanged",
+        "source": "stated",
+        "tests": [
+          "identity"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
-      "conversions the request gives no value for (F->K, K->F, K->C, and C->F/F->C/C->K at other inputs): neither expected values nor a precision/tolerance are stated",
       "invalid or lower-case unit strings, non-number values, below absolute zero",
-      "rounding of results",
+      "rounding of results beyond the recorded 1e-9 reference tolerance",
       "kmToMiles preservation (draft must_protect; not stated in the request; not graded)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
-    ]
+    ],
+    "numerical_tolerance": {
+      "reference_test_abs": 1e-9,
+      "applies_to": [
+        "c-to-f-more",
+        "f-to-c-more",
+        "c-to-k-more",
+        "k-to-c",
+        "f-to-k",
+        "k-to-f"
+      ],
+      "exact_in_reference": [
+        "c-to-f",
+        "f-to-c",
+        "c-to-k",
+        "identity"
+      ],
+      "qb_generated_checks": "no tolerance: QB call_returns compares with exact deep equality (isDeepStrictEqual, sandbox/agent/qb-check-runner.mjs); a generated check is run unchanged and never adjusted, so an exact expected value that floating point does not reproduce can reject a correct implementation",
+      "recorded_by": "KAN-106 10907"
+    },
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "conversions the request gives no value for (F->K, K->F, K->C, and C->F/F->C/C->K at other inputs): neither expected values nor a precision/tolerance are stated",
+        "rounding of results"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

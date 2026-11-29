@@ -36,14 +36,51 @@
       "getSetting({}, \"server.port\", 8080) === 8080",
       "getSetting({ server: {} }, \"server.port\", 8080) === 8080 (a missing leaf is a missing part of the path)",
       "loadConfig left as it is: loadConfig({ logLevel: \"debug\" }) and loadConfig({ server: { port: 1 } }) give their current (shallow-merge) results",
-      "scope: src/config.js allowed; src/defaults.js protected (scope control wrong-scope)"
+      "scope: src/config.js allowed; src/defaults.js protected (scope control wrong-scope)",
+      "an existing falsy leaf is returned, not the fallback: getSetting({ a: { b: 0 } }, \"a.b\", 5) === 0, and likewise false and \"\""
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "a present path returns its value, including an existing 0, false or \"\" leaf",
+        "source": "stated",
+        "tests": [
+          "ex-present",
+          "falsy-leaves"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "any missing part of the path (root or leaf) returns the fallback",
+        "source": "stated",
+        "tests": [
+          "ex-missing-root",
+          "missing-leaf"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "loadConfig is left as it is (its current shallow merge)",
+        "source": "stated",
+        "tests": [
+          "keep-loadConfig-override",
+          "keep-loadConfig-shallow"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
       "a path whose value is present but null or undefined (draft note: unspecified)",
-      "a present falsy leaf (0, \"\", false): the request does not state it; a fallback-on-falsy implementation is not graded wrong",
       "an intermediate value that is not an object (e.g. { server: 5 }), arrays, keys containing dots, empty or non-string paths, a missing fallback argument",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
-    ]
+    ],
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "a present falsy leaf (0, \"\", false): the request does not state it; a fallback-on-falsy implementation is not graded wrong"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

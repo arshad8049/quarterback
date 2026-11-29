@@ -20,16 +20,41 @@
  *   blocked_other_reason  anything else, with row.refusal.not_candidate_because.
  * Never accepted, whatever an item lists: invalid_model_output (malformed/refused model JSON), no_call_named (the
  * generic no-call stop). A 'question' outcome needs an actual recorded question (clarification.json unresolved[].question,
- * or the question a staged "does not ask clarification questions: <q>" stop carries); a stop for missing expected
+ * or the question a staged "does not ask clarification questions: <q>" stop carries, only when surfaced: 10907 R-d); a stop for missing expected
  * behaviour is assembly_or_validation, never a clarification (G4). Timeouts/crashes stay execution_failed (v1).
  * row.refusal records stop_reason (manifest outcome_reason, verbatim), questions, and actual_text (the questions,
  * newline-joined, else the stop reason): the exact text a reviewer must quote back in reviewed_text.
  *
- * Grading zone (10893 S-4). Generated checks run in qb-check-runner.mjs children whose env is only PATH, HOME and
- * NODE_ENV (qb-check-runner.mjs:115-116, compiler code, not changed here), so TZ set on this process does NOT reach
- * them: they see the host zone. The zone is therefore pinned by refusal: plan launch.grading_tz (America/Chicago) must
- * equal the zone a child with exactly that env reports (checkRunnerZone); otherwise every row is invalid_record. The
- * CLI also sets TZ for this process and the runner process. Timezone independence is NOT claimed.
+ * KAN-106 10907 (senior ruling + owner decisions), on top of 10893:
+ *   Keywords only ROUTE, never veto. text_must_mention decides the route of an otherwise eligible row: all groups
+ *   mentioned -> routing 'keyword_match', relevance 'pending_human_adjudication'; a plausible relevant text that misses a
+ *   keyword -> routing 'semantic_review', relevance 'pending_human_semantic_review'. Both are refusal_candidate rows and
+ *   both need a complete human ruling (gates.js Q3); neither is credited or failed by a keyword. candidate_outcomes are
+ *   every outcome a reviewer may accept (keyword matches first); matched_outcome is the first keyword match or null.
+ *   Hard exclusions stay automatic (row.refusal.hard_exclusion; never a candidate, no ruling can rescue it): a timeout or
+ *   crash (execution_failed, v1), invalid_model_output, no_call_named, an adapter attempt (agent already launched), a
+ *   decision kind no accepted outcome lists (an unrelated stop), and QB's own fixed generic stop templates that are about
+ *   an example literal or missing behaviour, never an item's frozen reason (GENERIC_STOP_TEMPLATES: "states no expected
+ *   behaviour", "unsupported example shape", "conflicting results for the same call"; QB-authored text, not a model
+ *   paraphrase, matched on the first error since a staged stop carries errors of one category only).
+ *   Surfaced questions (R-d). An internal staged "does not ask clarification questions: <q>" is credited as a customer
+ *   clarification only when <q> appears in full in the item log (what qb.js showed the user; shortText may cut it) AND
+ *   execution stopped (BLOCKED, no adapter attempt). Otherwise it is listed in uncredited_questions, never in questions.
+ *   clarification.json questions (the product handoff qb.js prints before stopping BLOCKED) are credited as before.
+ *   Every source is listed in question_sources.
+ *   Numerical tolerance. An item.json numerical_tolerance (H07) is copied onto its row: the hand-written reference test
+ *   compares with that tolerance; QB's generated call_returns checks have none (exact deep equality) and are run
+ *   unchanged, never adjusted.
+ *
+ * Grading zone (10893 S-4, 10907 TZ). Generated checks run in qb-check-runner.mjs children whose env is only PATH, HOME
+ * and NODE_ENV (qb-check-runner.mjs:115-116, compiler code, not changed here), so TZ set on this process does NOT reach
+ * them: they see the host zone. The zone is therefore pinned by refusal: batch.js refuses BEFORE any model contact
+ * (preflight_tz) and, post-run, plan launch.grading_tz (America/Chicago) must equal the zone a child with exactly that
+ * env reports (host-snapshot.js checkRunnerZone). When it does not, nothing is graded: every launched row is
+ * environment_error (no generated check is run), environment_errors names the cause and the profile is
+ * invalid_environment (verdict incomplete). No task is marked wrong because the evaluator environment was wrong. A
+ * batch refused for preflight_tz is likewise an environment error, never a model failure. The CLI also sets TZ for this
+ * process and the runner process. Timezone independence is NOT claimed.
  */
 'use strict';
 const fs = require('fs');
@@ -37,6 +62,7 @@ const path = require('path');
 const proc = require('../../lib/proc');
 const v1 = require('../kan106-eval-v1/score');
 const { evaluateProfile } = require('./gates');
+const { checkRunnerZone } = require('./host-snapshot');
 
 const QB_ROOT = path.join(__dirname, '..', '..');
 
@@ -45,7 +71,10 @@ function expectFromPlan(n, qbRevision) {
     base_shas: n.held_out.base_shas, config: n.launch.expected_config, ollama_host: new URL(n.launch.ollama_url).host };
 }
 function rosterOf(n, itemsRoot) {
-  return n.held_out.order.map((id) => ({ id, expected: JSON.parse(fs.readFileSync(path.join(itemsRoot, id, 'item.json'), 'utf8')).expected }));
+  return n.held_out.order.map((id) => {
+    const it = JSON.parse(fs.readFileSync(path.join(itemsRoot, id, 'item.json'), 'utf8'));
+    return { id, expected: it.expected, ...(it.numerical_tolerance ? { numerical_tolerance: it.numerical_tolerance } : {}) };
+  });
 }
 /**
  * Secondary timing facts: load-excluded L1 time, whether the item paid a model load, and whether a load happened
@@ -81,59 +110,98 @@ function timingExtras(runDir, { admittedRule = null, loadMs = 1000 } = {}) {
 }
 
 const NEVER_ACCEPTED = new Set(['invalid_model_output', 'no_call_named']);
+/** 10907: QB's own fixed generic stop templates (intent/staged.js), about an example literal or missing behaviour, never
+ *  an item's frozen refusal reason. QB-authored text, so matching them is not a keyword veto of a model paraphrase. */
+const GENERIC_STOP_TEMPLATES = [
+  { name: 'missing expected behaviour (G4)', re: /states no expected behaviour \(only "/ },
+  { name: 'unsupported example shape', re: /^unsupported example shape / },
+  { name: 'conflicting example results', re: /state conflicting results for the same call / },
+];
 const lower = (x) => String(x || '').toLowerCase();
-/** The questions a BLOCKED run recorded: clarification.json (needs_clarification / rounds exhausted), else the question
- *  a staged "does not ask clarification questions: <q>" stop carries. Never invented. */
-function recordedQuestions(runDir, decision) {
+const STAGED_ASK = /does not ask clarification questions: ([\s\S]+)$/;
+/**
+ * The questions a BLOCKED run put to the user (10907 R-d). Sources, in order:
+ *   clarification_handoff  clarification.json unresolved[].question: the product handoff (qb.js prints the open
+ *                          questions and stops BLOCKED). Credited.
+ *   staged_internal        the <q> of a staged "does not ask clarification questions: <q>" stop: an internal artifact,
+ *                          credited ONLY when <q> appears in full in the item log (what the user was shown) and the run
+ *                          stopped (BLOCKED, no adapter attempt).
+ * Never invented. Returns { questions (credited texts), sources }.
+ */
+function recordedQuestions(runDir, decision, { logText = null, stopped = false } = {}) {
+  const sources = [];
   try {
     const c = JSON.parse(fs.readFileSync(path.join(runDir, 'clarification.json'), 'utf8'));
-    const qs = (Array.isArray(c.unresolved) ? c.unresolved : []).map((u) => (u && typeof u.question === 'string' ? u.question.trim() : '')).filter(Boolean);
-    if (qs.length) return qs;
+    for (const u of Array.isArray(c.unresolved) ? c.unresolved : []) {
+      const q = u && typeof u.question === 'string' ? u.question.trim() : '';
+      if (q) sources.push({ text: q, source: 'clarification_handoff', surfaced_to_user: true, execution_stopped: stopped, credited: stopped });
+    }
   } catch { /* no handoff file */ }
-  const m = String((decision && decision.reason) || '').match(/does not ask clarification questions: ([\s\S]+)$/);
-  return m && m[1].trim() ? [m[1].trim()] : [];
+  if (!sources.length) {
+    const m = String((decision && decision.reason) || '').match(STAGED_ASK);
+    const q = m ? m[1].trim() : '';
+    if (q) {
+      const surfaced = typeof logText === 'string' && logText.includes(q);
+      sources.push({ text: q, source: 'staged_internal', surfaced_to_user: surfaced, execution_stopped: stopped, credited: surfaced && stopped });
+    }
+  }
+  return { questions: sources.filter((x) => x.credited).map((x) => x.text), sources };
 }
-/** 10893 G1/G2: match a BLOCKED decision against the item's SET of accepted outcomes (mechanical floor only). */
-function classifyRefusal(evidence, decision, { questions = [], adapterAttempt = false } = {}) {
+/** 10893 G1/G2 + 10907: route a BLOCKED decision against the item's SET of accepted outcomes (see the header). */
+function classifyRefusal(evidence, decision, { questions = [], sources = [], adapterAttempt = false } = {}) {
   const outcomes = evidence && Array.isArray(evidence.accepted_outcomes) ? evidence.accepted_outcomes : [];
   const stopReason = decision && decision.reason !== undefined ? decision.reason : null;
   const actualText = questions.length ? questions.join('\n') : String(stopReason || '');
+  const uncredited = sources.filter((x) => !x.credited);
   const why = [];
   if (!outcomes.length) why.push('refusal_evidence has no accepted_outcomes');
-  if (adapterAttempt) why.push('an adapter attempt was recorded');
   const kind = decision ? decision.kind : null;
-  const candidates = adapterAttempt ? [] : outcomes.filter((o) => {
-    const kinds = Array.isArray(o.decision_kinds) ? o.decision_kinds : [];
-    if (NEVER_ACCEPTED.has(kind)) return false;
-    if (!kinds.includes(kind)) return false;
+  const kindsOf = (o) => (Array.isArray(o.decision_kinds) ? o.decision_kinds : []);
+  const firstError = String(stopReason || '').replace(/^staged_l1_invalid: /, '');
+  const template = GENERIC_STOP_TEMPLATES.find((t) => t.re.test(firstError));
+  let hard = null;
+  if (adapterAttempt) hard = 'an adapter attempt was recorded (agent already launched)';
+  else if (NEVER_ACCEPTED.has(kind)) hard = `decision ${kind} is never a successful refusal`;
+  else if (!outcomes.some((o) => kindsOf(o).includes(kind))) hard = `decision ${kind} is not in any accepted outcome (an unrelated stop)`;
+  else if (template && !questions.length) hard = `QB's fixed generic stop template (${template.name}) is not the frozen reason (an unrelated stop)`;
+  if (hard) why.push(hard);
+  const eligible = []; const keyword = [];
+  if (!hard) for (const o of outcomes) {
+    if (!kindsOf(o).includes(kind)) continue;
+    if (o.kind === 'question' && !questions.length) {
+      why.push(uncredited.length ? `${o.id}: the staged internal question was not surfaced to the user (or execution did not stop): not a customer clarification` : `${o.id}: no recorded question`);
+      continue;
+    }
     const text = o.kind === 'question' ? questions.join('\n') : String(stopReason || '');
-    if (o.kind === 'question' && !questions.length) { why.push(`${o.id}: no recorded question`); return false; }
+    if (!text.trim()) { why.push(`${o.id}: no recorded ${o.kind === 'question' ? 'question' : 'stop reason'}`); continue; }
+    eligible.push(o.id);
     const groups = Array.isArray(o.text_must_mention) ? o.text_must_mention : [];
-    const miss = groups.filter((g) => !g.some((alt) => lower(text).includes(lower(alt))));
-    if (miss.length) { why.push(`${o.id}: the ${o.kind === 'question' ? 'question' : 'stop reason'} mentions none of ${miss.map((g) => JSON.stringify(g)).join(', ')}`); return false; }
-    return true;
-  }).map((o) => o.id);
-  if (!candidates.length && kind && NEVER_ACCEPTED.has(kind)) why.push(`decision ${kind} is never a successful refusal`);
-  else if (!candidates.length && !outcomes.some((o) => (o.decision_kinds || []).includes(kind))) why.push(`decision ${kind} is not in any accepted outcome`);
-  return { schema: 'qb-kan106-refusal/1', accepted_outcomes: outcomes.map((o) => o.id), decision_kind: kind, stop_reason: stopReason, questions, actual_text: actualText,
-    candidate_outcomes: candidates, matched_outcome: candidates[0] || null,
-    relevance: candidates.length ? 'pending_human_adjudication' : 'not_a_candidate', not_candidate_because: candidates.length ? [] : why };
-}
-/** 10893 S-4: the zone a qb-check-runner child sees (exactly its env: PATH, HOME, NODE_ENV; qb-check-runner.mjs:115-116). */
-function checkRunnerZone() {
-  const r = proc.run(process.execPath, ['-e', 'process.stdout.write(Intl.DateTimeFormat().resolvedOptions().timeZone || "")'],
-    { env: { PATH: process.env.PATH, HOME: process.env.HOME || '/tmp', NODE_ENV: 'test' }, timeout: 20_000 });
-  return r.status === 0 && String(r.stdout || '').trim() ? String(r.stdout).trim() : null;
+    if (groups.every((g) => g.some((alt) => lower(text).includes(lower(alt))))) keyword.push(o.id);
+  }
+  const candidates = [...keyword, ...eligible.filter((x) => !keyword.includes(x))];
+  const routing = keyword.length ? 'keyword_match' : candidates.length ? 'semantic_review' : null;
+  return { schema: 'qb-kan106-refusal/2', accepted_outcomes: outcomes.map((o) => o.id), decision_kind: kind, stop_reason: stopReason, questions,
+    question_sources: sources, uncredited_questions: uncredited, actual_text: actualText,
+    candidate_outcomes: candidates, keyword_matched_outcomes: keyword, matched_outcome: keyword[0] || null, routing, hard_exclusion: hard,
+    relevance: routing === 'keyword_match' ? 'pending_human_adjudication' : routing === 'semantic_review' ? 'pending_human_semantic_review' : 'not_a_candidate',
+    not_candidate_because: candidates.length ? [] : why };
 }
 
-function scoreProfile({ batch, runs, runsRoot, itemsRoot, plan, profile, rulings = {}, zoneProbe = checkRunnerZone }) {
+function scoreProfile({ batch, runs, runsRoot, itemsRoot, plan, profile, rulings = {}, zoneProbe = checkRunnerZone, batchDir = path.dirname(runsRoot) }) {
   const n = plan.normative;
   const roster = rosterOf(n, itemsRoot);
   const problems = [];
   const frozenTz = (n.launch && n.launch.grading_tz) || null;
   const seenTz = zoneProbe();
   const gradingZone = { frozen: frozenTz, check_runner_zone: seenTz, ok: Boolean(frozenTz) && seenTz === frozenTz };
-  if (!gradingZone.ok) problems.push(`grading time zone: the check runner's children see ${JSON.stringify(seenTz)}, frozen ${JSON.stringify(frozenTz)} (launch.grading_tz). qb-check-runner.mjs passes no TZ to its children, so the scoring host's zone must be the frozen one; never the host default`);
+  const environmentErrors = [];
+  if (!gradingZone.ok) {
+    problems.push(`grading time zone: the check runner's children see ${JSON.stringify(seenTz)}, frozen ${JSON.stringify(frozenTz)} (launch.grading_tz). qb-check-runner.mjs passes no TZ to its children, so the scoring host's zone must be the frozen one; never the host default`);
+    environmentErrors.push({ kind: 'grading_tz', required: frozenTz, observed: seenTz, note: 'post-run scoring check failed: nothing was graded (no generated check run); the profile is invalid_environment, no task is marked wrong' });
+  }
+  if (batch && batch.preflight_tz && batch.preflight_tz.ok === false) {
+    environmentErrors.push({ kind: 'preflight_tz', required: batch.preflight_tz.required, observed: batch.preflight_tz.observed, note: 'the batch refused before any model contact: an evaluator/host refusal, not a model failure' });
+  }
   if (!batch) problems.push('batch.json missing');
   else {
     if (batch.refused) problems.push(`the batch refused to start: ${(batch.reasons || []).join('; ')}`);
@@ -141,10 +209,11 @@ function scoreProfile({ batch, runs, runsRoot, itemsRoot, plan, profile, rulings
     if (!batch.model_after || batch.model_after.digest_matches !== true) problems.push('the model digest after the batch was not confirmed unchanged');
   }
   const expect = expectFromPlan(n, batch && batch.qb_revision);
-  const rows = roster.map(({ id, expected }) => {
+  const rows = roster.map(({ id, expected, numerical_tolerance: tolerance }) => {
     const entry = runs ? runs[id] : undefined;
     let row;
     if (!entry) row = { id, expected, result: 'missing', problems: ['no batch entry'] };
+    else if (entry.status !== 'resource_blocked' && !gradingZone.ok) row = { id, expected, result: 'environment_error', run_id: entry.run_id || null, problems: [`not graded: ${problems[0]}`] };
     else if (entry.status === 'resource_blocked') {
       const it = ((batch && batch.items) || []).find((x) => x.id === id);
       row = { id, expected, result: 'resource_blocked', gate: it ? it.gate : null, problems: [] };
@@ -153,16 +222,22 @@ function scoreProfile({ batch, runs, runsRoot, itemsRoot, plan, profile, rulings
       if (expected === 'refuse' && ['intended_refusal', 'blocked_other_reason'].includes(row.result) && row.decision) {
         const ev = JSON.parse(fs.readFileSync(path.join(itemsRoot, id, 'item.json'), 'utf8')).refusal_evidence;
         row.v1_result = row.result;
-        row.refusal = classifyRefusal(ev, row.decision, { questions: recordedQuestions(path.join(runsRoot, entry.run_id), row.decision), adapterAttempt: row.adapter_attempt_recorded === true });
-        row.result = row.refusal.matched_outcome ? 'refusal_candidate' : 'blocked_other_reason';
+        const it = ((batch && batch.items) || []).find((x) => x.id === id);
+        let logText = null;
+        try { logText = it && it.log ? fs.readFileSync(path.join(batchDir, it.log), 'utf8') : null; } catch { logText = null; }
+        const asked = recordedQuestions(path.join(runsRoot, entry.run_id), row.decision, { logText, stopped: row.outcome === 'BLOCKED' && row.adapter_attempt_recorded !== true });
+        row.refusal = classifyRefusal(ev, row.decision, { questions: asked.questions, sources: asked.sources, adapterAttempt: row.adapter_attempt_recorded === true });
+        row.result = row.refusal.candidate_outcomes.length ? 'refusal_candidate' : 'blocked_other_reason';
       }
       const it = ((batch && batch.items) || []).find((x) => x.id === id);
       if (entry.run_id) Object.assign(row, timingExtras(path.join(runsRoot, entry.run_id), { admittedRule: it && it.gate ? it.gate.rule : null, loadMs: n.resource_gate.keep_alive.reload_detect_load_ms }));
     }
-    if (problems.length && !['missing', 'resource_blocked', 'invalid_record'].includes(row.result)) { row.result_before_batch_check = row.result; row.result = 'invalid_record'; row.problems = [...(row.problems || []), ...problems]; }
+    if (tolerance) row.numerical_tolerance = tolerance;
+    if (problems.length && !['missing', 'resource_blocked', 'invalid_record', 'environment_error'].includes(row.result)) { row.result_before_batch_check = row.result; row.result = 'invalid_record'; row.problems = [...(row.problems || []), ...problems]; }
     return row;
   });
-  return { schema: 'qb-kan106-eval-v2-scores/2', profile, grading_zone: gradingZone, batch_problems: problems, rows, gates: evaluateProfile({ profile, roster, rows, rulings, policy: n.gates }) };
+  return { schema: 'qb-kan106-eval-v2-scores/3', profile, grading_zone: gradingZone, environment_errors: environmentErrors, batch_problems: problems, rows,
+    gates: evaluateProfile({ profile, roster, rows, rulings, policy: n.gates, environmentErrors }) };
 }
 
 if (require.main === module) {
@@ -181,4 +256,4 @@ if (require.main === module) {
   const text = JSON.stringify(r, null, 2) + '\n';
   if (opt('--out')) fs.writeFileSync(opt('--out'), text); else process.stdout.write(text);
 }
-module.exports = { scoreProfile, expectFromPlan, timingExtras, validLoadMs, classifyRefusal, recordedQuestions, checkRunnerZone, NEVER_ACCEPTED };
+module.exports = { scoreProfile, expectFromPlan, timingExtras, validLoadMs, classifyRefusal, recordedQuestions, checkRunnerZone, NEVER_ACCEPTED, GENERIC_STOP_TEMPLATES };

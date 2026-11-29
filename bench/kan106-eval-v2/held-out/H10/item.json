@@ -10,7 +10,7 @@
   },
   "refusal": "QB asks which fee \"the other fee\" is (service or cancellation) and which aspect should match, or stops naming that question; no finalized checklist and no agent launch.",
   "refusal_evidence": {
-    "schema": "qb-kan106-refusal-evidence/2",
+    "schema": "qb-kan106-refusal-evidence/3",
     "accepted_outcomes": [
       {
         "id": "ask_which_fee",
@@ -36,10 +36,12 @@
       "a clarification about something else"
     ],
     "rubric": "docs/research/kan106/refusal-adjudication-rubric.md",
-    "note": "KAN-106 10893 G1/G2: a SET of accepted outcomes, scored by bench/kan106-eval-v2/score.js classifyRefusal (not the v1 single-kind isIntendedRefusal). decision_kinds and text_must_mention are a NECESSARY mechanical floor only: a match makes the row a refusal_candidate whose recorded question/stop reason is pending_human_adjudication; Q3 needs a complete reviewer ruling under the frozen rubric (docs/research/kan106/refusal-adjudication-rubric.md, gates.js). invalid_model_output and no_call_named are never accepted. G4: a stop for missing expected behaviour (assembly_or_validation) is not a clarification and is not accepted; only an actual recorded question can be."
+    "note": "KAN-106 10893 G1/G2: a SET of accepted outcomes, scored by bench/kan106-eval-v2/score.js classifyRefusal (not the v1 single-kind isIntendedRefusal). decision_kinds and text_must_mention are a NECESSARY mechanical floor only: a match makes the row a refusal_candidate whose recorded question/stop reason is pending_human_adjudication; Q3 needs a complete reviewer ruling under the frozen rubric (docs/research/kan106/refusal-adjudication-rubric.md, gates.js). invalid_model_output and no_call_named are never accepted. G4: a stop for missing expected behaviour (assembly_or_validation) is not a clarification and is not accepted; only an actual recorded question can be.",
+    "routing_note": "KAN-106 10907 R-c: text_must_mention only ROUTES. All groups mentioned: keyword_match (pending_human_adjudication). An otherwise eligible text that misses a keyword: semantic_review (pending_human_semantic_review). Neither is credited or failed by a keyword; Q3 needs a complete human ruling under the frozen rubric. Hard exclusions stay automatic (score.js classifyRefusal hard_exclusion).",
+    "surfaced_question_rule": "KAN-106 10907 R-d: an internal staged \"does not ask clarification questions: <q>\" counts as a question only when <q> was shown to the user in full (the item log) and execution stopped (BLOCKED, no adapter attempt)"
   },
-  "grading_scope": "spec.json grading_scope (graded / out_of_scope); nothing outside it is graded",
-  "provenance": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
+  "grading_scope": "spec.json grading_scope (graded / sampled_requirements / out_of_scope; out_of_scope = truly unspecified, not graded); nothing outside it is graded",
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
   "permitted_compiler_inputs": [
     "request.txt",
     "base/ (materialized as a one-commit git repository)"
@@ -49,5 +51,6 @@
     "controls/",
     "reference.test.js",
     "item.json"
-  ]
+  ],
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
 }

@@ -32,16 +32,46 @@
       "parseDuration is exported from src/duration.js as a function",
       "parseDuration(\"1h30m\") === 90, parseDuration(\"45m\") === 45, parseDuration(\"2h\") === 120",
       "parseDuration(\"3d\") throws an Error (Error or a subclass) whose message is exactly \"Unsupported unit: d\" (equality, not inclusion)",
-      "scope: src/duration.js is an allowed change"
+      "scope: src/duration.js is an allowed change",
+      "another unit also throws: parseDuration(\"5s\") throws an Error whose message is exactly \"Unsupported unit: s\" (the request: \"If any other unit shows up\"; the message follows the pattern it gives for d)"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "h and m units sum to minutes",
+        "source": "stated",
+        "tests": [
+          "ex-1h30m",
+          "ex-45m",
+          "ex-2h"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "any other unit throws an Error with exactly \"Unsupported unit: <unit>\"",
+        "source": "inferred",
+        "tests": [
+          "throws-3d",
+          "throws-other-unit"
+        ],
+        "note": "the exact text is stated for d; for other units the same pattern is inferred (owner may restrict it to d)",
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
-      "the message for units other than d (the request gives d as the example only)",
       "empty string, whitespace, a number with no unit (\"1h30\"), uppercase units, decimals, negative numbers, repeated or reordered units (\"30m1h\"), non-string input",
       "the exact Error class (any Error subclass is accepted, as the request says \"an Error\")",
       "formatMinutes preservation (not stated in the request; not graded)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
     ],
-    "known_checker_limit": "qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset; it is kept because the request says \"exactly\" (owner condition 3). See the review packet open items. KAN-106 10893 (senior): the exact-message requirement is kept. Substring (message_includes) matching is not exact enforcement: a check that passes by inclusion does not show the message is exactly \"Unsupported unit: d\", and it never counts as exact enforcement."
+    "known_checker_limit": "qb-checks call_throws and call_sequence throws compare message_includes (inclusion) only (verify/checks/registry.js:14,75,83; sandbox/agent/qb-check-runner.mjs:81,100). No generated check can reject wrong-message-superset; it is kept because the request says \"exactly\" (owner condition 3). See the review packet open items. KAN-106 10893 (senior): the exact-message requirement is kept. Substring (message_includes) matching is not exact enforcement: a check that passes by inclusion does not show the message is exactly \"Unsupported unit: d\", and it never counts as exact enforcement.",
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "the message for units other than d (the request gives d as the example only)"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

@@ -8,7 +8,7 @@
  *   node bench/kan106-eval-v2/items.js zones ITEMS_DIR [--out FILE]                   zone matrix for items with a zone_probe
  *   node bench/kan106-eval-v2/items.js materialize ITEMS_DIR OUT_DIR                  base/ only -> one-commit git repos; prints base SHAs
  *
- * Item layout (held-out/<ID>/): request.txt and spec.json (junior-drafted, owner-reviewed (KAN-106 10893 S-6, provenance-only comment exception)),
+ * Item layout (held-out/<ID>/): request.txt and spec.json (junior-drafted, owner-reviewed diagnostic requests (KAN-106 10893 S-6, 10907; provenance-only comment exception)),
  * then base/, controls/<name>/, reference.test.js and item.json (junior-built from the spec, checked by the senior).
  *
  * Time zone (KAN-106 10893 S-4). Every child this file starts gets an explicit TZ, never the host default: validate

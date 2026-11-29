@@ -34,17 +34,55 @@
       "addDays(\"2026-01-30\", 3) === \"2026-02-02\" and daysBetween(\"2026-01-01\", \"2026-01-31\") === 30 (quoted in the request)",
       "formatDate(2026, 1, 5) === \"2026-01-05\" (\"everything else must work exactly as it does now\")",
       "the four functions are still exported",
-      "scope: src/dates.js is an allowed change"
+      "scope: src/dates.js is an allowed change",
+      "broader preservation sample (iso-more, keep-*-more): leap days, month and year ends, US DST dates, negative and zero offsets, reversed ranges"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "isWeekend(\"YYYY-MM-DD\") is that calendar day's weekend status, not shifted by time zone",
+        "source": "stated",
+        "tests": [
+          "iso-saturday",
+          "iso-sunday",
+          "iso-monday",
+          "iso-more"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "everything else works exactly as now: isWeekend with three numbers, addDays, daysBetween, formatDate and the exports",
+        "source": "stated",
+        "tests": [
+          "keep-numbers",
+          "keep-numbers-more",
+          "keep-addDays",
+          "keep-addDays-more",
+          "keep-daysBetween",
+          "keep-daysBetween-more",
+          "keep-formatDate",
+          "keep-formatDate-more",
+          "keep-exports"
+        ],
+        "note": "complete preservation is the requirement; these cases sample it and are not declared complete",
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
       "ISO strings with a time or offset (\"2026-11-28T10:00Z\"), invalid strings, other date formats, Date objects (the registry passes plain JSON only)",
       "mixed calls (a string plus numbers), missing arguments",
       "invalid three-number dates (month 13, day 0)",
-      "addDays/daysBetween/formatDate inputs other than those quoted in the request or pinned above",
       "adding new exports (not forbidden by the request)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
     ],
-    "time_zone_note": "reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone: wrong-tz is distinguishable by a generated check only on a host west of UTC. See the review packet open items. KAN-106 10893 S-4: grading is pinned to America/Chicago (plan launch.grading_tz). score.js refuses to grade unless a child with the check runner's env reports that zone; items.js pins TZ for every child it starts. items.js zones (zone-probe.test.js, no inner TZ): wrong-tz is rejected under America/Chicago and accepted under UTC and Asia/Tokyo. Time-zone independence is not claimed."
+    "time_zone_note": "reference.test.js sets TZ=America/Los_Angeles. The QB check runner does not set TZ (sandbox/agent/qb-check-runner.mjs:115-116 passes only PATH, HOME, NODE_ENV), so generated checks run in the scoring host's local zone: wrong-tz is distinguishable by a generated check only on a host west of UTC. See the review packet open items. KAN-106 10893 S-4: grading is pinned to America/Chicago (plan launch.grading_tz). score.js refuses to grade unless a child with the check runner's env reports that zone; items.js pins TZ for every child it starts. items.js zones (zone-probe.test.js, no inner TZ): wrong-tz is rejected under America/Chicago and accepted under UTC and Asia/Tokyo. Time-zone independence is not claimed.",
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "addDays/daysBetween/formatDate inputs other than those quoted in the request or pinned above"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

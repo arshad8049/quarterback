@@ -121,10 +121,25 @@ async function snapshot({ exec = defaultExec, readFile = defaultReadFile, fetchJ
   return snap;
 }
 
+/**
+ * KAN-106 10893 S-4 / 10907 TZ: the environment a generated-check child gets from sandbox/agent/qb-check-runner.mjs
+ * (its runOne spawn: PATH, HOME || '/tmp', NODE_ENV 'test'; nothing else, so no TZ), built from the env that the
+ * QB process would inherit. Product code is NOT changed: the zone is pinned by refusal (preflight and post-run).
+ */
+function checkRunnerEnv(inherited = process.env) {
+  return { PATH: inherited.PATH, HOME: inherited.HOME || '/tmp', NODE_ENV: 'test' };
+}
+/** The zone such a child reports (read-only: one `node -e` child, no model, no network); null when it cannot tell. */
+function checkRunnerZone(inherited = process.env) {
+  const r = require('../../lib/proc').run(process.execPath, ['-e', 'process.stdout.write(Intl.DateTimeFormat().resolvedOptions().timeZone || "")'],
+    { env: checkRunnerEnv(inherited), timeout: 20_000 });
+  return r.status === 0 && String(r.stdout || '').trim() ? String(r.stdout).trim() : null;
+}
+
 if (require.main === module) {
   const a = process.argv.slice(2);
   const i = a.indexOf('--ollama-url');
   snapshot({ ollama: !a.includes('--no-ollama'), ...(i >= 0 ? { ollamaUrl: a[i + 1] } : {}) })
     .then((s) => process.stdout.write(JSON.stringify(s, null, 2) + '\n'), (e) => { console.error(`✗ host-snapshot: ${e.message}`); process.exit(1); });
 }
-module.exports = { snapshot, parseVmStat, darwinAvailable, parseSwapUsage, parseMeminfo, parsePsi, parsePs, psModels };
+module.exports = { snapshot, checkRunnerEnv, checkRunnerZone, parseVmStat, darwinAvailable, parseSwapUsage, parseMeminfo, parsePsi, parsePs, psModels };

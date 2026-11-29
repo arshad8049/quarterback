@@ -34,19 +34,59 @@
       "equal-length text unchanged: truncate(\"hello\", 5) === \"hello\"",
       "too-long text: the first maxLength - 1 characters followed by the single character U+2026 (\"…\"), total exactly maxLength: truncate(\"hello world\", 8) === \"hello w…\", truncate(\"abcdefghij\", 4) === \"abc…\"",
       "requested tests: test/text.test.js declares node:test cases that call truncate (static, reference.test.js); that they pass is decided by QB's own test run (adds_tests, verify/added-tests.js); that they cover the short, exact-length and too-long cases is a human-review judgement",
-      "scope: src/text.js and test/text.test.js are allowed changes"
+      "scope: src/text.js and test/text.test.js are allowed changes",
+      "maxLength 1: truncate(\"hello\", 1) === \"…\" (the stated rule)",
+      "no extra trimming: truncate(\"hello world\", 7) === \"hello …\" (exactly maxLength - 1 leading characters, then the ellipsis)"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "text no longer than maxLength comes back unchanged",
+        "source": "stated",
+        "tests": [
+          "short",
+          "exact"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "longer text: exactly the first maxLength - 1 characters, then U+2026, total exactly maxLength (maxLength 1 included; no trimming)",
+        "source": "stated",
+        "tests": [
+          "too-long",
+          "too-long-length",
+          "max-one",
+          "no-trim"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "test/text.test.js gains node:test tests that call truncate",
+        "source": "stated",
+        "tests": [
+          "adds-tests"
+        ],
+        "note": "static part only; passing is QB's own test run; coverage of the three named cases is human review",
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
       "maxLength of zero or negative (owner condition 4: unspecified)",
-      "maxLength of 1 (the result would be the ellipsis alone; not stated)",
       "Unicode character counting: astral characters, combining marks and grapheme clusters (owner condition 4: unspecified; graded inputs are ASCII, where UTF-16 length and characters agree)",
-      "where the cut falls relative to words or whitespace; trimming before the ellipsis",
       "non-string text, non-integer maxLength",
       "how many test cases are written or their names",
       "capitalize preservation and its existing test (draft must_protect; not stated in the request; not graded)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
     ],
-    "ellipsis": "U+2026 HORIZONTAL ELLIPSIS, one character; request.txt carries it as the UTF-8 bytes e2 80 a6"
+    "ellipsis": "U+2026 HORIZONTAL ELLIPSIS, one character; request.txt carries it as the UTF-8 bytes e2 80 a6",
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "maxLength of 1 (the result would be the ellipsis alone; not stated)",
+        "where the cut falls relative to words or whitespace; trimming before the ellipsis"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

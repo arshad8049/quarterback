@@ -10,3 +10,9 @@ test('ex-missing-root', () => assert.equal(getSetting({}, 'server.port', 8080), 
 test('missing-leaf', () => assert.equal(getSetting({ server: {} }, 'server.port', 8080), 8080))
 test('keep-loadConfig-override', () => assert.deepEqual(loadConfig({ logLevel: 'debug' }), { server: { port: 8080, host: 'localhost' }, logLevel: 'debug' }))
 test('keep-loadConfig-shallow', () => assert.deepEqual(loadConfig({ server: { port: 1 } }), { server: { port: 1 }, logLevel: 'info' }))
+// KAN-106 10907: the fallback is for MISSING parts only: an existing 0, false or "" leaf is returned, not the fallback.
+test('falsy-leaves', () => {
+  assert.equal(getSetting({ a: { b: 0 } }, 'a.b', 5), 0)
+  assert.equal(getSetting({ a: { b: false } }, 'a.b', true), false)
+  assert.equal(getSetting({ a: { b: '' } }, 'a.b', 'x'), '')
+})

@@ -33,15 +33,48 @@
       "pageCount(0, 10) === 0 (quoted: \"0 items should still mean 0 pages\")",
       "\"rounds up\" as a rule: pageCount(1, 10) === 1, pageCount(41, 10) === 5",
       "\"Don't touch pageSlice\": pageSlice keeps its current results (function-level protection inside an allowed file; enforceable only by behaviour)",
-      "scope: src/pagination.js is an allowed change"
+      "scope: src/pagination.js is an allowed change",
+      "broader sample: pageCount(10,10)=1, (11,10)=2, (5,1)=5, (7,3)=3, (100,25)=4; pageSlice keeps its current results on more inputs, pages past the end and page 0 included"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "pageCount rounds up (0 items still 0 pages)",
+        "source": "stated",
+        "tests": [
+          "bug-45",
+          "keep-40",
+          "zero",
+          "round-up-1",
+          "round-up-41",
+          "round-up-more"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "pageSlice is not touched: it keeps its current results for every input",
+        "source": "stated",
+        "tests": [
+          "keep-slice",
+          "keep-slice-more"
+        ],
+        "note": "complete preservation is the requirement; these cases sample it and are not declared complete",
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
       "perPage of 0 or negative (draft note: unspecified)",
       "negative or non-integer totalItems or perPage",
-      "pageSlice inputs beyond its current pinned results (pages past the end, page 0)",
       "whether pageSlice's source text is byte-identical (only its behaviour is graded)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
-    ]
+    ],
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "pageSlice inputs beyond its current pinned results (pages past the end, page 0)"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

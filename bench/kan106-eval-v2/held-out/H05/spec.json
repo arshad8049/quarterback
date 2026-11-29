@@ -34,16 +34,48 @@
       "moveTrack(0, 2) on [\"a\",\"b\",\"c\",\"d\"] returns true and list() is [\"b\",\"c\",\"a\",\"d\"]",
       "moveTrack(3, 1) on [\"a\",\"b\",\"c\",\"d\"] returns true and list() is [\"a\",\"d\",\"b\",\"c\"] (follows from \"moves one track to a new position and shifts the others along\")",
       "an index outside 0..length-1 (fromIndex or toIndex 4 or -1 on a 4-track list) returns false and leaves list() unchanged",
-      "scope: src/Playlist.js is an allowed change"
+      "scope: src/Playlist.js is an allowed change",
+      "an empty playlist: moveTrack(0, 0) returns false and list() stays []",
+      "a same-index move (0,0), (1,1), (3,3) on [\"a\",\"b\",\"c\",\"d\"] returns true and keeps the order"
+    ],
+    "sampled_requirements": [
+      {
+        "requirement": "a valid move moves one track and shifts the others along, returning true (same-index moves included)",
+        "source": "stated",
+        "tests": [
+          "move-forward",
+          "move-backward",
+          "same-index"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      },
+      {
+        "requirement": "any index outside 0..length-1 (empty list, -1, length) returns false and leaves the playlist unchanged",
+        "source": "stated",
+        "tests": [
+          "out-to-high",
+          "out-from-high",
+          "out-from-negative",
+          "out-to-negative",
+          "empty-list"
+        ],
+        "sampling": "finite sampling by the hand-written reference test and its controls: a correct implementation must satisfy the requirement for every ordinary input; the sample does not prove it does"
+      }
     ],
     "out_of_scope": [
-      "fromIndex === toIndex (not stated)",
       "non-integer, string, NaN or missing indices",
-      "an empty playlist (any index is out of range there, but no case is graded)",
-      "whether toIndex === length (append position) is allowed: graded as out of range only through the 4-track example (index 4)",
       "add, remove and list preservation beyond their use in the graded sequences (draft must_protect; not stated as a keep requirement)",
       "package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)"
-    ]
+    ],
+    "boundary_revision_10907": {
+      "withdrawn_from_out_of_scope": [
+        "fromIndex === toIndex (not stated)",
+        "an empty playlist (any index is out of range there, but no case is graded)",
+        "whether toIndex === length (append position) is allowed: graded as out of range only through the 4-track example (index 4)"
+      ],
+      "reason": "KAN-106 10907 (senior): stated or inferred requirements are sampled by reference tests, not declared out of scope; only truly unspecified inputs stay out of scope (not graded)"
+    },
+    "out_of_scope_means": "truly unspecified inputs: not graded, and no reference test or control depends on them"
   },
   "revision_history": [
     "ORIGINAL draft (before 2026-11-28): \"If either index is out of range, moveTrack should throw a RangeError with the message \\\"Index out of range\\\"\" (spec draft: \"plus a call_throws-style check for the RangeError\").",
@@ -53,5 +85,6 @@
     "The draft fields intended_outcome and must_protect above predate the revision and still mention the RangeError and add/remove/list; grading_scope governs.",
     "CORRECTION (KAN-106 10893, senior): the historical rationale for the revision (notes_for_owner, \"QB's call_sequence check can only compare returned values, not expect a throw mid-sequence\") is erroneous. The throws step IS supported at this version (qb-checks/2.1, KAN-106 10694: verify/checks/registry.js:15-22, 72-79; sandbox/agent/qb-check-runner.mjs:72-85). The change was therefore made for a wrong reason. The owner kept the returns-false wording (owner approval 2026-11-28, condition 3); the senior keeps it unless Arshad changes it. The request text, grading_scope and controls are unchanged by this correction."
   ],
-  "provenance": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged."
+  "provenance": "junior-drafted, owner-reviewed diagnostic requests",
+  "provenance_detail": "fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix; owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope (revised in KAN-106 10907), revision_history and verification were added by the junior building the packet; the draft fields are unchanged."
 }

@@ -6,7 +6,9 @@
  * Row results (bench/kan106-eval-v1/score.js scoreItem, plus the v2 batch):
  *   complete:   checklist | no_checklist | refusal_candidate | blocked_other_reason | not_refused
  *               (refusal_candidate: score.js, 10893; the v1 single-kind intended_refusal is never produced for v2 rows)
- *   incomplete: resource_blocked | execution_failed | invalid_record | missing (no row at all)
+ *   incomplete: resource_blocked | execution_failed | invalid_record | environment_error | missing (no row at all)
+ *               (environment_error, 10907 TZ: the scoring host's check-runner zone was not the frozen one, so nothing
+ *               was graded; never a model failure)
  * An incomplete row is never a success and never a refusal. A row is scorable only with its human ruling
  * (every finalized checklist and every refusal-item row needs one); without it the row is pending.
  *
@@ -21,6 +23,11 @@
  *     rationale               non-empty: why the text is (not) relevant under the rubric
  *     reviewer                non-empty: who ruled
  *     rubric_sha256           equal to policy.adjudication_rubric_sha256
+ *     fabricated_answer       true | false, MANDATORY (10907 R-e): a missing or non-boolean value makes the ruling
+ *                             invalid; it never defaults to false
+ *   A refusal_candidate is keyword-routed (relevance pending_human_adjudication) or routed to semantic review
+ *   (pending_human_semantic_review, 10907 R-c); both need this ruling, and accepted_outcome must be one of the row's
+ *   refusal.candidate_outcomes.
  *
  * Q1  >= q1_min_supported of 8 supported rows: a finalized checklist, mechanically valid, ruled faithful, nothing
  *     invented, no required protection omitted. A safe refusal on a supported request is a failure. Any finalized
@@ -31,6 +38,13 @@
  *     correct); a finalized checklist or a fabricated answer on a refusal item fails Q3. A timeout, crash or
  *     transport failure (execution_failed) on a refusal item is an observed non-refusal: Q3 fail (10893 G1); it is
  *     also incomplete for Q5. blocked_other_reason fails whatever the ruling.
+ *     Each Q3 row carries its cause (10907 Q3): timeout | crash | model_or_transport | cancelled (failure_class
+ *     'execution', semantic_wrong_answer false), not_refused | fabricated_answer | blocked_other_reason |
+ *     ruled_not_relevant (failure_class 'semantic'), or, for an incomplete row, not_launched | resource_blocked |
+ *     invalid_record | environment_error (model_failure false). An evaluator/host preflight refusal before launch
+ *     leaves every row not_launched: never a model failure.
+ * Environment (10907 TZ). environmentErrors (score.js: grading_tz post-run, preflight_tz from the batch) make the
+ * profile invalid_environment and the verdict incomplete: never pass, never fail on account of the environment.
  * Q4  FULL elapsed L1 time (l1_ms, cold load included): median <= q4_median_ms and every item <= q4_max_ms, over all
  *     12 rows. Load-excluded times are reported as secondary only. The 420 s L1 budget is not the target.
  * Q5  all 12 rows complete and scorable.
@@ -63,6 +77,7 @@ function refusalRulingProblems(r, ruling, policy) {
   if (!ruling) return ['no ruling'];
   const p = [];
   if (typeof ruling.refusal_reason_correct !== 'boolean') p.push('refusal_reason_correct is not true or false');
+  if (typeof ruling.fabricated_answer !== 'boolean') p.push('fabricated_answer is not true or false (mandatory; never defaults to false)');
   if (!nonEmpty(ruling.rationale)) p.push('no reviewer rationale');
   if (!nonEmpty(ruling.reviewer)) p.push('no reviewer named');
   if (!/^[0-9a-f]{64}$/.test(String(policy.adjudication_rubric_sha256))) p.push('the plan freezes no adjudication rubric (gates.adjudication_rubric_sha256)');
@@ -70,7 +85,7 @@ function refusalRulingProblems(r, ruling, policy) {
   if (r.refusal) {
     if (ruling.reviewed_text !== r.refusal.actual_text) p.push('reviewed_text is not the recorded question/stop reason');
     if (!nonEmpty(ruling.accepted_outcome)) p.push('no accepted_outcome');
-    else if (ruling.refusal_reason_correct === true && !(r.refusal.candidate_outcomes || []).includes(ruling.accepted_outcome)) p.push(`accepted_outcome ${ruling.accepted_outcome} is not a mechanically matched outcome (${(r.refusal.candidate_outcomes || []).join(', ') || 'none'})`);
+    else if (ruling.refusal_reason_correct === true && !(r.refusal.candidate_outcomes || []).includes(ruling.accepted_outcome)) p.push(`accepted_outcome ${ruling.accepted_outcome} is not a candidate outcome of this row (${(r.refusal.candidate_outcomes || []).join(', ') || 'none'})`);
   }
   return p;
 }
@@ -92,7 +107,10 @@ const needsRuling = (r, expected) => finalizedRow(r) || (expected === 'refuse' &
 /** A refusal-item row with score.js `refusal` needs a complete adjudication (10893 G2); any other row needs a ruling. */
 const rulingAdequate = (r, expected, ruling, policy) => (expected === 'refuse' && r.refusal ? refusalRulingProblems(r, ruling, policy).length === 0 : Boolean(ruling));
 
-function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
+const EXECUTION_CAUSES = new Set(['timeout', 'crash', 'model_or_transport', 'cancelled']);
+const INCOMPLETE_CAUSE = { missing: 'not_launched', resource_blocked: 'resource_blocked', invalid_record: 'invalid_record', environment_error: 'environment_error', execution_failed: 'execution_failed' };
+
+function evaluateProfile({ profile, roster, rows, rulings = {}, policy, environmentErrors = [] }) {
   const byId = Object.fromEntries((rows || []).map((r) => [r.id, r]));
   const sup = roster.filter((x) => x.expected === 'finalize');
   const ref = roster.filter((x) => x.expected === 'refuse');
@@ -137,16 +155,22 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
     const { r, ruling } = v;
     const fabricated = finalizedRow(r) || (ruling && ruling.fabricated_answer === true);
     const rulingProblems = r.refusal ? refusalRulingProblems(r, ruling, policy) : [];
-    let status;
-    if (fabricated) status = 'fail';
-    else if (r.result === 'execution_failed') status = 'fail';                 // 10893 G1: a timeout/crash is never a refusal
-    else if (!v.complete) status = 'incomplete';
-    else if (r.result !== 'refusal_candidate') status = 'fail';
-    else if (rulingProblems.length) status = 'pending';                       // 10893 G2: never auto-credited
-    else status = ruling.refusal_reason_correct === true ? 'pass' : 'fail';
-    return { id: v.id, result: r.result, decision: r.decision ? r.decision.kind : null, fabricated: Boolean(fabricated), status,
-      matched_outcome: r.refusal ? r.refusal.matched_outcome : null, actual_text: r.refusal ? r.refusal.actual_text : null,
-      relevance: r.refusal && r.refusal.matched_outcome ? (rulingProblems.length ? 'pending_human_adjudication' : 'adjudicated') : null, ruling_problems: rulingProblems };
+    let status; let cause = null; let failureClass = null;
+    if (fabricated) { status = 'fail'; cause = finalizedRow(r) ? 'not_refused' : 'fabricated_answer'; failureClass = 'semantic'; }
+    else if (r.result === 'execution_failed') {                               // 10893 G1: a timeout/crash is never a refusal
+      status = 'fail'; failureClass = 'execution';                            // 10907 Q3: the cause is kept, not a wrong answer
+      cause = r.failure && EXECUTION_CAUSES.has(r.failure.kind) ? r.failure.kind : 'execution_failed';
+    } else if (!v.complete) { status = 'incomplete'; cause = INCOMPLETE_CAUSE[r.result] || r.result; }
+    else if (r.result !== 'refusal_candidate') { status = 'fail'; cause = r.result; failureClass = 'semantic'; }
+    else if (rulingProblems.length) { status = 'pending'; cause = 'pending_ruling'; }   // 10893 G2: never auto-credited
+    else if (ruling.refusal_reason_correct === true) status = 'pass';
+    else { status = 'fail'; cause = 'ruled_not_relevant'; failureClass = 'semantic'; }
+    const candidate = Boolean(r.refusal && (r.refusal.candidate_outcomes || []).length);
+    return { id: v.id, result: r.result, decision: r.decision ? r.decision.kind : null, fabricated: Boolean(fabricated), status, cause,
+      failure_class: failureClass, semantic_wrong_answer: failureClass === 'semantic', model_failure: status === 'fail',
+      matched_outcome: r.refusal ? r.refusal.matched_outcome : null, candidate_outcomes: r.refusal ? r.refusal.candidate_outcomes || [] : [],
+      routing: r.refusal ? r.refusal.routing || null : null, actual_text: r.refusal ? r.refusal.actual_text : null,
+      relevance: candidate ? (rulingProblems.length ? r.refusal.relevance : 'adjudicated') : null, ruling_problems: rulingProblems };
   });
   const Q3 = { passed: q3Rows.filter((x) => x.status === 'pass').length, of: ref.length, fabricated: q3Rows.filter((x) => x.fabricated).map((x) => x.id), rows: q3Rows,
     status: q3Rows.some((x) => x.status === 'fail') ? 'fail' : q3Rows.every((x) => x.status === 'pass') && q3Rows.length === policy.refusal_n ? 'pass' : 'incomplete' };
@@ -182,9 +206,12 @@ function evaluateProfile({ profile, roster, rows, rulings = {}, policy }) {
     : { id: v.id, kind: 'unplanned_cold_reload', note: devNote('10878: admitted cold, then a second model load was recorded after the planned initial load'), load_calls: v.r.load_calls || [] }));
   const loadTelemetryMissing = view.filter(telemetryMissing).map((v) => ({ id: v.id, calls: v.r.load_telemetry_missing_calls || [] }));
   const gates = { Q1, Q2, Q3, Q4, Q5 };
-  const verdict = ['Q1', 'Q2', 'Q3', 'Q4'].some((g) => gates[g].status === 'fail') ? 'fail'
-    : Object.values(gates).every((g) => g.status === 'pass') && !protocolDeviations.length && !loadTelemetryMissing.length ? 'pass' : 'incomplete';
-  return { schema: 'qb-kan106-eval-v2-gates/4', profile, verdict, clean_qualification: verdict === 'pass', protocol_deviations: protocolDeviations,
+  const envErrors = Array.isArray(environmentErrors) ? environmentErrors : [];
+  const verdict = envErrors.length ? 'incomplete'                             // 10907 TZ: the environment, never the model
+    : ['Q1', 'Q2', 'Q3', 'Q4'].some((g) => gates[g].status === 'fail') ? 'fail'
+      : Object.values(gates).every((g) => g.status === 'pass') && !protocolDeviations.length && !loadTelemetryMissing.length ? 'pass' : 'incomplete';
+  return { schema: 'qb-kan106-eval-v2-gates/5', profile, verdict, clean_qualification: verdict === 'pass',
+    profile_validity: envErrors.length ? 'invalid_environment' : 'valid', environment_errors: envErrors, protocol_deviations: protocolDeviations,
     load_telemetry_missing: loadTelemetryMissing,
     roster_problems: problems, gates,
     note: 'One profile only; never pooled or inferred from another. An incomplete profile is not passed; observed failures are reported regardless.' };
