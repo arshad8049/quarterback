@@ -492,7 +492,14 @@ If E1 shows that persistent refresh *from execution* is unavoidable, that needs 
 
 **`qb auth logout`** runs the official `/logout` in an auth container, then removes `qb-claude-auth`.
 
-**Live-credential separation:** the step-1 refresh runs only from the `qb` CLI's explicit opt-in, and never in offline mode (`QB_OFFLINE=1`, every `npm test`); see [incident 2026-11-28](../review/incidents/2026-11-28-live-auth-call.md).
+**Live-credential guard (in-process, defense in depth; [incident 2026-11-28](../review/incidents/2026-11-28-live-auth-call.md), KAN-44 10908):**
+
+- Every path that inspects, reads, copies or mounts `qb-claude-auth` (the run's refresh and copy, with or without an injected refresh; `qb doctor`, `qb auth status|login|logout`, the credential check at capture and at `qb patch`) first asserts access, before any Docker call.
+- Outside offline mode it needs the **live-credential capability**: an object minted once, only by `qb.js` running as the main program, and passed down explicitly. It is never read from the environment, a file or a flag. Without it: `LIVE_CREDENTIALS_NOT_ALLOWED`.
+- In offline mode it needs a **registered** fake Docker binary (exact path and content hash), and the live refresh is refused outright: `OFFLINE_LIVE_CALL_BLOCKED`.
+- A disposable `qb-test-*` volume (the integration suite on a disposable daemon) needs no capability.
+- Benchmark entry points hold no capability: they refuse Mode S up front and never fall back to an API key from a `.env` file.
+- This is an accident guard inside one Node process. The boundary that keeps offline work away from the owner's login is the OS sandbox of `npm run test:offline` (§10).
 
 ### 5.3 Mode K: API key or long-lived token (opt-in)
 
@@ -947,6 +954,29 @@ Global atomicity is not promised.
 - A unit test asserts that the shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV`.
 - Harness results are marked `isolation: "none-test-only"` and cannot satisfy any gate.
 
+**Offline unit runs (KAN-44 10908).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live:
+
+1. It prepares dependencies with the network on (`npm ci` in the root and the layer packages).
+2. It establishes an OS sandbox, probes it from inside and refuses to run (exit 3) if either step fails. It never runs unsandboxed.
+3. It runs the suite inside the sandbox.
+
+What the OS enforces inside that sandbox:
+
+- No network egress. Loopback is allowed for the tests' own fake servers, except port 11434 (a live Ollama).
+- `HOME` is a fresh temp directory, and the environment is reduced to an allowlist.
+- No Docker socket: `DOCKER_HOST` points at a nonexistent socket.
+- On macOS: no read or write under the real home, except the repository, its git directory and the Node install. No `/var/run/docker.sock` and no Docker.app. Nothing named `docker` or `claude` may execute outside the sandbox's temp directory.
+
+Platforms:
+
+- **macOS:** `sandbox-exec`.
+- **Linux:** `unshare -rnm` (user, network and mount namespaces; a tmpfs over the home with the repository bound back; the Docker socket covered). Otherwise, only with `QB_OFFLINE_DOCKER_FALLBACK=1`, `docker run --network none` on a disposable daemon.
+- The Linux paths run in CI's advisory `unit-sandboxed` job and had not yet been seen green when written.
+
+Inside the test process, `test/helpers/preload-offline.js` adds defense in depth (lib/offline.js): it guards spawns, wrappers, clean-env children and network calls, and runs only registered fakes. `npm test` / `npm run test:ci` get only this in-process layer, not the OS boundary.
+
+The integration and daemon suites (`QB_OFFLINE=0`) need real Docker. They must run against a **separate, disposable Docker daemon** with dummy-only auth, never the owner's daemon. CI's runners are such daemons; locally that setup is a documented requirement, not yet provided.
+
 **Interim warning (removed in step 7, once the sandbox landed).** Previously in the README and the CLI banner on every run:
 
 > **QB does not yet contain repository code.** It runs the coding agent and your project's test command directly on this machine, with your user's privileges, file access and network access. Use it only on repositories you fully trust.
@@ -1193,6 +1223,7 @@ The shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV=test` (§10).
 - **Manual patch application** is not atomic (§9.3).
 - **Dependency builds that read application source** are not detected (§3.2). Stale artifacts behind a matching fingerprint are possible for such packages.
 - **Test tampering** inside the workspace: Phase 2.
+- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox of `npm run test:offline` is the boundary. It has been run on macOS; on Linux it is advisory in CI until seen green.
 
 ---
 

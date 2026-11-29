@@ -21,6 +21,13 @@
  * with its status (timeout / infra_error) — attrition is never dropped.
  */
 
+// KAN-44 10908 (Bench Mode S decision): as the main program (a trial run), refuse Mode S FIRST, before any module that
+// reads a .env file is loaded, and never fall back to an API key found in one. --pin-only runs no trial.
+let dropFileSourcedKeys = () => {};
+if (require.main === module && !process.argv.includes('--pin-only')) {
+  try { dropFileSourcedKeys = require('../lib/credential-mode').benchModeK(process.env); } catch (e) { console.error(`experiment-run: ${e.message}`); process.exit(1); }
+}
+
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +42,7 @@ const { seededOrder, holdoutGate } = require('./plan');
 const { grade, GRADER_FILES } = require('./grader');
 const { checkFrozen, readLock, LOCK_FILE } = require('./spec');
 const S = require('./schemas');
+dropFileSourcedKeys();   // the .env-loading modules are loaded: keep only the Mode K variable(s) the user set
 
 const AGENT = { type: 'claude-code', version: AGENT_VERSION, isolation: 'sandbox' };
 

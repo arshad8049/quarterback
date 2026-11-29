@@ -11,11 +11,12 @@
   "scripts": {
     "start": "node qb.js",
     "test": "node --require ./test/helpers/preload-offline.js --test test/unit/*.test.js",
-    "test:integration": "QB_INTEGRATION=1 node --test test/integration/*.test.js",
-    "test:daemon": "node --test test/daemon/*.test.js",
+    "test:integration": "QB_INTEGRATION=1 QB_OFFLINE=0 node --test test/integration/*.test.js",
+    "test:daemon": "QB_OFFLINE=0 node --test test/daemon/*.test.js",
     "test:ci": "node --require ./test/helpers/preload-offline.js --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=unit.tap test/unit/*.test.js",
-    "test:integration:ci": "QB_INTEGRATION=1 node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=integration.tap test/integration/*.test.js",
-    "test:daemon:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=daemon.tap test/daemon/*.test.js",
+    "test:integration:ci": "QB_INTEGRATION=1 QB_OFFLINE=0 node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=integration.tap test/integration/*.test.js",
+    "test:daemon:ci": "QB_OFFLINE=0 node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=daemon.tap test/daemon/*.test.js",
+    "test:offline": "bash scripts/test-offline.sh",
     "smoke": "node scripts/smoke.js"
   },
   "dependencies": {

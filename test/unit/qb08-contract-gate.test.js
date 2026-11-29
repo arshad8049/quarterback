@@ -138,7 +138,7 @@ describe('entry points', () => {
       tasks: [{ id: 'X-1', difficulty: 'easy', tags: [], description: 'Add clamp' }] }));
     const r = spawnSync(process.execPath, ['--require', PRELOAD, '--require', PRELOAD_AGENT, path.join(ROOT, 'bench', 'run.js'),
       '--tasks', tasks, '--results', path.join(tmp, 'results'), '--no-llm-context', '--max-retries', '1'],
-    { env: env(CLARIFY), encoding: 'utf8', timeout: 60_000 });
+    { env: { ...env(CLARIFY), ANTHROPIC_API_KEY: 'dummy-mode-k-for-fake-sandbox' }, encoding: 'utf8', timeout: 60_000 });   // KAN-44 10908: bench refuses Mode S
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.equal(fs.existsSync(marker), false, 'an agent ran on a clarification-only contract');
     const [f] = fs.readdirSync(path.join(tmp, 'results')).filter((x) => x.startsWith('X-1'));
@@ -240,7 +240,7 @@ describe('compiler bypasses at the entry points: the agent never runs', () => {
         tasks: [{ id: 'X-1', difficulty: 'easy', tags: [], description: 'Add explicit feature' }] }));
       const r = spawnSync(process.execPath, ['--require', PRELOAD, '--require', PRELOAD_AGENT, path.join(ROOT, 'bench', 'run.js'),
         '--tasks', tasks, '--results', path.join(tmp, 'results'), '--no-llm-context', '--max-retries', '1'],
-      { env: env(reply), encoding: 'utf8', timeout: 60_000 });
+      { env: { ...env(reply), ANTHROPIC_API_KEY: 'dummy-mode-k-for-fake-sandbox' }, encoding: 'utf8', timeout: 60_000 });   // KAN-44 10908: bench refuses Mode S
       assert.equal(r.status, 0, r.stdout + r.stderr);
       assert.deepEqual(runs().map((m) => [m.outcome, m.attempts.length]), [['BLOCKED', 0]]);
       assert.equal(fs.existsSync(marker), false);

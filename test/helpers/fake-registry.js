@@ -50,8 +50,10 @@ function registerFakeServer(port, registry) {
 
 /** A fresh, empty registry file (for a test that must not see other tests' registrations). */
 function freshRegistry() {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qb-fake-registry-')), 'registry.jsonl');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-fake-registry-'));
+  const file = path.join(dir, 'registry.jsonl');
   fs.writeFileSync(file, '', { mode: 0o600 });
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   return file;
 }
 

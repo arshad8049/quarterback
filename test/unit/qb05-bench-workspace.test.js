@@ -116,6 +116,7 @@ describe('bench/run.js', () => {
       timeout: 60_000,
       env: {
         ...process.env,
+        ANTHROPIC_API_KEY:    'dummy-mode-k-for-fake-sandbox',   // KAN-44 10908: bench refuses Mode S (the sandbox is faked)
         QB_FAKE_AGENT_SCRIPT: script,
         QB_RUNS_DIR:          path.join(tmp, 'runs'),
         QB_MEMORY_DIR:        path.join(tmp, 'mem'),

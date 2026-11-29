@@ -45,6 +45,24 @@ jobs:
             ci-evidence.json
             unit.tap
 
+  unit-sandboxed:
+    # KAN-44 10908: the same unit suite inside the OS sandbox (scripts/test-offline.sh): dependencies first with the
+    # network on, then `unshare -rnm` (no network but loopback, the home covered, no Docker socket), failing closed.
+    # ADVISORY until it has been seen green on this runner (the Linux path was written on macOS and never run on
+    # Linux before this job): continue-on-error keeps it from blocking. The required gate stays `unit` (test:ci).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Allow unprivileged user namespaces (Ubuntu 24.04 restricts them through AppArmor)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Unit tests in the offline sandbox (prepares dependencies first, network on)
+        run: npm run test:offline -- --ci
+
   integration:
     # Sandbox integration suite (QB-02): real Docker Engine on the supported
     # platform, no model credentials. Runs on every push and on demand.

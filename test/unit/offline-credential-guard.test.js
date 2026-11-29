@@ -127,7 +127,7 @@ describe('offline credential guard (incident 2026-11-28)', () => {
     const f = makeFakes();
     try {
       // QB_OFFLINE=0: the explicit, test-only way to exercise the non-offline code path (lib/offline.js).
-      const env = f.env({ ANTHROPIC_AUTH_TOKEN: DUMMY, QB_OFFLINE: '0' });
+      const env = f.env({ ANTHROPIC_AUTH_TOKEN: DUMMY, QB_OFFLINE: '0', QB_AUTH_VOLUME: '' });   // the incident's shape: the default volume
       const { out, raw } = child(INCIDENT_CALL(), env);
       assert.ok(out, raw);
       assert.equal(out.offline, '0', raw);
