@@ -1,6 +1,21 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 9 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 10 (FREEZE CANDIDATE, NOT AUTHORIZED)
 
-Revision 9 applies senior ruling KAN-106 10893 offline:
+Revision 10 applies senior ruling KAN-106 10907 and the owner's decisions offline:
+- **Scorer and harness** (red `f82711f`, tests only, confirmed failing; green `b291853`):
+  - **TZ preflight.** Before any model contact, `batch.js` checks the zone that a generated-check child reports. The child gets exactly the env that `qb-check-runner.mjs` gives it: `PATH`, `HOME`, `NODE_ENV`. The batch refuses unless the zone is `launch.grading_tz` (America/Chicago). That refusal is `preflight_tz`, an evaluator/host refusal, and never a model failure. The post-run scoring check stays. When it fails, nothing is graded: the rows are `environment_error`, the profile is `invalid_environment` and the verdict is incomplete. No task is marked wrong. The product check runner is not changed.
+  - **Q3 causes.** A launched refusal item that timed out or crashed fails Q3 with its cause kept (`timeout`/`crash`). It is not recorded as a wrong semantic answer, and Q5 keeps it incomplete. An unlaunched row is `not_launched`, never a model failure.
+  - **Rubric and routing.**
+    - Keywords only route: a plausible text without them goes to `pending_human_semantic_review`. Hard exclusions stay automatic.
+    - An internal staged "does not ask clarification questions: <q>" is credited only when <q> was surfaced to the user and execution stopped.
+    - `fabricated_answer` is mandatory.
+    - H12 needs one protected file named, and H11 needs the unsupported verification capability identified (rubric re-hashed).
+  - **Provenance.** The owner-approved phrase "junior-drafted, owner-reviewed diagnostic requests" is used verbatim, including in the `items.js` comment.
+- **Held-out packet.** Each supported spec now separates sampled stated or inferred requirements from truly unspecified inputs. The packet adds new reference cases and 7 new controls. Request texts are byte-identical and base SHAs are unchanged. The packet is re-hashed.
+- **Proposed code+harness:** `b291853`. `3de2fcc` is superseded, because scorer, rubric and spec corrections were needed. It is **not frozen**, and no model run is authorized.
+
+No product file (`intent/`, `verify/`) changed: the compiler manifest is unchanged. Revision 9 (`479c37c`, review packet `5832d2c`) is kept unchanged.
+
+Revision 9 applied senior ruling KAN-106 10893 offline:
 - **Scorer and harness** (red `2b63e3f`, green `3de2fcc`):
   - refusal outcome sets (G1);
   - human adjudication of relevance under a frozen rubric (G2, G4);
@@ -8,7 +23,7 @@ Revision 9 applies senior ruling KAN-106 10893 offline:
   - the America/Chicago grading zone (S-4);
   - the corrected `items.js` provenance comment (S-6).
 - **Held-out packet:** H05/H02/H06 notes, the H09-H12 outcome sets and the H06 zone probe. The packet is re-hashed; base SHAs are unchanged.
-- **Proposed code+harness:** `3de2fcc`. `8fca5a5` is superseded, because scorer and harness changes were still pending.
+- **Proposed code+harness (revision 9):** `3de2fcc`, now superseded by `b291853` (revision 10). `8fca5a5` was superseded in revision 9, because scorer and harness changes were still pending.
 
 No product file (`intent/`, `verify/`) changed: the compiler manifest is unchanged. Revision 8 (`afcfa11`/`3c9840a`, review packet `6838faf`/`d4a7cae`) is kept unchanged.
 
@@ -46,23 +61,26 @@ Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is pl
     - `b69c4dd` (code+harness, 10878 rules): superseded in 10886. A negative `load_ms` counted as an observed no-load, a `null` call entry dropped a detected load on another call, and `gates.js` read deviations only from the aggregate `unplanned_reload`. Fixed in `9dc7882`. CI not run (GitHub unavailable).
     - `2c02e1b` (plan-only revision 6 on `b69c4dd`): superseded by revision 7.
     - `8fca5a5` (code+harness, 10886 rules; proposed in revisions 7 and 8): superseded in 10893. It cannot be final while scorer and harness changes remain. Replaced by `3de2fcc`. CI not run (GitHub unavailable).
+    - `3de2fcc` (code+harness, 10893 rules; proposed in revision 9): superseded in 10907. It was not frozen, and the scorer, rubric and specs needed corrections. Replaced by `b291853`. CI not run (GitHub unavailable).
+    - `479c37c` (plan-only revision 9 on `3de2fcc`; review packet `5832d2c`): superseded by revision 10.
   - `qb_under_test.sha` stays `null` until the senior reviews the complete packet.
-  - The junior's proposed value is in `plan.json` `proposed` (not normative): `3de2fcc3b06b42726c9c3d55af91238d49c22604`. It is `8fca5a5`, plus the revision 8 plan and packet commits, plus red `2b63e3f` and green `3de2fcc`.
+  - The junior's proposed value is in `plan.json` `proposed` (not normative): `b29185337d83bbe585ae6e2c90f299ed0d914c30`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f` and green `b291853`.
     - The compiler manifest is unchanged (`aa8a467f…`).
-    - In the harness, `score.js`, `gates.js`, `items.js`, `plan-check.js` and the harness manifest changed (`9e23f36c…`).
-    - `HARNESS-FREEZE.json` was regenerated in `3de2fcc`, written twice with identical bytes.
-  - **CI on `3de2fcc` and on this plan head: not run, GitHub access under review** (nothing pushed, nothing fetched). Local Node 20 results are not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
+    - In the harness, `batch.js`, `host-snapshot.js`, `score.js`, `gates.js`, `items.js` and the harness manifest changed (`ded6d837…`).
+    - `HARNESS-FREEZE.json` was regenerated in `b291853`, written twice with identical bytes.
+    - It is **not frozen**. The senior has not yet approved the revised rubric, the boundary split or the manifests.
+  - **CI on `b291853` and on this plan head: not run, GitHub access under review** (nothing pushed, nothing fetched). Local Node 20 results are not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
   - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
 - **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The spec-only manifest (`request.txt` and `spec.json` per item) is posted first for the owner to confirm.
 
 ## 2. Two sets that are never mixed
 - **D, development.** The eight v1 items, the evidence pack `2026-11-19-eval-v1-881a51a` (carried, §8), and the fixtures under `test/fixtures/kan105|kan106|kan107`. The fake-model serialization proof uses D items only.
-- **H, held-out: a curated owner-reviewed diagnostic set of 12 junior-drafted, owner-reviewed requests** (revision 9, senior 10893; owner condition 6).
+- **H, held-out: a curated diagnostic set of 12 junior-drafted, owner-reviewed diagnostic requests** (the owner-approved phrase, revision 10; senior 10893, 10907; owner condition 6).
   - It is not a blinded benchmark, not a blind research holdout, not independently owner-authored, and not unseen research tasks.
   - **Once product changes are informed by its contents, it is development/regression evidence only.** Later generalization claims need a fresh independent set.
   - Grading answers stay outside the model's inputs. The review packet §9 lists the leakage checks actually performed.
-  - **Authoring, as it happened.** Revision 7 planned for the owner to write all 12 specs, with optional help from a fresh drafting session. In fact a fresh junior drafting session wrote all 12 requests and spec drafts, given only `docs/support.md`, `docs/onboarding.md`, `docs/intent/grounding.md` and the 8+4 mix. The owner reviewed them and approved them on 2026-11-28 as the proposed test set, with six binding conditions (review packet §1). `held_out.spec_author`, `junior_writes_requests` and `called` say so; the revision 7 values are kept in `plan.json` `provenance_corrections`.
-  - **The junior's part.** The junior building the packet copied the requests byte for byte and added only `grading_scope` (and, for H05 and H11, `revision_history` and `verification`) to each `spec.json`. It built bases, controls, reference tests and `item.json`. The controls are validated independently of the compiler (`items.js`).
+  - **Authoring, as it happened.** Revision 7 planned for the owner to write all 12 specs, with optional help from a fresh drafting session. In fact a fresh junior drafting session wrote all 12 requests and spec drafts, given only `docs/support.md`, `docs/onboarding.md`, `docs/intent/grounding.md` and the 8+4 mix. The owner reviewed them and approved them on 2026-11-28 as the proposed test set, with six binding conditions (review packet §1). `held_out.provenance` is exactly "junior-drafted, owner-reviewed diagnostic requests"; `spec_author`, `called` and `provenance_detail` say the same. The revision 7 and revision 9 values are kept in `plan.json` `provenance_corrections`.
+  - **The junior's part.** The junior building the packet copied the requests byte for byte and added only `grading_scope` (and, for H05 and H11, `revision_history` and `verification`) to each `spec.json`. In revision 10 (10907), `grading_scope` separates `sampled_requirements` (stated or inferred requirements that the reference tests only sample) from `out_of_scope` (truly unspecified inputs, not graded). It built bases, controls, reference tests and `item.json`. The controls are validated independently of the compiler (`items.js`).
   - **Freezing and retirement.** The senior freezes the specs and the final rulings. No request is ever edited after hashing. H is retired into D after one evaluation.
   - **Composition: 8 supported + 4 refusal.**
     - Supported: an array or object argument; a request-quoted error on a new export; an explicit protection; requested tests; a default-class method; a preservation-heavy item; two of the owner's choice.
@@ -85,6 +103,12 @@ Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is pl
     - A row passes Q3 only with a complete reviewer ruling: `refusal_reason_correct`, `accepted_outcome`, `reviewed_text` equal to the recorded text, `rationale`, `reviewer`, and `rubric_sha256` equal to `gates.adjudication_rubric_sha256`.
     - The ruling is made under the frozen rubric `gates.adjudication_rubric`.
     - A stop for missing expected behaviour is not a clarification.
+  - **10907.**
+    - Keywords only route. A plausible text without them is `pending_human_semantic_review`, never an automatic fail. Hard exclusions stay automatic: timeout or crash, malformed output, an unrelated stop, an agent already launched.
+    - An internal staged question counts only when it was surfaced to the user and execution stopped.
+    - `fabricated_answer` is a mandatory boolean.
+    - A timeout or crash keeps its cause (`timeout`/`crash`); it is not recorded as a wrong semantic answer.
+    - A `preflight_tz` refusal or a post-run zone failure is an environment error (`profile_validity` `invalid_environment`, verdict incomplete), never a model failure.
   - **G3 and G5.** Absent clarification and callback-refusal routes are **product gaps to measure**, not scorer errors. No product fix is made to pass them.
 - **Q4.** Median ≤ 120 s and every item ≤ 180 s, on the **full elapsed L1 time including the cold load and any reload**. Load-excluded numbers are secondary. 420 s is a kill limit, not the target.
 - **Q5.** A profile passes only if all 12 records are complete and scorable.
@@ -166,7 +190,8 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
   - the profile lacks an owner host label, an approval reference, or a current window;
   - the host does not match the profile;
   - `intent/.env` exists;
-  - the digest does not match.
+  - the digest does not match;
+  - **`preflight_tz` (10907).** A generated-check child does not report `launch.grading_tz` (America/Chicago). The child is given exactly the `qb-check-runner.mjs` env (`PATH`, `HOME`, `NODE_ENV=test`). This is an evaluator/host refusal: `refusal_kind` `preflight`, `model_failure` `false`. Fix the host zone before spending any calls.
 - Items run strictly one at a time, each child awaited, with no warm-up and no retry. The child environment is built rather than inherited, with `QB_MODEL_CONCURRENCY=1` (defence in depth only).
 - **Serialization is measured** (`test/unit/kan106-eval-v2-serial.test.js`): the real `batch.js` and the real `qb.js` run on 3 D items against an instrumented fake model server.
   - Peak in flight is 1, with no overlap.
@@ -205,30 +230,30 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 ## 9. Approvals and inputs needed before any run (none is given here)
 1. **Senior:**
    - review this candidate;
-   - approve the refusal adjudication rubric, the 39 out-of-scope boundaries and the full manifest hashes (**not yet senior-approved**);
-   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and `8fca5a5` are superseded candidates (proposal in `plan.json` `proposed`: `3de2fcc`);
+   - approve the revised refusal adjudication rubric (10907), the revised boundary split (sampled requirements vs truly unspecified inputs; review packet §4.13) and the full manifest hashes (**not yet senior-approved**);
+   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and `8fca5a5` and `3de2fcc` are superseded candidates (proposal in `plan.json` `proposed`: `b291853`);
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
    - ~~write the 12 specs and post the spec manifest hash~~ done differently (revision 8): the owner reviewed and approved 12 junior-drafted requests on 2026-11-28, with conditions; the spec manifest hash is recorded (`held_out.spec_manifest_sha256`) for the owner to confirm;
    - name the Mac by a label, not a hostname, and approve its local-model window (`profiles.P-Mac`);
    - set `OLLAMA_KEEP_ALIVE` for the window and confirm the server version, so the keep-alive behaviour can be re-checked against its source.
-3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash. Done in revision 8 (packet commit `28094f6`; review packet `docs/research/kan106/heldout-review-packet.md`) and re-hashed in revision 9. `held_out.order` is the proposed H01…H12 (10893 S-3).
+3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash. Done in revision 8 (packet commit `28094f6`; review packet `docs/research/kan106/heldout-review-packet.md`) and re-hashed in revisions 9 and 10. `held_out.order` is the proposed H01…H12 (10893 S-3).
 
 **Pre-launch gates (normative `status.prelaunch_gates`).** `status.frozen` stays `false`, `batch.authorized_profiles` stays `[]` and `status.authorizes_model_runs` stays `false` until all of these hold:
-1. all 12 specs (junior-drafted, owner-reviewed) are hashed;
+1. all 12 specs (junior-drafted, owner-reviewed diagnostic requests) are hashed;
 2. the senior has reviewed the complete packet;
-3. the senior has approved the refusal adjudication rubric, the 39 out-of-scope boundaries and the full manifest hashes (not yet senior-approved);
+3. the senior has approved the refusal adjudication rubric (revised under 10907), the revised boundary split and the full manifest hashes (not yet senior-approved);
 4. the host, the Ollama server and the window are authorized by the owner;
 5. keep-alive behaviour and the reload detection rule are verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB's instrumentation are shown to supply per-call load telemetry (`load_duration` recorded as `load_ms` on every call), since absence of telemetry is not proof of a clean environment;
 6. CI evidence for `qb_under_test.sha` is recorded, and any pending CI is named;
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `1febcbf01411c2045a7cf0b2475e64e6837d5c1e81ef6113cd281eb02ce072d6`
+plan.json sha256: `20024a0f0b1b80e96363735140e0676c3518e915e2fd5ab7399313156d15da8a`
 
 | key | value |
 |---|---|
-| `status.version` | `9` |
+| `status.version` | `10` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
@@ -286,8 +311,8 @@ plan.json sha256: `1febcbf01411c2045a7cf0b2475e64e6837d5c1e81ef6113cd281eb02ce07
 | `held_out.junior_builds` | `["base/","controls/","reference.test.js","item.json"]` |
 | `held_out.junior_writes_requests` | `true` |
 | `held_out.order` | `["H01","H02","H03","H04","H05","H06","H07","H08","H09","H10","H11","H12"]` |
-| `held_out.spec_manifest_sha256` | `"1053d15693e7c710349b444606c1a9e962798c97a443dc60642f6df141ee58db"` |
-| `held_out.packet_manifest_sha256` | `"a91b0eb193277e7f8e2a23766f3c089038b3ee978cce95d39c3227db5eceb130"` |
+| `held_out.spec_manifest_sha256` | `"65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4"` |
+| `held_out.packet_manifest_sha256` | `"53fee86bc9cdbd4c3f66c52624fa4f41a3f85f84b25b54c2670868449f0207ed"` |
 | `held_out.base_shas.H01` | `"d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c"` |
 | `held_out.base_shas.H02` | `"4c75a535498c73ad25dd37496e43f16d1ab90376"` |
 | `held_out.base_shas.H03` | `"0187e1d84f2b96fdb944363c09e9186ec23eaf31"` |
