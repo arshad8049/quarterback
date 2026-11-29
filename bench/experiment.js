@@ -273,7 +273,7 @@ async function pinExperiment(o) {
  */
 function createExperiment(o) {
   const {
-    dir, kind, tasks, arms, primary_comparison, budget, repetitions = 1, seed = 'none', order,
+    dir, kind, tasks, arms, primary_comparison, analysis_plan = S.ANALYSIS_PLAN, budget, repetitions = 1, seed = 'none', order,
     config = {}, protocol = null, approval = null, memory = { starting_store_sha256: null },
     models = [], graderFiles = [], probes, qbRoot, pins: pinsOverride, experimentId, now = () => new Date(),
   } = o;
@@ -303,6 +303,7 @@ function createExperiment(o) {
     tasks,
     arms,
     primary_comparison,
+    analysis_plan,   // KAN-44 10876: every new experiment is analysed with the operational result as primary
     budget,
     memory,
     trial_plan: { seed, repetitions, order: order || defaultOrder(tasks, arms, repetitions) },
