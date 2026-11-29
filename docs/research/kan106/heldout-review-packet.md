@@ -1,11 +1,28 @@
-# KAN-106 held-out packet: senior review (12 requests, plan revision 10)
+# KAN-106 held-out packet: senior review (12 requests, plan revision 11)
 
 **Status: for senior review. No model run is authorized.**
 - `qb_under_test.sha` is `null`, `status.frozen` is `false`, `batch.authorized_profiles` is `[]` and `status.authorizes_model_runs` is `false`.
 - No model was called, and nothing was pushed or fetched, while preparing this packet.
 - **Not yet senior-approved:** the revised boundary split (§4.13), the full spec and packet manifests (§8), and the revised refusal adjudication rubric (§5).
 
-**Revision 10 applies senior ruling KAN-106 10907 and the owner's decisions offline.**
+**Revision 11: CI fix (run 46213167523).** CI failed on `d90f840`: unit 20/22/24 were red, while `kan106-offline-evidence` passed.
+- **Cause.** Five `score.js` tests used the real check-runner zone probe. That probe reads the host system zone: UTC on the runners, America/Chicago on this Mac.
+- **Reproduction.** Simulating a UTC host for that probe alone reproduced the same 4 failures locally.
+- **Fix (tests only):** `457554e`.
+  - Those calls inject the probe.
+  - A guard test requires every v2 `scoreProfile`/`runBatch` test call to inject it.
+  - The real check is shown not weakened. It ignores the parent TZ. Under a simulated UTC host, the default `score.js` path grades nothing and the default `batch.js` path refuses `preflight_tz` before any model contact.
+- **Freezes unchanged.** No harness or product file changed: `HARNESS-FREEZE.json`, both manifests and the held-out packet hashes are unchanged.
+- **Heads.** The proposed code+harness head is now **`457554e`**. `b291853` is superseded. Plan revision 11 is `d014d8d`, and `revisionProblems` (`d014d8d` against `457554e`) returns `[]`.
+- **Local full suite** (Node 20.20.2, 1541 tests: 1531 pass, 0 fail, 10 skipped) under each of:
+  - TZ=UTC;
+  - TZ=America/Chicago;
+  - TZ=Asia/Tokyo;
+  - a simulated UTC host.
+
+  CI on `457554e` is pending.
+
+**Revision 10 applied senior ruling KAN-106 10907 and the owner's decisions offline.**
 - **Scorer and harness:** red `f82711f` (tests only, confirmed failing: 18 of 95 in the touched kan106 files), green `b291853`.
   - **TZ preflight.** `batch.js` checks the zone a generated-check child reports **before any model contact** (§4.6). The child gets exactly the `qb-check-runner.mjs` env: `PATH`, `HOME`, `NODE_ENV`. The batch refuses unless the zone is America/Chicago, with reason `preflight_tz`. That refusal is not a model failure.
   - **Post-run zone failure.** The scoring check stays. When it fails, nothing is graded: the rows are `environment_error`, the profile is `invalid_environment` and the verdict is incomplete. No task is marked wrong.
@@ -914,7 +931,7 @@ The rules, quoted from `eval-plan-v2.md` §3:
   - Passing TZ through the production runner stays a possible separate, disclosed portability change.
 - **S-5 (moved).** The capability notes are now the gap table (§11).
 - **S-6 (done).** The `items.js` comment uses the owner-approved phrase.
-- **S-7.** CI on `b291853` and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here. Model authorization stays false, and the plan stays unfrozen.
+- **S-7.** CI run 46213167523 on `d90f840` failed (host-zone-dependent tests; fixed in `457554e`, tests only). CI on `457554e` and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here. Model authorization stays false, and the plan stays unfrozen.
 - **S-8. Remaining prelaunch gates** (plan §9):
   - senior approval of the revised rubric, the revised boundary split and the full manifests;
   - the owner's host label and window;
