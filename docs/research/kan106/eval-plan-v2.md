@@ -1,4 +1,14 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 10 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 11 (FREEZE CANDIDATE, NOT AUTHORIZED)
+
+**Revision 11 is revision 10 plus a CI fix.** CI run 46213167523 on `d90f840` failed: unit 20/22/24 were red, while `kan106-offline-evidence` passed.
+- **Cause.** GitHub runners are UTC; this Mac is America/Chicago. Five `score.js` tests in `test/unit/kan106-eval-v2-batch.test.js` used the default, real check-runner zone probe. That probe reads the host system zone, because its child gets only `PATH`, `HOME` and `NODE_ENV`; TZ set on the test process never reaches it. So those tests depended on the host zone.
+- **Reproduction.** Simulating a UTC host for that one probe reproduced the same 4 failures locally.
+- **Fix (tests only, `457554e`).**
+  - Those calls inject the probe.
+  - A guard test requires every v2 `scoreProfile`/`runBatch` test call to inject it.
+  - New tests prove the real check is not weakened. It ignores the parent TZ. Without an injected probe, it refuses unless the real zone is America/Chicago. On a simulated UTC host, `score.js` grades nothing and `batch.js` refuses `preflight_tz` before any model contact.
+- **Freezes unchanged.** No harness or product file changed: `HARNESS-FREEZE.json` and both manifests are unchanged, and so are the held-out packet and its hashes.
+- **Proposed code+harness:** `457554e`. `b291853`, plan revision 10 (`50ebd36`) and packet `d90f840` are superseded. The head is not frozen, and no model run is authorized.
 
 Revision 10 applies senior ruling KAN-106 10907 and the owner's decisions offline:
 - **Scorer and harness** (red `f82711f`, tests only, confirmed failing; green `b291853`):
@@ -11,7 +21,7 @@ Revision 10 applies senior ruling KAN-106 10907 and the owner's decisions offlin
     - H12 needs one protected file named, and H11 needs the unsupported verification capability identified (rubric re-hashed).
   - **Provenance.** The owner-approved phrase "junior-drafted, owner-reviewed diagnostic requests" is used verbatim, including in the `items.js` comment.
 - **Held-out packet.** Each supported spec now separates sampled stated or inferred requirements from truly unspecified inputs. The packet adds new reference cases and 7 new controls. Request texts are byte-identical and base SHAs are unchanged. The packet is re-hashed.
-- **Proposed code+harness:** `b291853`. `3de2fcc` is superseded, because scorer, rubric and spec corrections were needed. It is **not frozen**, and no model run is authorized.
+- **Proposed code+harness (revision 10):** `b291853`, now superseded by `457554e` (revision 11, CI fix). `3de2fcc` was superseded in revision 10, because scorer, rubric and spec corrections were needed.
 
 No product file (`intent/`, `verify/`) changed: the compiler manifest is unchanged. Revision 9 (`479c37c`, review packet `5832d2c`) is kept unchanged.
 
@@ -63,13 +73,15 @@ Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is pl
     - `8fca5a5` (code+harness, 10886 rules; proposed in revisions 7 and 8): superseded in 10893. It cannot be final while scorer and harness changes remain. Replaced by `3de2fcc`. CI not run (GitHub unavailable).
     - `3de2fcc` (code+harness, 10893 rules; proposed in revision 9): superseded in 10907. It was not frozen, and the scorer, rubric and specs needed corrections. Replaced by `b291853`. CI not run (GitHub unavailable).
     - `479c37c` (plan-only revision 9 on `3de2fcc`; review packet `5832d2c`): superseded by revision 10.
+    - `b291853` (code+harness, 10907 rules; proposed in revision 10): superseded by the CI fix `457554e`. CI run 46213167523 on `d90f840`: unit 20/22/24 failed (host-zone-dependent tests), `kan106-offline-evidence` passed.
+    - `50ebd36` (plan-only revision 10) and `d90f840` (its review packet): superseded by revision 11.
   - `qb_under_test.sha` stays `null` until the senior reviews the complete packet.
-  - The junior's proposed value is in `plan.json` `proposed` (not normative): `b29185337d83bbe585ae6e2c90f299ed0d914c30`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f` and green `b291853`.
+  - The junior's proposed value is in `plan.json` `proposed` (not normative): `457554ea5f8b66b98f780ccea06f42f794ed73eb`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f`, green `b291853`, the revision 10 plan and packet commits, and the tests-only CI fix `457554e`.
     - The compiler manifest is unchanged (`aa8a467f…`).
     - In the harness, `batch.js`, `host-snapshot.js`, `score.js`, `gates.js`, `items.js` and the harness manifest changed (`ded6d837…`).
-    - `HARNESS-FREEZE.json` was regenerated in `b291853`, written twice with identical bytes.
+    - `HARNESS-FREEZE.json` was regenerated in `b291853`, written twice with identical bytes. It is unchanged at `457554e`.
     - It is **not frozen**. The senior has not yet approved the revised rubric, the boundary split or the manifests.
-  - **CI on `b291853` and on this plan head: not run, GitHub access under review** (nothing pushed, nothing fetched). Local Node 20 results are not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
+  - **CI.** Run 46213167523 on `d90f840` failed (unit 20/22/24). CI on `457554e` and on this plan head is **pending**: there is no GitHub access here. Locally, the full suite is green under TZ=UTC, America/Chicago and Asia/Tokyo, and under a simulated UTC host. That is local Node 20 only, not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
   - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
 - **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The spec-only manifest (`request.txt` and `spec.json` per item) is posted first for the owner to confirm.
 
@@ -231,7 +243,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 1. **Senior:**
    - review this candidate;
    - approve the revised refusal adjudication rubric (10907), the revised boundary split (sampled requirements vs truly unspecified inputs; review packet §4.13) and the full manifest hashes (**not yet senior-approved**);
-   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and `8fca5a5` and `3de2fcc` are superseded candidates (proposal in `plan.json` `proposed`: `b291853`);
+   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and `8fca5a5` and `3de2fcc` are superseded candidates (proposal in `plan.json` `proposed`: `457554e`; `b291853` is superseded after CI run 46213167523);
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
    - ~~write the 12 specs and post the spec manifest hash~~ done differently (revision 8): the owner reviewed and approved 12 junior-drafted requests on 2026-11-28, with conditions; the spec manifest hash is recorded (`held_out.spec_manifest_sha256`) for the owner to confirm;
@@ -249,11 +261,11 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `20024a0f0b1b80e96363735140e0676c3518e915e2fd5ab7399313156d15da8a`
+plan.json sha256: `acec719cddf556e123274db03ee60a42d0e135f694ac26dc8d4d21ed48deee03`
 
 | key | value |
 |---|---|
-| `status.version` | `10` |
+| `status.version` | `11` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
