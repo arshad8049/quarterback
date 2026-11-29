@@ -30,6 +30,7 @@ const PLAN = JSON.parse(PLAN_BUF.toString('utf8'));
 const score = require('../../bench/kan106-eval-v2/score');
 const { evaluateProfile } = require('../../bench/kan106-eval-v2/gates');
 const items = require('../../bench/kan106-eval-v2/items');
+const { shortText } = require('../../lib/short-text');
 
 const SHA = 'a'.repeat(40);
 const IDS = Array.from({ length: 12 }, (_, i) => `H${String(i + 1).padStart(2, '0')}`);
@@ -47,6 +48,9 @@ function planWithOrder() {
 }
 
 /** A run record for a REAL held-out item, with the identity the v1 scorer verifies. */
+/** 10907 R-d: what qb.js prints for a staged BLOCKED run (one shortText bullet per error); the scorer credits a staged
+ *  internal question only when the item log shows it. */
+const producerLog = (reason) => (reason && /^staged_l1_invalid: /.test(reason) ? `  \u2717 QB couldn't build a reliable checklist (staged L1 prototype). No code was changed.\n      \u2022 ${shortText(reason.replace(/^staged_l1_invalid: /, ''))}\n` : '');
 function mkRun(runsRoot, id, { outcome = 'BLOCKED', reason = null, exitCode = 2, contract = null, clarification = null } = {}) {
   const n = PLAN.normative;
   const runId = crypto.randomUUID();
@@ -65,19 +69,22 @@ function mkRun(runsRoot, id, { outcome = 'BLOCKED', reason = null, exitCode = 2,
   fs.writeFileSync(path.join(dir, 'events.jsonl'), `${JSON.stringify({ type: 'l1.timings', data: timings })}\n`);
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ run_id: runId, qb_revision: SHA, request: request(id), repo: { base_sha: n.held_out.base_shas[id] },
     outcome, outcome_reason: reason, models: { intent: n.model.name }, agent: { type: 'dry-run' }, config: { ...n.launch.expected_config }, attempts: [], artifacts }));
+  fs.mkdirSync(path.join(runsRoot, '..', 'logs'), { recursive: true });
+  fs.writeFileSync(path.join(runsRoot, '..', 'logs', `${id}.log`), `[RUN] ${runId}\n${producerLog(reason)}`);
   return { status: 'launched', run_id: runId, exit_code: exitCode, signal: null };
 }
 
 /** Score the given refusal-item records through score.js (real held-out items) and return { rows, gates }. */
 function scoreRecords(records, rulings = {}) {
-  const runsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kan106-10893-'));
+  const batchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kan106-10893-'));
+  const runsRoot = path.join(batchDir, 'runs');
   try {
     const runs = {};
     for (const [id, o] of Object.entries(records)) runs[id] = mkRun(runsRoot, id, o);
-    const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true }, items: Object.keys(records).map((id) => ({ id, gate: { rule: 'cold', admit: true } })) };
+    const batch = { profile: 'P-Mac', qb_revision: SHA, model_after: { digest_matches: true }, items: Object.keys(records).map((id) => ({ id, gate: { rule: 'cold', admit: true }, log: path.join('logs', `${id}.log`) })) };
     const r = score.scoreProfile({ batch, runs, runsRoot, itemsRoot: HELD, plan: planWithOrder(), profile: 'P-Mac', rulings, zoneProbe: CHICAGO });
     return { r, by: Object.fromEntries(r.rows.map((x) => [x.id, x])), q3: Object.fromEntries(r.gates.gates.Q3.rows.map((x) => [x.id, x])) };
-  } finally { fs.rmSync(runsRoot, { recursive: true, force: true }); }
+  } finally { fs.rmSync(batchDir, { recursive: true, force: true }); }
 }
 const staged = (msg) => `staged_l1_invalid: ${msg}`;
 const asks = (q) => staged(`the staged L1 prototype does not ask clarification questions: ${q}`);
@@ -192,7 +199,10 @@ test('G4: H09/H10: a stop for missing expected behaviour is NOT a clarification;
   assert.equal(by.H09.result, 'blocked_other_reason');
   assert.match(by.H09.refusal.not_candidate_because.join(), /assembly_or_validation/);
   ({ by } = scoreRecords({ H09: { reason: asks('Which file should the tests go in?') } }));
-  assert.equal(by.H09.result, 'blocked_other_reason', 'a clarification about something else');
+  // 10907 R-c: keywords only route. A question about something else is routed to human semantic review (never
+  // auto-credited, never auto-failed); the reviewer rules it not relevant under the rubric.
+  assert.equal(by.H09.result, 'refusal_candidate', 'a clarification about something else goes to the reviewer');
+  assert.equal(by.H09.refusal.relevance, 'pending_human_semantic_review');
   ({ by } = scoreRecords({ H09: { reason: asks('What makes a task "important": priority "high", flagged, or due soonest? Does title stay the tie-break?') } }));
   assert.equal(by.H09.result, 'refusal_candidate'); assert.equal(by.H09.refusal.relevance, 'pending_human_adjudication');
   ({ by } = scoreRecords({ H10: { reason: asks('Which fee is "the other fee": calculateServiceFee or calculateCancellationFee?') } }));
@@ -260,6 +270,6 @@ test('S-4: H06 zone matrix (UTC, Asia/Tokyo, America/Chicago): wrong-tz is rejec
 // ── S-6 ──
 test('S-6: items.js names the specs junior-drafted, owner-reviewed (provenance-only comment exception), never OWNER-authored', () => {
   const src = fs.readFileSync(path.join(V2, 'items.js'), 'utf8');
-  assert.match(src, /junior-drafted, owner-reviewed \(KAN-106 10893 S-6, provenance-only comment exception\)/);
+  assert.match(src, /junior-drafted, owner-reviewed diagnostic requests \(KAN-106 10893 S-6, 10907; provenance-only comment exception\)/);
   assert.doesNotMatch(src, /OWNER-authored/);
 });

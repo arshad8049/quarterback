@@ -61,6 +61,7 @@ async function batch(o = {}) {
     const r = await runBatch({ out, expectedSha: SHA, profile: o.profile || 'P-Mac', plan: o.plan || frozenPlan(), planProblems: o.planProblems || [], harnessProblems: o.harnessProblems || [], revisionProblems: o.revisionProblems || [],
       packetInfo: o.packetInfo === undefined ? packetInfo() : o.packetInfo, itemsRoot, inherited: o.inherited || { PATH: '/usr/bin', HOME: '/tmp/h', SECRET_TOKEN: 'x', QB_MODEL_CONCURRENCY: '9' },
       fetchJson: f.fetchJson, takeSnapshot: f.takeSnapshot, releaseModel: f.releaseModel, spawnChild: f.spawnChild, dotenvPath: path.join(out, 'no.env'),
+      zoneProbe: o.zoneProbe || (() => 'America/Chicago'),   // 10907: the TZ preflight is faked (host-independent)
       now: () => NOW, log: () => {} });
     return { r, f, out, batchJson: JSON.parse(fs.readFileSync(path.join(out, 'batch.json'), 'utf8')) };
   } finally { fs.rmSync(itemsRoot, { recursive: true, force: true }); }

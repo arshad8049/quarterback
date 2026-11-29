@@ -69,7 +69,7 @@ async function runDev({ concurrency, inherited }) {
     ollama: { loaded: [] } });
   try {
     const r = await runBatch({ out, expectedSha: 'a'.repeat(40), profile: 'P-Mac', plan, packetInfo: { manifest_sha256: 'p'.repeat(64), spec_manifest_sha256: 's'.repeat(64), base_shas: base },
-      itemsRoot, inherited, takeSnapshot: async () => snap(), releaseModel: async () => ({ status: 'skipped_in_test' }), dotenvPath: path.join(out, 'no.env'), log: () => {} });
+      itemsRoot, inherited, takeSnapshot: async () => snap(), releaseModel: async () => ({ status: 'skipped_in_test' }), zoneProbe: () => 'America/Chicago', dotenvPath: path.join(out, 'no.env'), log: () => {} });   // 10907: the TZ preflight is faked (host-independent)
     return { r, fake, out };
   } finally { await fake.close(); }
 }
