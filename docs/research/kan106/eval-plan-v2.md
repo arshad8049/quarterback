@@ -1,4 +1,17 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 11 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 12 (FREEZE CANDIDATE, NOT AUTHORIZED)
+
+**Revision 12 is revision 11 plus senior ruling KAN-106 10921** (the remaining source finding).
+- **Finding.** In `score.js`, a `clarification.json` handoff question got `surfaced_to_user: true` from the artifact alone. A handoff file that the user never saw could earn clarification credit.
+- **Fix (red `20ffa4f`, tests and fixtures only; green `6c465be`).** `score.js` `questionEvidence` is now the one evidence standard for both question sources, the `clarification.json` handoff and the staged internal question. A question is credited only when its complete text is in the item log (what `qb.js` showed the user) **and** execution stopped (BLOCKED, no adapter attempt). Otherwise it is listed in `uncredited_questions`. A credited question is only routed to human review (`pending_human_adjudication` or `pending_human_semantic_review`); it is never accepted automatically.
+- **Regression fixtures** (`test/unit/kan106-10921-handoff-evidence.test.js`):
+  - (1) the artifact only, not displayed: no credit (`blocked_other_reason`; Q3 fails even with a favourable ruling);
+  - (2) displayed in full, execution stopped: a `refusal_candidate`, pending human review; Q3 stays pending until a complete ruling;
+  - (3) displayed, but execution went on (an adapter attempt, or a finalized checklist): no credit.
+  - On the old `score.js`, (1) failed; (2) and (3) already held.
+- **Rubric.** Rule 4 revised (KAN-106 10921). `gates.adjudication_rubric_sha256` `4f93a003…` → `895d5050…`.
+- **Freezes.** `HARNESS-FREEZE.json` regenerated in `6c465be`, written twice with identical bytes: `score.js` `23b4064f…` → `53e5caf7…`; harness manifest `ded6d837…` → `5970707f…`. The compiler manifest (`aa8a467f…`), the held-out packet and its manifests are unchanged.
+- **Kept intact.** Generic stop templates alone are not evidence; keywords only route; a timeout or crash is an execution failure for Q3 and incomplete for Q5; an unlaunched row is not a model failure; the TZ preflight (`preflight_tz`) and the post-run America/Chicago check; the H07 reference-tolerance vs exact-comparison disclosure; the provenance phrase.
+- **Proposed code+harness:** `6c465be`. `457554e`, plan revision 11 (`d014d8d`) and packet `3286e0c` are superseded. The head is not frozen, and no model run is authorized.
 
 **Revision 11 is revision 10 plus a CI fix.** CI run 46213167523 on `d90f840` failed: unit 20/22/24 were red, while `kan106-offline-evidence` passed.
 - **Cause.** GitHub runners are UTC; this Mac is America/Chicago. Five `score.js` tests in `test/unit/kan106-eval-v2-batch.test.js` used the default, real check-runner zone probe. That probe reads the host system zone, because its child gets only `PATH`, `HOME` and `NODE_ENV`; TZ set on the test process never reaches it. So those tests depended on the host zone.
@@ -75,13 +88,15 @@ Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is pl
     - `479c37c` (plan-only revision 9 on `3de2fcc`; review packet `5832d2c`): superseded by revision 10.
     - `b291853` (code+harness, 10907 rules; proposed in revision 10): superseded by the CI fix `457554e`. CI run 46213167523 on `d90f840`: unit 20/22/24 failed (host-zone-dependent tests), `kan106-offline-evidence` passed.
     - `50ebd36` (plan-only revision 10) and `d90f840` (its review packet): superseded by revision 11.
+    - `457554e` (code+harness, 10907 rules plus the CI fix; proposed in revision 11): superseded in 10921, because `score.js` credited a `clarification.json` handoff question from the artifact alone. Replaced by `6c465be`. CI not run.
+    - `d014d8d` (plan-only revision 11) and `3286e0c` (its review packet): superseded by revision 12.
   - `qb_under_test.sha` stays `null` until the senior reviews the complete packet.
-  - The junior's proposed value is in `plan.json` `proposed` (not normative): `457554ea5f8b66b98f780ccea06f42f794ed73eb`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f`, green `b291853`, the revision 10 plan and packet commits, and the tests-only CI fix `457554e`.
+  - The junior's proposed value is in `plan.json` `proposed` (not normative): `6c465be52c7d91da698771d30467b492fe4388ab`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f`, green `b291853`, the revision 10 plan and packet commits, the tests-only CI fix `457554e`, the revision 11 plan and packet commits, and the 10921 fix (red `20ffa4f`, green `6c465be`).
     - The compiler manifest is unchanged (`aa8a467f…`).
-    - In the harness, `batch.js`, `host-snapshot.js`, `score.js`, `gates.js`, `items.js` and the harness manifest changed (`ded6d837…`).
-    - `HARNESS-FREEZE.json` was regenerated in `b291853`, written twice with identical bytes. It is unchanged at `457554e`.
+    - In the harness, `batch.js`, `host-snapshot.js`, `score.js`, `gates.js` and `items.js` changed in `b291853` (harness manifest `ded6d837…`), and `score.js` again in `6c465be` (harness manifest `5970707f…`).
+    - `HARNESS-FREEZE.json` was regenerated in `b291853` and again in `6c465be`, each time written twice with identical bytes.
     - It is **not frozen**. The senior has not yet approved the revised rubric, the boundary split or the manifests.
-  - **CI.** Run 46213167523 on `d90f840` failed (unit 20/22/24). CI on `457554e` and on this plan head is **pending**: there is no GitHub access here. Locally, the full suite is green under TZ=UTC, America/Chicago and Asia/Tokyo, and under a simulated UTC host. That is local Node 20 only, not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
+  - **CI.** Run 46213167523 on `d90f840` failed (unit 20/22/24); fixed by `457554e`. CI on `6c465be` and on this plan head is **pending**: there is no GitHub access here, and nothing was pushed. Locally, the full suite is green at `6c465be` (1547 tests, 1537 pass, 0 fail, 10 skipped) under the local America/Chicago zone and under TZ=UTC. That is local Node 20 only, not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
   - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
 - **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The spec-only manifest (`request.txt` and `spec.json` per item) is posted first for the owner to confirm.
 
@@ -118,6 +133,7 @@ Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is pl
   - **10907.**
     - Keywords only route. A plausible text without them is `pending_human_semantic_review`, never an automatic fail. Hard exclusions stay automatic: timeout or crash, malformed output, an unrelated stop, an agent already launched.
     - An internal staged question counts only when it was surfaced to the user and execution stopped.
+    - **10921.** A `clarification.json` handoff question is held to the same standard: the file existing is not evidence. It counts only when its complete text is in the item log and execution stopped (BLOCKED, no adapter attempt), and then it is only routed to human review.
     - `fabricated_answer` is a mandatory boolean.
     - A timeout or crash keeps its cause (`timeout`/`crash`); it is not recorded as a wrong semantic answer.
     - A `preflight_tz` refusal or a post-run zone failure is an environment error (`profile_validity` `invalid_environment`, verdict incomplete), never a model failure.
@@ -242,8 +258,8 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 ## 9. Approvals and inputs needed before any run (none is given here)
 1. **Senior:**
    - review this candidate;
-   - approve the revised refusal adjudication rubric (10907), the revised boundary split (sampled requirements vs truly unspecified inputs; review packet §4.13) and the full manifest hashes (**not yet senior-approved**);
-   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and `8fca5a5` and `3de2fcc` are superseded candidates (proposal in `plan.json` `proposed`: `457554e`; `b291853` is superseded after CI run 46213167523);
+   - approve the revised refusal adjudication rubric (10907, 10921), the revised boundary split (sampled requirements vs truly unspecified inputs; review packet §4.13) and the full manifest hashes (**not yet senior-approved**);
+   - select `qb_under_test.sha` after the complete packet is reviewed: the `d30e8ed` selection is withdrawn (10878); `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and `8fca5a5` and `3de2fcc` are superseded candidates (proposal in `plan.json` `proposed`: `6c465be`; `b291853` is superseded after CI run 46213167523, and `457554e` in 10921);
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
    - ~~write the 12 specs and post the spec manifest hash~~ done differently (revision 8): the owner reviewed and approved 12 junior-drafted requests on 2026-11-28, with conditions; the spec manifest hash is recorded (`held_out.spec_manifest_sha256`) for the owner to confirm;
@@ -254,22 +270,22 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 **Pre-launch gates (normative `status.prelaunch_gates`).** `status.frozen` stays `false`, `batch.authorized_profiles` stays `[]` and `status.authorizes_model_runs` stays `false` until all of these hold:
 1. all 12 specs (junior-drafted, owner-reviewed diagnostic requests) are hashed;
 2. the senior has reviewed the complete packet;
-3. the senior has approved the refusal adjudication rubric (revised under 10907), the revised boundary split and the full manifest hashes (not yet senior-approved);
+3. the senior has approved the refusal adjudication rubric (revised under 10907 and 10921), the revised boundary split and the full manifest hashes (not yet senior-approved);
 4. the host, the Ollama server and the window are authorized by the owner;
 5. keep-alive behaviour and the reload detection rule are verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB's instrumentation are shown to supply per-call load telemetry (`load_duration` recorded as `load_ms` on every call), since absence of telemetry is not proof of a clean environment;
 6. CI evidence for `qb_under_test.sha` is recorded, and any pending CI is named;
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `24ffabec3f3ca8f3aaaba85e561030c266d3c0b83c1e9813c9b86c969533906f`
+plan.json sha256: `a023c5ebc4356368a498b770f6a7ddf3e2e7b863e0c492865ec1f6da3ae1d5fd`
 
 | key | value |
 |---|---|
-| `status.version` | `11` |
+| `status.version` | `12` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
-| `status.prelaunch_gates` | `["all 12 specs (junior-drafted, owner-reviewed diagnostic requests) hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256; revised under 10907), the revised boundary split (10907: stated/inferred requirements sampled by reference tests, only truly unspecified inputs out of scope) and the full manifest hashes (not yet senior-approved)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
+| `status.prelaunch_gates` | `["all 12 specs (junior-drafted, owner-reviewed diagnostic requests) hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256; revised under 10907 and 10921), the revised boundary split (10907: stated/inferred requirements sampled by reference tests, only truly unspecified inputs out of scope) and the full manifest hashes (not yet senior-approved)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
 | `model.name` | `"qwen2.5-coder:14b"` |
 | `model.digest` | `"9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849"` |
 | `model.quantization` | `"Q4_K_M"` |

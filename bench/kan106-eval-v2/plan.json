@@ -1,27 +1,28 @@
 {
-  "format": "qb-kan106-eval-plan/11",
+  "format": "qb-kan106-eval-plan/12",
   "doc": "docs/research/kan106/eval-plan-v2.md",
-  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 11 of the evaluation v2 plan (revision 10 plus the CI fix, ci run 46213167523): senior ruling KAN-106 10907 and owner decisions (TZ preflight before any model call, Q3 failure causes, rubric routing and the surfaced-question rule, mandatory fabricated_answer, the boundary split, the owner-approved provenance phrase) on proposed code+harness 457554e; the held-out packet (12 junior-drafted, owner-reviewed diagnostic requests) re-hashed. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
+  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 12 of the evaluation v2 plan (revision 11 plus senior ruling KAN-106 10921: a clarification.json handoff question is credited only on the same evidence as a staged internal question, i.e. shown in full to the user and execution stopped): senior ruling KAN-106 10907 and owner decisions (TZ preflight before any model call, Q3 failure causes, rubric routing and the surfaced-question rule, mandatory fabricated_answer, the boundary split, the owner-approved provenance phrase) on proposed code+harness 6c465be; the held-out packet (12 junior-drafted, owner-reviewed diagnostic requests) unchanged. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
   "supersedes": {
-    "format": "qb-kan106-eval-plan/10",
-    "commit": "50ebd36 + d90f840 (plan revision 10 on code+harness b291853; review packet d90f840; kept unchanged)",
+    "format": "qb-kan106-eval-plan/11",
+    "commit": "d014d8d + 3286e0c (plan revision 11 on code+harness 457554e; review packet 3286e0c; kept unchanged)",
     "changes": [
-      "CI run 46213167523 on d90f840: unit 20/22/24 red (kan106-offline-evidence passed). GitHub runners are UTC; the local Mac is America/Chicago. Five scoreProfile calls in test/unit/kan106-eval-v2-batch.test.js used the default (real) check-runner zone probe, which reads the host system zone (its child gets only PATH/HOME/NODE_ENV, so TZ on the test process never reaches it). Failing: \"score.js: resource_blocked stays resource_blocked ...\", \"10868 through the producer ...\", \"10878 through the producer ...\", \"10886 combined through the producer ...\". Reproduced locally by simulating a UTC host for that probe only (4 failures)",
-      "fixed in tests only at 457554e: those calls inject zoneProbe; new test/unit/kan106-10907-ci-zone.test.js guards that every v2 scoreProfile/runBatch test call injects it, and proves the real check is not weakened (the probe ignores the parent TZ; scoreProfile without an injected probe refuses unless the real probe reports America/Chicago; on a simulated UTC host the default score.js path grades nothing and the default batch.js path refuses preflight_tz before any model contact)",
-      "no harness or product file changed: HARNESS-FREEZE.json, the compiler manifest (aa8a467f...) and the harness manifest (ded6d837...) are unchanged; the held-out packet and its manifests are unchanged",
-      "b291853 (code+harness) and plan revision 10 (50ebd36, packet d90f840) superseded; proposed code+harness is now 457554e (test/ changed after b291853, so the launch head cannot descend from b291853 under LAUNCH_HEAD_MAY_CHANGE); qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
+      "senior ruling KAN-106 10921 (remaining source finding): score.js set surfaced_to_user true for a clarification.json handoff question from the artifact alone, so an undisplayed handoff file earned clarification credit. Fixed at red 20ffa4f / green 6c465be: score.js questionEvidence is the one standard for both sources (clarification_handoff and staged_internal): credited only when the complete question is in the item log (what qb.js showed the user) AND execution stopped (BLOCKED, no adapter attempt); otherwise uncredited_questions. A credited question is only routed (keyword_match -> pending_human_adjudication, else semantic_review -> pending_human_semantic_review), never accepted automatically",
+      "regression fixtures (test/unit/kan106-10921-handoff-evidence.test.js): (1) artifact only, not displayed (empty log, no log, BLOCKED lines without the question, question cut short) -> blocked_other_reason, Q3 fail even with a favourable ruling; (2) displayed in full and stopped -> refusal_candidate, pending_human_semantic_review (H09) / pending_human_adjudication (H12 keyword), Q3 pending until a complete ruling; (3) displayed but execution proceeded (adapter attempt; or a finalized checklist) -> no credit, Q3 fail. On the old score.js (1) failed and (3) already passed",
+      "rubric rule 4 revised (KAN-106 10921): gates.adjudication_rubric_sha256 4f93a003... -> 895d5050...; prelaunch gate wording notes the 10921 revision. HARNESS-FREEZE.json regenerated in 6c465be (written twice, identical bytes): score.js 23b4064f... -> 53e5caf7..., harness manifest ded6d837... -> 5970707f...; compiler manifest unchanged (aa8a467f...); held-out packet and its manifests unchanged",
+      "unchanged and kept intact: generic stop templates alone are not evidence; keywords only route; timeout/crash is an execution failure for Q3 and incomplete for Q5; an unlaunched row is not a model failure; TZ preflight (preflight_tz) and the post-run America/Chicago check; the H07 reference-tolerance vs exact-comparison disclosure; the provenance phrase",
+      "457554e (code+harness) and plan revision 11 (d014d8d, packet 3286e0c) superseded; proposed code+harness is now 6c465be (score.js changed after 457554e); qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
     ]
   },
   "normative": {
     "status": {
-      "version": 11,
+      "version": 12,
       "kind": "freeze candidate",
       "frozen": false,
       "authorizes_model_runs": false,
       "prelaunch_gates": [
         "all 12 specs (junior-drafted, owner-reviewed diagnostic requests) hashed (held_out.spec_manifest_sha256)",
         "senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)",
-        "senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256; revised under 10907), the revised boundary split (10907: stated/inferred requirements sampled by reference tests, only truly unspecified inputs out of scope) and the full manifest hashes (not yet senior-approved)",
+        "senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256; revised under 10907 and 10921), the revised boundary split (10907: stated/inferred requirements sampled by reference tests, only truly unspecified inputs out of scope) and the full manifest hashes (not yet senior-approved)",
         "host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)",
         "keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment",
         "CI evidence for qb_under_test.sha recorded, and any pending CI named",
@@ -248,9 +249,9 @@
   },
   "proposed": {
     "_label": "NOT normative: proposals for the senior",
-    "qb_under_test_sha": "457554ea5f8b66b98f780ccea06f42f794ed73eb",
-    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: b291853 + plan/packet commits 50ebd36..d90f840 + the CI fix 457554e (tests only: hermetic zone probe, guard test, real-check-still-fires test; ci run 46213167523). HARNESS-FREEZE.json unchanged since b291853 (harness manifest ded6d837...; compiler manifest aa8a467f...): no intent/ or verify/ change. The launch head may add only plan.json, held-out/ and docs/ on top of it. NOT frozen: the senior has not approved the revised rubric, boundaries or manifests.",
-    "ci_on_proposed": "ci run 46213167523 on d90f840 (b291853 lineage): unit 20/22/24 FAILED (host-zone-dependent tests), kan106-offline-evidence passed. 457554e: not run on CI (no GitHub here). Locally (Node 20.20.2, not multi-version CI): full npm test green under TZ=UTC, America/Chicago and Asia/Tokyo, and under a simulated UTC host zone. CI on 457554e is pending.",
+    "qb_under_test_sha": "6c465be52c7d91da698771d30467b492fe4388ab",
+    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: 457554e + plan/packet commits d014d8d..3286e0c + the 10921 fix (red 20ffa4f, tests and fixtures only; green 6c465be: score.js questionEvidence, rubric rule 4). HARNESS-FREEZE.json regenerated in 6c465be (written twice, identical bytes; harness manifest 5970707f...; compiler manifest aa8a467f... unchanged): no intent/ or verify/ change. The launch head may add only plan.json, held-out/ and docs/ on top of it. NOT frozen: the senior has not approved the revised rubric, boundaries or manifests.",
+    "ci_on_proposed": "6c465be: not run on CI (no GitHub here; nothing pushed). Locally (Node 20.20.2, not multi-version CI): full npm test 1547 tests, 1537 pass, 0 fail, 10 skipped, under the local America/Chicago zone and under TZ=UTC; plan-check and freeze.js --check-harness pass. Earlier: ci run 46213167523 on d90f840 failed unit 20/22/24 (fixed by 457554e, not re-run on CI). CI on 6c465be is pending.",
     "senior_pin_10868": "d30e8eda4af1932937677752ceea88cc53775c75",
     "senior_pin_status": "withdrawn in 10878 (predates the implemented reload rule); see superseded_candidates",
     "product_candidate_sha": "564ea03107f9a3ff8a870bf44e1a35a4edce525e",
@@ -337,6 +338,24 @@
         "kind": "review packet for plan revision 10 (the CI head)",
         "status": "superseded; kept unchanged",
         "ci": "run 46213167523: unit 20/22/24 failed, kan106-offline-evidence passed"
+      },
+      {
+        "sha": "457554ea5f8b66b98f780ccea06f42f794ed73eb",
+        "kind": "code+harness (10907 rules + CI fix; proposed in plan revision 11)",
+        "status": "superseded by 6c465be (KAN-106 10921: a clarification.json handoff question was credited from the artifact alone)",
+        "ci": "not run on CI"
+      },
+      {
+        "sha": "d014d8da713bdd1aa89b2c84e65dc2af5874daa2",
+        "kind": "plan-only revision 11 on 457554e",
+        "status": "superseded by plan revision 12 (this file)",
+        "ci": "not run on CI"
+      },
+      {
+        "sha": "3286e0c95eef5f35913793ec0ef2653c755f59f9",
+        "kind": "review packet for plan revision 11",
+        "status": "superseded; kept unchanged",
+        "ci": "not run on CI"
       }
     ]
   },
