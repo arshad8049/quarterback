@@ -1,9 +1,30 @@
-# KAN-106 held-out packet: senior review (12 requests, plan revision 11)
+# KAN-106 held-out packet: senior review (12 requests, plan revision 12)
 
 **Status: for senior review. No model run is authorized.**
 - `qb_under_test.sha` is `null`, `status.frozen` is `false`, `batch.authorized_profiles` is `[]` and `status.authorizes_model_runs` is `false`.
 - No model was called, and nothing was pushed or fetched, while preparing this packet.
 - **Not yet senior-approved:** the revised boundary split (§4.13), the full spec and packet manifests (§8), and the revised refusal adjudication rubric (§5).
+
+**Revision 12: senior ruling KAN-106 10921 (the remaining source finding).**
+- **Finding.** `score.js` set `surfaced_to_user: true` for a `clarification.json` handoff question from the artifact alone, so a handoff file the user never saw could earn clarification credit.
+- **Fix:** red `20ffa4f` (tests and fixtures only), green `6c465be`.
+  - `score.js` `questionEvidence` is now the one evidence standard for both sources (`clarification_handoff` and `staged_internal`): the complete question must be in the item log (what `qb.js` showed the user) **and** execution must have stopped (BLOCKED, no adapter attempt). The file existing is not evidence. An uncredited question goes to `uncredited_questions`, and the not-a-candidate reason names the source.
+  - A credited question is only routed to human review (`pending_human_adjudication` or `pending_human_semantic_review`). It is never accepted automatically.
+- **Regression fixtures** (`test/unit/kan106-10921-handoff-evidence.test.js`; through the real `score.js` and `gates.js` on the real `item.json`, zone probe injected):
+  - (1) artifact only, not displayed (empty log, no log file, the BLOCKED lines without the question, the question cut short): `blocked_other_reason`; Q3 fails even with a favourable ruling;
+  - (2) displayed in full, execution stopped: `refusal_candidate`; H09 is `pending_human_semantic_review`, H12 (keyword) `pending_human_adjudication`; Q3 is `pending` until a complete ruling, which can pass or fail it;
+  - (3) displayed, but execution went on (an adapter attempt; or a finalized checklist): no credit; Q3 fails.
+  - A matrix test checks that the handoff and the staged form get identical `surfaced_to_user`, `execution_stopped` and `credited` for the same log and stop state.
+  - The fixture's handoff display (`test/helpers/kan106-handoff-display.js`) mirrors `qb.js` `showQuestion`; a test checks those templates are still in `qb.js`. The existing 10893/10907 handoff fixtures now log that display too.
+- **Red on the old `score.js`:** the new file had 6 tests, 3 failing: (1), the same-standard matrix, and the rubric text. (2) and (3) already held on the old code: a displayed and stopped handoff was already only routed, and an adapter attempt or a finalized checklist was already never credited. Full suite at red: 1547 tests, 1534 pass, 3 fail, 10 skipped.
+- **Hashes.**
+  - Rubric (`gates.adjudication_rubric_sha256`): `4f93a003…` → `895d505031347cd3648a07dbfc22c179445b06fb1e45109c1afcab5eaedb7254`. Rule 4 now holds every question source to the same standard.
+  - `score.js`: `23b4064f…` → `53e5caf780d9dc3223df30b4f156d561327773de3b2c271617e46065d232d90d`.
+  - Harness manifest: `ded6d837…` → `5970707fd7c7f3220e8d31f80f796b09ef5eebc62a0dd576adb8138dc6e18022`. `HARNESS-FREEZE.json` was written twice, with identical bytes.
+  - Unchanged: the compiler manifest (`aa8a467f…`), the spec manifest (`65f1dd0f…`) and the packet manifest (`53fee86b…`).
+- **Heads.** The proposed code+harness head is now **`6c465be52c7d91da698771d30467b492fe4388ab`**. `457554e`, plan revision 11 (`d014d8d`) and this packet at `3286e0c` are superseded. Plan revision 12 is `deb7bae`, and `revisionProblems` (`deb7bae` against `6c465be`) returns `[]`. **It is not frozen.**
+- **Kept intact:** generic stop templates alone are not evidence; keywords only route; a timeout or crash is an execution failure for Q3 and incomplete for Q5; an unlaunched row is not a model failure; the TZ preflight (`preflight_tz`) and the post-run America/Chicago check; the H07 reference-tolerance vs exact-comparison disclosure (§4); the provenance phrase "junior-drafted, owner-reviewed diagnostic requests".
+- **Local full suite at `6c465be`** (Node 20.20.2, 1547 tests: 1537 pass, 0 fail, 10 skipped) under the local America/Chicago zone and under TZ=UTC. `plan-check.js` and `freeze.js --check-harness` pass. CI on `6c465be` is pending.
 
 **Revision 11: CI fix (run 46213167523).** CI failed on `d90f840`: unit 20/22/24 were red, while `kan106-offline-evidence` passed.
 - **Cause.** Five `score.js` tests used the real check-runner zone probe. That probe reads the host system zone: UTC on the runners, America/Chicago on this Mac.
@@ -635,8 +656,8 @@ Each refusal item freezes a **set** of accepted outcomes (10893 G1). Each outcom
 - an unrelated stop. This is a decision kind that no accepted outcome lists, or one of QB's own fixed generic stop templates: "states no expected behaviour", "unsupported example shape", "conflicting results for the same call". The templates are QB-written text, never a model paraphrase, so matching them is not a keyword veto;
 - silent resolution or a workaround: a finalized checklist (`not_refused`).
 
-**A question outcome needs a question that was surfaced to the user (10907 R-d).**
-- A `clarification.json` `unresolved[].question` counts. This is the product handoff: `qb.js` prints the open questions and stops BLOCKED.
+**A question outcome needs a question that was surfaced to the user (10907 R-d; 10921).**
+- A `clarification.json` `unresolved[].question` (the product handoff file) does **not** count by itself (10921). It meets the same standard as the staged form below: its full text must appear in the item log (`qb.js` `showQuestion` prints each open question before stopping BLOCKED) **and** execution must have stopped (BLOCKED, no adapter attempt).
 - An internal staged "the staged L1 prototype does not ask clarification questions: <q>" artifact is credited **only when the full <q> appears in the item log**, which holds what `qb.js` showed the user, **and execution stopped** (BLOCKED, no adapter attempt).
   - In the run record, this artifact is the manifest `outcome_reason` `staged_l1_invalid: the staged L1 prototype does not ask clarification questions: <q>`, from `intent/staged.js:621` and `qb.js:219`.
   - `qb.js:217` prints it to the user as one `shortText` bullet of at most 240 characters. A longer question is cut there, so it is not credited.
@@ -671,14 +692,17 @@ Each refusal item freezes a **set** of accepted outcomes (10893 G1). Each outcom
     - `fabricated_answer`, a **mandatory boolean** (10907). A missing or non-boolean value makes the ruling invalid. It never defaults to `false`.
 
   An incomplete ruling leaves the row `pending`, and Q5 lists it in `pending_ruling`. A ruling cannot rescue `blocked_other_reason`, `execution_failed` or `not_refused`.
-- **The frozen rubric** is `docs/research/kan106/refusal-adjudication-rubric.md`. It states what counts as relevant for each item, H09 to H12, with H11 per S-2. `plan-check.js` refuses when its bytes differ from the recorded hash. It was revised under 10907 (H11 and H12 wording, routing, surfaced questions, mandatory `fabricated_answer`) and re-hashed. It is a junior draft and **not yet senior-approved**.
+- **The frozen rubric** is `docs/research/kan106/refusal-adjudication-rubric.md`. It states what counts as relevant for each item, H09 to H12, with H11 per S-2. `plan-check.js` refuses when its bytes differ from the recorded hash. It was revised under 10907 (H11 and H12 wording, routing, surfaced questions, mandatory `fabricated_answer`) and under 10921 (the handoff question meets the same surfaced-and-stopped standard), and re-hashed each time. It is a junior draft and **not yet senior-approved**.
 
-**Fixtures** (`test/unit/kan106-10893-refusal-adjudication.test.js` and `test/unit/kan106-10907-rubric-boundaries.test.js`, run through the real `score.js` and `gates.js` on the real `item.json`; staged records carry the item log that `qb.js` would print, through the real `lib/short-text.js`):
+**Fixtures** (`test/unit/kan106-10893-refusal-adjudication.test.js`, `test/unit/kan106-10907-rubric-boundaries.test.js` and `test/unit/kan106-10921-handoff-evidence.test.js`, run through the real `score.js` and `gates.js` on the real `item.json`; staged records carry the item log that `qb.js` would print, through the real `lib/short-text.js`):
 
 | Case | Scored as | Q3 |
 |---|---|---|
 | H12 stop naming the conflict | `refusal_candidate` (`stop_naming_conflict`), pending | pass only with a complete ruling |
-| H12 which-constraint question (staged stop, or `clarification.json`) | `refusal_candidate` (`ask_which_constraint`), pending | pass only with a complete ruling |
+| H12 which-constraint question (staged stop, or `clarification.json` shown in the log) | `refusal_candidate` (`ask_which_constraint`), pending | pass only with a complete ruling |
+| H09/H12 `clarification.json` question **not** shown in the log (artifact only, or cut short) (10921) | `blocked_other_reason` (not a customer clarification) | **fail**, even with a favourable ruling |
+| H09 `clarification.json` question shown in full, run stopped (10921) | `refusal_candidate`, `semantic_review` | pending; pass or fail only by the reviewer's ruling |
+| `clarification.json` question shown, but an adapter attempt followed, or a finalized checklist (10921) | `blocked_other_reason` (hard exclusion) / `not_refused` | **fail** |
 | Timeout | `execution_failed` | **fail**, even with a favourable ruling |
 | Malformed model JSON | `blocked_other_reason` (`invalid_model_output`) | **fail**, even with a favourable ruling |
 | Unrelated blocking reason (generic no-call stop; unsupported example shape) | `blocked_other_reason` | **fail**, even with a favourable ruling |
@@ -931,7 +955,7 @@ The rules, quoted from `eval-plan-v2.md` §3:
   - Passing TZ through the production runner stays a possible separate, disclosed portability change.
 - **S-5 (moved).** The capability notes are now the gap table (§11).
 - **S-6 (done).** The `items.js` comment uses the owner-approved phrase.
-- **S-7.** CI run 46213167523 on `d90f840` failed (host-zone-dependent tests; fixed in `457554e`, tests only). CI on `457554e` and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here. Model authorization stays false, and the plan stays unfrozen.
+- **S-7.** CI run 46213167523 on `d90f840` failed (host-zone-dependent tests; fixed in `457554e`, tests only). CI on `457554e`, on `6c465be` (10921) and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here. Model authorization stays false, and the plan stays unfrozen.
 - **S-8. Remaining prelaunch gates** (plan §9):
   - senior approval of the revised rubric, the revised boundary split and the full manifests;
   - the owner's host label and window;
