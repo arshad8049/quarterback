@@ -8,6 +8,12 @@
  *
  *   FAKE_DOCKER_DIR       state directory (required)
  *   FAKE_DOCKER_SCENARIO  healthy | oom-missed | oom-at-once | no-start | reject-mount | wrong-path
+ *                         KAN-107 10920 (seed infra_error reason): create-silent (exit 125, no stderr) | create-sigkill
+ *                         (create killed by SIGKILL, no output) | create-leaky (exit 125, stderr carries home paths, a
+ *                         token-like string and an env dump) | start-sigkill-gone / start-137-gone (`start -a` dies with
+ *                         SIGKILL / exits 137 silently and the container is gone, so inspect fails) | no-start-silent
+ *                         (the container exits 1 before the start gate, no stderr)
+ *   FAKE_LEAK_HOME        create-leaky: the home directory written into its stderr
  */
 'use strict';
 const fs = require('fs');
@@ -58,6 +64,17 @@ if (cmd === 'image' && rest[0] === 'inspect') { out('{"Entrypoint":null,"Cmd":["
 if (cmd === 'create') {
   const name = rest[rest.indexOf('--name') + 1];
   if (SCEN === 'reject-mount' && rest.includes('--mount')) { process.stderr.write('invalid mount config\n'); done(125); }
+  if (SCEN === 'create-silent') done(125);
+  if (SCEN === 'create-sigkill') process.kill(process.pid, 'SIGKILL');
+  if (SCEN === 'create-leaky') {
+    const home = process.env.FAKE_LEAK_HOME || '/home/runner';
+    process.stderr.write(`Error response from daemon: open ${home}/.docker/config.json: permission denied\n`
+      + 'Authorization: Bearer sk-ant-oat01-LEAKLEAKLEAKLEAKLEAKLEAK\n'
+      + 'ANTHROPIC_API_KEY=sk-ant-api03-ENVDUMPENVDUMPENVDUMP\n'
+      + `HOME=${home}\n`
+      + 'mount source /Users/alice/private/checkout is not shared\n');
+    done(125);
+  }
   const id = newId(name);
   fs.writeFileSync(file(name, 'create.json'), JSON.stringify(rest));
   fs.writeFileSync(path.join(DIR, `id-${id}`), name);
@@ -87,6 +104,9 @@ if (cmd === 'start') {
   const name = rest[rest.length - 1];
   const id = idOf(name);
   const args = JSON.parse(fs.readFileSync(file(name, 'create.json'), 'utf8'));
+  if (SCEN === 'start-sigkill-gone') { fs.rmSync(file(name, 'state.json'), { force: true }); process.kill(process.pid, 'SIGKILL'); }
+  if (SCEN === 'start-137-gone') { fs.rmSync(file(name, 'state.json'), { force: true }); done(137); }
+  if (SCEN === 'no-start-silent') { writeState(name, { Status: 'exited', Running: false, Pid: 0, ExitCode: 1, OOMKilled: false }); done(1); }
   if (SCEN === 'no-start') { writeState(name, { Status: 'exited', Running: false, Pid: 0, ExitCode: 127, OOMKilled: false }); process.stderr.write('exec failed\n'); done(1); }
   writeState(name, { Status: 'running', Running: true, Pid: PID, ExitCode: 0, OOMKilled: false, StartPid: process.pid });
   const m = args.indexOf('--mount');
