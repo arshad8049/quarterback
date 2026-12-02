@@ -954,9 +954,9 @@ Global atomicity is not promised.
 - A unit test asserts that the shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV`.
 - Harness results are marked `isolation: "none-test-only"` and cannot satisfy any gate.
 
-**Offline unit runs (KAN-44 10908).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live:
+**Offline unit runs (KAN-44 10908, 10922).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live. **The offline credential guard is not accepted yet:** it stays unaccepted until the revised source and the Linux CI evidence are reviewed (KAN-44 10922).
 
-1. It prepares dependencies with the network on (`npm ci` in the root and the layer packages).
+1. It prepares dependencies with the network on (`npm ci` in the root and the layer packages; in container mode, inside the image build instead).
 2. It establishes an OS sandbox, probes it from inside and refuses to run (exit 3) if either step fails. It never runs unsandboxed.
 3. It runs the suite inside the sandbox.
 
@@ -969,9 +969,18 @@ What the OS enforces inside that sandbox:
 
 Platforms:
 
-- **macOS:** `sandbox-exec`.
-- **Linux:** `unshare -rnm` (user, network and mount namespaces; a tmpfs over the home with the repository bound back; the Docker socket covered). Otherwise, only with `QB_OFFLINE_DOCKER_FALLBACK=1`, `docker run --network none` on a disposable daemon.
-- The Linux paths run in CI's advisory `unit-sandboxed` job and had not yet been seen green when written.
+- **macOS:** `sandbox-exec` (the owner's Mac).
+- **Container mode, `--container` (Linux CI; any OS with Docker), KAN-44 10922 option (b):**
+  - The image (`scripts/offline-container.Dockerfile`) is built from a *copy* of the repository sent on stdin, and `npm ci` runs in that build. The build is the only networked phase. No credential, build secret or Docker config goes in.
+  - The probe and the suite run as `docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node`. Nothing is privileged (no `--privileged`, no `--cap-add`, no host namespaces) and no host setting changes (no `sysctl`).
+  - Nothing is mounted: not the home, not the repository, not `~/.docker`, not the Docker socket. With `--ci` only, one fresh, empty output directory receives `unit.tap`.
+  - The environment is an explicit `-e NAME=value` allowlist.
+  - Dummy canaries, checked before the suite starts (else exit 3): a root-owned 0600 credential file in the image is unreadable (EACCES); a host file outside every mount is absent; a raw connect to 192.0.2.1 is refused (ENETUNREACH); no `/var/run/docker.sock` or `/run/docker.sock` exists (checked by `stat`, never connected); the host home is absent; the only interface is loopback.
+  - The runner's own `docker` CLI uses the daemon to build and start; the containers cannot reach it.
+- **Linux without `--container`:** `unshare -rnm`, only where unprivileged user namespaces already work. The runner never changes host hardening to get them; on Ubuntu 24.04 (AppArmor-restricted) it refuses with exit 3.
+- **CI:** the job `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container --ci`. It is not `continue-on-error`. It has been run locally on Docker Desktop but not yet on GitHub's runner when written. Whether it is a required status check is a branch-protection setting, unchanged here.
+
+**What is not the boundary.** The in-process wrappers (`lib/offline.js`, `test/helpers/preload-offline.js`), executable names (`docker`, `claude`), the fake registry and `qb-test-*` volume naming are not the security boundary. They catch accidents. The boundary is the OS sandbox or the offline container of `npm run test:offline`.
 
 Inside the test process, `test/helpers/preload-offline.js` adds defense in depth (lib/offline.js): it guards spawns, wrappers, clean-env children and network calls, and runs only registered fakes. `npm test` / `npm run test:ci` get only this in-process layer, not the OS boundary.
 
@@ -1223,7 +1232,7 @@ The shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV=test` (§10).
 - **Manual patch application** is not atomic (§9.3).
 - **Dependency builds that read application source** are not detected (§3.2). Stale artifacts behind a matching fingerprint are possible for such packages.
 - **Test tampering** inside the workspace: Phase 2.
-- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox of `npm run test:offline` is the boundary. It has been run on macOS; on Linux it is advisory in CI until seen green.
+- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox or offline container of `npm run test:offline` is the boundary. It has been run on macOS (sandbox-exec) and, in container mode, on Docker Desktop; the Linux CI evidence (`unit-offline-container`) is pending review, and the guard is not accepted until then.
 
 ---
 

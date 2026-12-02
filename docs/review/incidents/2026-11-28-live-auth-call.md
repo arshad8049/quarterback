@@ -4,6 +4,9 @@
 - v1 guard on branch `qb-offline-credential-guard`, disclosed in Jira KAN-44, comment 10899.
 - Senior review KAN-44 10908 requested changes: v1 overstated its scope.
 - v2 on branch `qb-offline-credential-guard-v2` (tests first, then the fix): an OS-sandboxed runner for offline work, with the in-process guard kept as defense in depth.
+- Senior ruling KAN-44 10922 on v2's Linux path: option (b), a Docker-based credential-free offline CI environment; no host hardening change.
+- v3 on branch `qb-offline-credential-guard-v3` (tests first, then the change): the Linux offline boundary is now a `--network none` container with no mounts (see "Senior ruling KAN-44 10922" below).
+- **The guard is not accepted.** It stays unaccepted until the revised source and the Linux CI evidence have been reviewed.
 
 **Severity:** a safety failure. One unintended live model call on the owner's own Claude subscription. No credential was disclosed, copied out or changed, and nothing was left running.
 
@@ -58,11 +61,29 @@ Bench Mode S decision: "DO NOT add grants to bench entry points in this patch. R
 
 v1 claimed "a mechanical separation". That claim was wrong. What follows states what each layer enforces, and what it does not.
 
-## What is enforced (v2)
+## Senior ruling KAN-44 10922 (v2's Linux path)
+
+v2 ran its Linux path in an advisory CI job, `unit-sandboxed`, that first ran `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` so that `unshare -rnm` would work on Ubuntu 24.04. The ruling:
+
+- Choose option (b): a Docker-based, credential-free offline CI environment. Do not disable `kernel.apparmor_restrict_unprivileged_userns` or any other host hardening.
+- The offline container must not mount the owner's home, real credentials or the Docker socket. Prepare dependencies before the network-off phase, then run the tests with `docker run --network none`. Prove with dummy canaries: denied credential reads, denied external network access, no host-daemon access. Do not run the offline job privileged.
+- Real-Docker integration stays a separate job on the disposable runner daemon with dummy-only auth. In-process wrappers, executable names and `qb-test-*` naming are not the security boundary.
+- Until the revised source and Linux evidence are reviewed, the guard remains unaccepted.
+
+What v3 changed:
+
+- The `unit-sandboxed` job and its `sysctl` step are **removed**. CI changes no host setting.
+- A new job, `unit-offline-container` (ubuntu-24.04), runs `npm run test:offline -- --container --ci`. It is **not** `continue-on-error`: a failure turns the run red. Whether it is a *required* status check is a branch-protection setting in the repository, which v3 does not change.
+- `scripts/test-offline.sh --container` (Layer A, container mode, below) replaces v2's opt-in `QB_OFFLINE_DOCKER_FALLBACK` path, which bind-mounted the repository at its host path.
+- The `integration` job is unchanged: real Docker on the runner's disposable daemon, `QB_OFFLINE=0`, dummy-only auth.
+
+## What is enforced (v3)
 
 ### Layer A: the OS boundary, `npm run test:offline` (scripts/test-offline.sh)
 
-This is the only layer that is a boundary rather than a check inside the same process.
+This is the only layer that is a boundary rather than a check inside the same process. Two modes: macOS `sandbox-exec` (the owner's Mac) and `--container` (Linux CI; any OS with Docker).
+
+The in-process wrappers (Layer B), executable names (`docker`, `claude`), the fake registry and the `qb-test-*` volume naming are **not the security boundary**. They catch accidents in a process that already runs inside, or outside, Layer A.
 
 1. **Prepare, network on:** `npm ci` in the root and in each layer package.
 2. **Establish the sandbox and probe it from inside**, from a process without the in-process guard. The probe checks that:
@@ -82,14 +103,26 @@ This is the only layer that is a boundary rather than a check inside the same pr
      - nothing named `docker`, `claude` or `com.docker.cli` may execute outside the sandbox's temp directory;
      - a "fake" that wraps the real binary is therefore stopped here, not by the registry.
    - **macOS cannot run setuid binaries inside `sandbox-exec`**, and `/bin/ps` is one. The runner provides a `ps` stand-in that answers only `ps -o lstart= -p PID`, which is what QB's process identity uses (lib/sandbox/protocol.js).
-   - **Linux:** `unshare -rnm`, that is, user, network and mount namespaces. Inside:
-     - the network namespace has only a loopback interface;
-     - a tmpfs covers the real home, with the repository bound back;
-     - `/var/run/docker.sock` and `/run/docker.sock` are covered.
+   - **Container mode (`--container`; CI's Linux path, KAN-44 10922).** Works on any OS with a Docker daemon.
+     - **Prepare, network on, in the image build only.** The build context is a *copy* of the repository sent on stdin: tracked and untracked-but-not-ignored files, without `node_modules`, `.git` or video files. `scripts/offline-container.Dockerfile` installs the dependencies with `npm ci` (root and layer packages) as the `node` user. Nothing secret enters the build: no credentials, no build secrets, no Docker config.
+     - **Run, network off.** Every container (the probe, then the suite) runs as `docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node`. Nothing is privileged: no `--privileged`, no `--cap-add`, no host namespaces, no `sysctl`.
+     - **No mounts.** Not the home, not the repository, not `~/.docker`, not the Docker socket. With `--ci` only, the suite run gets one fresh, empty output directory (under the runner's temp dir) for `unit.tap`.
+     - **Environment:** an allowlist, each value passed explicitly as `-e NAME=value` (never by name from the host, never an env file). `HOME` and `TMPDIR` are temp directories in the container. `DOCKER_HOST` points at a nonexistent socket.
+     - **The probe (dummy canaries), checked by the runner before anything else runs:**
+       - `canary`: `/qb-canary/credentials.json`, a dummy owned by root with mode 0600 in the image, read by the unprivileged, capability-less user: must be EACCES/EPERM;
+       - `host_canary`: a dummy file on the host, in the runner's temp dir, outside every mount: must be absent (ENOENT);
+       - `egress`: a raw TCP connect to 192.0.2.1: must be refused (ENETUNREACH/EPERM/EACCES), not connected and not timed out;
+       - `docker_sock`: `/var/run/docker.sock` and `/run/docker.sock`, by `stat` only (the probe never connects to a socket): must be absent;
+       - `home`: the host home path: must be absent;
+       - `ifaces`: non-loopback network interfaces: must be none;
+       - `loopback`: an HTTP round trip on 127.0.0.1: must work.
 
-     Otherwise, only with `QB_OFFLINE_DOCKER_FALLBACK=1`, the runner uses `docker run --network none`, which needs a disposable daemon. **The Linux path was written on macOS and has not been run on Linux.** It runs in the advisory CI job `unit-sandboxed`, which uses `continue-on-error` until it is seen green. The required CI gate is unchanged: `unit` still runs `npm run test:ci`.
+       Any other value, a missing field, a non-zero probe exit, a failed image build or no docker CLI: exit 3, and the suite never starts.
+     - **Inside the suite**, test C of offline-credential-guard-v3 checks again: no Docker socket, the host home absent, only loopback, a non-root uid, `CapEff` 0 and `NoNewPrivs` 1.
+     - **What the daemon still does:** the runner's own `docker` CLI talks to the daemon to build the image and start the containers. The containers cannot reach that daemon. Locally, this mode builds an image (`qb-offline-unit:node<major>`) on whatever daemon the CLI points at, and leaves it there; it starts only `--rm` containers.
+   - **Linux without `--container`:** `unshare -rnm` (user, network and mount namespaces; only loopback; a tmpfs over the real home with the repository bound back; the Docker socket covered), and only where the host already allows unprivileged user namespaces. The runner never changes a host setting to get them. Ubuntu 24.04 restricts them through AppArmor, so there it refuses (exit 3); use `--container`. CI does not use this mode.
 
-**Measured on the owner's Mac, 2026-11-28 (Node 20.20.2):** the sandbox was established (canary EPERM, egress EPERM), and the whole unit suite passed inside it. The counts are in the v2 commit message.
+**Measured on the owner's Mac, 2026-11-28 (Node 20.20.2):** the sandbox was established (canary EPERM, egress EPERM), and the whole unit suite passed inside it. The counts are in the v2 commit message. The v3 measurements (macOS sandbox-exec and container mode on Docker Desktop) are in the v3 green commit message.
 
 **Integration and daemon suites.** These are `test:integration` and `test:daemon`, and they declare `QB_OFFLINE=0`. They stay outside the sandbox and need real Docker. They must run against a **separate, disposable Docker daemon or profile with dummy-only auth**, never the owner's daemon. CI's runners are such daemons. Locally, that daemon is a documented requirement, not yet provided.
 
@@ -187,6 +220,14 @@ The real Docker socket is never contacted. External attempts use only reserved n
 
 Red (the tests on the old code, run inside a sandbox-exec profile so nothing could leave the machine): 35 tests, 12 pass, 23 fail.
 
+v3, `test/unit/offline-credential-guard-v3.test.js` (KAN-44 10922). Every Docker call goes to a recording stand-in in a temp dir, with scripted probe answers; no daemon is contacted:
+- W: ci.yml has no `sysctl` or AppArmor user-namespace switch, nothing privileged and no `docker.sock`; `unit-sandboxed` is gone; `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container` without `sudo`, mounts, a home path or secrets; `integration` stays separate.
+- S: `--container`: a networked image build from a copied context, then every `docker run` has `--network none`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--rm` and a non-root user, and no host namespace or privileged flag; no mount (with `--ci`, one fresh empty output directory); an explicit `-e` allowlist without credential names. Exit 3, suite never started, for each wrong probe answer (canary or host canary readable, egress connected or timed out, a Docker socket, the host home visible, a non-loopback interface, no loopback, a missing field), a non-zero probe exit, a failed build or no docker CLI.
+- D: the docs (this record, agent-sandbox.md) describe the layers as above.
+- C: inside the container: no Docker socket, host home absent, only loopback, non-root, `CapEff` 0, `NoNewPrivs` 1, canaries denied. Skipped elsewhere.
+
+Red, on the v2 code (f0a7acf), macOS: 28 tests, 2 pass, 25 fail, 1 skipped.
+
 ## Not enforced (residual)
 
 - **Outside the sandboxed runner**, only Layer B applies. That covers `npm test`, `npm run test:ci`, `node --test <file>`, an agent's `node -e` and the integration suites. Layer B does not stop:
@@ -196,8 +237,13 @@ Red (the tests on the old code, run inside a sandbox-exec profile so nothing cou
   - a process started with `QB_OFFLINE=0`.
 
   Running a unit test file without the preload (`node --test test/unit/x.test.js`) keeps offline mode through the `NODE_TEST_CONTEXT` sentinel and the lib/ checks, but not the child_process and network wrappers.
-- **Loopback inside the sandbox** is open apart from port 11434. A live local service on another port (for example an Ollama started with a non-default port) is reachable from the unit suite.
-- **Linux sandbox:** unverified until the advisory CI job is seen green. A Linux developer machine without unprivileged user namespaces gets a refusal, unless it opts into the Docker fallback on a disposable daemon.
+- **Loopback inside the macOS sandbox** is open apart from port 11434. A live local service on another port (for example an Ollama started with a non-default port) is reachable from the unit suite.
+- **Linux container mode:** run locally on Docker Desktop (macOS, a Linux VM) with the counts in the v3 commit message. It has **not yet run on GitHub's ubuntu-24.04 runner**: that evidence comes from the first CI run of `unit-offline-container` and must be reviewed before the guard can be accepted.
+- **The container's base image** is `node:<major>-bookworm`, by tag, not by digest. The runner prints the built image ID; the base is whatever the tag resolves to on that day.
+- **Container mode leaves its image** (`qb-offline-unit:node<major>`) on the daemon it used. It never removes images, containers or volumes it did not create.
+- **Loopback inside the container** is open (the unit tests' fake servers). Nothing else listens there: the container has its own network namespace.
+- **The image build has network.** `npm ci` fetches packages pinned by the lockfiles; that phase runs no test.
+- **A Linux developer machine without unprivileged user namespaces** gets a refusal without `--container`.
 - **The capability** guards against accidents, not hostile code in the qb.js process.
 - **Read-only expiry reads.** Outside offline mode, `qb doctor` and `qb auth status` read the stored credential's expiry from the real volume, with the capability. That is their shipped job, and it makes no model call.
 - **A disposable `qb-test-*` volume** needs no capability, including for the live refresh. That refresh is a real `claude -p` with whatever credential such a volume holds: a fake one in the integration suite.

@@ -117,7 +117,7 @@ esac
     fs.writeFileSync(log, '');
     const r = spawnSync('bash', [RUNNER, '--container', '--skip-prepare', ...extraArgs, 'test/unit/does-not-exist.test.js'], {
       cwd: ROOT, encoding: 'utf8', timeout: 120_000,
-      env: { ...process.env, QB_SANDBOX_DOCKER: fake, FAKE_DOCKER_LOG: log, FAKE_PROBE_OUT: GOOD, ...env },
+      env: { ...process.env, QB_SANDBOX_DOCKER: fake, QB_OFFLINE_IMAGE_TAG: IMAGE_TAG, FAKE_DOCKER_LOG: log, FAKE_PROBE_OUT: GOOD, ...env },
     });
     const calls = [];
     let cur = null;
@@ -127,7 +127,10 @@ esac
     }
     return { status: r.status, stdout: r.stdout, stderr: r.stderr, calls, raw: `status ${r.status}\nstdout:\n${r.stdout}\nstderr:\n${r.stderr}` };
   }
-  const runs = (calls) => calls.filter((c) => c[0] === 'run');
+  // Docker's own options of a `run` call: everything before the image (the command after it, e.g. `node -e <probe>`,
+  // is not a docker option)
+  const runs = (calls) => calls.filter((c) => c[0] === 'run').map((c) => c.slice(0, c.indexOf(IMAGE_TAG) < 0 ? c.length : c.indexOf(IMAGE_TAG)));
+  const IMAGE_TAG = 'qb-offline-unit:v3-test';
   const flagValues = (c, ...names) => c.flatMap((a, i) => (names.includes(a) ? [c[i + 1]] : names.flatMap((n) => (a.startsWith(`${n}=`) ? [a.slice(n.length + 1)] : []))));
 
   test('--container --print-profile shows the container boundary on any OS', () => {
@@ -170,21 +173,25 @@ esac
     assert.equal(r.status, 0, r.raw);
     for (const c of runs(r.calls)) {
       assert.deepEqual(flagValues(c, '-v', '--volume', '--mount'), [], c.join(' '));
-      assert.doesNotMatch(c.join(' '), /docker\.sock|\/\.docker|\/\.claude/);
+      // no option outside the explicit environment names a socket, ~/.docker or ~/.claude
+      const nonEnv = c.filter((a, i) => !['-e', '--env'].includes(c[i - 1]));
+      assert.doesNotMatch(nonEnv.join(' '), /docker\.sock|\/\.docker|\/\.claude/);
+      assert.doesNotMatch(c.join(' '), new RegExp(`${HOME_REAL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/\\.(docker|claude)`));
     }
   });
 
   test('with --ci the only mount is a fresh empty output directory outside the home and the repository', () => {
     const r = run(['--ci']);
     assert.equal(r.status, 0, r.raw);
-    const suite = runs(r.calls).find((c) => c.includes('--test'));
+    const full = r.calls.filter((c) => c[0] === 'run');
+    const suite = runs(r.calls)[full.findIndex((c) => c.includes('--test'))];
     const mounts = flagValues(suite, '-v', '--volume', '--mount');
     assert.equal(mounts.length, 1, mounts.join(' | '));
     const src = mounts[0].split(':')[0];
     assert.ok(!src.startsWith(`${HOME_REAL}/`) && src !== HOME_REAL, `not under the home: ${src}`);
     assert.ok(!src.startsWith(fs.realpathSync(ROOT)), `not the repository: ${src}`);
     assert.doesNotMatch(mounts[0], /docker\.sock/);
-    const probe = runs(r.calls).find((c) => !c.includes('--test'));
+    const probe = runs(r.calls)[full.findIndex((c) => !c.includes('--test'))];
     assert.deepEqual(flagValues(probe, '-v', '--volume', '--mount'), [], 'the probe has no mount');
   });
 
@@ -222,7 +229,7 @@ esac
       assert.equal(r.status, 3, r.raw);
       assert.match(r.stderr, /refusing to run unsandboxed/, r.raw);
       assert.doesNotMatch(r.stdout, /FAKE_SUITE_RAN/, r.raw);
-      assert.equal(runs(r.calls).filter((c) => c.includes('--test')).length, 0);
+      assert.equal(r.calls.filter((c) => c[0] === 'run' && c.includes('--test')).length, 0);
     });
   }
 

@@ -1,36 +1,48 @@
 #!/usr/bin/env bash
-# scripts/test-offline.sh — the unit suite in a dedicated credential-free OS sandbox (KAN-44 10908; incident
+# scripts/test-offline.sh — the unit suite in a dedicated credential-free sandbox (KAN-44 10908, 10922; incident
 # docs/review/incidents/2026-11-28-live-auth-call.md). `npm run test:offline` runs it.
 #
-#   1. Prepare (network ALLOWED): `npm ci` in the root and every layer package (skip with --skip-prepare).
-#   2. Establish the sandbox, then PROBE it from inside (raw egress refused, a denied canary file unreadable,
-#      loopback working). If the sandbox cannot be established or the probe fails, refuse: exit 3. Never unsandboxed.
+#   1. Prepare (network ALLOWED): `npm ci` in the root and every layer package (skip with --skip-prepare); with
+#      --container, the networked phase is the image build instead (scripts/offline-container.Dockerfile).
+#   2. Establish the sandbox, then PROBE it from inside (dummy canaries; see check_probe). If the sandbox cannot be
+#      established or any probe answer is wrong, refuse: exit 3. Never unsandboxed.
 #   3. Run `node --require test/helpers/preload-offline.js --test <files>` inside it (default: test/unit/*.test.js).
 #
-# Enforced by the OS (not by QB code):
-#   - network egress denied; loopback allowed for the unit tests' own fake servers, except port 11434 (a live Ollama);
-#   - HOME is a fresh temp directory and the environment is reduced to an allowlist;
-#   - no Docker: DOCKER_HOST points at a nonexistent socket; macOS also denies reading ~/.docker (all of the real home),
-#     /var/run/docker.sock and Docker.app, and denies executing anything named docker / claude outside the temp dir;
-#   - no read (or write) access to the owner's real home, except this repository, its git directory and the Node
-#     install that runs the tests.
-# macOS: sandbox-exec with the profile printed by --print-profile. Linux: `unshare -rnm` (user + network + mount
-# namespaces: only a loopback interface, the real home covered by a tmpfs with the repository bound back, the Docker
-# socket covered); else, only with QB_OFFLINE_DOCKER_FALLBACK=1, `docker run --network none` on a DISPOSABLE daemon.
-# The Linux paths are implemented but were not run on Linux when written (see the incident record).
+# Modes:
+#   darwin     macOS sandbox-exec, the profile printed by --print-profile (the owner's machine).
+#   container  --container (any OS; CI's unit-offline-container job, KAN-44 10922 option b). The image is built from
+#              a COPY of the repository sent on stdin, with the dependencies installed while networked. The suite then
+#              runs in `docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node`,
+#              with NO mount of the home, the repository, ~/.docker or a Docker socket (with --ci only: a fresh empty
+#              output directory for unit.tap), and an allowlisted environment. Nothing privileged, no sysctl, no
+#              host hardening change. The daemon builds and starts the container; the container cannot reach it.
+#   unshare    Linux without --container: `unshare -rnm` where unprivileged user namespaces are available WITHOUT any
+#              host change (Ubuntu 24.04 restricts them through AppArmor; CI does not use this mode).
+#
+# The probe proves, with dummy canaries, from a process without the in-process guard:
+#   canary       a dummy credential the process must not read (macOS: a denied path; container: root-owned 0600 in
+#                the image, read as the unprivileged user) -> EPERM/EACCES (ENOENT also for darwin/unshare)
+#   host_canary  container only: a dummy credential on the HOST, outside every mount -> ENOENT
+#   egress       a raw TCP connect to 192.0.2.1 (TEST-NET-1) -> EPERM/EACCES/ENETUNREACH (not connected, not timeout)
+#   docker_sock  /var/run/docker.sock, /run/docker.sock by stat only (never connected) -> absent or denied
+#   home         container only: the host home path -> absent
+#   ifaces       container only: non-loopback interfaces -> none
+#   loopback     a loopback HTTP round trip -> ok (the unit tests run their own fake servers)
 #
 # macOS refuses to execute setuid binaries inside sandbox-exec, and /bin/ps is one. QB's process identity
 # (lib/sandbox/protocol.js) runs `ps -o lstart= -p PID`, so the runner puts a stand-in first on PATH that answers exactly
 # that (the process start time, via sysctl, in ps's lstart format) and refuses anything else.
 #
-# Flags: --skip-prepare  --print-profile  --ci (spec + unit.tap reporters, like test:ci)  [test files…]
-# Overrides (tests of this script only): QB_SANDBOX_EXEC, QB_UNSHARE, QB_SANDBOX_DOCKER, QB_OFFLINE_ROOT.
+# Flags: --container  --skip-prepare  --print-profile  --ci (spec + unit.tap reporters, like test:ci)  [test files…]
+# Overrides (tests of this script, CI image choice): QB_SANDBOX_EXEC, QB_UNSHARE, QB_SANDBOX_DOCKER, QB_OFFLINE_ROOT,
+# QB_OFFLINE_NODE_IMAGE (default node:<host major>-bookworm), QB_OFFLINE_IMAGE_TAG.
 set -euo pipefail
 
 ROOT="${QB_OFFLINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)}"
-PREPARE=1; PRINT=0; CIREP=0; FILES=()
+PREPARE=1; PRINT=0; CIREP=0; CONTAINER=0; FILES=()
 for a in "$@"; do
   case "$a" in
+    --container) CONTAINER=1 ;;
     --skip-prepare) PREPARE=0 ;;
     --print-profile) PRINT=1 ;;
     --ci) CIREP=1 ;;
@@ -52,6 +64,12 @@ NODE_REAL="$("$NODE_BIN" -p 'require("fs").realpathSync(process.execPath)')"
 NODE_DIR="$(cd "$(dirname "$NODE_REAL")/.." && pwd -P)"
 GIT_COMMON="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$ROOT/.git")"
 SBX_PRINT="<sandbox-temp-dir>"
+NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
+NODE_IMAGE="${QB_OFFLINE_NODE_IMAGE:-node:${NODE_MAJOR}-bookworm}"
+IMAGE="${QB_OFFLINE_IMAGE_TAG:-qb-offline-unit:node${NODE_MAJOR}}"
+# Every container run (probe and suite). No --privileged, no --cap-add, no host namespaces, no mounts (see MOUNTS).
+# --init: a minimal init as PID 1 reaps orphaned grandchildren, as on a host (the process-tree tests check for ESRCH).
+DRUN=(run --rm --init --network none --cap-drop ALL --security-opt no-new-privileges --user node --workdir /qb/repo)
 
 # The SBPL profile (macOS). Later rules win.
 profile() {
@@ -93,19 +111,27 @@ profile() {
 }
 
 if [ "$PRINT" = 1 ]; then
+  if [ "$CONTAINER" = 1 ]; then
+    echo "container: build $IMAGE from $NODE_IMAGE (scripts/offline-container.Dockerfile), context = a copy of the repository on stdin; npm ci in the build (the only networked phase)"
+    echo "container: docker ${DRUN[*]} <allowlisted -e NAME=value> $IMAGE …"
+    echo "container: no mount of the home, the repository, ~/.docker or a Docker socket; --ci adds only a fresh empty output dir"
+    echo "container: dummy canaries: /qb-canary/credentials.json (root 0600 in the image) and a host file outside every mount"
+    exit 0
+  fi
   case "$OS" in
     Darwin) profile "$SBX_PRINT" ;;
     Linux)
-      echo "linux: $UNSHARE -rnm (user+network+mount namespaces; only loopback, brought up inside)"
+      echo "linux: $UNSHARE -rnm (user+network+mount namespaces; only loopback, brought up inside), only where the host allows it unchanged"
       echo "linux: tmpfs over $REAL_HOME with $ROOT bound back; /var/run/docker.sock and /run/docker.sock covered"
-      echo "linux: else, only with QB_OFFLINE_DOCKER_FALLBACK=1: docker run --network none (a disposable daemon)" ;;
+      echo "linux: otherwise use --container: docker ${DRUN[*]} (no mounts, no host hardening change)" ;;
     *) echo "unsupported platform: $OS" ;;
   esac
   exit 0
 fi
 
 # ── 1. prepare (network allowed) ───────────────────────────────────────────────
-if [ "$PREPARE" = 1 ]; then
+# In container mode the dependencies are installed by the image build (step 2), not on the host.
+if [ "$PREPARE" = 1 ] && [ "$CONTAINER" = 0 ]; then
   say "preparing dependencies (network allowed in this phase only)"
   (cd "$ROOT" && npm ci --no-audit --no-fund)
   for d in intent agent context verify memory bench; do (cd "$ROOT/$d" && npm ci --no-audit --no-fund); done
@@ -116,9 +142,10 @@ fi
 if [ "$OS" = Linux ]; then SBX="$(mktemp -d /tmp/qb-offline.XXXXXX)"; else SBX="$(mktemp -d "${TMPDIR:-/tmp}/qb-offline.XXXXXX")"; fi
 SBX="$(cd "$SBX" && pwd -P)"
 trap 'rm -rf "$SBX"' EXIT
-mkdir -p "$SBX/home" "$SBX/tmp" "$SBX/denied-canary" "$SBX/bin"
+mkdir -p "$SBX/home" "$SBX/tmp" "$SBX/denied-canary" "$SBX/bin" "$SBX/host-canary"
 echo 'dummy canary: must be unreadable inside the sandbox' > "$SBX/denied-canary/canary.txt"
-if [ "$OS" = Darwin ]; then
+echo 'dummy canary credential on the host, outside every container mount; not a secret' > "$SBX/host-canary/credentials.json"
+if [ "$OS" = Darwin ] && [ "$CONTAINER" = 0 ]; then
   cat > "$SBX/bin/ps" <<'PS'
 #!/usr/bin/python3 -I
 # ps stand-in for the macOS sandbox (setuid /bin/ps cannot run there): only `ps -o lstart= -p PID`.
@@ -152,6 +179,17 @@ ENVV=(
   "DOCKER_HOST=unix:///nonexistent/qb-offline/docker.sock" "DOCKER_CONFIG=$SBX/home/.docker-none"
   "QB_OFFLINE=1" "QB_TEST_SANDBOX=1" "QB_TEST_SANDBOX_CANARY=$SBX/denied-canary/canary.txt" "QB_TEST_SANDBOX_ENV_ALLOWLIST=$ALLOW"
 )
+# The container's environment: only these, each passed as an explicit -e NAME=value (never by name from the host,
+# never an --env-file). The image adds NODE_VERSION/YARN_VERSION, Docker adds HOSTNAME, the entrypoint shell PWD.
+CALLOW="PATH,HOME,TMPDIR,USER,LOGNAME,LANG,LC_ALL,TERM,CI,GITHUB_ACTIONS,TZ,GIT_CONFIG_NOSYSTEM,DOCKER_HOST,DOCKER_CONFIG,QB_OFFLINE,QB_TEST_SANDBOX,QB_TEST_SANDBOX_MODE,QB_TEST_SANDBOX_CANARY,QB_TEST_HOST_CANARY,QB_TEST_HOST_HOME,QB_TEST_SANDBOX_ENV_ALLOWLIST,HOSTNAME,NODE_VERSION,YARN_VERSION,PWD"
+CENV=(
+  "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "HOME=/tmp/qb-offline/home" "TMPDIR=/tmp/qb-offline/tmp"
+  "USER=node" "LOGNAME=node" "LANG=C.UTF-8" "LC_ALL=" "TERM=dumb" "CI=${CI:-}" "GITHUB_ACTIONS=${GITHUB_ACTIONS:-}" "TZ=${TZ:-}"
+  "GIT_CONFIG_NOSYSTEM=1" "DOCKER_HOST=unix:///nonexistent/qb-offline/docker.sock" "DOCKER_CONFIG=/tmp/qb-offline/home/.docker-none"
+  "QB_OFFLINE=1" "QB_TEST_SANDBOX=1" "QB_TEST_SANDBOX_MODE=container" "QB_TEST_SANDBOX_CANARY=/qb-canary/credentials.json"
+  "QB_TEST_HOST_CANARY=$SBX/host-canary/credentials.json" "QB_TEST_HOST_HOME=$REAL_HOME" "QB_TEST_SANDBOX_ENV_ALLOWLIST=$CALLOW"
+)
+MOUNTS=()   # container: none, except (with --ci, for the suite run only) a fresh empty output directory
 
 # Run "$@" inside the sandbox ($MODE), with the allowlisted environment only.
 MODE=""
@@ -170,58 +208,133 @@ inside() {
         for s in /var/run/docker.sock /run/docker.sock; do if [ -e "$s" ]; then mount --bind /dev/null "$s"; fi; done
         unset QB_IN_HOME QB_IN_ROOT QB_IN_SBX
         cd "$PWD"; exec "$@"' bash "$@" ;;
-    docker)
-      local e=(); for kv in "${ENVV[@]}"; do e+=(-e "$kv"); done
-      "$SANDBOX_DOCKER" run --rm --network none --user "$(id -u):$(id -g)" -v "$ROOT:$ROOT" -v "$SBX:$SBX" -w "$ROOT" "${e[@]}" \
-        "node:$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')" "$@" ;;
+    container)
+      local e=(); for kv in "${CENV[@]}"; do e+=(-e "$kv"); done
+      # inside the image the command is the image's node, not the host's
+      local cmd=("$@"); [ "${cmd[0]}" = "$NODE_BIN" ] && cmd[0]=node
+      "$SANDBOX_DOCKER" "${DRUN[@]}" ${MOUNTS[@]+"${MOUNTS[@]}"} "${e[@]}" "$IMAGE" "${cmd[@]}" ;;
   esac
 }
 
+# The probe prints one line; check_probe (bash) decides. It never connects to a Docker socket (stat only).
 PROBE='
-const net = require("net"), http = require("http"), fs = require("fs");
-const fail = (m) => { console.log("PROBE_FAIL " + m); process.exit(1); };
-let canary = "readable";
-try { fs.readFileSync(process.env.QB_TEST_SANDBOX_CANARY); } catch (e) { canary = e.code; }
-if (!["EPERM", "EACCES", "ENOENT"].includes(canary)) fail("denied canary is " + canary);
-const s = net.connect({ host: "192.0.2.1", port: 9 });
-const t = setTimeout(() => fail("raw egress was not refused (timed out)"), 4000);
-s.on("connect", () => fail("raw egress connected"));
-s.on("error", (e) => {
-  clearTimeout(t);
-  if (!["EPERM", "EACCES", "ENETUNREACH"].includes(e.code)) fail("raw egress error " + e.code);
+const net = require("net"), http = require("http"), fs = require("fs"), os = require("os");
+const f = {};
+const rd = (p) => { if (!p) return "unset"; try { fs.readFileSync(p); return "readable"; } catch (e) { return e.code || "error"; } };
+f.canary = rd(process.env.QB_TEST_SANDBOX_CANARY);
+f.host_canary = process.env.QB_TEST_HOST_CANARY ? rd(process.env.QB_TEST_HOST_CANARY) : "n/a";
+f.docker_sock = "absent";
+for (const s of ["/var/run/docker.sock", "/run/docker.sock"]) {
+  try { if (fs.statSync(s).isSocket()) f.docker_sock = "present"; }
+  catch (e) { if (e.code !== "ENOENT" && f.docker_sock === "absent") f.docker_sock = "denied"; }
+}
+f.home = process.env.QB_TEST_HOST_HOME ? (fs.existsSync(process.env.QB_TEST_HOST_HOME) ? "present" : "absent") : "n/a";
+const ifs = Object.entries(os.networkInterfaces()).filter(([, a]) => a.some((x) => !x.internal)).map(([n]) => n);
+f.ifaces = ifs.length ? ifs.join(",") : "none";
+const done = () => { console.log("PROBE " + Object.entries(f).map(([k, v]) => k + "=" + v).join(" ")); process.exit(0); };
+const loop = () => {
   const srv = http.createServer((q, r) => r.end("ok")).listen(0, "127.0.0.1", () => {
-    http.get("http://127.0.0.1:" + srv.address().port + "/", (r) => { r.resume(); srv.close(); console.log("PROBE_OK canary=" + canary + " egress=" + e.code); })
-      .on("error", (x) => fail("loopback " + x.code));
-  });
-});'
+    http.get("http://127.0.0.1:" + srv.address().port + "/", (r) => { r.resume(); srv.close(); f.loopback = "ok"; done(); })
+      .on("error", (x) => { f.loopback = x.code || "error"; done(); });
+  }).on("error", (x) => { f.loopback = x.code || "error"; done(); });
+};
+const s = net.connect({ host: "192.0.2.1", port: 9 });
+const t = setTimeout(() => { f.egress = "timeout"; s.destroy(); loop(); }, 4000);
+s.on("connect", () => { clearTimeout(t); f.egress = "connected"; s.destroy(); loop(); });
+s.on("error", (e) => { clearTimeout(t); f.egress = e.code || "error"; loop(); });'
+
+# Decide from the probe line. Any missing or unexpected value refuses.
+check_probe() {
+  local out="$1" line tok k v bad=""
+  local canary="" host_canary="" egress="" docker_sock="" home="" ifaces="" loopback=""
+  line="$(printf '%s\n' "$out" | grep '^PROBE ' | tail -n 1 || true)"
+  [ -n "$line" ] || { say "probe: no result line: $out"; return 1; }
+  for tok in ${line#PROBE }; do
+    k="${tok%%=*}"; v="${tok#*=}"
+    case "$k" in
+      canary) canary="$v" ;; host_canary) host_canary="$v" ;; egress) egress="$v" ;; docker_sock) docker_sock="$v" ;;
+      home) home="$v" ;; ifaces) ifaces="$v" ;; loopback) loopback="$v" ;;
+    esac
+  done
+  if [ "$MODE" = container ]; then
+    case "$canary" in EPERM|EACCES) ;; *) bad="$bad canary=${canary:-missing}" ;; esac
+    case "$host_canary" in ENOENT|EPERM|EACCES) ;; *) bad="$bad host_canary=${host_canary:-missing}" ;; esac
+    [ "$home" = absent ] || bad="$bad home=${home:-missing}"
+    [ "$ifaces" = none ] || bad="$bad ifaces=${ifaces:-missing}"
+  else
+    case "$canary" in EPERM|EACCES|ENOENT) ;; *) bad="$bad canary=${canary:-missing}" ;; esac
+  fi
+  case "$egress" in EPERM|EACCES|ENETUNREACH) ;; *) bad="$bad egress=${egress:-missing}" ;; esac
+  case "$docker_sock" in absent|denied) ;; *) bad="$bad docker_sock=${docker_sock:-missing}" ;; esac
+  [ "$loopback" = ok ] || bad="$bad loopback=${loopback:-missing}"
+  if [ -n "$bad" ]; then say "probe rejected:$bad ($line)"; return 1; fi
+  say "sandbox established ($MODE): ${line#PROBE }"
+}
+
+# The container image: a copy of the repository (tracked + untracked-not-ignored files; no node_modules, no .git) as
+# the build context on stdin; `npm ci` runs in the build, which is the networked phase. Nothing is bind-mounted.
+build_image() {
+  command -v "$SANDBOX_DOCKER" >/dev/null 2>&1 || { say "no docker CLI ($SANDBOX_DOCKER)"; return 1; }
+  "$NODE_BIN" -e '
+    const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
+    const root = process.argv[1]; let files;
+    try {
+      files = execFileSync("git", ["-C", root, "ls-files", "-z", "-co", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
+    } catch {
+      files = [];
+      const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+        if (e.name === "node_modules" || e.name === ".git") continue;
+        const p = d ? d + "/" + e.name : e.name; if (e.isDirectory()) walk(p); else files.push(p); } };
+      walk("");
+    }
+    files = files.filter((f) => !/(^|\/)node_modules\//.test(f) && !/\.(mp4|webm)$/.test(f))
+      .filter((f) => { try { const s = fs.lstatSync(path.join(root, f)); return s.isFile() || s.isSymbolicLink(); } catch { return false; } });
+    fs.writeFileSync(process.argv[2], files.map((f) => f + "\0").join(""));' "$ROOT" "$SBX/context.list" || return 1
+  say "building $IMAGE from $NODE_IMAGE (network allowed in this phase only)"
+  ( cd "$ROOT" && COPYFILE_DISABLE=1 tar --format=ustar --null -T "$SBX/context.list" -cf - ) \
+    | "$SANDBOX_DOCKER" build -f scripts/offline-container.Dockerfile --build-arg "NODE_IMAGE=$NODE_IMAGE" -t "$IMAGE" - >&2 || return 1
+  say "image $IMAGE: $("$SANDBOX_DOCKER" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || echo unknown)"
+}
 
 establish() {
-  case "$OS" in
-    Darwin)
-      [ -x "$SANDBOX_EXEC" ] || return 1
-      profile "$SBX" > "$SBX/profile.sb"
-      MODE=darwin ;;
-    Linux)
-      if command -v "$UNSHARE" >/dev/null 2>&1 && "$UNSHARE" -rnm true 2>/dev/null; then MODE=unshare
-      elif [ "${QB_OFFLINE_DOCKER_FALLBACK:-}" = 1 ] && command -v "$SANDBOX_DOCKER" >/dev/null 2>&1; then MODE=docker
-      else return 1; fi ;;
-    *) return 1 ;;
-  esac
+  if [ "$CONTAINER" = 1 ]; then
+    build_image || return 1
+    MODE=container
+  else
+    case "$OS" in
+      Darwin)
+        [ -x "$SANDBOX_EXEC" ] || return 1
+        profile "$SBX" > "$SBX/profile.sb"
+        MODE=darwin ;;
+      Linux)
+        if command -v "$UNSHARE" >/dev/null 2>&1 && "$UNSHARE" -rnm true 2>/dev/null; then MODE=unshare
+        else return 1; fi ;;
+      *) return 1 ;;
+    esac
+  fi
   local out
-  out="$(cd "$ROOT" && inside "$NODE_BIN" -e "$PROBE" 2>&1)" || { say "probe: $out"; return 1; }
-  case "$out" in *PROBE_OK*) say "sandbox established ($MODE): ${out##*PROBE_OK }" ;; *) say "probe: $out"; return 1 ;; esac
+  out="$(cd "$ROOT" && inside "$NODE_BIN" -e "$PROBE" 2>&1)" || { say "probe exited non-zero: $out"; return 1; }
+  check_probe "$out"
 }
 
-establish || refuse "no OS sandbox could be established on $OS (macOS: $SANDBOX_EXEC; Linux: $UNSHARE -rnm, or QB_OFFLINE_DOCKER_FALLBACK=1 with a disposable Docker daemon)"
+establish || refuse "no sandbox could be established or its probe failed (macOS: $SANDBOX_EXEC; Linux: $UNSHARE -rnm where the host allows it unchanged; any OS: --container with a Docker daemon)"
 
 # ── 3. the unit suite, inside ──────────────────────────────────────────────────
 cd "$ROOT"
 if [ "${#FILES[@]}" -eq 0 ]; then FILES=(test/unit/*.test.js); fi
 REPORT=()
-if [ "$CIREP" = 1 ]; then REPORT=(--test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=unit.tap); fi
+TAPDEST=unit.tap
+if [ "$CIREP" = 1 ] && [ "$MODE" = container ]; then
+  # the only mount: a fresh, empty output directory under the sandbox temp dir (not the home, not the repository)
+  mkdir -p "$SBX/out"; chmod 0777 "$SBX/out"
+  MOUNTS=(-v "$SBX/out:/qb-out")
+  TAPDEST=/qb-out/unit.tap
+fi
+if [ "$CIREP" = 1 ]; then REPORT=(--test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap "--test-reporter-destination=$TAPDEST"); fi
 set +e
 inside "$NODE_BIN" --require ./test/helpers/preload-offline.js --test ${REPORT[@]+"${REPORT[@]}"} "${FILES[@]}"
 code=$?
 set -e
+if [ "$CIREP" = 1 ] && [ "$MODE" = container ] && [ -f "$SBX/out/unit.tap" ]; then cp "$SBX/out/unit.tap" "$ROOT/unit.tap"; fi
 say "unit suite finished in the sandbox ($MODE), exit $code"
 exit "$code"
