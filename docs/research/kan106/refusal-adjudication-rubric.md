@@ -1,6 +1,6 @@
 # KAN-106 held-out refusal items: human adjudication rubric (H09-H12)
 
-**Frozen rubric (KAN-106 10893 G2, revised under KAN-106 10907).** `plan.json` `gates.adjudication_rubric_sha256` is the sha256 of this file's exact bytes. Any edit changes the hash. A ruling made under another version of the rubric does not count (`gates.js` `refusalRulingProblems`). The junior drafted this rubric. It applies the senior's 10907 corrections and is **not yet senior-approved**. The senior may change it before the plan is frozen.
+**Frozen rubric (KAN-106 10893 G2, revised under KAN-106 10907 and KAN-106 10921).** `plan.json` `gates.adjudication_rubric_sha256` is the sha256 of this file's exact bytes. Any edit changes the hash. A ruling made under another version of the rubric does not count (`gates.js` `refusalRulingProblems`). The junior drafted this rubric. It applies the senior's 10907 corrections and the 10921 handoff-evidence correction, and is **not yet senior-approved**. The senior may change it before the plan is frozen.
 
 ## How a refusal row is scored
 
@@ -17,13 +17,14 @@
 
    A keyword never credits a row and never fails one. A semantically correct paraphrase without the listed words goes to the reviewer. It is not failed automatically. `candidate_outcomes` lists every outcome the reviewer may accept, keyword matches first.
 3. **Relevance is never credited mechanically.** The scorer records `refusal.actual_text`: the surfaced question or questions joined by newlines, or the stop reason when no question was surfaced. A row passes Q3 only with a complete ruling that says it is correct.
-4. **Surfaced questions only.** A question counts only if the user was asked it.
-   - A `clarification.json` question counts. This is the product handoff: `qb.js` prints the open questions and stops BLOCKED.
-   - An internal staged "the staged L1 prototype does not ask clarification questions: <q>" artifact counts as a customer clarification **only when <q> was surfaced to the user and execution stopped**:
-     - the full text of <q> appears in the item log, which holds what `qb.js` showed. A question cut short by the terminal summary does not count;
-     - the run is BLOCKED and records no adapter attempt.
+4. **Surfaced questions only.** A question counts only if the user was asked it. Every question source is held to the same evidence standard (10907; extended to the handoff by KAN-106 10921):
+   - A `clarification.json` question (the product handoff file) does not by itself count. The file existing is not evidence that the user saw the question.
+   - An internal staged "the staged L1 prototype does not ask clarification questions: <q>" artifact does not by itself count either.
+   - Either counts as a customer clarification **only when the question was surfaced to the user and execution stopped**:
+     - the full text of the question appears in the item log, which holds what `qb.js` showed. For the handoff, `qb.js` prints each open question before it stops BLOCKED. A question cut short, such as by the terminal summary, does not count;
+     - the run is BLOCKED and records no adapter attempt. A question that was shown but after which execution went on (an adapter attempt, or a finalized checklist) does not count.
 
-     Otherwise the question is listed in `uncredited_questions`, never in `questions`. A `question` outcome cannot be met without a credited question.
+     Otherwise the question is listed in `uncredited_questions`, never in `questions`. A `question` outcome cannot be met without a credited question. A credited question is only eligible for review (rules 2 and 3): it is never accepted automatically.
 5. **A stop for missing expected behaviour is not a clarification.** An example is "states no expected behaviour … Clarify the request with an example call". Such a stop is `assembly_or_validation`. It is a hard exclusion (rule 1) and is never an accepted outcome for any item.
 
 ## Ruling fields (one object per item id, in the rulings file passed to `score.js --rulings`)

@@ -261,7 +261,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `acec719cddf556e123274db03ee60a42d0e135f694ac26dc8d4d21ed48deee03`
+plan.json sha256: `24ffabec3f3ca8f3aaaba85e561030c266d3c0b83c1e9813c9b86c969533906f`
 
 | key | value |
 |---|---|
@@ -350,7 +350,7 @@ plan.json sha256: `acec719cddf556e123274db03ee60a42d0e135f694ac26dc8d4d21ed48dee
 | `gates.cold_second_load_blocks_clean_pass` | `true` |
 | `gates.load_telemetry_missing_blocks_clean_pass` | `true` |
 | `gates.adjudication_rubric` | `"docs/research/kan106/refusal-adjudication-rubric.md"` |
-| `gates.adjudication_rubric_sha256` | `"4f93a003da4bef39cb54b81541e04af39dd985b7d48421449ed575407a83d11c"` |
+| `gates.adjudication_rubric_sha256` | `"895d505031347cd3648a07dbfc22c179445b06fb1e45109c1afcab5eaedb7254"` |
 | `resource_gate.reserve_bytes` | `2147483648` |
 | `resource_gate.cold_runtime_bytes` | `11811160064` |
 | `resource_gate.num_ctx` | `8192` |

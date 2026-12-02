@@ -162,7 +162,7 @@
       "cold_second_load_blocks_clean_pass": true,
       "load_telemetry_missing_blocks_clean_pass": true,
       "adjudication_rubric": "docs/research/kan106/refusal-adjudication-rubric.md",
-      "adjudication_rubric_sha256": "4f93a003da4bef39cb54b81541e04af39dd985b7d48421449ed575407a83d11c"
+      "adjudication_rubric_sha256": "895d505031347cd3648a07dbfc22c179445b06fb1e45109c1afcab5eaedb7254"
     },
     "resource_gate": {
       "reserve_bytes": 2147483648,

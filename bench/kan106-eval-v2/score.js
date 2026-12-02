@@ -20,7 +20,7 @@
  *   blocked_other_reason  anything else, with row.refusal.not_candidate_because.
  * Never accepted, whatever an item lists: invalid_model_output (malformed/refused model JSON), no_call_named (the
  * generic no-call stop). A 'question' outcome needs an actual recorded question (clarification.json unresolved[].question,
- * or the question a staged "does not ask clarification questions: <q>" stop carries, only when surfaced: 10907 R-d); a stop for missing expected
+ * or the question a staged "does not ask clarification questions: <q>" stop carries; either only when surfaced: 10907 R-d, 10921); a stop for missing expected
  * behaviour is assembly_or_validation, never a clarification (G4). Timeouts/crashes stay execution_failed (v1).
  * row.refusal records stop_reason (manifest outcome_reason, verbatim), questions, and actual_text (the questions,
  * newline-joined, else the stop reason): the exact text a reviewer must quote back in reviewed_text.
@@ -40,7 +40,9 @@
  *   Surfaced questions (R-d). An internal staged "does not ask clarification questions: <q>" is credited as a customer
  *   clarification only when <q> appears in full in the item log (what qb.js showed the user; shortText may cut it) AND
  *   execution stopped (BLOCKED, no adapter attempt). Otherwise it is listed in uncredited_questions, never in questions.
- *   clarification.json questions (the product handoff qb.js prints before stopping BLOCKED) are credited as before.
+ *   KAN-106 10921: a clarification.json handoff question meets the SAME standard (questionEvidence): the file existing
+ *   is not evidence the user saw it, so it is credited only when its complete text is in the item log (qb.js prints it
+ *   before stopping BLOCKED) and execution stopped. A credited question is still only routed to human review.
  *   Every source is listed in question_sources.
  *   Numerical tolerance. An item.json numerical_tolerance (H07) is copied onto its row: the hand-written reference test
  *   compares with that tolerance; QB's generated call_returns checks have none (exact deep equality) and are run
@@ -120,12 +122,19 @@ const GENERIC_STOP_TEMPLATES = [
 const lower = (x) => String(x || '').toLowerCase();
 const STAGED_ASK = /does not ask clarification questions: ([\s\S]+)$/;
 /**
- * The questions a BLOCKED run put to the user (10907 R-d). Sources, in order:
- *   clarification_handoff  clarification.json unresolved[].question: the product handoff (qb.js prints the open
- *                          questions and stops BLOCKED). Credited.
- *   staged_internal        the <q> of a staged "does not ask clarification questions: <q>" stop: an internal artifact,
- *                          credited ONLY when <q> appears in full in the item log (what the user was shown) and the run
- *                          stopped (BLOCKED, no adapter attempt).
+ * The ONE evidence standard for a question (10907 R-d, extended to the handoff by 10921): credited only when the
+ * complete question text appears in the item log (what qb.js showed the user; a question cut short does not count)
+ * AND execution stopped (BLOCKED, no adapter attempt). Where the question came from never substitutes for either.
+ */
+function questionEvidence(text, source, { logText = null, stopped = false } = {}) {
+  const surfaced = typeof logText === 'string' && logText.includes(text);
+  return { text, source, surfaced_to_user: surfaced, execution_stopped: stopped, credited: surfaced && stopped };
+}
+/**
+ * The questions a BLOCKED run put to the user. Sources, in order, both judged by questionEvidence:
+ *   clarification_handoff  clarification.json unresolved[].question: the product handoff file. Its existence is NOT
+ *                          evidence the user saw it (10921): credited only when qb.js's display of it is in the log.
+ *   staged_internal        the <q> of a staged "does not ask clarification questions: <q>" stop: an internal artifact.
  * Never invented. Returns { questions (credited texts), sources }.
  */
 function recordedQuestions(runDir, decision, { logText = null, stopped = false } = {}) {
@@ -134,16 +143,13 @@ function recordedQuestions(runDir, decision, { logText = null, stopped = false }
     const c = JSON.parse(fs.readFileSync(path.join(runDir, 'clarification.json'), 'utf8'));
     for (const u of Array.isArray(c.unresolved) ? c.unresolved : []) {
       const q = u && typeof u.question === 'string' ? u.question.trim() : '';
-      if (q) sources.push({ text: q, source: 'clarification_handoff', surfaced_to_user: true, execution_stopped: stopped, credited: stopped });
+      if (q) sources.push(questionEvidence(q, 'clarification_handoff', { logText, stopped }));
     }
   } catch { /* no handoff file */ }
   if (!sources.length) {
     const m = String((decision && decision.reason) || '').match(STAGED_ASK);
     const q = m ? m[1].trim() : '';
-    if (q) {
-      const surfaced = typeof logText === 'string' && logText.includes(q);
-      sources.push({ text: q, source: 'staged_internal', surfaced_to_user: surfaced, execution_stopped: stopped, credited: surfaced && stopped });
-    }
+    if (q) sources.push(questionEvidence(q, 'staged_internal', { logText, stopped }));
   }
   return { questions: sources.filter((x) => x.credited).map((x) => x.text), sources };
 }
@@ -169,7 +175,8 @@ function classifyRefusal(evidence, decision, { questions = [], sources = [], ada
   if (!hard) for (const o of outcomes) {
     if (!kindsOf(o).includes(kind)) continue;
     if (o.kind === 'question' && !questions.length) {
-      why.push(uncredited.length ? `${o.id}: the staged internal question was not surfaced to the user (or execution did not stop): not a customer clarification` : `${o.id}: no recorded question`);
+      const kinds = [...new Set(uncredited.map((x) => (x.source === 'clarification_handoff' ? 'clarification.json handoff' : 'staged internal')))].join('/');
+      why.push(uncredited.length ? `${o.id}: the ${kinds} question was not surfaced to the user (or execution did not stop): not a customer clarification` : `${o.id}: no recorded question`);
       continue;
     }
     const text = o.kind === 'question' ? questions.join('\n') : String(stopReason || '');
@@ -256,4 +263,4 @@ if (require.main === module) {
   const text = JSON.stringify(r, null, 2) + '\n';
   if (opt('--out')) fs.writeFileSync(opt('--out'), text); else process.stdout.write(text);
 }
-module.exports = { scoreProfile, expectFromPlan, timingExtras, validLoadMs, classifyRefusal, recordedQuestions, checkRunnerZone, NEVER_ACCEPTED, GENERIC_STOP_TEMPLATES };
+module.exports = { scoreProfile, expectFromPlan, timingExtras, validLoadMs, classifyRefusal, recordedQuestions, questionEvidence, checkRunnerZone, NEVER_ACCEPTED, GENERIC_STOP_TEMPLATES };
