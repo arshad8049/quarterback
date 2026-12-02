@@ -31,6 +31,7 @@ const score = require('../../bench/kan106-eval-v2/score');
 const { evaluateProfile } = require('../../bench/kan106-eval-v2/gates');
 const items = require('../../bench/kan106-eval-v2/items');
 const { shortText } = require('../../lib/short-text');
+const { handoffDisplay } = require('../helpers/kan106-handoff-display');
 
 const SHA = 'a'.repeat(40);
 const IDS = Array.from({ length: 12 }, (_, i) => `H${String(i + 1).padStart(2, '0')}`);
@@ -70,7 +71,8 @@ function mkRun(runsRoot, id, { outcome = 'BLOCKED', reason = null, exitCode = 2,
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ run_id: runId, qb_revision: SHA, request: request(id), repo: { base_sha: n.held_out.base_shas[id] },
     outcome, outcome_reason: reason, models: { intent: n.model.name }, agent: { type: 'dry-run' }, config: { ...n.launch.expected_config }, attempts: [], artifacts }));
   fs.mkdirSync(path.join(runsRoot, '..', 'logs'), { recursive: true });
-  fs.writeFileSync(path.join(runsRoot, '..', 'logs', `${id}.log`), `[RUN] ${runId}\n${producerLog(reason)}`);
+  // 10921: a clarification.json handoff is credited only when the user saw it: the item log holds what qb.js printed.
+  fs.writeFileSync(path.join(runsRoot, '..', 'logs', `${id}.log`), `[RUN] ${runId}\n${producerLog(reason)}${clarification ? handoffDisplay(clarification) : ''}`);
   return { status: 'launched', run_id: runId, exit_code: exitCode, signal: null };
 }
 
