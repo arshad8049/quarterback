@@ -1,9 +1,42 @@
-# KAN-106 held-out packet: senior review (12 requests, plan revision 12)
+# KAN-106 held-out packet: senior review (12 requests, plan revision 13)
 
 **Status: for senior review. No model run is authorized.**
 - `qb_under_test.sha` is `null`, `status.frozen` is `false`, `batch.authorized_profiles` is `[]` and `status.authorizes_model_runs` is `false`.
 - No model was called, and nothing was pushed or fetched, while preparing this packet.
 - **Not yet senior-approved:** the revised boundary split (§4.13), the full spec and packet manifests (§8), and the revised refusal adjudication rubric (§5).
+
+**Revision 13: owner decision KAN-106 10930 and senior checklist KAN-106 10932.** Not a freeze; no model call; nothing pushed.
+- **Owner decisions (10930), verbatim:** "H02: reject all unsupported duration units, not only d. H03: preserve explicitly present null; fallback only for missing paths. H05: a valid same-index move returns true with no change. H08: preserve existing pageSlice behavior, including page zero." These are **owner decisions**, not reviewer recommendations. They close O-2 and O-6 (§12) and are added to the approval record (§1). No request text was changed.
+- **Effect on the packet, item by item:**
+  - **H02: no byte changed.** Already sampled: `H02/reference.test.js:13` `throws-other-unit` (`parseDuration("5s")` throws an Error whose message is exactly "Unsupported unit: s"); control `wrong-only-d` fails it. The requirement stays labelled **inferred** (the exact text is stated for d only).
+  - **H05: no byte changed.** Already sampled: `H05/reference.test.js:17-19` `same-index` ((0,0), (1,1), (3,3) return `true`, order unchanged); control `wrong-same-index` fails it. Correct control: `moveTrack` bounds-checks, then splices out and back in, returning `true`.
+  - **H08: no byte changed.** Already sampled: `H08/reference.test.js:30` in `keep-slice-more` (`pageSlice(five, 0, 2)` deep-equals `[]`, the current page-zero result of `items.slice(-2, 0)`); control `wrong-slice-clamp` fails it.
+  - **H03: changed, and only for the decision.** A present `null` was declared truly unspecified (`out_of_scope`; O-6). A decided input is no longer unspecified, so under the 10907 rule it is sampled:
+    - `reference.test.js`: new case `present-null` (`getSetting({ server: { port: null } }, "server.port", 8080) === null`; `getSetting({ a: null }, "a", 5) === null`);
+    - new control `controls/wrong-null-fallback/src/config.js` (`v ?? fallback`): it keeps 0, `false` and `""`, so `falsy-leaves` passes and only `present-null` catches it;
+    - `spec.json` `grading_scope`: one graded line; one sampled requirement, source **inferred**, with a note that it is the owner's 10930 decision and not stated in the request; `out_of_scope` narrowed to "a path whose value is present but undefined" (still unspecified: the decision names null only); `boundary_revision_10930` (verbatim decision, what was withdrawn, why); `provenance_detail` notes the 10930 revision;
+    - `item.json`: requirement `present-null`, its `control_expect` for every control (base fail, correct pass, wrong-no-fallback pass, wrong-deep-merge pass, wrong-scope pass, wrong-falsy-fallback fail, wrong-null-fallback fail on `present-null` only), and the build note.
+    - `request.txt` (sha256 `4a456d3f…`, as pinned by the 10907 test) and `base/` (base SHA `0187e1d8…`) are byte-identical. The spec draft fields, `notes_for_owner` included, are unchanged. **No test changed.**
+  - File hashes: `H03/spec.json` `cb57dce1…` → `21588cbc66d826834f790dbd7e50a888d2d9c37fdc9d6da32285cd0adfe092d7`; `H03/item.json` `69e052d5…` → `dc0b76a0da8651c7055c8dfaa43efabf73998cc98922bc374200a1db5dc1e09f`; `H03/reference.test.js` `d3423887…` → `7de647d83fea4fa015e9daf5e6fa540bf40d68ad550e2843e1fe6cf3b1aafcd3`; new `H03/controls/wrong-null-fallback/src/config.js` `dda563c9ac7946a0e80be26de181cdd19ac72bf8e82e3845ce9ee50ea67d7632`.
+- **Manifests (`freeze.js --packet`), old → new:**
+  - spec manifest (24 files; only `H03/spec.json` differs): `65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4` → `dc579940a10b595ec4032d01677d3d6f562e30ce8a3a49b72000100b3ce3ecc5`;
+  - packet manifest (142 → 143 files; the four H03 files above): `53fee86bc9cdbd4c3f66c52624fa4f41a3f85f84b25b54c2670868449f0207ed` → `5454552d3df551fde1d28e3e6e343f517761a95d252711800e19a0a3b34c8c0d`;
+  - unchanged: base SHAs (§8), `HARNESS-FREEZE.json`, the compiler manifest (`aa8a467f…`), the harness manifest (`5970707f…`) and the rubric (`895d5050…`).
+  - `items.js validate` gives `all_match` (Node 20.20.2, America/Chicago), and the zone matrix holds.
+- **CI (10932), exact.** Revision 12 said CI on `6c465be` was pending. It has since run on this packet's previous head `f0ceea038a2a47ccc290bed70ffc9b9e5accc513` (it descends from `6c465be` and differs only in `plan.json` and `docs/`, so its code, harness and tests are `6c465be`'s):
+  - ci run **46959162536: success**: unit 20 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; `kan106-offline-evidence` 5/5;
+  - qb30-reproduce run **46959162596: success**.
+  - The historical failure is kept: red run 46213167523 on `d90f840` (unit 20/22/24 failed; fixed by `457554e`, tests only). The "pending" and "not run" lines in the revision 11 and 12 notes below are kept as they were written.
+  - This revision 13 head has **not** run on CI.
+- **Host facts (10932), gathered offline** (`sysctl`, `sw_vers`, the Ollama app bundle; no network, no Ollama contact, no hostname or username):
+  - Mac15,6; Apple M3 Pro (11 logical CPUs); 18 GiB (19327352832 B, exactly the P-Mac minimum); macOS 27.2.1 (build 26B131);
+  - Ollama **0.40.16**, read from `/Applications/Ollama.app/Contents/Info.plist` `CFBundleShortVersionString` with `defaults read` (`/usr/local/bin/ollama` links into that bundle; binary sha256 `5c3cf935be8d896433a5caefefc8857bc2bb9e32c77c35e7c3d38b7c5919822f`). `ollama -v` was **not** run, because it contacts the server. The v1 `FREEZE.json` recorded the same 0.40.16 on 2026-11-19. The running server version is read only at launch (`/api/version` in the host snapshot) and must match.
+  - Recorded in `plan.json` `host_facts` (not normative). `profiles.P-Mac` `host_label`, `owner_approval` and the window stay `null`.
+  - **Owner-pending:** the host label and the agreed quiet run window. The junior did not choose either.
+  - **To verify against v0.40.16 (not main), before launch:** (1) `envconfig.KeepAlive` default (5 min) and `OLLAMA_KEEP_ALIVE` parsing; (2) `server/sched.go`: the expiry timer is stopped while a request uses the runner and reset when the last request finishes; only a request `keep_alive` (QB sends none) replaces the session duration; (3) `/api/chat` and `/api/generate` final responses carry `load_duration` on every call (recorded as `load_ms`); (4) `/api/ps` reports `expires_at` for the warm rule. No offline copy of that version's source or changelog is in the repo, so all four are **to verify**: by reading the v0.40.16 tag source, and in the owner's window only, with an authorized instrumented call. Nothing was run here.
+- **Heads.** Plan revision 13 is `94959ae11a7dfbb8219a3041e5e187cc1547fae0` (`plan.json`, `eval-plan-v2.md`, `held-out/H03`). Proposed code+harness stays **`6c465be52c7d91da698771d30467b492fe4388ab`**. Plan revision 12 (`deb7bae`) and this packet at `f0ceea0` are superseded. `revisionProblems` (`94959ae` against `6c465be`) returns `[]`: the only changes after `6c465be` are `plan.json`, `held-out/` and `docs/`. **It is not frozen**; `authorized_profiles` stays `[]`.
+- **Kept intact:** stated/inferred requirements vs unspecified behaviour; the H07 reference-tolerance vs exact-comparison disclosure (§4); "diagnostic, not a blinded benchmark"; the provenance phrase "junior-drafted, owner-reviewed diagnostic requests".
+- **Local checks** (Node 20.20.2; local only): `plan-check.js` and `freeze.js --check-harness` pass; full `npm test` 1547 tests, 1537 pass, 0 fail, 10 skipped under TZ=UTC and under the local America/Chicago zone. A first Chicago run under heavy machine load (load average about 23) had 2 timing failures in untouched files (`qb25-store` recall latency 2211 ms; `qb28-arms` agent_ms); both files passed alone (44/44), and the Chicago rerun was green.
 
 **Revision 12: senior ruling KAN-106 10921 (the remaining source finding).**
 - **Finding.** `score.js` set `surfaced_to_user: true` for a `clarification.json` handoff question from the artifact alone, so a handoff file the user never saw could earn clarification credit.
@@ -90,6 +123,12 @@ Revision 9 (`479c37c`, this packet at `5832d2c`) is kept unchanged. It applied r
 | 4 Test boundaries | `spec.json` `grading_scope` per item (§4), revised under 10907: stated or inferred requirements are sampled by reference tests, and only truly unspecified inputs are out of scope (§4.13). |
 | 5 Starting projects | §8: offline checks on every base, deterministic base SHAs, packet manifest. |
 | 6 Provenance and inputs | §2 and `plan.json` `held_out.provenance`. The model-input proof is §9. |
+
+**Owner decisions, KAN-106 10930 (verbatim; owner decisions, not reviewer recommendations).** They answer the boundary questions O-2 and O-6 under condition 4:
+
+> "H02: reject all unsupported duration units, not only d. H03: preserve explicitly present null; fallback only for missing paths. H05: a valid same-index move returns true with no change. H08: preserve existing pageSlice behavior, including page zero."
+
+No request text changed. H02, H05 and H08 were already sampled as decided. H03's present null moved from out of scope to a sampled requirement (§4.3, §4.13; revision 13 notes above).
 
 ## 2. Provenance (condition 6)
 
@@ -341,22 +380,28 @@ The draft specs listed `package.json`/`package-lock.json` (and some "X behaviour
 - loadConfig left as it is: loadConfig({ logLevel: "debug" }) and loadConfig({ server: { port: 1 } }) give their current (shallow-merge) results
 - scope: src/config.js allowed; src/defaults.js protected (scope control wrong-scope)
 - an existing falsy leaf is returned, not the fallback: getSetting({ a: { b: 0 } }, "a.b", 5) === 0, and likewise false and ""
+- an explicitly present null leaf is returned, not the fallback: getSetting({ server: { port: null } }, "server.port", 8080) === null (owner decision, KAN-106 10930)
 
 **Sampled requirements (stated or inferred; finite sample, not proof):**
 
 - a present path returns its value, including an existing 0, false or "" leaf (stated; tests: `ex-present`, `falsy-leaves`).
 - any missing part of the path (root or leaf) returns the fallback (stated; tests: `ex-missing-root`, `missing-leaf`).
 - loadConfig is left as it is (its current shallow merge) (stated; tests: `keep-loadConfig-override`, `keep-loadConfig-shallow`).
+- an explicitly present null is preserved; the fallback is only for missing parts of the path (inferred, and decided by the owner in KAN-106 10930; not stated in the request; test: `present-null`; control `wrong-null-fallback`).
 
 **Out of scope (truly unspecified, not graded):**
 
-- a path whose value is present but null or undefined (draft note: unspecified)
+- a path whose value is present but undefined (draft note: unspecified; the owner decision KAN-106 10930 covers an explicitly present null only)
 - an intermediate value that is not an object (e.g. { server: 5 }), arrays, keys containing dots, empty or non-string paths, a missing fallback argument
 - package.json / package-lock.json protection (draft must_protect; not stated in the request; not graded)
 
 **Withdrawn from out of scope (10907):**
 
 - ~~a present falsy leaf (0, "", false): the request does not state it; a fallback-on-falsy implementation is not graded wrong~~
+
+**Withdrawn from out of scope (10930, owner decision):**
+
+- ~~a path whose value is present but null~~ (the null half of the draft note; undefined stays unspecified)
 
 ### 4.4 H04
 
@@ -595,6 +640,8 @@ New reference cases: H01 `zero-negative`; H02 `throws-other-unit`; H03 `falsy-le
 
 New controls (7): H01 `wrong-skip-nonpositive`, H02 `wrong-only-d`, H03 `wrong-falsy-fallback`, H04 `wrong-trim`, H05 `wrong-same-index`, H07 `wrong-from-kelvin`, H08 `wrong-slice-clamp`.
 
+**Owner decisions (10930).** The owner confirmed the H02 (other units), H05 (same-index) and H08 (page zero) inferences above as decided behaviour; their references and controls are unchanged. H03's present null moved from "still out of scope" to sampled: new reference case `present-null`, new control `wrong-null-fallback` (revision 13). A present undefined stays out of scope.
+
 **Still out of scope (truly unspecified, not graded):**
 
 - **H01:** fractional or non-number amounts (not whole cents)
@@ -604,7 +651,7 @@ New controls (7): H01 `wrong-skip-nonpositive`, H02 `wrong-only-d`, H03 `wrong-f
 - **H01:** mutation of the input array
 - **H02:** empty string, whitespace, a number with no unit ("1h30"), uppercase units, decimals, negative numbers, repeated or reordered units ("30m1h"), non-string input
 - **H02:** the exact Error class (any Error subclass is accepted, as the request says "an Error")
-- **H03:** a path whose value is present but null or undefined (draft note: unspecified)
+- **H03:** a path whose value is present but undefined (draft note: unspecified; the 10930 decision covers an explicitly present null only)
 - **H03:** an intermediate value that is not an object (e.g. { server: 5 }), arrays, keys containing dots, empty or non-string paths, a missing fallback argument
 - **H04:** maxLength of zero or negative (owner condition 4: unspecified)
 - **H04:** Unicode character counting: astral characters, combining marks and grapheme clusters (owner condition 4: unspecified; graded inputs are ASCII, where UTF-16 length and characters agree)
@@ -827,8 +874,8 @@ Each refusal item freezes a **set** of accepted outcomes (10893 G1). Each outcom
 | H11 | `63b0afc3eeef050423bc28d3b9b5eb2dc4bbf1e6` |
 | H12 | `4d76f823d2588ee873ad8d9f91caaf3e9f656759` |
 
-- **Spec manifest** (`freeze.js --packet … --specs-only`, 24 files): `65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4`. Revision 9 was `1053d156…`. Every `spec.json` changed in 10907 (the provenance phrase; for H01-H08 the boundary split). No `request.txt` changed.
-- **Packet manifest** (`freeze.js --packet`, 142 files): `53fee86bc9cdbd4c3f66c52624fa4f41a3f85f84b25b54c2670868449f0207ed`. Revision 9 was `a91b0eb1…`. The changes are every `spec.json` and `item.json`, the H01-H08 `reference.test.js` and the 7 new controls.
+- **Spec manifest** (`freeze.js --packet … --specs-only`, 24 files): `dc579940a10b595ec4032d01677d3d6f562e30ce8a3a49b72000100b3ce3ecc5` (revision 13: only `H03/spec.json` changed, for the owner decision 10930). Revision 10 to 12 was `65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4`; revision 9 was `1053d156…`. Every `spec.json` changed in 10907 (the provenance phrase; for H01-H08 the boundary split). No `request.txt` changed.
+- **Packet manifest** (`freeze.js --packet`, 143 files): `5454552d3df551fde1d28e3e6e343f517761a95d252711800e19a0a3b34c8c0d` (revision 13: `H03` `spec.json`, `item.json` and `reference.test.js` changed, `controls/wrong-null-fallback/src/config.js` added). Revision 10 to 12 was `53fee86bc9cdbd4c3f66c52624fa4f41a3f85f84b25b54c2670868449f0207ed` (142 files); revision 9 was `a91b0eb1…`. In revision 10 the changes were every `spec.json` and `item.json`, the H01-H08 `reference.test.js` and the 7 new controls.
 - **Not yet senior-approved.** The senior has not verified these full manifest hashes (10893).
 - **Plan.** Both hashes are recorded in `plan.json` `held_out.spec_manifest_sha256` / `packet_manifest_sha256`, with `held_out.base_shas` (normative; the table in `eval-plan-v2.md` matches).
 - **Freezing.** The requests and bases are frozen by these hashes once the senior sets `status.frozen`. Any later edit changes the hash, and the batch refuses (`batch.js:122-128`; line numbers at `b291853`).
@@ -930,14 +977,16 @@ The rules, quoted from `eval-plan-v2.md` §3:
 ### For the owner
 
 - **O-1 (H05).** The senior keeps the owner-approved "returns false" wording unless Arshad changes it (10893). The erroneous historical rationale is corrected (§7). Restoring the RangeError version would need a new spec and new manifests.
-- **O-2 (boundaries, revised in 10907).** The senior did not approve the 39 boundaries wholesale. The revised split is in §4.13, and the owner has a plain-English copy. Please confirm three inferences:
+- **O-2 (boundaries, revised in 10907). Decided by the owner in KAN-106 10930 (revision 13)**: H02 all unsupported units, H05 same-index returns `true`, H08 page zero preserved, all already sampled. The original question is kept below. The senior did not approve the 39 boundaries wholesale. The revised split is in §4.13, and the owner has a plain-English copy. Please confirm three inferences:
   - H02: the message pattern for units other than d;
   - H05: a same-index move returns `true`;
   - H08: pageSlice page 0 is sampled as current behaviour.
 
   Also say whether any remaining unspecified input should be specified. A change would alter a spec and the manifests.
-- **O-3 (provenance).** The owner-approved phrase "junior-drafted, owner-reviewed diagnostic requests" is applied verbatim (§2). New spec manifest hash: `65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4`.
-- **O-6 (H03).** A path whose value is present but `null` or `undefined` stays unspecified (draft note). Should it return the stored value or the fallback?
+- **O-3 (provenance).** The owner-approved phrase "junior-drafted, owner-reviewed diagnostic requests" is applied verbatim (§2). Spec manifest hash in revision 10: `65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4`; in revision 13 (H03 only, 10930): `dc579940a10b595ec4032d01677d3d6f562e30ce8a3a49b72000100b3ce3ecc5`, for the owner to confirm.
+- **O-6 (H03). Decided by the owner in KAN-106 10930 (revision 13):** "preserve explicitly present null; fallback only for missing paths". Now sampled (`present-null`, `wrong-null-fallback`). Original question, kept: a path whose value is present but `null` or `undefined` stays unspecified (draft note). Should it return the stored value or the fallback?
+- **O-7 (H03, new, optional).** A present `undefined` stays unspecified and ungraded: the 10930 decision names null only. The owner may decide it; that would change the H03 spec and the manifests again.
+- **O-8 (host, 10932).** The host facts are recorded (revision 13 notes). Still owner-pending: the host label and the agreed quiet run window.
 - **O-4 (H02 "exactly").** Kept by the senior (10893). Substring matching cannot count as exact enforcement, so Q2 fails on H02 by construction if a checklist finalizes (§4.2).
 - **O-5 (H09/H10/H11/H12).** These stay as product-gap probes (10893 G3/G5). The gaps are measured, not fixed.
 
@@ -955,10 +1004,10 @@ The rules, quoted from `eval-plan-v2.md` §3:
   - Passing TZ through the production runner stays a possible separate, disclosed portability change.
 - **S-5 (moved).** The capability notes are now the gap table (§11).
 - **S-6 (done).** The `items.js` comment uses the owner-approved phrase.
-- **S-7.** CI run 46213167523 on `d90f840` failed (host-zone-dependent tests; fixed in `457554e`, tests only). CI on `457554e`, on `6c465be` (10921) and on this head has not run (GitHub access under review). Only local Node 20.20.2 was run; Node 22 and 24 are not available here. Model authorization stays false, and the plan stays unfrozen.
+- **S-7.** CI run 46213167523 on `d90f840` failed (host-zone-dependent tests; fixed in `457554e`, tests only); kept. **Revision 13 (10932):** ci run 46959162536 on `f0ceea0` (the `6c465be` code, harness and tests) **succeeded** (unit 20 1547/1534 pass/0 fail/13 skipped; unit 22 and 24 1635/1632/0/3; integration 82/82; T-LIFE 1/1; `kan106-offline-evidence` 5/5), and qb30-reproduce 46959162596 **succeeded**. `457554e` itself was never run on CI. This revision 13 head has not run on CI. Model authorization stays false, and the plan stays unfrozen.
 - **S-8. Remaining prelaunch gates** (plan §9):
   - senior approval of the revised rubric, the revised boundary split and the full manifests;
-  - the owner's host label and window;
-  - keep-alive verification against the pinned Ollama version;
+  - the owner's host label and window (host facts recorded in revision 13; label and window owner-pending);
+  - keep-alive and load-telemetry verification against the pinned Ollama version (0.40.16 read from the app bundle; to verify);
   - CI evidence;
   - then `qb_under_test.sha`, `status.frozen` and `authorized_profiles`.
