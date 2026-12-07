@@ -11,7 +11,8 @@
 # Modes:
 #   darwin     macOS sandbox-exec, the profile printed by --print-profile (the owner's machine).
 #   container  --container (any OS; CI's unit-offline-container job, KAN-44 10922 option b). The image is built from
-#              a COPY of the repository sent on stdin, with the dependencies installed while networked. The suite then
+#              a TRACKED-ONLY snapshot of the repository sent on stdin (git ls-files minus a credential denylist; exit 3
+#              if it cannot be enumerated; KAN-44 10931), with the dependencies installed while networked. The suite then
 #              runs in `docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node`,
 #              with NO mount of the home, the repository, ~/.docker or a Docker socket (with --ci only: a fresh empty
 #              output directory for unit.tap), and an allowlisted environment. Nothing privileged, no sysctl, no
@@ -112,7 +113,7 @@ profile() {
 
 if [ "$PRINT" = 1 ]; then
   if [ "$CONTAINER" = 1 ]; then
-    echo "container: build $IMAGE from $NODE_IMAGE (scripts/offline-container.Dockerfile), context = a copy of the repository on stdin; npm ci in the build (the only networked phase)"
+    echo "container: build $IMAGE from $NODE_IMAGE (scripts/offline-container.Dockerfile), context = a tracked-only snapshot (git ls-files minus a credential denylist; refuses if git fails) on stdin; npm ci in the build (the only networked phase, no host credential)"
     echo "container: docker ${DRUN[*]} <allowlisted -e NAME=value> $IMAGE …"
     echo "container: no mount of the home, the repository, ~/.docker or a Docker socket; --ci adds only a fresh empty output dir"
     echo "container: dummy canaries: /qb-canary/credentials.json (root 0600 in the image) and a host file outside every mount"
@@ -271,26 +272,76 @@ check_probe() {
   say "sandbox established ($MODE): ${line#PROBE }"
 }
 
-# The container image: a copy of the repository (tracked + untracked-not-ignored files; no node_modules, no .git) as
-# the build context on stdin; `npm ci` runs in the build, which is the networked phase. Nothing is bind-mounted.
+# The container image (KAN-44 10931): the build context on stdin is a TRACKED-ONLY snapshot of the repository
+# (`git ls-files`: index paths, their working-tree content), minus a reviewed credential / local-state denylist.
+# Untracked files (ignored or not, e.g. a local .env, credentials.json, .claude/worktrees/) are never enumerated.
+# If the snapshot cannot be enumerated (git fails, the root is not the top of a git repository, nothing tracked),
+# refuse: there is no fallback to copying the filesystem. `npm ci` then runs in the build, which is the networked
+# phase; it gets no host credential (no --secret, no token build arg, no .npmrc). Nothing is bind-mounted.
+#
+# The denylist is EXCLUDED (each path reported on stderr and in the manifest), not refused: the archive never holds
+# those paths either way, and exclusion keeps a tracked template such as intent/.env.example from blocking every run.
+# It is defense in depth against known credential file names; it does not prove that tracked source holds no secret.
+#
+# Manifest: "snapshot: N tracked files archived, M excluded" on stderr; $SBX/snapshot-manifest.txt (with --ci copied
+# to $ROOT/offline-snapshot-manifest.txt): '#' header lines, then "+ <path>" per archived path and
+# "- <path><TAB><rule>" per excluded one (paths with control characters JSON-quoted).
+SNAPSHOT_JS='
+const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
+const [root, listOut, manOut] = process.argv.slice(1);
+const fail = (m) => { process.stderr.write("test-offline: snapshot: " + m + "\n"); process.exit(3); };
+// git sees only this root: no caller GIT_DIR / GIT_INDEX_FILE / GIT_CONFIG_* redirection
+const env = {};
+for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("GIT_") || k === "GIT_CEILING_DIRECTORIES") env[k] = v;
+env.GIT_CONFIG_NOSYSTEM = "1";
+const git = (...a) => execFileSync("git", ["-C", root, ...a], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+let top, listed, head = "none";
+try { top = git("rev-parse", "--show-toplevel").trim(); } catch (e) { fail("git cannot enumerate " + root + " (" + String(e.stderr || e.message).trim().split("\n")[0] + ")"); }
+let same = false;
+try { same = !!top && fs.realpathSync(top) === fs.realpathSync(root); } catch {}
+if (!same) fail(root + " is not the top of its git repository (" + top + ")");
+try { listed = git("ls-files", "-z", "--cached").split("\0").filter(Boolean); } catch (e) { fail("git ls-files failed (" + String(e.stderr || e.message).trim().split("\n")[0] + ")"); }
+try { head = git("rev-parse", "--verify", "-q", "HEAD").trim() || "none"; } catch {}
+// The reviewed denylist (case-insensitive): [rule, test on the path segments]
+const DIRS = [".aws", ".ssh", ".gnupg", ".docker", ".claude", ".kube", ".azure", ".gcloud", "node_modules", ".git"];
+const NAMES = [
+  ["env file", /^\.env($|\.)|^\.envrc$/],
+  ["credentials file", /^credentials$|^credentials.*\.json$|^client_secret.*\.json$|^service[-_]?account.*\.json$/],
+  ["package-manager / git / http auth", /^\.npmrc$|^\.yarnrc(\.yml)?$|^\.pypirc$|^[._]netrc$|^\.git-credentials$|^\.htpasswd$/],
+  ["ssh key", /^id_(rsa|dsa|ecdsa|ed25519)(\.|$)/],
+  ["key / certificate store", /\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/],
+];
+const rule = (f) => {
+  const seg = f.toLowerCase().split("/"), base = seg[seg.length - 1];
+  const d = seg.slice(0, -1).find((s) => DIRS.includes(s));
+  if (d) return "local-state directory " + d + "/";
+  for (const [n, re] of NAMES) if (re.test(base)) return n;
+  if (/\.(mp4|webm)$/.test(base)) return "video (size, not a credential)";
+  return null;
+};
+const inc = [], exc = [], seen = new Set();
+for (const f of listed) {
+  if (seen.has(f)) continue; seen.add(f);           // unmerged entries are listed once per stage
+  const r = rule(f);
+  if (r) { exc.push([f, r]); continue; }
+  let st; try { st = fs.lstatSync(path.join(root, f)); } catch { continue; }   // tracked but deleted in the working tree
+  if (st.isFile() || st.isSymbolicLink()) inc.push(f);                          // a symlink is archived as a link, never followed
+}
+if (inc.length === 0) fail("nothing tracked to archive in " + root);
+const q = (f) => (/[\u0000-\u001f\u007f]/.test(f) ? JSON.stringify(f) : f);
+for (const [f, r] of exc) process.stderr.write("test-offline: snapshot: excluded (" + r + "): " + q(f) + "\n");
+fs.writeFileSync(listOut, inc.map((f) => f + "\0").join(""));
+fs.writeFileSync(manOut, [
+  "# qb offline snapshot manifest (KAN-44 10931): the tracked-only build context of scripts/offline-container.Dockerfile",
+  "# head " + head + " (tracked paths with their working-tree content); archived " + inc.length + ", excluded " + exc.length,
+  ...inc.map((f) => "+ " + q(f)), ...exc.map(([f, r]) => "- " + q(f) + "\t" + r), ""].join("\n"));
+process.stderr.write("test-offline: snapshot: " + inc.length + " tracked files archived, " + exc.length + " excluded by the credential denylist\n");'
+
 build_image() {
   command -v "$SANDBOX_DOCKER" >/dev/null 2>&1 || { say "no docker CLI ($SANDBOX_DOCKER)"; return 1; }
-  "$NODE_BIN" -e '
-    const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
-    const root = process.argv[1]; let files;
-    try {
-      files = execFileSync("git", ["-C", root, "ls-files", "-z", "-co", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
-    } catch {
-      files = [];
-      const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
-        if (e.name === "node_modules" || e.name === ".git") continue;
-        const p = d ? d + "/" + e.name : e.name; if (e.isDirectory()) walk(p); else files.push(p); } };
-      walk("");
-    }
-    files = files.filter((f) => !/(^|\/)node_modules\//.test(f) && !/\.(mp4|webm)$/.test(f))
-      .filter((f) => { try { const s = fs.lstatSync(path.join(root, f)); return s.isFile() || s.isSymbolicLink(); } catch { return false; } });
-    fs.writeFileSync(process.argv[2], files.map((f) => f + "\0").join(""));' "$ROOT" "$SBX/context.list" || return 1
-  say "building $IMAGE from $NODE_IMAGE (network allowed in this phase only)"
+  "$NODE_BIN" -e "$SNAPSHOT_JS" "$ROOT" "$SBX/context.list" "$SBX/snapshot-manifest.txt" || return 1
+  if [ "$CIREP" = 1 ]; then cp "$SBX/snapshot-manifest.txt" "$ROOT/offline-snapshot-manifest.txt"; fi
+  say "building $IMAGE from $NODE_IMAGE (network allowed in this phase only; no host credential is passed)"
   ( cd "$ROOT" && COPYFILE_DISABLE=1 tar --format=ustar --null -T "$SBX/context.list" -cf - ) \
     | "$SANDBOX_DOCKER" build -f scripts/offline-container.Dockerfile --build-arg "NODE_IMAGE=$NODE_IMAGE" -t "$IMAGE" - >&2 || return 1
   say "image $IMAGE: $("$SANDBOX_DOCKER" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || echo unknown)"

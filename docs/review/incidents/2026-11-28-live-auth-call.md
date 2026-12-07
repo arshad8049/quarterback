@@ -104,7 +104,14 @@ The in-process wrappers (Layer B), executable names (`docker`, `claude`), the fa
      - a "fake" that wraps the real binary is therefore stopped here, not by the registry.
    - **macOS cannot run setuid binaries inside `sandbox-exec`**, and `/bin/ps` is one. The runner provides a `ps` stand-in that answers only `ps -o lstart= -p PID`, which is what QB's process identity uses (lib/sandbox/protocol.js).
    - **Container mode (`--container`; CI's Linux path, KAN-44 10922).** Works on any OS with a Docker daemon.
-     - **Prepare, network on, in the image build only.** The build context is a *copy* of the repository sent on stdin: tracked and untracked-but-not-ignored files, without `node_modules`, `.git` or video files. `scripts/offline-container.Dockerfile` installs the dependencies with `npm ci` (root and layer packages) as the `node` user. Nothing secret enters the build: no credentials, no build secrets, no Docker config.
+     - **Prepare, network on, in the image build only.** The build context is a **tracked-only snapshot** of the repository sent on stdin (KAN-44 10931; v3 copied untracked-but-not-ignored files too and, if git failed, the whole directory tree including ignored `.env` files):
+       - only `git ls-files` paths, with their working-tree content; untracked files (ignored or not, including `.claude/worktrees/`) are never enumerated;
+       - exit 3 before any `docker build` if the snapshot cannot be enumerated (git fails, the root is not the top of its repository, nothing tracked); no fallback to copying the filesystem;
+       - a reviewed denylist is excluded even when tracked by accident (env files, credentials files, package-manager / git / HTTP auth files, SSH keys, key and certificate stores, `.aws/`, `.ssh/`, `.gnupg/`, `.docker/`, `.claude/`, `.kube/`, `.azure/`, `.gcloud/`; the full list is in `docs/security/agent-sandbox.md` and `build_image`). Excluded rather than refused, with each exclusion printed, because a tracked template (`intent/.env.example`) would otherwise block every run;
+       - a manifest: `snapshot: N tracked files archived, M excluded` on stderr; with `--ci`, `offline-snapshot-manifest.txt` (`+ path` / `- path<TAB>rule`), uploaded with the CI evidence;
+       - the denylist is defense in depth, not proof that tracked source holds no secret.
+
+       `scripts/offline-container.Dockerfile` installs the dependencies with `npm ci` (root and layer packages) as the `node` user. This build phase is networked. Nothing secret enters it: no host credential, no `--secret`, no token build arg, no `.npmrc`, no Docker config.
      - **Run, network off.** Every container (the probe, then the suite) runs as `docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node`. Nothing is privileged: no `--privileged`, no `--cap-add`, no host namespaces, no `sysctl`.
      - **No mounts.** Not the home, not the repository, not `~/.docker`, not the Docker socket. With `--ci` only, the suite run gets one fresh, empty output directory (under the runner's temp dir) for `unit.tap`.
      - **Environment:** an allowlist, each value passed explicitly as `-e NAME=value` (never by name from the host, never an env file). `HOME` and `TMPDIR` are temp directories in the container. `DOCKER_HOST` points at a nonexistent socket.
@@ -228,6 +235,15 @@ v3, `test/unit/offline-credential-guard-v3.test.js` (KAN-44 10922). Every Docker
 
 Red, on the v2 code (f0a7acf), macOS: 28 tests, 2 pass, 25 fail, 1 skipped.
 
+v4, `test/unit/offline-credential-guard-v4.test.js` (KAN-44 10931, senior review of v3: the build context was not guaranteed credential-free). Temp git repositories with dummy sentinels only; the recording Docker stand-in saves the build context it receives:
+- T: an ignored `.env`, an untracked `credentials.json`, untracked `.claude/` content and `node_modules` never reach the archive; positive control: tracked source, dummy fixtures and near-miss names (`lib/key.js`, `docs/credentials.md`, `preload-credentials-probe.js`) stay.
+- X: denylisted paths tracked by accident (`.env`, `.env.test-sentinel`, `credentials.json`, `*.pem`, `*.key`, `*.p12`, `id_rsa`, `.npmrc`, `.netrc`, `.git-credentials`, `.aws/`, `.ssh/`, `.docker/`, `.claude/`, ...) are excluded and each is reported.
+- F: a forced git failure, a root that is not a git repository, a root that is not the repository top and an empty index: exit 3, no `docker build`, no `docker run`. A caller `GIT_DIR` / `GIT_INDEX_FILE` cannot redirect the snapshot.
+- M: the count on stderr and, with `--ci`, `offline-snapshot-manifest.txt` listing exactly the archived and excluded paths.
+- B: no `--secret`, no build arg but `NODE_IMAGE`, no `.npmrc`; the Dockerfile and these docs say tracked-only, networked build, and that the denylist is defense in depth.
+
+Red, on the v3 code (b355a62), macOS: 19 tests, 3 pass, 16 fail.
+
 ## Not enforced (residual)
 
 - **Outside the sandboxed runner**, only Layer B applies. That covers `npm test`, `npm run test:ci`, `node --test <file>`, an agent's `node -e` and the integration suites. Layer B does not stop:
@@ -243,6 +259,7 @@ Red, on the v2 code (f0a7acf), macOS: 28 tests, 2 pass, 25 fail, 1 skipped.
 - **Container mode leaves its image** (`qb-offline-unit:node<major>`) on the daemon it used. It never removes images, containers or volumes it did not create.
 - **Loopback inside the container** is open (the unit tests' fake servers). Nothing else listens there: the container has its own network namespace.
 - **The image build has network.** `npm ci` fetches packages pinned by the lockfiles; that phase runs no test.
+- **The snapshot denylist is defense in depth, not proof** (KAN-44 10931). The container build copies every tracked path not on the denylist, with its working-tree content: a secret pasted into a tracked source file, or a credential file under a name the denylist does not know, would still be copied into a node-readable image. The manifest (`offline-snapshot-manifest.txt` with `--ci`) lists what was archived for review.
 - **A Linux developer machine without unprivileged user namespaces** gets a refusal without `--container`.
 - **The capability** guards against accidents, not hostile code in the qb.js process.
 - **Read-only expiry reads.** Outside offline mode, `qb doctor` and `qb auth status` read the stored credential's expiry from the real volume, with the capability. That is their shipped job, and it makes no model call.

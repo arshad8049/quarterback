@@ -80,6 +80,7 @@ jobs:
           path: |
             ci-evidence-offline.json
             unit.tap
+            offline-snapshot-manifest.txt
 
   integration:
     # Sandbox integration suite (QB-02): real Docker Engine on the supported
