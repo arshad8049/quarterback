@@ -1,4 +1,26 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 12 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 13 (FREEZE CANDIDATE, NOT AUTHORIZED)
+
+**Revision 13 is revision 12 plus owner decision KAN-106 10930 and senior checklist KAN-106 10932.** It is not a freeze, and no model was called.
+- **Owner decisions (10930), verbatim.** "H02: reject all unsupported duration units, not only d. H03: preserve explicitly present null; fallback only for missing paths. H05: a valid same-index move returns true with no change. H08: preserve existing pageSlice behavior, including page zero." These are **owner decisions**, not reviewer recommendations. They answer review packet open items O-2 and O-6. Recorded in `plan.json` `owner_decisions_10930` (not normative).
+- **What they change in the held-out packet.**
+  - **H02, H05, H08: nothing.** The references already implement the decided behaviour:
+    - H02 `reference.test.js:13` `throws-other-unit`: `parseDuration("5s")` throws exactly "Unsupported unit: s"; control `wrong-only-d` fails it;
+    - H05 `reference.test.js:17-19` `same-index`: (0,0), (1,1), (3,3) return `true` and keep the order; control `wrong-same-index` fails it;
+    - H08 `reference.test.js:30` (in `keep-slice-more`): `pageSlice(five, 0, 2)` deep-equals `[]`, the current page-zero result; control `wrong-slice-clamp` fails it.
+    - Their source labels are unchanged: H02's other-unit message stays **inferred** (the exact text is stated for d only); H05 same-index and H08 page zero stay **stated**.
+  - **H03: one decided input moves from out of scope to sampled.** A present `null` was truly unspecified (open item O-6). The owner decided it, so under the 10907 rule it is sampled, not out of scope:
+    - new reference case `present-null`: `getSetting({ server: { port: null } }, "server.port", 8080) === null` and `getSetting({ a: null }, "a", 5) === null`;
+    - new control `wrong-null-fallback` (`v ?? fallback`): it keeps 0, `false` and `""` but replaces a present null, so only `present-null` catches it;
+    - `spec.json` `grading_scope`: a graded line, a sampled requirement with source **inferred** and an owner-decision note, `out_of_scope` narrowed to a present `undefined` (still unspecified: the decision names null only), and `boundary_revision_10930`; `item.json`: the requirement, `control_expect` for every control, and the build note.
+    - `request.txt` and `base/` are byte-identical. The spec draft fields, `notes_for_owner` included, are unchanged. No test changed.
+- **Manifests** (`freeze.js --packet`): spec manifest `65f1dd0f…` → `dc579940a10b595ec4032d01677d3d6f562e30ce8a3a49b72000100b3ce3ecc5` (24 files; only `H03/spec.json` changed); packet manifest `53fee86b…` → `5454552d3df551fde1d28e3e6e343f517761a95d252711800e19a0a3b34c8c0d` (142 → 143 files). Base SHAs, `HARNESS-FREEZE.json`, the compiler manifest (`aa8a467f…`) and the harness manifest (`5970707f…`) are unchanged. `items.js validate` (`all_match`) and the zone matrix hold.
+- **CI (10932), exact.** On the packet head `f0ceea0` (it descends from `6c465be` and differs only in `plan.json` and `docs/`): ci run **46959162536 success**: unit 20 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; `kan106-offline-evidence` 5/5. qb30-reproduce run **46959162596 success**. The historical failure stays recorded: run 46213167523 on `d90f840` failed unit 20/22/24. This revision 13 head has not run on CI.
+- **Host facts (10932), gathered offline** (no network, no Ollama contact; no hostname or username recorded): Mac15,6, Apple M3 Pro, 18 GiB (19327352832 B, exactly the P-Mac minimum), macOS 27.2.1 (26B131), Ollama 0.40.16 read from the app bundle `Info.plist` (not from `ollama -v`, which contacts the server). In `plan.json` `host_facts` (not normative).
+  - **Owner-pending:** the host label and the agreed quiet run window (`profiles.P-Mac` stays `null`).
+  - **To verify against v0.40.16, not main:** keep-alive (`envconfig.KeepAlive`, the `sched.go` expiry timer) and per-call `load_duration` telemetry (§4). No offline copy of that version's source or changelog is in the repo. The running server version is read only at launch (`/api/version` in the host snapshot).
+- **Kept intact:** the stated/inferred vs unspecified distinction, the H07 tolerance disclosure, "diagnostic, not a blinded benchmark", and the provenance phrase "junior-drafted, owner-reviewed diagnostic requests".
+- **Heads.** Proposed code+harness stays `6c465be`. Plan revision 12 (`deb7bae`) and its packet `f0ceea0` are superseded. `qb_under_test.sha` stays `null`, `status.frozen` `false`, `authorized_profiles` `[]`.
+- **Local checks** (Node 20.20.2; local only, not multi-version CI): `plan-check.js` and `freeze.js --check-harness` pass; `items.js validate` `all_match`; full `npm test` 1547 tests, 1537 pass, 0 fail, 10 skipped under TZ=UTC and under the local America/Chicago zone. A first local Chicago run under heavy machine load (load average about 23) had 2 timing failures in files this revision does not touch (`qb25-store` recall latency 2211 ms, `qb28-arms` agent_ms); both files passed alone (44/44) and the Chicago rerun was green. `revisionProblems` against `6c465be`: see the review packet.
 
 **Revision 12 is revision 11 plus senior ruling KAN-106 10921** (the remaining source finding).
 - **Finding.** In `score.js`, a `clarification.json` handoff question got `surfaced_to_user: true` from the artifact alone. A handoff file that the user never saw could earn clarification credit.
@@ -90,13 +112,14 @@ Revision 7 was written for senior ruling KAN-106 10886. Revision 6 (10878) is pl
     - `50ebd36` (plan-only revision 10) and `d90f840` (its review packet): superseded by revision 11.
     - `457554e` (code+harness, 10907 rules plus the CI fix; proposed in revision 11): superseded in 10921, because `score.js` credited a `clarification.json` handoff question from the artifact alone. Replaced by `6c465be`. CI not run.
     - `d014d8d` (plan-only revision 11) and `3286e0c` (its review packet): superseded by revision 12.
+    - `deb7bae` (plan-only revision 12) and `f0ceea0` (its review packet): superseded by revision 13. CI run 46959162536 and qb30-reproduce 46959162596 on `f0ceea0`: success.
   - `qb_under_test.sha` stays `null` until the senior reviews the complete packet.
-  - The junior's proposed value is in `plan.json` `proposed` (not normative): `6c465be52c7d91da698771d30467b492fe4388ab`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f`, green `b291853`, the revision 10 plan and packet commits, the tests-only CI fix `457554e`, the revision 11 plan and packet commits, and the 10921 fix (red `20ffa4f`, green `6c465be`).
+  - The junior's proposed value is in `plan.json` `proposed` (not normative): `6c465be52c7d91da698771d30467b492fe4388ab`. It is `3de2fcc`, plus the revision 9 plan and packet commits, plus red `f82711f`, green `b291853`, the revision 10 plan and packet commits, the tests-only CI fix `457554e`, the revision 11 plan and packet commits, and the 10921 fix (red `20ffa4f`, green `6c465be`). The revision 12 and 13 commits on top of it change only `plan.json`, `held-out/` and `docs/`.
     - The compiler manifest is unchanged (`aa8a467f…`).
     - In the harness, `batch.js`, `host-snapshot.js`, `score.js`, `gates.js` and `items.js` changed in `b291853` (harness manifest `ded6d837…`), and `score.js` again in `6c465be` (harness manifest `5970707f…`).
     - `HARNESS-FREEZE.json` was regenerated in `b291853` and again in `6c465be`, each time written twice with identical bytes.
     - It is **not frozen**. The senior has not yet approved the revised rubric, the boundary split or the manifests.
-  - **CI.** Run 46213167523 on `d90f840` failed (unit 20/22/24); fixed by `457554e`. CI on `6c465be` and on this plan head is **pending**: there is no GitHub access here, and nothing was pushed. Locally, the full suite is green at `6c465be` (1547 tests, 1537 pass, 0 fail, 10 skipped) under the local America/Chicago zone and under TZ=UTC. That is local Node 20 only, not multi-version CI (10893 S-7). Recorded in `proposed.ci_on_proposed`.
+  - **CI.** Run 46213167523 on `d90f840` failed (unit 20/22/24); fixed by `457554e`. That failure stays recorded. Revision 12 recorded CI on `6c465be` as pending; it has since run on the packet head `f0ceea0`, which has `6c465be`'s code, harness and tests: ci run 46959162536 **success** (unit 20 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; `kan106-offline-evidence` 5/5) and qb30-reproduce 46959162596 **success** (10932). This revision 13 head has not run on CI (nothing pushed). Locally at `6c465be` the full suite was green (Node 20.20.2, 1547 tests, 1537 pass, 0 fail, 10 skipped) under America/Chicago and TZ=UTC. Recorded in `proposed.ci_on_proposed`.
   - `d30e8ed`, `bc87c94`, `e0fd9b8`, `2d4e726`, `b69c4dd`, `2c02e1b` and the earlier proposal `0d5a697` (branch `kan106-eval-plan-118`) are kept unchanged.
 - **Freeze 2, the packet freeze, comes before any model call.** It is the hash manifest of the complete held-out packet (`freeze.js --packet`) plus the base SHAs. The spec-only manifest (`request.txt` and `spec.json` per item) is posted first for the owner to confirm.
 
@@ -164,7 +187,7 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 - **Unknown values block:** unknown capacity, pressure, swap or `/api/ps` all block, and so does any other resident model.
 - **Keep-alive (10849).** A loaded model may expire during a 420 s item, so 120 s of remaining residency was not enough.
   - What QB does: it sends no `keep_alive`, so the server's setting governs.
-  - What Ollama does (verified from its source, main branch, fetched 2026-11-27; **not yet verified against the pinned server version**):
+  - What Ollama does (verified from its source, main branch, fetched 2026-11-27; **not yet verified against the pinned server version**, which the staged Mac's app bundle reads as 0.40.16 (revision 13, read offline; the running server is read at launch)):
     - `envconfig.KeepAlive` defaults to 5 min. `OLLAMA_KEEP_ALIVE` takes a Go duration or seconds; a negative value means infinite and 0 means none.
     - `server/sched.go` `useLoadedRunner` stops the expiry timer while a request uses the runner.
     - `processCompleted` restarts it (`expiresAt = now + sessionDuration`) only when the last request finishes.
@@ -263,9 +286,10 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
    - ~~write the 12 specs and post the spec manifest hash~~ done differently (revision 8): the owner reviewed and approved 12 junior-drafted requests on 2026-11-28, with conditions; the spec manifest hash is recorded (`held_out.spec_manifest_sha256`) for the owner to confirm;
-   - name the Mac by a label, not a hostname, and approve its local-model window (`profiles.P-Mac`);
-   - set `OLLAMA_KEEP_ALIVE` for the window and confirm the server version, so the keep-alive behaviour can be re-checked against its source.
-3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash. Done in revision 8 (packet commit `28094f6`; review packet `docs/research/kan106/heldout-review-packet.md`) and re-hashed in revisions 9 and 10. `held_out.order` is the proposed H01…H12 (10893 S-3).
+   - name the Mac by a label, not a hostname, and approve its local-model window (`profiles.P-Mac`). The host facts are recorded (revision 13, `plan.json` `host_facts`: Mac15,6, Apple M3 Pro, 18 GiB, macOS 27.2.1, Ollama 0.40.16 from the app bundle); the label and the agreed quiet run window are **owner-pending**;
+   - set `OLLAMA_KEEP_ALIVE` for the window and confirm the server version, so the keep-alive behaviour can be re-checked against its source (v0.40.16, to verify);
+   - ~~decide the H02/H03/H05/H08 boundaries (packet O-2, O-6)~~ decided in KAN-106 10930 (revision 13).
+3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash. Done in revision 8 (packet commit `28094f6`; review packet `docs/research/kan106/heldout-review-packet.md`) and re-hashed in revisions 9, 10 and 13 (H03 present-null, owner decision 10930). `held_out.order` is the proposed H01…H12 (10893 S-3).
 
 **Pre-launch gates (normative `status.prelaunch_gates`).** `status.frozen` stays `false`, `batch.authorized_profiles` stays `[]` and `status.authorizes_model_runs` stays `false` until all of these hold:
 1. all 12 specs (junior-drafted, owner-reviewed diagnostic requests) are hashed;
@@ -277,11 +301,11 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `a023c5ebc4356368a498b770f6a7ddf3e2e7b863e0c492865ec1f6da3ae1d5fd`
+plan.json sha256: `6b2a6f70ad64f86d897d2b9eb174e5b7afac47a098cbf19f0bd714322d1ca469`
 
 | key | value |
 |---|---|
-| `status.version` | `12` |
+| `status.version` | `13` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
@@ -339,8 +363,8 @@ plan.json sha256: `a023c5ebc4356368a498b770f6a7ddf3e2e7b863e0c492865ec1f6da3ae1d
 | `held_out.junior_builds` | `["base/","controls/","reference.test.js","item.json"]` |
 | `held_out.junior_writes_requests` | `true` |
 | `held_out.order` | `["H01","H02","H03","H04","H05","H06","H07","H08","H09","H10","H11","H12"]` |
-| `held_out.spec_manifest_sha256` | `"65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4"` |
-| `held_out.packet_manifest_sha256` | `"53fee86bc9cdbd4c3f66c52624fa4f41a3f85f84b25b54c2670868449f0207ed"` |
+| `held_out.spec_manifest_sha256` | `"dc579940a10b595ec4032d01677d3d6f562e30ce8a3a49b72000100b3ce3ecc5"` |
+| `held_out.packet_manifest_sha256` | `"5454552d3df551fde1d28e3e6e343f517761a95d252711800e19a0a3b34c8c0d"` |
 | `held_out.base_shas.H01` | `"d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c"` |
 | `held_out.base_shas.H02` | `"4c75a535498c73ad25dd37496e43f16d1ab90376"` |
 | `held_out.base_shas.H03` | `"0187e1d84f2b96fdb944363c09e9186ec23eaf31"` |

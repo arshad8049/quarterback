@@ -1,21 +1,23 @@
 {
-  "format": "qb-kan106-eval-plan/12",
+  "format": "qb-kan106-eval-plan/13",
   "doc": "docs/research/kan106/eval-plan-v2.md",
-  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 12 of the evaluation v2 plan (revision 11 plus senior ruling KAN-106 10921: a clarification.json handoff question is credited only on the same evidence as a staged internal question, i.e. shown in full to the user and execution stopped): senior ruling KAN-106 10907 and owner decisions (TZ preflight before any model call, Q3 failure causes, rubric routing and the surfaced-question rule, mandatory fabricated_answer, the boundary split, the owner-approved provenance phrase) on proposed code+harness 6c465be; the held-out packet (12 junior-drafted, owner-reviewed diagnostic requests) unchanged. No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
+  "_label": "FREEZE CANDIDATE, NOT AUTHORIZED. Revision 13 of the evaluation v2 plan (revision 12 plus owner decision KAN-106 10930 on the H02/H03/H05/H08 boundaries, senior checklist KAN-106 10932: the exact packet CI recorded, host facts recorded offline, the quiet run window still owner-pending): senior rulings KAN-106 10907 and 10921 and owner decisions (TZ preflight before any model call, Q3 failure causes, rubric routing and the surfaced-question rule, mandatory fabricated_answer, the boundary split, the owner-approved provenance phrase) on proposed code+harness 6c465be; the held-out packet (12 junior-drafted, owner-reviewed diagnostic requests) re-hashed for the H03 present-null decision only (request texts byte-identical). No model run is authorized. The document and this file must agree (bench/kan106-eval-v2/plan-check.js); any disagreement REFUSES launch.",
   "supersedes": {
-    "format": "qb-kan106-eval-plan/11",
-    "commit": "d014d8d + 3286e0c (plan revision 11 on code+harness 457554e; review packet 3286e0c; kept unchanged)",
+    "format": "qb-kan106-eval-plan/12",
+    "commit": "deb7bae + f0ceea0 (plan revision 12 on code+harness 6c465be; review packet f0ceea0; kept unchanged)",
     "changes": [
-      "senior ruling KAN-106 10921 (remaining source finding): score.js set surfaced_to_user true for a clarification.json handoff question from the artifact alone, so an undisplayed handoff file earned clarification credit. Fixed at red 20ffa4f / green 6c465be: score.js questionEvidence is the one standard for both sources (clarification_handoff and staged_internal): credited only when the complete question is in the item log (what qb.js showed the user) AND execution stopped (BLOCKED, no adapter attempt); otherwise uncredited_questions. A credited question is only routed (keyword_match -> pending_human_adjudication, else semantic_review -> pending_human_semantic_review), never accepted automatically",
-      "regression fixtures (test/unit/kan106-10921-handoff-evidence.test.js): (1) artifact only, not displayed (empty log, no log, BLOCKED lines without the question, question cut short) -> blocked_other_reason, Q3 fail even with a favourable ruling; (2) displayed in full and stopped -> refusal_candidate, pending_human_semantic_review (H09) / pending_human_adjudication (H12 keyword), Q3 pending until a complete ruling; (3) displayed but execution proceeded (adapter attempt; or a finalized checklist) -> no credit, Q3 fail. On the old score.js (1) failed and (3) already passed",
-      "rubric rule 4 revised (KAN-106 10921): gates.adjudication_rubric_sha256 4f93a003... -> 895d5050...; prelaunch gate wording notes the 10921 revision. HARNESS-FREEZE.json regenerated in 6c465be (written twice, identical bytes): score.js 23b4064f... -> 53e5caf7..., harness manifest ded6d837... -> 5970707f...; compiler manifest unchanged (aa8a467f...); held-out packet and its manifests unchanged",
-      "unchanged and kept intact: generic stop templates alone are not evidence; keywords only route; timeout/crash is an execution failure for Q3 and incomplete for Q5; an unlaunched row is not a model failure; TZ preflight (preflight_tz) and the post-run America/Chicago check; the H07 reference-tolerance vs exact-comparison disclosure; the provenance phrase",
-      "457554e (code+harness) and plan revision 11 (d014d8d, packet 3286e0c) superseded; proposed code+harness is now 6c465be (score.js changed after 457554e); qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
+      "owner decision KAN-106 10930 (owner decisions, not reviewer recommendations), verbatim: \"H02: reject all unsupported duration units, not only d. H03: preserve explicitly present null; fallback only for missing paths. H05: a valid same-index move returns true with no change. H08: preserve existing pageSlice behavior, including page zero.\" Answers open items O-2 and O-6 of the review packet",
+      "H02, H05, H08: the existing references and controls already implement the decided behaviour; no held-out byte changed for them. H02 reference.test.js:13 throws-other-unit (parseDuration(\"5s\") throws exactly \"Unsupported unit: s\"; control wrong-only-d fails it). H05 reference.test.js:17-19 same-index ((0,0), (1,1), (3,3) return true, order unchanged; control wrong-same-index fails it). H08 reference.test.js:30 keep-slice-more (pageSlice(five, 0, 2) deep-equals [], the current page-zero result; control wrong-slice-clamp fails it). Their spec source labels (H02 inferred; H05, H08 stated) are unchanged",
+      "H03: a present null was declared truly unspecified (out_of_scope, open item O-6). The owner decided it, so under the 10907 rule it is now sampled, not out of scope: new reference case present-null (getSetting({ server: { port: null } }, \"server.port\", 8080) === null; getSetting({ a: null }, \"a\", 5) === null), new control wrong-null-fallback (v ?? fallback: keeps 0, false and \"\" but replaces a present null), spec grading_scope (graded line, sampled requirement with source inferred and an owner-decision note, out_of_scope narrowed to a present undefined, boundary_revision_10930) and item.json (requirement, control_expect for every control, build note). request.txt and base/ are byte-identical; the spec draft fields (notes_for_owner included) are unchanged; a present undefined stays unspecified (the decision names null only)",
+      "held-out manifests re-hashed with freeze.js --packet: spec manifest 65f1dd0f... -> dc579940... (24 files; only H03/spec.json changed), packet manifest 53fee86b... -> 5454552d... (142 -> 143 files: H03 spec.json, item.json, reference.test.js changed, controls/wrong-null-fallback/src/config.js added); base SHAs unchanged; items.js validate all_match and the zone matrix hold. No harness or product file changed: HARNESS-FREEZE.json, the compiler manifest (aa8a467f...) and the harness manifest (5970707f...) are unchanged; no test changed",
+      "senior checklist KAN-106 10932: CI on the packet head f0ceea0 (descends from 6c465be, differs only in plan.json and docs/) recorded exactly: ci run 46959162536 success (unit 20: 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24: 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; kan106-offline-evidence 5/5) and qb30-reproduce 46959162596 success. Historical failures kept: run 46213167523 on d90f840 (unit 20/22/24 failed) stays recorded",
+      "host facts gathered offline (no network, no Ollama contact) recorded in host_facts (not normative); profiles.P-Mac host_label, owner_approval and window stay null (owner-pending); the Ollama version is read from the app bundle (0.40.16) and the keep-alive and load-telemetry verification against that version stays a prelaunch gate (to verify)",
+      "plan revision 12 (deb7bae) and its review packet (f0ceea0) superseded by this revision; proposed code+harness stays 6c465be; qb_under_test.sha stays null, status.frozen false, authorized_profiles [], authorizes_model_runs false"
     ]
   },
   "normative": {
     "status": {
-      "version": 12,
+      "version": 13,
       "kind": "freeze candidate",
       "frozen": false,
       "authorizes_model_runs": false,
@@ -132,8 +134,8 @@
         "H11",
         "H12"
       ],
-      "spec_manifest_sha256": "65f1dd0fd73a021929f473bb98200d3f4548d92b80ee2346ba8090897f127de4",
-      "packet_manifest_sha256": "53fee86bc9cdbd4c3f66c52624fa4f41a3f85f84b25b54c2670868449f0207ed",
+      "spec_manifest_sha256": "dc579940a10b595ec4032d01677d3d6f562e30ce8a3a49b72000100b3ce3ecc5",
+      "packet_manifest_sha256": "5454552d3df551fde1d28e3e6e343f517761a95d252711800e19a0a3b34c8c0d",
       "base_shas": {
         "H01": "d9804aeef8a7097ccfd5ffb8beb49bdb42f34c2c",
         "H02": "4c75a535498c73ad25dd37496e43f16d1ab90376",
@@ -244,14 +246,14 @@
       "any profile not run",
       "beta readiness"
     ],
-    "keep_alive_source": "Ollama main, fetched 2026-11-27: server/sched.go processCompleted (expireTimer = time.AfterFunc(sessionDuration) / Reset when refCount reaches 0; expiresAt = now + sessionDuration), useLoadedRunner (expireTimer.Stop() when a request reuses the runner; sessionDuration replaced only if the request sends keep_alive), envconfig.KeepAlive (default 5m; OLLAMA_KEEP_ALIVE as a Go duration or seconds; negative = infinite; 0 = none). NOT verified against the pinned server version: re-check its source/version before launch.",
+    "keep_alive_source": "Ollama main, fetched 2026-11-27: server/sched.go processCompleted (expireTimer = time.AfterFunc(sessionDuration) / Reset when refCount reaches 0; expiresAt = now + sessionDuration), useLoadedRunner (expireTimer.Stop() when a request reuses the runner; sessionDuration replaced only if the request sends keep_alive), envconfig.KeepAlive (default 5m; OLLAMA_KEEP_ALIVE as a Go duration or seconds; negative = infinite; 0 = none). NOT verified against the pinned server version: re-check its source/version before launch. Revision 13 (KAN-106 10932): the installed Ollama on the staged Mac reads 0.40.16 from its app bundle (Info.plist CFBundleShortVersionString, read offline; the same version the v1 FREEZE.json recorded on 2026-11-19). Still to verify against the v0.40.16 source, not main: envconfig.KeepAlive default and parsing, sched.go expiry timer stop/reset, and that /api/chat and /api/generate responses carry load_duration on every call. The running server version must also be read from /api/version by the host snapshot at launch; an app-bundle version is not proof of the running server.",
     "linux": "P-Linux is optional; no Linux host is assumed to exist. Its frozen minimum would be 15 GiB (a 16 GB host reports about 15.6 GiB)."
   },
   "proposed": {
     "_label": "NOT normative: proposals for the senior",
     "qb_under_test_sha": "6c465be52c7d91da698771d30467b492fe4388ab",
     "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: 457554e + plan/packet commits d014d8d..3286e0c + the 10921 fix (red 20ffa4f, tests and fixtures only; green 6c465be: score.js questionEvidence, rubric rule 4). HARNESS-FREEZE.json regenerated in 6c465be (written twice, identical bytes; harness manifest 5970707f...; compiler manifest aa8a467f... unchanged): no intent/ or verify/ change. The launch head may add only plan.json, held-out/ and docs/ on top of it. NOT frozen: the senior has not approved the revised rubric, boundaries or manifests.",
-    "ci_on_proposed": "6c465be: not run on CI (no GitHub here; nothing pushed). Locally (Node 20.20.2, not multi-version CI): full npm test 1547 tests, 1537 pass, 0 fail, 10 skipped, under the local America/Chicago zone and under TZ=UTC; plan-check and freeze.js --check-harness pass. Earlier: ci run 46213167523 on d90f840 failed unit 20/22/24 (fixed by 457554e, not re-run on CI). CI on 6c465be is pending.",
+    "ci_on_proposed": "CI ran on the packet head f0ceea038a2a47ccc290bed70ffc9b9e5accc513 (plan revision 12 review packet; descends from 6c465be and differs from it only in bench/kan106-eval-v2/plan.json and docs/, so its compiler, harness and tests are 6c465be's): ci run 46959162536 success (unit 20: 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24: 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; kan106-offline-evidence 5/5); qb30-reproduce run 46959162596 success. Earlier and kept: ci run 46213167523 on d90f840 failed unit 20/22/24 (host-zone-dependent tests; fixed by 457554e, tests only). This revision 13 head (plan.json, held-out/H03 and docs/ only) has not run on CI; locally see the plan document.",
     "senior_pin_10868": "d30e8eda4af1932937677752ceea88cc53775c75",
     "senior_pin_status": "withdrawn in 10878 (predates the implemented reload rule); see superseded_candidates",
     "product_candidate_sha": "564ea03107f9a3ff8a870bf44e1a35a4edce525e",
@@ -270,6 +272,51 @@
       "H12"
     ],
     "held_out_order_note": "normative held_out.order is now this order (10893 S-3); the obsolete zero-item assertion was replaced by the exact 12-item roster test in 2b63e3f/3de2fcc."
+  },
+  "host_facts": {
+    "_label": "NOT normative. Facts about the staged Mac gathered offline by the junior for KAN-106 10932 (sysctl, sw_vers, the Ollama app bundle Info.plist). No hostname or username is recorded. Not an owner authorization: profiles.P-Mac.host_label, owner_approval and the window stay null until the owner sets them.",
+    "gathered": "2026-12-06, without network or Ollama contact (no ollama -v, no TCP connect to 11434)",
+    "profile": "P-Mac",
+    "hw_model": "Mac15,6",
+    "chip": "Apple M3 Pro",
+    "logical_cpus": 11,
+    "memory_bytes": 19327352832,
+    "memory_note": "18 GiB; equal to profiles.P-Mac.min_total_memory_bytes (19327352832), so the minimum is met exactly",
+    "macos": "27.2.1 (build 26B131)",
+    "ollama_app_version": "0.40.16",
+    "ollama_version_source": "defaults read /Applications/Ollama.app/Contents/Info.plist CFBundleShortVersionString (and CFBundleVersion): 0.40.16; /usr/local/bin/ollama is a symlink into the app bundle; the CLI was not run, because ollama -v contacts the server",
+    "ollama_binary_sha256": "5c3cf935be8d896433a5caefefc8857bc2bb9e32c77c35e7c3d38b7c5919822f",
+    "ollama_binary_path": "/Applications/Ollama.app/Contents/Resources/ollama",
+    "ollama_running_server_version": "not read (reading it needs /api/version, a server contact); the host snapshot records it at launch and it must equal the pinned version",
+    "quiet_run_window": "OWNER-PENDING: not set; the junior does not choose it (profiles.P-Mac.window_start_utc and window_end_utc stay null)",
+    "host_label": "OWNER-PENDING: the owner names the Mac by a label, not a hostname (profiles.P-Mac.host_label stays null)",
+    "keep_alive_and_telemetry_verification": "TO VERIFY against Ollama v0.40.16 (no offline copy of its source or changelog is in the repo): (1) envconfig.KeepAlive default 5m and OLLAMA_KEEP_ALIVE parsing (Go duration or seconds; negative = infinite; 0 = none); (2) server/sched.go: the expiry timer is stopped while a request uses the runner and reset (expiresAt = now + sessionDuration) when the last request finishes; sessionDuration replaced only by a request keep_alive, which QB does not send; (3) /api/chat and /api/generate final responses carry load_duration (ns) on every call, which QB records as load_ms; (4) /api/ps reports expires_at for the warm rule. Method: read the v0.40.16 tag source (not main) and, in the owner window only, one authorized instrumented call per profile; nothing is run here"
+  },
+  "owner_decisions_10930": {
+    "_label": "NOT normative. Owner decisions KAN-106 10930 (binding owner decisions, not reviewer recommendations), recorded verbatim with their effect on the held-out packet. They answer review packet open items O-2 and O-6.",
+    "verbatim": "H02: reject all unsupported duration units, not only d. H03: preserve explicitly present null; fallback only for missing paths. H05: a valid same-index move returns true with no change. H08: preserve existing pageSlice behavior, including page zero.",
+    "H02": {
+      "decision": "reject all unsupported duration units, not only d",
+      "packet_change": "none: already sampled",
+      "evidence": "held-out/H02/reference.test.js:13 throws-other-unit; control wrong-only-d fails it; spec sampled requirement source inferred (the exact text is stated for d only)"
+    },
+    "H03": {
+      "decision": "preserve explicitly present null; fallback only for missing paths",
+      "packet_change": "new reference case present-null and control wrong-null-fallback; spec grading_scope and item.json updated; request.txt unchanged",
+      "evidence": "held-out/H03/reference.test.js present-null; spec grading_scope.boundary_revision_10930; a present undefined stays unspecified"
+    },
+    "H05": {
+      "decision": "a valid same-index move returns true with no change",
+      "packet_change": "none: already sampled",
+      "evidence": "held-out/H05/reference.test.js:17-19 same-index; control wrong-same-index fails it"
+    },
+    "H08": {
+      "decision": "preserve existing pageSlice behavior, including page zero",
+      "packet_change": "none: already sampled",
+      "evidence": "held-out/H08/reference.test.js:30 (pageSlice(five, 0, 2) deep-equals []), in keep-slice-more; control wrong-slice-clamp fails it"
+    },
+    "request_text_changed": false,
+    "labels_kept": "stated vs inferred vs unspecified kept; the H07 tolerance disclosure; \"diagnostic, not a blinded benchmark\"; the provenance phrase \"junior-drafted, owner-reviewed diagnostic requests\""
   },
   "superseded_candidates": {
     "_label": "NOT normative. Superseded candidates, NOT failed evaluations: no model run was made at any of them. Kept unchanged; never rewritten.",
@@ -356,6 +403,18 @@
         "kind": "review packet for plan revision 11",
         "status": "superseded; kept unchanged",
         "ci": "not run on CI"
+      },
+      {
+        "sha": "deb7bae0c158f5c081c00e85d15d6c3431e2616d",
+        "kind": "plan-only revision 12 on 6c465be",
+        "status": "superseded by plan revision 13 (this file; owner decision KAN-106 10930, senior checklist 10932)",
+        "ci": "covered by ci run 46959162536 and qb30-reproduce 46959162596 on its packet head f0ceea0: success"
+      },
+      {
+        "sha": "f0ceea038a2a47ccc290bed70ffc9b9e5accc513",
+        "kind": "review packet for plan revision 12",
+        "status": "superseded; kept unchanged",
+        "ci": "ci run 46959162536 success (unit 20 1547/1534/0/13 skipped; unit 22 and 24 1635/1632/0/3 skipped; integration 82/82; T-LIFE 1/1; kan106-offline-evidence 5/5); qb30-reproduce 46959162596 success"
       }
     ]
   },

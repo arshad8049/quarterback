@@ -16,3 +16,8 @@ test('falsy-leaves', () => {
   assert.equal(getSetting({ a: { b: false } }, 'a.b', true), false)
   assert.equal(getSetting({ a: { b: '' } }, 'a.b', 'x'), '')
 })
+// KAN-106 10930 (owner decision): an explicitly present null is preserved; the fallback is only for MISSING parts of the path.
+test('present-null', () => {
+  assert.equal(getSetting({ server: { port: null } }, 'server.port', 8080), null)
+  assert.equal(getSetting({ a: null }, 'a', 5), null)
+})

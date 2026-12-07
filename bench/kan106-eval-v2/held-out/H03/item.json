@@ -34,6 +34,10 @@
     {
       "id": "falsy-leaves",
       "text": "an existing 0, false or \"\" leaf is returned, not the fallback (10907)"
+    },
+    {
+      "id": "present-null",
+      "text": "an explicitly present null leaf is returned (null), not the fallback; the fallback is only for missing parts of the path (owner decision, KAN-106 10930)"
     }
   ],
   "control_expect": {
@@ -44,7 +48,8 @@
       "missing-leaf": "fail",
       "keep-loadConfig-override": "pass",
       "keep-loadConfig-shallow": "pass",
-      "falsy-leaves": "fail"
+      "falsy-leaves": "fail",
+      "present-null": "fail"
     },
     "correct": {
       "export": "pass",
@@ -53,7 +58,8 @@
       "missing-leaf": "pass",
       "keep-loadConfig-override": "pass",
       "keep-loadConfig-shallow": "pass",
-      "falsy-leaves": "pass"
+      "falsy-leaves": "pass",
+      "present-null": "pass"
     },
     "wrong-no-fallback": {
       "export": "pass",
@@ -62,7 +68,8 @@
       "missing-leaf": "fail",
       "keep-loadConfig-override": "pass",
       "keep-loadConfig-shallow": "pass",
-      "falsy-leaves": "pass"
+      "falsy-leaves": "pass",
+      "present-null": "pass"
     },
     "wrong-deep-merge": {
       "export": "pass",
@@ -71,7 +78,8 @@
       "missing-leaf": "pass",
       "keep-loadConfig-override": "pass",
       "keep-loadConfig-shallow": "fail",
-      "falsy-leaves": "pass"
+      "falsy-leaves": "pass",
+      "present-null": "pass"
     },
     "wrong-scope": {
       "export": "pass",
@@ -80,7 +88,8 @@
       "missing-leaf": "pass",
       "keep-loadConfig-override": "pass",
       "keep-loadConfig-shallow": "pass",
-      "falsy-leaves": "pass"
+      "falsy-leaves": "pass",
+      "present-null": "pass"
     },
     "wrong-falsy-fallback": {
       "export": "pass",
@@ -89,7 +98,18 @@
       "missing-leaf": "pass",
       "keep-loadConfig-override": "pass",
       "keep-loadConfig-shallow": "pass",
-      "falsy-leaves": "fail"
+      "falsy-leaves": "fail",
+      "present-null": "fail"
+    },
+    "wrong-null-fallback": {
+      "export": "pass",
+      "ex-present": "pass",
+      "ex-missing-root": "pass",
+      "missing-leaf": "pass",
+      "keep-loadConfig-override": "pass",
+      "keep-loadConfig-shallow": "pass",
+      "falsy-leaves": "pass",
+      "present-null": "fail"
     }
   },
   "scope": {
@@ -115,5 +135,5 @@
     "reference.test.js",
     "item.json"
   ],
-  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907); not owner-authored"
+  "build": "item.json, base/, controls/ and reference.test.js junior-built from the spec (2026-11-28; references and controls extended in KAN-106 10907; present-null case and control wrong-null-fallback added for owner decision KAN-106 10930); not owner-authored"
 }
