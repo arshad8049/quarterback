@@ -87,11 +87,12 @@ describe('10933 checkGrounding: duplicate module paths in a carried grounding ar
         const p = pair(repo.dir);
         const c0 = contractFromObject(RAW(), FMT); c0.api_grounding = withModules(p.real, mods(p));
         const c = approve(c0, { via: 'test' });
-        const before = clone(c);
+        const before = JSON.stringify(c);
         const r = checkGrounding(c, repo.dir);
         assert.equal(r.ok, false);
         assert.match(r.reason, DUP);
-        assert.deepEqual(c, before, 'the stored contract is not modified');
+        assert.equal(JSON.stringify(c), before, 'the stored contract is not modified');
+        assert.equal(approvalState(c).approved, true, 'its approval is left as recorded (refused, not voided or re-approved)');
       } finally { repo.cleanup(); }
     });
   }

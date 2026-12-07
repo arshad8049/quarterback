@@ -20,7 +20,7 @@ const { preservationErrors } = require('../verify/preservation');
 const { validateTraceability, validateDefaults } = require('./requirements');
 const { clarificationErrors } = require('./dsa');
 const { exampleErrors } = require('./request-examples');
-const { groundingIdentity } = require('./api-grounding');
+const { groundingIdentity, groundingShapeErrors } = require('./api-grounding');
 
 function contractState(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { state: 'invalid', errors: ['contract is not an object'] };
@@ -47,6 +47,8 @@ function contractState(c) {
       if (!ac || typeof ac.criterion !== 'string' || !ac.criterion.trim()) errors.push(`criterion ${id || i + 1} has no text`);
     }
   }
+  // KAN-107 10933: QB's grounding (when present) has one entry per module path, so every reader sees the same fact
+  if (c.api_grounding !== undefined) errors.push(...groundingShapeErrors(c.api_grounding));
   // QB-09: the scope and constraint policy must be well-formed (they are enforced, not advisory text).
   if (!errors.length) errors.push(...policyErrors(c), ...testPolicyErrors(c), ...preservationErrors(c));
   // QB-17 re-review 2: a recorded clarification's parameterized choice carries a valid value.

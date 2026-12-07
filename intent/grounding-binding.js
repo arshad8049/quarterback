@@ -28,8 +28,14 @@
  * the run's own candidate edits are the resulting patch, never "pre-run drift" (test/unit/kan107-10867.test.js).
  * Only the bound identity (api-grounding.js groundingIdentity) is compared. Excerpt ranges and default.ctor_stores
  * are provenance (not authenticated by approval): they decide nothing, so they are neither bound nor compared.
+ *
+ * KAN-107 10933: a carried grounding is shape-checked BEFORE it is compared (api-grounding.js groundingShapeErrors).
+ * Two entries for one module path are refused, in either order and even when identical: a path-keyed comparison
+ * would see one of them and a reader another (the comparison took the last, target selection the first). A malformed
+ * claim in a --contract-file is refused too, although QB would otherwise replace it with its own recomputation. It is
+ * never deduplicated, repaired or re-approved.
  */
-const { groundApi, contractGrounding, groundingIdentity } = require('./api-grounding');
+const { groundApi, contractGrounding, groundingIdentity, groundingShapeErrors } = require('./api-grounding');
 
 /**
  * KAN-107 10867 (2): the way out of a stale or edited grounding, in every agent mode (--agent manual included): the
@@ -46,6 +52,8 @@ const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]`
 
 /** The module paths whose identity differs between two groundings (missing or extra modules included). */
 function groundingDiff(a, b) {
+  // 10933: never key a malformed grounding by path (duplicates would collapse to one entry, last wins)
+  if (groundingShapeErrors(a).length || groundingShapeErrors(b).length) return ['(malformed api_grounding)'];
   const ia = groundingIdentity(a); const ib = groundingIdentity(b);
   const mods = (g) => new Map((g && Array.isArray(g.modules) ? g.modules : []).map((m) => [String(m && m.path), canon(m)]));
   if (!ia || !ib || !Array.isArray(ia.modules) || !Array.isArray(ib.modules)) return canon(ia) === canon(ib) ? [] : ['(the whole grounding)'];
@@ -67,6 +75,11 @@ function checkGrounding(contract, repoPath, { claimed } = {}) {
   const recomputed = contractGrounding(groundApi(repoPath, request));
   const carried = claimed !== undefined ? claimed : contract.api_grounding;
   if (carried !== undefined) {
+    const malformed = groundingShapeErrors(carried);
+    if (malformed.length) {
+      return { ok: false, changed: malformed, recomputed,
+        reason: `the ${claimed !== undefined ? 'contract file' : 'contract'}'s ${malformed.join('; ')}. ${REAPPROVE}` };
+    }
     const changed = groundingDiff(carried, recomputed);
     if (changed.length) {
       return { ok: false, changed, recomputed,

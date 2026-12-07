@@ -514,5 +514,30 @@ function groundingIdentity(g) {
     default: pick(m && m.default, ['kind', 'name', 'form', 'methods', 'accessors', 'statics', 'ctor_args']) })) };
 }
 
-module.exports = { groundApi, groundingIdentity, groundSource: (rel, text, names = []) => withForm(groundSource(rel, text, names)), groundingExcerpt, apiGroundingErrors, apiSummary, contractGrounding,
+/**
+ * KAN-107 10933: the shape a carried api_grounding must have before anything compares or reads it. One entry per
+ * module path: the comparison (grounding-binding.js) and the readers (request-examples.js resolveTarget,
+ * apiGroundingErrors) must see one unambiguous fact per module, so two entries for one path are refused, in any
+ * order and even when byte-identical. QB never chooses between them, merges or deduplicates them. null means "no
+ * grounding" (as absent). Returns error strings (empty when well-formed).
+ */
+function groundingShapeErrors(g) {
+  if (g === null || g === undefined) return [];
+  const bad = (what) => [`api_grounding is malformed: ${what}`];
+  if (typeof g !== 'object' || Array.isArray(g)) return bad('it is not an object');
+  if (!Array.isArray(g.modules)) return bad('modules is not a list');
+  const errors = []; const count = new Map();
+  for (const [i, m] of g.modules.entries()) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) { errors.push(...bad(`module ${i + 1} is not an object`)); continue; }
+    if (typeof m.path !== 'string' || !m.path.trim()) { errors.push(...bad(`module ${i + 1} has no path`)); continue; }
+    const key = m.path.replace(/^(\.\/)+/, '');
+    count.set(key, (count.get(key) || 0) + 1);
+  }
+  for (const [p, n] of count) {
+    if (n > 1) errors.push(...bad(`module path ${p} appears ${n} times (each module must appear once; QB does not choose between the entries, merge or deduplicate them, even when they are identical)`));
+  }
+  return errors;
+}
+
+module.exports = { groundApi, groundingIdentity, groundingShapeErrors, groundSource: (rel, text, names = []) => withForm(groundSource(rel, text, names)), groundingExcerpt, apiGroundingErrors, apiSummary, contractGrounding,
   requestModules, requestNames, SCHEMA, MAX_BYTES, EXCERPT_MAX_LINES, EXCERPT_MAX_TOTAL_LINES };
