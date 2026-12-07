@@ -1,4 +1,25 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 13 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 14 (FREEZE CANDIDATE, NOT AUTHORIZED)
+
+**Revision 14 is revision 13 plus the launch-readiness record behind the one final launch packet the senior asked for in KAN-106 10940** ("present one final launch packet referencing these approvals; no repeated semantic/fingerprint review unless those bytes change"). The packet is `docs/research/kan106/launch-packet.md`. This is not a freeze; no model was called and the junior made no Ollama contact.
+- **Approvals recorded, with Jira IDs** (`plan.json` `launch_readiness_14`, not normative):
+  - owner decisions H02/H03/H05/H08: KAN-106 10930 (already in revision 13);
+  - senior, KAN-106 10932: the refusal adjudication rubric accepted; the clarification fix closed;
+  - senior, KAN-106 10940: packet/fingerprint review **passed** for `8eb2589`: packet 143 files `5454552d…`, specs 24 `dc579940…`, compiler 90 `aa8a467f…`, harness 10 `5970707f…`, rubric `895d5050…`, all 12 base commits matched;
+  - senior, KAN-106 10940, Ollama v0.40.16 (`d63b702609c4300a2ca07be2bdb0adb9834725e5`) source facts: keep-alive default 5m, negative = infinite, 0 = none; idle timers reset after requests, and memory pressure can expire a model earlier; `load_duration` is on completed responses only and `omitempty`, so missing = unknown, not zero; `/api/ps` `expires_at` is a snapshot. The reload, load-telemetry and warm/cold rules (§4) are unchanged: they already treat a missing `load_ms` as missing evidence;
+  - owner quiet window, KAN-106 10943, verbatim: "any time you have connection is a quite run window" (P-Mac: any time connected, America/Chicago);
+  - owner host preflight, KAN-106 10944 (owner-run, 2026-12-07 about 01:55 UTC): `/api/version` `{"version":"0.40.16"}`; `/api/ps` `{"models":[]}`; `launchctl getenv OLLAMA_KEEP_ALIVE` empty, so the source default 5m applies (caveat: `launchctl` shows only the launchd environment). Host: Mac15,6, Apple M3 Pro 11 logical CPUs, 18 GiB, macOS 27.2.1 (26B131);
+  - owner host label, KAN-106 10947: "P-Mac / owner M3 Pro 18GB";
+  - Cloudflare Workers Builds failures on branch heads are preview configuration, not code (KAN-107 10942); the owner set production-branch-only builds (KAN-107 10946).
+- **CI, exact head `8eb2589`:** ci run **47727868709 success** (unit 20 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; `kan106-offline-evidence` 5/5); qb30-reproduce run **47727868652 success**. Earlier on `f0ceea0`: 46959162536 / 46959162596. Red run 46213167523 on `d90f840` is kept as history. This revision 14 head has not run on CI.
+- **Normative changes:** `status.version` 13 → 14 and the `profiles.P-Mac.status` text only. No gate, threshold, launch flag, held-out value or manifest changed; the packet, spec, compiler and harness manifests and the rubric are byte-identical to the reviewed `8eb2589`.
+- **Profile fields left `null` on purpose** (`profiles.P-Mac` `host_label`, `owner_approval`, `window_start_utc`, `window_end_utc`):
+  - `owner_approval` is the owner's approval of this host **and its local-model time** (`batch.js`), that is model-run authorization, which is not given yet;
+  - the window fields need finite UTC bounds; "any time connected" sets no bound and no end, and the junior does not choose one;
+  - the committed freeze candidate must refuse with "no owner-named host label" and "no approved time window" (`test/unit/kan106-eval-v2-batch.test.js`, frozen at `6c465be`, which the launch head may not change).
+  - So the owner-approved label and window are recorded in `launch_readiness_14`, and all four fields are set in the authorization revision, together with `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
+- **Keep-alive at the preflight default (5m):** `/api/ps` can never show the 1260 s the warm rule needs, so every item would be admitted under the cold rule (a detected load on call 2 or later is a deviation). Setting `OLLAMA_KEEP_ALIVE=-1` (or ≥ 21m) for the run stays the owner's choice (§4); the rules do not change either way.
+- **Kept intact:** "diagnostic, not a blinded benchmark"; the reviewer-exposed packet; the H07 reference-tolerance vs exact-comparison disclosure; the provenance phrase "junior-drafted, owner-reviewed diagnostic requests"; the code+harness identity `6c465be` kept separate from the packet head identities.
+- **Heads.** Proposed code+harness stays `6c465be`. Plan revision 13 (`94959ae`) and its review packet `8eb2589` are superseded by this revision and the launch packet. `qb_under_test.sha` stays `null`, `status.frozen` `false`, `authorized_profiles` `[]`.
 
 **Revision 13 is revision 12 plus owner decision KAN-106 10930 and senior checklist KAN-106 10932.** It is not a freeze, and no model was called.
 - **Owner decisions (10930), verbatim.** "H02: reject all unsupported duration units, not only d. H03: preserve explicitly present null; fallback only for missing paths. H05: a valid same-index move returns true with no change. H08: preserve existing pageSlice behavior, including page zero." These are **owner decisions**, not reviewer recommendations. They answer review packet open items O-2 and O-6. Recorded in `plan.json` `owner_decisions_10930` (not normative).
@@ -286,8 +307,8 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
    - after the packet freeze, set `status.frozen` and `batch.authorized_profiles: ["P-Mac"]`.
 2. **Owner:**
    - ~~write the 12 specs and post the spec manifest hash~~ done differently (revision 8): the owner reviewed and approved 12 junior-drafted requests on 2026-11-28, with conditions; the spec manifest hash is recorded (`held_out.spec_manifest_sha256`) for the owner to confirm;
-   - name the Mac by a label, not a hostname, and approve its local-model window (`profiles.P-Mac`). The host facts are recorded (revision 13, `plan.json` `host_facts`: Mac15,6, Apple M3 Pro, 18 GiB, macOS 27.2.1, Ollama 0.40.16 from the app bundle); the label and the agreed quiet run window are **owner-pending**;
-   - set `OLLAMA_KEEP_ALIVE` for the window and confirm the server version, so the keep-alive behaviour can be re-checked against its source (v0.40.16, to verify);
+   - ~~name the Mac by a label, not a hostname, and set its quiet window~~ done: label "P-Mac / owner M3 Pro 18GB" (KAN-106 10947), window any time connected, America/Chicago (10943), host preflight (10944); recorded in `plan.json` `launch_readiness_14` (revision 14). Still owner: **authorize model runs on P-Mac** (`profiles.P-Mac.owner_approval`, with the label and window bounds set in the same revision);
+   - set `OLLAMA_KEEP_ALIVE` for the run if wanted (owner choice; at the 10944 preflight it was unset, default 5m); server version confirmed 0.40.16 (10944) and its keep-alive source checked by the senior (10940);
    - ~~decide the H02/H03/H05/H08 boundaries (packet O-2, O-6)~~ decided in KAN-106 10930 (revision 13).
 3. **Junior, after the specs arrive:** build the bases and controls, run `items.js validate` (no QB compiler), and post the packet hash. Done in revision 8 (packet commit `28094f6`; review packet `docs/research/kan106/heldout-review-packet.md`) and re-hashed in revisions 9, 10 and 13 (H03 present-null, owner decision 10930). `held_out.order` is the proposed H01…H12 (10893 S-3).
 
@@ -301,11 +322,11 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `6b2a6f70ad64f86d897d2b9eb174e5b7afac47a098cbf19f0bd714322d1ca469`
+plan.json sha256: `8b2eb7a278b239f5208449eb30b056ba70a870034a9a3b3dd3e93b9f18b00650`
 
 | key | value |
 |---|---|
-| `status.version` | `13` |
+| `status.version` | `14` |
 | `status.kind` | `"freeze candidate"` |
 | `status.frozen` | `false` |
 | `status.authorizes_model_runs` | `false` |
@@ -434,7 +455,7 @@ plan.json sha256: `6b2a6f70ad64f86d897d2b9eb174e5b7afac47a098cbf19f0bd714322d1ca
 | `profiles.P-Mac.owner_approval` | `null` |
 | `profiles.P-Mac.window_start_utc` | `null` |
 | `profiles.P-Mac.window_end_utc` | `null` |
-| `profiles.P-Mac.status` | `"staged first (packet and window still to be authorized)"` |
+| `profiles.P-Mac.status` | `"staged first; packet senior-reviewed (KAN-106 10940); owner host label (10947), quiet window (10943) and host preflight (10944) recorded in launch_readiness_14; host_label, owner_approval and window_*_utc set only at authorization; not authorized"` |
 | `profiles.P-Linux.platform` | `"linux"` |
 | `profiles.P-Linux.arch` | `"x64"` |
 | `profiles.P-Linux.min_total_memory_bytes` | `16106127360` |
