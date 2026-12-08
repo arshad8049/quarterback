@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# scripts/candidate-onboarding-rehearsal.sh — model-free onboarding rehearsal on the SAME candidate checkout
-# (KAN-44 10955 C4), for .github/workflows/candidate-qualification.yml.
+# scripts/candidate-onboarding-rehearsal.sh — a dry-run ROUTE rehearsal on the SAME candidate checkout
+# (KAN-44 10955 C4; scope per KAN-44 10969 E4), for .github/workflows/candidate-qualification.yml.
+#
+# Scope (written to <outdir>/scope.txt and repeated in the qualification report): this validates only that the
+# scripted dry-run route and the inspect commands work. It is NOT fresh-user onboarding (same checkout, scripted
+# input, no new machine or user), NOT real auth (no sign-in, no credentials), NOT model quality (no model is called),
+# and NOT private-beta qualification.
 #
 #   candidate-onboarding-rehearsal.sh <candidate-root> <outdir>
 #
-# The docs/onboarding.md flow (QB-31 walkthrough steps 6, 10 and 11's inspection) with a dummy agent and no model:
+# The scripted part of the docs/onboarding.md flow (QB-31 walkthrough steps 6, 10 and 11's inspection) with the
+# dry-run agent and no model:
 #   1. the demo repository of scripts/qb31-walkthrough.sh step 6 (one commit, node:test placeholder)
 #   2. qb doctor --agent dry-run --repo qb-demo --json: repository ✓ and test-runner ✓ node-test (the agent-auth,
 #      memory and live-restore checks do not apply to dry-run; the model check is expected to fail: no model server)
@@ -28,6 +34,9 @@ export QB_RUNS_DIR="$WORK/runs" QB_MEMORY_DIR="$WORK/memory" QB_TEST_FETCH_LOG="
 export QB_OLLAMA_URL="http://127.0.0.1:9/never-called"
 : > "$QB_TEST_FETCH_LOG"
 fail=0
+cat > "$OUT/scope.txt" <<'SCOPE'
+This dry-run rehearsal validates only the scripted route (demo repository, qb doctor --agent dry-run, a dry run with the reviewed contract) and the inspect commands (qb runs, qb show, qb replay). It is NOT fresh-user onboarding, NOT real auth (no sign-in, no credentials), NOT model quality, and NOT private-beta qualification.
+SCOPE
 step() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$STEPS"; echo "onboarding: $1: $2 ($3)"; [ "$2" = PASS ] || fail=1; }
 qb() { env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u OPENAI_API_KEY node --require "$PRELOAD" "$CAND/qb.js" "$@"; }
 
