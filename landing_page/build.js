@@ -25,7 +25,7 @@ const PAGES = [
     file: 'developers.html',
     path: '/developers',
     title: 'Quarterback for developers: check AI-written code against requirements you approve',
-    description: 'Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Supported setup, a real run, dated progress and evidence with its limits.',
+    description: 'Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.',
     sections: ['nav', 'hero', 'example', 'steps', 'supported', 'progress', 'evidence', 'beta-cta', 'footer'],
     shell: `style="width: 100%; background: #0D100F; color: #F4F1EA; font-family: 'IBM Plex Sans', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased;"`,
     preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2'],
@@ -84,7 +84,7 @@ function build(page) {
     "description": "${d}",
     "url": "${url}",
     "applicationCategory": "DeveloperApplication",
-    "operatingSystem": "Linux",
+    "operatingSystem": "Ubuntu 24.04",
     "author": { "@type": "Organization", "name": "Velora", "url": "https://velorallc.netlify.app/" }
   }
   </script>
