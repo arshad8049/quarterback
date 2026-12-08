@@ -17,10 +17,10 @@
   },
   "normative": {
     "status": {
-      "version": 14,
-      "kind": "freeze candidate",
-      "frozen": false,
-      "authorizes_model_runs": false,
+      "version": 15,
+      "kind": "frozen; one 12-item P-Mac batch authorized",
+      "frozen": true,
+      "authorizes_model_runs": true,
       "prelaunch_gates": [
         "all 12 specs (junior-drafted, owner-reviewed diagnostic requests) hashed (held_out.spec_manifest_sha256)",
         "senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)",
@@ -47,7 +47,7 @@
       "meaning": "the product source the evaluation is about; the plan branch merges it and adds only the harness, the plan and docs"
     },
     "qb_under_test": {
-      "sha": null,
+      "sha": "ffa3cac5a98f655e84821d256e5f4db8ab2e7c56",
       "sha_means": "the code+harness revision on kan106-eval-plan-main (product candidate merged + v2 harness) that the launch head descends from; NOT product_candidate.sha",
       "branch": "kan106-eval-plan-main",
       "compiler_source_rev": "2150ab6690c4444c7cc5b9ba45e375d00d5e36a3",
@@ -102,7 +102,9 @@
       "staging_order": [
         "P-Mac"
       ],
-      "authorized_profiles": [],
+      "authorized_profiles": [
+        "P-Mac"
+      ],
       "optional_profiles": [
         "P-Linux"
       ]
@@ -216,11 +218,11 @@
         "platform": "darwin",
         "arch": "arm64",
         "min_total_memory_bytes": 19327352832,
-        "host_label": null,
-        "owner_approval": null,
-        "window_start_utc": null,
-        "window_end_utc": null,
-        "status": "staged first; packet senior-reviewed (KAN-106 10940); owner host label (10947), quiet window (10943) and host preflight (10944) recorded in launch_readiness_14; host_label, owner_approval and window_*_utc set only at authorization; not authorized"
+        "host_label": "P-Mac / owner M3 Pro 18GB",
+        "owner_approval": "KAN-106 10959: owner, 2026-12-08 about 15:01 UTC, verbatim \"I approve one 12-item local Qwen diagnostic batch on my Mac\"",
+        "window_start_utc": "2026-12-08T15:01:36Z",
+        "window_end_utc": "2026-12-09T15:01:36Z",
+        "status": "authorized for ONE 12-item local qwen2.5-coder:14b diagnostic batch (owner KAN-106 10959; senior 10952/10953); label approved in 10952; window = 24 h from the owner consent (10953 A2), bounds when an item may start, not run duration"
       },
       "P-Linux": {
         "platform": "linux",
@@ -251,8 +253,8 @@
   },
   "proposed": {
     "_label": "NOT normative: proposals for the senior",
-    "qb_under_test_sha": "6c465be52c7d91da698771d30467b492fe4388ab",
-    "qb_under_test_note": "the code+harness head of this candidate on kan106-eval-plan-main: 457554e + plan/packet commits d014d8d..3286e0c + the 10921 fix (red 20ffa4f, tests and fixtures only; green 6c465be: score.js questionEvidence, rubric rule 4). HARNESS-FREEZE.json regenerated in 6c465be (written twice, identical bytes; harness manifest 5970707f...; compiler manifest aa8a467f... unchanged): no intent/ or verify/ change. The launch head may add only plan.json, held-out/ and docs/ on top of it. NOT frozen: the senior has not approved the revised rubric, boundaries or manifests.",
+    "qb_under_test_sha": "ffa3cac5a98f655e84821d256e5f4db8ab2e7c56",
+    "qb_under_test_note": "KAN-106 10953 A1: ffa3cac (test-only, parent 4fadc89) supersedes 6c465be as the audit pin. Compiler/harness/lib bytes identical to 6c465be (tree hash ddeaae41 over intent/, qb.js, lib/, bench/kan106-eval-v2/ minus plan.json and held-out/; HARNESS-FREEZE.json unchanged).",
     "ci_on_proposed": "CI ran on the packet head f0ceea038a2a47ccc290bed70ffc9b9e5accc513 (plan revision 12 review packet; descends from 6c465be and differs from it only in bench/kan106-eval-v2/plan.json and docs/, so its compiler, harness and tests are 6c465be's): ci run 46959162536 success (unit 20: 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24: 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; kan106-offline-evidence 5/5); qb30-reproduce run 46959162596 success. Earlier and kept: ci run 46213167523 on d90f840 failed unit 20/22/24 (host-zone-dependent tests; fixed by 457554e, tests only). This revision 13 head (plan.json, held-out/H03 and docs/ only) has not run on CI; locally see the plan document. Revision 14: exact-head CI on the senior-reviewed packet head 8eb2589bbc1e07e5ba6ee8c060d7201bf35fd6af (plan revision 13 review packet; descends from 6c465be and differs from it only in plan.json, held-out/H03 and docs/): ci run 47727868709 success (unit 20: 1547 tests, 1534 pass, 0 fail, 13 skipped; unit 22 and unit 24: 1635 tests, 1632 pass, 0 fail, 3 skipped; integration 82/82; T-LIFE 1/1; kan106-offline-evidence 5/5); qb30-reproduce run 47727868652 success. The revision 14 head (plan.json and docs/ only) has not run on CI.",
     "senior_pin_10868": "d30e8eda4af1932937677752ceea88cc53775c75",
     "senior_pin_status": "withdrawn in 10878 (predates the implemented reload rule); see superseded_candidates",
@@ -515,6 +517,53 @@
       "spec_json_provenance_all_12": "junior-drafted (fresh drafting session given only docs/support.md, docs/onboarding.md, docs/intent/grounding.md and the 8+4 mix), owner-reviewed and approved 2026-11-28 with conditions; not independently owner-authored or unseen research tasks. grading_scope, revision_history and verification were added by the junior building the packet; the draft fields above are unchanged.",
       "item_json_provenance_all_12": "junior-drafted, owner-reviewed (2026-11-28, with conditions); item.json, base/, controls/ and reference.test.js junior-built from the spec; not owner-authored",
       "items_js_comment": "junior-drafted, owner-reviewed (KAN-106 10893 S-6, provenance-only comment exception)"
+    }
+  },
+  "authorization_15": {
+    "_label": "NOT normative. Record behind the revision 15 authorization fields. Every entry quotes its Jira ID.",
+    "senior": {
+      "launch_review": "KAN-106 10952",
+      "combined_ruling": "KAN-106 10953 (A1 test-only fix, A2 window, A3 consent, A4 model check, A5 stopping rules, A6 report)"
+    },
+    "audit_pin": {
+      "sha": "ffa3cac5a98f655e84821d256e5f4db8ab2e7c56",
+      "supersedes": "6c465be52c7d91da698771d30467b492fe4388ab",
+      "change": "test/unit/kan106-eval-v2-batch.test.js only (+21/-3): unauthorized-clone refusal fixture plus authorized positive control",
+      "jira": "KAN-106 10957"
+    },
+    "owner_consent": {
+      "reference": "KAN-106 10959",
+      "verbatim": "I approve one 12-item local Qwen diagnostic batch on my Mac",
+      "received_utc": "2026-12-08T15:01:36Z"
+    },
+    "window": {
+      "start_utc": "2026-12-08T15:01:36Z",
+      "end_utc": "2026-12-09T15:01:36Z",
+      "start_chicago": "2026-12-08 09:01:36 CST",
+      "end_chicago": "2026-12-09 09:01:36 CST",
+      "meaning": "no new item may start outside this interval; per-call 240 s, L1 420 s and child 1200 s deadlines unchanged"
+    },
+    "model_installed_check": {
+      "jira": "KAN-106 10958",
+      "tag": "qwen2.5-coder:14b",
+      "digest": "9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+      "matches_frozen": true,
+      "download": "none needed"
+    },
+    "ollama_settings": "defaults kept (owner 10949; senior 10952 item 3): no global keep-alive change",
+    "cold_label": "COLD admission is the conservative budget rule, not proof of an observed physical cold start; the warm rule checks remaining residency (senior 10952 item 3)",
+    "stopping_rules": "KAN-106 10953 A5, applied by the supervising operator; batch.js does not implement every stop automatically",
+    "not_authorized": "no Claude/API calls, paid services, cloud models (the installed deepseek cloud stub is never invoked), other-model workload, warm-up probes, downloads, reruns, replacements or global setting changes",
+    "ci_on_audit_pin": {
+      "sha": "ffa3cac5a98f655e84821d256e5f4db8ab2e7c56",
+      "ci_run": 48087823482,
+      "conclusion": "success",
+      "unit_20": "1548 tests, 1535 pass, 0 fail, 13 skipped",
+      "unit_22": "1636 tests, 1633 pass, 0 fail, 3 skipped",
+      "unit_24": "1636 tests, 1633 pass, 0 fail, 3 skipped",
+      "integration": "82/82 (+ T-LIFE 1/1)",
+      "kan106_offline_evidence": "5/5",
+      "note": "one automatic push run, no rerun; the revision 15 head needs its own exact-head CI"
     }
   }
 }

@@ -1,4 +1,21 @@
-# KAN-106 post-integration L1 evaluation v2: plan revision 14 (FREEZE CANDIDATE, NOT AUTHORIZED)
+# KAN-106 post-integration L1 evaluation v2: plan revision 15 (FROZEN; ONE P-Mac BATCH AUTHORIZED)
+
+**Revision 15 is the authorization revision** asked for in senior reviews KAN-106 10952 and 10953. It changes only `plan.json` and `docs/`. It descends from the new audit pin `ffa3cac`.
+
+- **Audit pin (10953 A1):** `qb_under_test.sha` = `ffa3cac5a98f655e84821d256e5f4db8ab2e7c56`. It supersedes `6c465be`. It is a test-only commit (parent `4fadc89`): the refusal test now builds an explicitly unauthorized clone of the committed plan, and a positive authorized control was added (KAN-106 10957). The compiler, harness and `lib/` bytes are identical to `6c465be`, and `HARNESS-FREEZE.json`, the packet, the specs and the rubric are unchanged.
+- **Owner consent (10953 A3):** KAN-106 10959, verbatim "I approve one 12-item local Qwen diagnostic batch on my Mac". This covers ONE batch of `qwen2.5-coder:14b` on P-Mac. The senior reviews are not cited as owner approval.
+- **Window (10953 A2):** from `2026-12-08T15:01:36Z` to `2026-12-09T15:01:36Z` (2026-12-08 09:01:36 CST to 2026-12-09 09:01:36 CST). The window bounds when an item may start. No new item starts outside it, and the existing per-call, L1 and child deadlines are unchanged.
+- **Model (10953 A4):** the owner ran `/api/tags` (listing only, no inference). `qwen2.5-coder:14b` is installed with digest `9ec8897f…16849`, which fully matches the frozen value. No download was needed (KAN-106 10958).
+- **Ollama defaults kept** (owner 10949; senior 10952 item 3). COLD admission is the conservative budget rule, not proof of an observed physical cold start. The warm rule checks remaining residency.
+- **Stopping rules:** KAN-106 10953 A5, applied by the supervising operator. `batch.js` does not implement every stop automatically. **Reporting:** 10953 A6.
+- **Not authorized:** Claude or API calls, paid services, cloud models, other-model workload, warm-up probes, downloads, reruns, replacements and global setting changes.
+- Record: `plan.json` `authorization_15` (not normative).
+
+---
+
+Earlier revision text follows and is kept as history. Where it says "not frozen", "not authorized" or "`qb_under_test.sha` stays `null`", that described revision 14 and earlier.
+
+# Revision 14 (history): FREEZE CANDIDATE, NOT AUTHORIZED
 
 **Revision 14 is revision 13 plus the launch-readiness record behind the one final launch packet the senior asked for in KAN-106 10940** ("present one final launch packet referencing these approvals; no repeated semantic/fingerprint review unless those bytes change"). The packet is `docs/research/kan106/launch-packet.md`. This is not a freeze; no model was called and the junior made no Ollama contact.
 - **Approvals recorded, with Jira IDs** (`plan.json` `launch_readiness_14`, not normative):
@@ -322,14 +339,14 @@ Before each item there is a read-only snapshot: OS counters plus Ollama `/api/ve
 7. the senior sets `qb_under_test.sha`, `status.frozen` and `batch.authorized_profiles`.
 
 ## Normative values (machine-checked; launch refuses on any disagreement)
-plan.json sha256: `8b2eb7a278b239f5208449eb30b056ba70a870034a9a3b3dd3e93b9f18b00650`
+plan.json sha256: `8aa08539e7e47452b7024324d6d0c3943fc536c978001fb8120e284f05279f4d`
 
 | key | value |
 |---|---|
-| `status.version` | `14` |
-| `status.kind` | `"freeze candidate"` |
-| `status.frozen` | `false` |
-| `status.authorizes_model_runs` | `false` |
+| `status.version` | `15` |
+| `status.kind` | `"frozen; one 12-item P-Mac batch authorized"` |
+| `status.frozen` | `true` |
+| `status.authorizes_model_runs` | `true` |
 | `status.prelaunch_gates` | `["all 12 specs (junior-drafted, owner-reviewed diagnostic requests) hashed (held_out.spec_manifest_sha256)","senior review of the complete held-out packet (held_out.packet_manifest_sha256, base_shas)","senior approval of the refusal adjudication rubric (gates.adjudication_rubric, frozen by gates.adjudication_rubric_sha256; revised under 10907 and 10921), the revised boundary split (10907: stated/inferred requirements sampled by reference tests, only truly unspecified inputs out of scope) and the full manifest hashes (not yet senior-approved)","host, Ollama server and window authorized by the owner (profiles.<P>.host_label, owner_approval, window_*_utc)","keep-alive behaviour and the reload detection rule verified against the pinned Ollama server version (its source at that version), not only main; and the pinned version and QB instrumentation shown to supply per-call load telemetry (load_duration recorded as load_ms on every call); absence of telemetry is not proof of a clean environment","CI evidence for qb_under_test.sha recorded, and any pending CI named","senior sets qb_under_test.sha, status.frozen=true and batch.authorized_profiles"]` |
 | `model.name` | `"qwen2.5-coder:14b"` |
 | `model.digest` | `"9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849"` |
@@ -342,7 +359,7 @@ plan.json sha256: `8b2eb7a278b239f5208449eb30b056ba70a870034a9a3b3dd3e93b9f18b00
 | `product_candidate.composition` | `"f1ddad4 (2150ab6 + KAN-118 5ebb8c8) + main bb56ff6"` |
 | `product_candidate.is_qb_under_test_sha` | `false` |
 | `product_candidate.meaning` | `"the product source the evaluation is about; the plan branch merges it and adds only the harness, the plan and docs"` |
-| `qb_under_test.sha` | `null` |
+| `qb_under_test.sha` | `"ffa3cac5a98f655e84821d256e5f4db8ab2e7c56"` |
 | `qb_under_test.sha_means` | `"the code+harness revision on kan106-eval-plan-main (product candidate merged + v2 harness) that the launch head descends from; NOT product_candidate.sha"` |
 | `qb_under_test.branch` | `"kan106-eval-plan-main"` |
 | `qb_under_test.compiler_source_rev` | `"2150ab6690c4444c7cc5b9ba45e375d00d5e36a3"` |
@@ -374,7 +391,7 @@ plan.json sha256: `8b2eb7a278b239f5208449eb30b056ba70a870034a9a3b3dd3e93b9f18b00
 | `batch.replacements` | `0` |
 | `batch.pooling_across_profiles` | `false` |
 | `batch.staging_order` | `["P-Mac"]` |
-| `batch.authorized_profiles` | `[]` |
+| `batch.authorized_profiles` | `["P-Mac"]` |
 | `batch.optional_profiles` | `["P-Linux"]` |
 | `held_out.items_dir` | `"bench/kan106-eval-v2/held-out"` |
 | `held_out.spec_author` | `"junior-drafted, owner-reviewed diagnostic requests; not owner-authored"` |
@@ -451,11 +468,11 @@ plan.json sha256: `8b2eb7a278b239f5208449eb30b056ba70a870034a9a3b3dd3e93b9f18b00
 | `profiles.P-Mac.platform` | `"darwin"` |
 | `profiles.P-Mac.arch` | `"arm64"` |
 | `profiles.P-Mac.min_total_memory_bytes` | `19327352832` |
-| `profiles.P-Mac.host_label` | `null` |
-| `profiles.P-Mac.owner_approval` | `null` |
-| `profiles.P-Mac.window_start_utc` | `null` |
-| `profiles.P-Mac.window_end_utc` | `null` |
-| `profiles.P-Mac.status` | `"staged first; packet senior-reviewed (KAN-106 10940); owner host label (10947), quiet window (10943) and host preflight (10944) recorded in launch_readiness_14; host_label, owner_approval and window_*_utc set only at authorization; not authorized"` |
+| `profiles.P-Mac.host_label` | `"P-Mac / owner M3 Pro 18GB"` |
+| `profiles.P-Mac.owner_approval` | `"KAN-106 10959: owner, 2026-12-08 about 15:01 UTC, verbatim \"I approve one 12-item local Qwen diagnostic batch on my Mac\""` |
+| `profiles.P-Mac.window_start_utc` | `"2026-12-08T15:01:36Z"` |
+| `profiles.P-Mac.window_end_utc` | `"2026-12-09T15:01:36Z"` |
+| `profiles.P-Mac.status` | `"authorized for ONE 12-item local qwen2.5-coder:14b diagnostic batch (owner KAN-106 10959; senior 10952/10953); label approved in 10952; window = 24 h from the owner consent (10953 A2), bounds when an item may start, not run duration"` |
 | `profiles.P-Linux.platform` | `"linux"` |
 | `profiles.P-Linux.arch` | `"x64"` |
 | `profiles.P-Linux.min_total_memory_bytes` | `16106127360` |

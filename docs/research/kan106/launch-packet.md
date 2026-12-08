@@ -1,4 +1,25 @@
-# KAN-106 evaluation v2: launch packet (plan revision 14; NOT FROZEN, NOT AUTHORIZED)
+# KAN-106 evaluation v2: launch packet (plan revision 15: FROZEN, ONE P-Mac BATCH AUTHORIZED)
+
+## Revision 15 status (current)
+
+- **Frozen.** `status.frozen` is `true` and `qb_under_test.sha` is `ffa3cac5a98f655e84821d256e5f4db8ab2e7c56`. That commit is the test-only audit pin that supersedes `6c465be` (senior 10953 A1; Jira 10957). Its compiler, harness and `lib/` bytes are identical to `6c465be`.
+- **Authorized:** `batch.authorized_profiles` is `["P-Mac"]` and `host_label` is "P-Mac / owner M3 Pro 18GB" (10952).
+- **Owner consent:** KAN-106 10959, verbatim "I approve one 12-item local Qwen diagnostic batch on my Mac". This allows ONE batch only.
+- **Window:** `2026-12-08T15:01:36Z` to `2026-12-09T15:01:36Z` (09:01:36 CST to 09:01:36 CST the next day). It bounds when an item may start, not how long the run lasts.
+- **Model:** `qwen2.5-coder:14b`, installed with a full digest match (10958). No download.
+- **Identities:** `plan.json` sha256 for revision 15 is `8aa08539e7e47452b7024324d6d0c3943fc536c978001fb8120e284f05279f4d`. The packet (`5454552d…`/143), specs (`dc579940…`/24), compiler (`aa8a467f…`/90), harness (`5970707f…`/10), rubric (`895d5050…`) and base SHAs are unchanged.
+- **CI on the audit pin `ffa3cac`:** ci run **48087823482: success**. unit 20: 1548 tests, 1535 pass, 0 fail, 13 skipped. unit 22 and unit 24: 1636 tests, 1633 pass, 0 fail, 3 skipped. integration 82/82; T-LIFE 1/1; `kan106-offline-evidence` 5/5. The revision 15 head needs its own exact-head CI.
+- **Cold label (10952 item 3):** COLD admission is the conservative budget rule, not proof of an observed physical cold start. The warm rule checks remaining residency, not that the model has already been loaded for 21 minutes. No classification code or threshold changed.
+- **Stopping rules** follow 10953 A5. They are applied by the supervising operator, because `batch.js` does not implement every stop automatically. **Reporting** follows 10953 A6.
+- **Before launch:**
+  - exact-head CI on the revision 15 head;
+  - a fresh host preflight (Ollama version 0.40.16, memory, no other Ollama clients, no loaded model);
+  - an owner-supervised start inside the window.
+- **Not authorized:** Claude or API calls, paid or cloud models, warm-up probes, downloads, reruns, replacements and global setting changes.
+
+The rest of this page is the revision 14 packet, kept as history. Its "not authorized" status and its §5 gate list described revision 14.
+
+# Revision 14 packet (history)
 
 This is the one final launch packet the senior asked for in KAN-106 10940: "present one final launch packet referencing these approvals; no repeated semantic/fingerprint review unless those bytes change".
 
@@ -64,7 +85,7 @@ None of these is a model-run authorization or a freeze (§5).
   - `/api/ps` `expires_at` is a snapshot.
 - **What this means for the run.** The plan already applies these facts; no rule changes:
   - A missing or invalid `load_ms` is `load_telemetry_missing`, never a no-load, and it blocks a clean qualification.
-  - At the default 5m, `/api/ps` can never show the 1260 s the warm rule needs, so every item is admitted under the cold rule.
+  - At the default 5m, `/api/ps` can never show the 1260 s of remaining residency the warm rule needs, so every item is admitted under the cold rule. COLD admission is a conservative budget rule, not proof of an observed physical cold start (10952 item 3).
   - Setting `OLLAMA_KEEP_ALIVE=-1` (or ≥ 21m) for the run stays the owner's choice.
   - `batch.js` reads the host snapshot again at launch, and the running version must still be 0.40.16.
 
