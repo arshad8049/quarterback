@@ -9,6 +9,6 @@
     "sandbox": "node sandbox/run.js"
   },
   "dependencies": {
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   }
 }
