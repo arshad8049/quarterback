@@ -2,7 +2,7 @@
 
 What QB supports today, narrowly. Anything not listed here is unsupported. `qb doctor` checks a machine against this page, and `qb` refuses an unsupported agent or an invalid option before any model call (exit code 2).
 
-**Scope status (KAN-44).** No release SHA is approved, so nothing on this page is qualified for the private beta: no route, OS or sign-in mode. *Documented route* means the path the user docs recommend; it is not a qualification. *Unqualified* means the code path exists but is not offered as supported. *Unvalidated* means there is no walkthrough evidence; a single successful run does not change that. This page is the scope authority; [onboarding](onboarding.md) gives the steps and [agent-sandbox](security/agent-sandbox.md) the boundaries.
+**Scope status (KAN-44).** No release SHA is approved, so nothing on this page is qualified for the private beta: no route, OS or sign-in mode. *Documented route* means the path the user docs recommend; it is not a qualification. *Unqualified* means the code path exists but is not offered as supported. *Unvalidated* means there is no walkthrough evidence; a single successful run does not change that. A walkthrough passed on Ubuntu 24.04 x86_64 at `54c2f24` (see [Validated commits](#validated-commits)). The current version has not completed beta validation. This page is the scope authority; [onboarding](onboarding.md) gives the steps and [agent-sandbox](security/agent-sandbox.md) the boundaries.
 
 ## Agents (`--agent`)
 
@@ -22,7 +22,7 @@ Agents are adapters in a versioned registry, `agent/adapters.js`, interface **`q
 
 A change to this contract is a new interface version.
 
-**Credential hold.** After capture, QB scans the patch for credentials. On a finding, or a scan that cannot finish, the run ends `UNRESOLVED` (`security_hold: …; export denied`), no further attempt is made, and `qb patch` refuses to export. There is no override. A clean scan is not proof that the patch holds no credential ([patch-credential-check](security/patch-credential-check.md)).
+**Credential hold.** After capture, QB scans the patch for credentials. On a finding, or a scan that cannot finish, the run ends `UNRESOLVED` (`security_hold: …; export denied`), no further attempt is made, and `qb patch` refuses to export. There is no override. The held patch and its run record stay local. No general security audit; a limited credential scan can hold a patch and is not proof that it contains no secrets ([patch-credential-check](security/patch-credential-check.md)).
 
 ## Contract routes
 
@@ -43,14 +43,14 @@ A change to this contract is a new interface version.
 - **Use a dedicated Claude account or workspace** for QB.
 - **Use a disposable repository with no production secrets.** Private repositories (confidential customer code) are **not supported**.
 - **Code in the agent container can read the credential it runs with.** Review the patch before applying it.
-- **Telemetry is off by default** and is not anonymous when turned on. The remote telemetry upload (`--telemetry`) is not qualified; leave it off ([data flows](privacy/data-flows.md)).
+- **Telemetry is off by default** and is not anonymous when turned on. The remote feedback pipeline is unqualified: that is the product telemetry path (consent, upload, report and deletion, `--telemetry`); leave it off ([data flows](privacy/data-flows.md)). Feedback you write and send yourself, redacted, by GitHub issue or email is separate and allowed ([onboarding](onboarding.md#sending-feedback)); it does not qualify the telemetry path.
 
 ## Platform
 
 | | Status |
 |---|---|
 | Node | **20 or newer** (`engines`). CI runs Node 20, 22 and 24. The agent image uses Node 24. |
-| OS | **Ubuntu 24.04 LTS x86_64 + Docker Engine, 16 GB**: the only validated profile. A commit is validated only after its walkthrough passes (see [Validated commits](#validated-commits)); validated is not qualified. Other Linux: unqualified. macOS with Docker Desktop: **unvalidated** (memory admission and OOM detection don't work there). Windows is not supported. There is no qualified "Linux or macOS" path. |
+| OS | **Ubuntu 24.04 LTS x86_64 + Docker Engine, 16 GB**: the only validated profile: a walkthrough passed there at `54c2f24` (see [Validated commits](#validated-commits)). The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: **unvalidated**. There, host memory admission is not measured or validated by the current Linux-oriented check (`qb doctor` shows `!` not measured), the supplementary cgroup OOM evidence is unavailable, and the Docker Desktop route as a whole has no walkthrough evidence. Windows is not supported. There is no qualified "Linux or macOS" path. |
 | Docker live-restore | **Must be disabled** (`"live-restore": false`). Enabled or unreadable: QB refuses to run or sign in (`BLOCKED live_restore_enabled` / `live_restore_unknown`). QB never changes it. If Docker is not running when a `qb` run starts, the run ends `BLOCKED live_restore_unknown`; if Docker stops during a run, it ends `ERROR`. |
 | Memory | **At least 16 GB RAM** for `--agent claude-code`: a run is admitted only with about 11.1 GiB free (per-run peak plus a 2 GiB reserve, `lib/sandbox/admission.js`). `qb doctor` checks it. QB unloads the local model from a local Ollama before the sandbox starts, so the model's memory (about 5.6 GiB for `deepseek-r1:7b` on CPU) is not needed on top. |
 | git | Required. With `--agent claude-code` the target repository must be a git work tree (the sandbox captures changes as git trees). |
@@ -72,17 +72,19 @@ A change to this contract is a new interface version.
 
 ## Validated commits
 
-A commit is listed here only after the fresh-machine onboarding walkthrough ([onboarding](onboarding.md), `scripts/qb31-walkthrough.sh`) passes on it in the validated profile, with the evidence recorded. There is no published release and no approved release SHA: evaluators install `main` and record its commit ID for feedback ([onboarding](onboarding.md) step 2); that commit is not qualified. A listed commit is a historical record for that environment, not a recommendation to install it.
+A commit is listed here only after the fresh-machine onboarding walkthrough ([onboarding](onboarding.md), `scripts/qb31-walkthrough.sh`) passes on it in the validated profile, with the evidence recorded. A commit is **not** added because it is nominated as a candidate or because it passes CI (including dummy-credential CI): a row needs an actual fresh-machine walkthrough with its evidence linked. There is no published release and no approved release SHA: developers and evaluators install `main` and record its commit ID for feedback ([onboarding](onboarding.md) step 2); that commit has not completed beta validation. A listed commit is a historical record for that environment, not a recommendation to install it.
 
 | Commit | Date | Environment | Evidence |
 |---|---|---|---|
 | `54c2f24` | 2026-10-12 | GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB | [walkthrough attempt 4](review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/) |
 
-`54c2f24` predates later fixes on `main`. Validated is not qualified, and no commit has been qualified. Release SHA: none approved; one is nominated only after an integration candidate is tested (KAN-44). When one is nominated, it gets a row here (SHA, date, environment, walkthrough evidence) and onboarding step 2 checks it out.
+`54c2f24` predates later fixes on `main`; the current version has not completed beta validation. Release SHA: none approved; one is nominated only after an integration candidate is tested (KAN-44).
+
+**Internal candidates** (nominated, or under test) are tracked separately in the KAN-44 review record, not in this table. A candidate gets a row here only after its fresh-machine walkthrough passes with evidence; customer onboarding will then pin a separately approved release SHA.
 
 ## Release, licence and support
 
-- **Release:** `0.1.0`, pre-release. Release SHA: none approved. Install `main` from the repository and note its commit ID (`docs/onboarding.md` step 2); it is not a qualified release. QB is not published to npm. There are no version tags yet.
+- **Release:** `0.1.0`, pre-release. Release SHA: none approved. Developers and evaluators install `main` from the repository and note its commit ID (`docs/onboarding.md` step 2); cloning `main` is not a beta release. Customer onboarding will pin a separately approved release SHA. QB is not published to npm. There are no version tags yet.
 - **Support:** supervised evaluation (Phase 5), best effort, no SLA; not beta-ready. The supported surface is this page.
 - **Licence: MIT** ([LICENSE](../LICENSE)), copyright 2026 Arshad Ahmed Shaik. Owner decision recorded on 2026-10-12 (release gate from the QB-31 review). Anyone may use, copy, modify and redistribute QB, including commercially, provided the copyright and permission notice are kept. It comes with no warranty.
   - Every `package.json` declares `"license": "MIT"`. They also keep `"private": true`: QB is not published to npm, and the flag prevents an accidental publish. The licence is not a distribution channel.
