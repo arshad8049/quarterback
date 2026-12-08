@@ -101,25 +101,29 @@ describe('KAN-44: doctor fix text matches the accepted scope', () => {
     assert.equal(clean.exitCode, 0);
     assert.equal(clean.checks.filter((c) => c.status === 'warn' || c.status === 'fail').length, 0);
     const cleanOut = formatDoctor(clean);
-    assert.match(cleanOut, /\nPrerequisites met\.\n$/);
+    assert.match(cleanOut, /\nPrerequisites met\.\nThis is not beta-readiness or security approval\.\n$/);
     assert.doesNotMatch(cleanOut, /Ready/);
 
     const one = await doctor({ agent: 'claude-code', env: {} }, fakes({ authVolumeExists: async () => true }));
     assert.equal(one.exitCode, 0);
     assert.equal(one.checks.filter((c) => c.status === 'warn').length, 1);
     const oneOut = formatDoctor(one);
-    assert.match(oneOut, /\nPrerequisites met with warnings \(1\)\.\n$/);
+    assert.match(oneOut, /\nPrerequisites met with warnings \(1\)\.\nThis is not beta-readiness or security approval\.\n$/);
     assert.doesNotMatch(oneOut, /Ready/);
 
     const two = await doctor({ agent: 'claude-code', env: { ANTHROPIC_API_KEY: 'fake-not-a-key' } }, fakes({ memAvailable: async () => null, authVolumeExists: async () => { throw new Error('must not be read'); } }));
     assert.equal(two.exitCode, 0);
     assert.equal(two.checks.filter((c) => c.status === 'warn').length, 2);
-    assert.match(formatDoctor(two), /\nPrerequisites met with warnings \(2\)\.\n$/);
+    assert.match(formatDoctor(two), /\nPrerequisites met with warnings \(2\)\.\nThis is not beta-readiness or security approval\.\n$/);
 
     const failing = await doctor({ agent: 'claude-code', env: {} }, fakes({ dockerVersion: async () => null }));
     assert.equal(failing.exitCode, 1);
     const failOut = formatDoctor(failing);
     assert.match(failOut, /problems? to fix before running QB/);
     assert.doesNotMatch(failOut, /Prerequisites met|Ready/);
+    // 10980 item 3: the disclaimer appears once, on the no-failure path only, never per check
+    assert.equal((cleanOut.match(/not beta-readiness/g) || []).length, 1);
+    assert.equal((oneOut.match(/not beta-readiness/g) || []).length, 1);
+    assert.doesNotMatch(failOut, /not beta-readiness/);
   });
 });
