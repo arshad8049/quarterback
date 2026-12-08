@@ -1007,7 +1007,7 @@ Global atomicity is not promised.
 - A unit test asserts that the shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV`.
 - Harness results are marked `isolation: "none-test-only"` and cannot satisfy any gate.
 
-**Offline unit runs (KAN-44 10908, 10922).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live. **The offline credential guard is not accepted yet:** it stays unaccepted until the revised source and the Linux CI evidence are reviewed (KAN-44 10922).
+**Offline unit runs (KAN-44 10908, 10922).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live. **The offline credential guard is merged in #45** (merge commit `5e1f6c7`, 2026-12-08). History: until that merge it was not accepted, pending review of the revised source and the Linux CI evidence (KAN-44 10922).
 
 1. It prepares dependencies with the network on (`npm ci` in the root and the layer packages; in container mode, inside the image build instead).
 2. It establishes an OS sandbox, probes it from inside and refuses to run (exit 3) if either step fails. It never runs unsandboxed.
@@ -1037,7 +1037,7 @@ Platforms:
   - Dummy canaries, checked before the suite starts (else exit 3): a root-owned 0600 credential file in the image is unreadable (EACCES); a host file outside every mount is absent; a raw connect to 192.0.2.1 is refused (ENETUNREACH); no `/var/run/docker.sock` or `/run/docker.sock` exists (checked by `stat`, never connected); the host home is absent; the only interface is loopback.
   - The runner's own `docker` CLI uses the daemon to build and start; the containers cannot reach it.
 - **Linux without `--container`:** `unshare -rnm`, only where unprivileged user namespaces already work. The runner never changes host hardening to get them; on Ubuntu 24.04 (AppArmor-restricted) it refuses with exit 3.
-- **CI:** the job `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container --ci`. It is not `continue-on-error`. It has been run locally on Docker Desktop but not yet on GitHub's runner when written. Whether it is a required status check is a branch-protection setting, unchanged here.
+- **CI:** the job `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container --ci`. It is not `continue-on-error`. History: when first written it had been run locally on Docker Desktop but not yet on GitHub's runner. It passed on GitHub's runner for `main` 5e1f6c7 (`ci` run 48094291465). Whether it is a required status check is a branch-protection setting, unchanged here.
 
 **What is not the boundary.** The in-process wrappers (`lib/offline.js`, `test/helpers/preload-offline.js`), executable names (`docker`, `claude`), the fake registry and `qb-test-*` volume naming are not the security boundary. They catch accidents. The boundary is the OS sandbox or the offline container of `npm run test:offline`.
 
@@ -1291,7 +1291,7 @@ The shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV=test` (§10).
 - **Manual patch application** is not atomic (§9.3).
 - **Dependency builds that read application source** are not detected (§3.2). Stale artifacts behind a matching fingerprint are possible for such packages.
 - **Test tampering** inside the workspace: Phase 2.
-- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox or offline container of `npm run test:offline` is the boundary. It has been run on macOS (sandbox-exec) and, in container mode, on Docker Desktop; the Linux CI evidence (`unit-offline-container`) is pending review, and the guard is not accepted until then.
+- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox or offline container of `npm run test:offline` is the boundary. It has been run on macOS (sandbox-exec) and, in container mode, on Docker Desktop and in Linux CI (`unit-offline-container`, `ci` run 48094291465 at `5e1f6c7`); the guard is merged in #45 (`5e1f6c7`).
 
 ---
 
