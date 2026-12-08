@@ -1,0 +1,329 @@
+{
+  "generated_by": "bench/stats.js analyze() at 824d41f (before KAN-44 10876)",
+  "input": {
+    "d": {
+      "primary_comparison": [
+        "A",
+        "E"
+      ],
+      "rows": [
+        {
+          "task_id": "T-1",
+          "repetition": 1,
+          "arm": "A",
+          "score": "fail",
+          "planned": true
+        },
+        {
+          "task_id": "T-1",
+          "repetition": 1,
+          "arm": "E",
+          "score": "pass",
+          "planned": true
+        },
+        {
+          "task_id": "T-1",
+          "repetition": 1,
+          "arm": "B",
+          "score": "fail",
+          "planned": true
+        },
+        {
+          "task_id": "T-2",
+          "repetition": 1,
+          "arm": "A",
+          "score": "pass",
+          "planned": true
+        },
+        {
+          "task_id": "T-2",
+          "repetition": 1,
+          "arm": "E",
+          "score": null,
+          "planned": true
+        },
+        {
+          "task_id": "T-2",
+          "repetition": 1,
+          "arm": "B",
+          "score": "pass",
+          "planned": true
+        },
+        {
+          "task_id": "T-3",
+          "repetition": 1,
+          "arm": "A",
+          "score": "fail",
+          "planned": true
+        },
+        {
+          "task_id": "T-3",
+          "repetition": 1,
+          "arm": "E",
+          "score": "pass",
+          "planned": true
+        },
+        {
+          "task_id": "T-3",
+          "repetition": 1,
+          "arm": "B",
+          "score": "pass",
+          "planned": true
+        }
+      ],
+      "arms": {
+        "A": {
+          "planned": 3,
+          "scored": 3,
+          "pass": 1,
+          "attrition": {}
+        },
+        "B": {
+          "planned": 3,
+          "scored": 3,
+          "pass": 2,
+          "attrition": {}
+        },
+        "E": {
+          "planned": 3,
+          "scored": 2,
+          "pass": 2,
+          "attrition": {
+            "security_hold": 1
+          }
+        }
+      }
+    },
+    "m": {
+      "experiment_id": "e-v1",
+      "tasks": [
+        {
+          "id": "T-1",
+          "version": 1,
+          "spec_sha256": "bc891ac6e62c711084f3aaa4c49e5203dc54129063ea866e146bfd8843bb37cd",
+          "split": "dev",
+          "repo_commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "lockfiles": {},
+          "stratum": {
+            "type": "bug_fix",
+            "repository": "repo-a"
+          }
+        },
+        {
+          "id": "T-2",
+          "version": 1,
+          "spec_sha256": "8a1c7c74b77e9f634f86b9e9f98c793ebd3912970a29265bea63ed8344f755a2",
+          "split": "dev",
+          "repo_commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "lockfiles": {},
+          "stratum": {
+            "type": "addition",
+            "repository": "repo-b"
+          }
+        },
+        {
+          "id": "T-3",
+          "version": 1,
+          "spec_sha256": "5090594ff78c1e2d83cbfa1ee1b600e3b7ae6d6e94b0824665c2cb4d8fd9306d",
+          "split": "dev",
+          "repo_commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "lockfiles": {},
+          "stratum": {
+            "type": "addition",
+            "repository": "repo-b"
+          }
+        }
+      ],
+      "arms": [
+        {
+          "id": "A"
+        },
+        {
+          "id": "B"
+        },
+        {
+          "id": "E"
+        }
+      ],
+      "trial_plan": {
+        "seed": "s"
+      }
+    }
+  },
+  "output": {
+    "unit": "task (trials nested within tasks; tasks grouped by repository)",
+    "not_used": "McNemar over trial rows (treats repeated trials as independent)",
+    "primary": {
+      "comparison": [
+        "A",
+        "E"
+      ],
+      "role": "complete-case (completed pairs only): secondary, selection-limited",
+      "selection_limited": true,
+      "tasks": [
+        {
+          "task_id": "T-1",
+          "matched": 1,
+          "pass_x": 0,
+          "pass_y": 1,
+          "effect": 1,
+          "type": "bug_fix",
+          "repository": "repo-a"
+        },
+        {
+          "task_id": "T-2",
+          "matched": 0,
+          "pass_x": 0,
+          "pass_y": 0,
+          "effect": null,
+          "type": "addition",
+          "repository": "repo-b"
+        },
+        {
+          "task_id": "T-3",
+          "matched": 1,
+          "pass_x": 0,
+          "pass_y": 1,
+          "effect": 1,
+          "type": "addition",
+          "repository": "repo-b"
+        }
+      ],
+      "unmatched_tasks": [
+        "T-2"
+      ],
+      "method": "cluster bootstrap (repositories, then tasks)",
+      "estimate": 1,
+      "ci95": [
+        1,
+        1
+      ],
+      "B": 2000,
+      "seed": "e-v1\u0000s\u0000A\u0000E",
+      "n_tasks": 2,
+      "n_repositories": 2
+    },
+    "operational": {
+      "comparison": [
+        "A",
+        "E"
+      ],
+      "role": "operational (predeclared; planned denominator; attrition, security_hold included, counts as no success)",
+      "selection_limited": false,
+      "tasks": [
+        {
+          "task_id": "T-1",
+          "assigned": 1,
+          "success_x": 0,
+          "success_y": 1,
+          "effect": 1,
+          "type": "bug_fix",
+          "repository": "repo-a"
+        },
+        {
+          "task_id": "T-2",
+          "assigned": 1,
+          "success_x": 1,
+          "success_y": 0,
+          "effect": -1,
+          "type": "addition",
+          "repository": "repo-b"
+        },
+        {
+          "task_id": "T-3",
+          "assigned": 1,
+          "success_x": 0,
+          "success_y": 1,
+          "effect": 1,
+          "type": "addition",
+          "repository": "repo-b"
+        }
+      ],
+      "method": "cluster bootstrap (repositories, then tasks)",
+      "estimate": 0.3333,
+      "ci95": [
+        -0.5,
+        1
+      ],
+      "B": 2000,
+      "seed": "e-v1\u0000s\u0000operational\u0000A\u0000E",
+      "n_tasks": 3,
+      "n_repositories": 2
+    },
+    "secondary": [
+      {
+        "comparison": [
+          "A",
+          "B"
+        ],
+        "role": "secondary (exploratory ablation; completed pairs only, selection-limited)",
+        "selection_limited": true,
+        "n_tasks": 3,
+        "method": "cluster bootstrap (repositories, then tasks)",
+        "estimate": 0.3333,
+        "ci95": [
+          0,
+          0.75
+        ],
+        "B": 2000,
+        "seed": "e-v1\u0000s\u0000A\u0000B",
+        "n_repositories": 2
+      }
+    ],
+    "strata": {
+      "by_type": [
+        {
+          "type": "addition",
+          "tasks": 2,
+          "tasks_matched": 1,
+          "mean_effect": 1
+        },
+        {
+          "type": "bug_fix",
+          "tasks": 1,
+          "tasks_matched": 1,
+          "mean_effect": 1
+        }
+      ],
+      "by_repository": [
+        {
+          "repository": "repo-a",
+          "tasks": 1,
+          "tasks_matched": 1,
+          "mean_effect": 1
+        },
+        {
+          "repository": "repo-b",
+          "tasks": 2,
+          "tasks_matched": 1,
+          "mean_effect": 1
+        }
+      ]
+    },
+    "completion": {
+      "A": {
+        "planned": 3,
+        "scored": 3,
+        "completion_rate": 1,
+        "pass_rate_of_scored": 0.3333,
+        "attrition": {}
+      },
+      "B": {
+        "planned": 3,
+        "scored": 3,
+        "completion_rate": 1,
+        "pass_rate_of_scored": 0.6667,
+        "attrition": {}
+      },
+      "E": {
+        "planned": 3,
+        "scored": 2,
+        "completion_rate": 0.6667,
+        "pass_rate_of_scored": 1,
+        "attrition": {
+          "security_hold": 1
+        }
+      }
+    }
+  }
+}
