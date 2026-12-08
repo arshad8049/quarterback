@@ -36,7 +36,7 @@ describe('Gmail provider', { skip: SKIP }, () => {
     assert.match(welcome.body.mimeHeaders['Content-Type'], /^multipart\/alternative/);
     assert.match(welcome.body.mimeHeaders['List-Unsubscribe'], /^<mailto:ashaik8\.us@gmail\.com\?subject=unsubscribe>$/);
     assert.match(welcome.body.html, /How to get started/);
-    assert.match(welcome.body.html, /macOS: limited successful runs; not a validated supported environment/);
+    assert.match(welcome.body.html, /macOS is unvalidated/);
     assert.match(welcome.body.text, /How to get started\n1\. /);
     assert.doesNotMatch(welcome.body.text, /<[a-z]/i, 'the text part has no markup');
     const owner = w.emails.find((e) => e.body.to === 'ashaik8.us@gmail.com');
