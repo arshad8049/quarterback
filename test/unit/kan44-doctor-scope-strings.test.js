@@ -69,6 +69,15 @@ describe('KAN-44: doctor fix text matches the accepted scope', () => {
     }
   });
 
+  test('memory not measured (KAN-44 10970 F3): the fix names the profile and docs/support.md, not a 16 GB "validated profile"', async () => {
+    const r = await doctor({ agent: 'claude-code', env: {} }, fakes({ memAvailable: async () => null, authVolumeExists: async () => true }));
+    const c = get(r, 'memory');
+    assert.equal(c.status, 'warn');
+    assert.match(c.fix, /Ubuntu 24\.04 x86_64 with Docker Engine; see docs\/support\.md for the historically tested profile and current limits\./);
+    assert.doesNotMatch(c.fix, /16 GB RAM \(the validated profile\)/);
+    assert.doesNotMatch(c.fix, OVERSTATES);
+  });
+
   test('the formatted report carries the new wording and none of the old', async () => {
     const r = await doctor({ agent: 'claude-code', env: {} }, fakes({ dockerVersion: async () => null }));
     const r2 = await doctor({ agent: 'claude-code', env: {} }, fakes({ liveRestore: async () => 'enabled' }));
