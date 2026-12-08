@@ -86,4 +86,40 @@ describe('KAN-44: doctor fix text matches the accepted scope', () => {
     assert.doesNotMatch(out, /Docker Desktop on macOS\)/);
     assert.match(out, /macOS with Docker Desktop is unvalidated/);
   });
+
+  test('docker down (senior ruling): the fix says "historically tested profile", never "validated profile"', async () => {
+    const r = await doctor({ agent: 'claude-code', env: {} }, fakes({ dockerVersion: async () => null }));
+    const c = get(r, 'docker');
+    assert.equal(c.status, 'fail');
+    assert.equal(r.exitCode, 1);
+    assert.equal(c.fix, 'start Docker (the historically tested profile is Ubuntu 24.04 x86_64 with Docker Engine; macOS with Docker Desktop is unvalidated; see docs/support.md)');
+    assert.doesNotMatch(formatDoctor(r), /validated profile/);
+  });
+
+  test('success summary (senior ruling): "Prerequisites met." / "Prerequisites met with warnings (N).", never "Ready"; exit codes unchanged', async () => {
+    const clean = await doctor({ agent: 'dry-run', env: {} }, fakes());
+    assert.equal(clean.exitCode, 0);
+    assert.equal(clean.checks.filter((c) => c.status === 'warn' || c.status === 'fail').length, 0);
+    const cleanOut = formatDoctor(clean);
+    assert.match(cleanOut, /\nPrerequisites met\.\n$/);
+    assert.doesNotMatch(cleanOut, /Ready/);
+
+    const one = await doctor({ agent: 'claude-code', env: {} }, fakes({ authVolumeExists: async () => true }));
+    assert.equal(one.exitCode, 0);
+    assert.equal(one.checks.filter((c) => c.status === 'warn').length, 1);
+    const oneOut = formatDoctor(one);
+    assert.match(oneOut, /\nPrerequisites met with warnings \(1\)\.\n$/);
+    assert.doesNotMatch(oneOut, /Ready/);
+
+    const two = await doctor({ agent: 'claude-code', env: { ANTHROPIC_API_KEY: 'fake-not-a-key' } }, fakes({ memAvailable: async () => null, authVolumeExists: async () => { throw new Error('must not be read'); } }));
+    assert.equal(two.exitCode, 0);
+    assert.equal(two.checks.filter((c) => c.status === 'warn').length, 2);
+    assert.match(formatDoctor(two), /\nPrerequisites met with warnings \(2\)\.\n$/);
+
+    const failing = await doctor({ agent: 'claude-code', env: {} }, fakes({ dockerVersion: async () => null }));
+    assert.equal(failing.exitCode, 1);
+    const failOut = formatDoctor(failing);
+    assert.match(failOut, /problems? to fix before running QB/);
+    assert.doesNotMatch(failOut, /Prerequisites met|Ready/);
+  });
 });
