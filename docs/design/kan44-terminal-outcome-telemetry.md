@@ -1,8 +1,10 @@
 # KAN-44: terminal-outcome telemetry (design approved for offline implementation in 10814; not implemented)
 
+> **DESIGN ONLY. This is not an operational consent or upload pipeline.** Nothing here is implemented or deployed, and it does not describe what QB sends today ([data flows](../privacy/data-flows.md)). The remote feedback pipeline (telemetry consent, upload, report and deletion) is unqualified for the beta (KAN-44 10969 E8; [support.md](../support.md#before-you-use-it)). Manually written, consented, redacted feedback is a separate channel and does not qualify this design.
+
 Requested in KAN-44 comment 10798. Approved with corrections in 10814, included below. Nothing here is built. No live migration, consent change or deployment is authorized.
 
-## Problem, as the code is at `main` 0970e1c
+## Problem, as the code was at `main` 0970e1c (dated 2026-11-24 review; not re-read against current `main`)
 
 `qb.js` sends one payload, only when a run reaches the final summary. Read against the code, the current numbers cannot be used as a success rate:
 
