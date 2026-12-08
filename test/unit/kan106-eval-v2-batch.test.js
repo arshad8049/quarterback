@@ -94,9 +94,21 @@ test('a disagreement REFUSES launch, before any model-server contact and before 
   assert.deepEqual([f.fetched.length, f.spawned.length, f.released], [0, 0, 0]);
 });
 
-// ── the committed plan refuses as it stands ──
-test('the committed freeze candidate refuses: not frozen, no SHA, no packet, no host approval, no window', async () => {
-  const committed = JSON.parse(PLAN_BUF.toString('utf8'));
+// ── an unauthorized plan refuses ──
+// KAN-106 10953 A1: this used to read the committed plan and assert it was unauthorized, so a correctly
+// authorized plan could never pass. It now builds an explicitly UNAUTHORIZED clone of the committed plan
+// (every authorization field cleared), so the refusal assertions hold whatever the committed plan's state.
+function unauthorizedPlan() {
+  const p = JSON.parse(PLAN_BUF.toString('utf8'));
+  const n = p.normative;
+  n.status.frozen = false;
+  n.qb_under_test.sha = null;
+  n.batch.authorized_profiles = [];
+  Object.assign(n.profiles['P-Mac'], { host_label: null, owner_approval: null, window_start_utc: null, window_end_utc: null });
+  return p;
+}
+test('an unauthorized freeze candidate refuses: not frozen, no SHA, no packet, no host approval, no window', async () => {
+  const committed = unauthorizedPlan();
   const { r, f, batchJson } = await batch({ plan: committed, packetInfo: null, revisionProblems: freeze.revisionProblems({ frozenSha: committed.normative.qb_under_test.sha, head: SHA, git: () => ({ status: 0, stdout: '' }) }) });
   assert.equal(r.refused, true);
   const why = batchJson.reasons.join('\n');
@@ -106,6 +118,12 @@ test('the committed freeze candidate refuses: not frozen, no SHA, no packet, no 
   // KAN-106 10893 S-3: the order is frozen to the exact proposed 12-item roster (it no longer refuses for a short order).
   assert.doesNotMatch(why, /held-out order has/);
   assert.deepEqual([f.fetched.length, f.spawned.length], [0, 0]);
+});
+test('10953 A1 positive control: an authorized fixture built from the committed plan passes every authorization check and launches', async () => {
+  const { r, batchJson } = await batch({ plan: frozenPlan() });
+  assert.equal(r.refused, false, (batchJson.reasons || []).join('\n'));
+  const why = (batchJson.reasons || []).join('\n');
+  for (const re of [/not frozen/, /qb_under_test\.sha is not set/, /not in batch\.authorized_profiles/, /held-out packet: not computed/, /no owner-named host label/, /no owner approval reference/, /no approved time window/]) assert.doesNotMatch(why, re);
 });
 test('10893 S-3: held_out.order is the exact proposed 12-item roster, unique IDs, every item on disk, 8 supported then 4 refusal; scoring gives one row per item', () => {
   const order = PLAN.normative.held_out.order;
