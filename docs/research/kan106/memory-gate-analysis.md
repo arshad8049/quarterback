@@ -1,5 +1,9 @@
 # KAN-106: memory analysis of the cold-admission gate on P-Mac (for the ruling asked in 10965)
 
+**Estimate, not validation.** Every runtime figure below is an estimate from source code and the GGUF header; none was measured with a model loaded.
+
+> **Senior decision 10967.** The senior chose option **(b)**, the launch procedure only, with the **unchanged 13.0 GiB cold gate** (`cold_runtime_bytes` 11.0 GiB + `reserve_bytes` 2.0 GiB). Option (c) was **not** approved; it is kept in §5 only as the analysis that was submitted. The clean-run probabilities in the earlier draft were removed: no experiment or statistical model supports them.
+
 **Research only. No model contact.** Nothing here ran `ollama`, called any Ollama endpoint or loaded a model. The inputs are the repository, public source code at pinned tags, the public Qwen config, a read-only parse of the local GGUF header (metadata and tensor table only), and read-only host queries (`sysctl`, one Metal device-property query, `man purge`). `plan.json` and all code are unchanged.
 
 Each claim is marked as one of:
@@ -20,10 +24,10 @@ Each claim is marked as one of:
 | Metal working-set limit on this Mac (`recommendedMaxWorkingSetSize`) | 14302248960 B = 13.32 GiB | [measured] |
 
 **Findings:**
-- The 11 GiB is a sound, slightly conservative **load-time** figure: about 0.6 GiB above my central estimate and inside the range.
+- The frozen 11 GiB is a documented estimate (weights + KV, plan §4 / `cold_runtime_estimate`), not measured. It is about 0.6 GiB above my central **load-time** estimate and inside its range; that is agreement between two estimates, not validation.
 - The model's Metal buffers are **wired** once loaded, so the pre-load "available" must actually cover them.
 - At ~8.1 GiB the model does **not** fit without compressing or swapping about 2 to 3 GiB of application memory. Pressure escalation is likely.
-- At ~10.4 GiB it is a coin flip with no margin.
+- At ~10.4 GiB the estimated margin is about zero.
 - 13.0 GiB is probably reachable, if at all, only from a fresh boot.
 - No defensible revision of the two numbers admits the ~8.1 GiB state.
 
@@ -38,6 +42,7 @@ The only stated basis is in the plan itself:
 - `plan.json` (`cold_runtime_estimate`, added in `2a43693`): "11 GiB = weights 8,988,124,298 B (Q4_K_M file; /api/tags size) + f16 KV cache 48 layers x 8 KV heads x 128 dims x 2 (K,V) x 2 B x 8192 tokens = 1.5 GiB + compute buffers, rounded up. An estimate, NOT measured: measuring needs a model load, which is a model call."
 - `docs/research/kan106/eval-plan-v2.md` §4 says the same: "provisional, conservative engineering admission assumption, not a measurement".
 - Nothing in `docs/review/` or elsewhere in `docs/research/kan106/` measures it.
+- So the basis **was documented**: a documented estimate (weights + KV, plan §4 / `cold_runtime_estimate`), not measured.
 - `docs/onboarding.md`'s "about 11.1 GiB" is a different gate (the `claude-code` sandbox admission) and is unrelated.
 
 **Decomposition of the frozen number:**
@@ -107,7 +112,7 @@ Consequences:
 - The cold rule charges only the load, and the warm rule charges only a 2 GiB reserve.
 - The per-item pressure and swap-growth checks *will* catch this growth (the item becomes `resource_blocked`, never a model failure), but it can also slow an item mid-run (Q4 time).
 - llama-server inherits Ollama's environment (`cmd.Env = os.Environ()`, [`llama_server.go` L486](https://github.com/ollama/ollama/blob/d63b702609c4300a2ca07be2bdb0adb9834725e5/llm/llama_server.go#L486)), and `--cache-ram` reads `LLAMA_ARG_CACHE_RAM`. So setting `LLAMA_ARG_CACHE_RAM=0` on the Ollama server, the same way `OLLAMA_KEEP_ALIVE` is set, should disable the cache. [inference: not tested]
-- That would be a recorded server-environment setting for the window. It does not change the model, context or numerics.
+- That would be a recorded server-environment setting for the window. It does not change the model, context or numerics, but it is **not invisible setup**: disabling the prompt cache could change per-item timings (prompt reprocessing instead of cache reuse), so it would have to be disclosed with any timing result.
 
 ## 3. How macOS accounts for the loaded model
 
@@ -133,7 +138,7 @@ Consequences:
 - macOS has to find ~10.4 GiB of physical pages, then keep enough for everything else.
 - Pages it can take **without pressure**: free, speculative, purgeable, and clean file-backed pages (active or inactive). Ollama's own darwin "free" formula approximates exactly this set.
 - Pages it can take **only with pressure**: dirty anonymous pages, by compressing them and then swapping.
-- The frozen formula (free + inactive) is **pessimistic** about active file-backed pages, which are reclaimable but not counted. It is **optimistic** about inactive anonymous pages, which are counted but must be compressed.
+- free + inactive is the **frozen admission metric** of the plan, not a claim that it is the universally correct macOS accounting. Against the reclaimable set above, it is **pessimistic** about active file-backed pages, which are reclaimable but not counted. It is **optimistic** about inactive anonymous pages, which are counted but must be compressed.
 - On the owner's numbers the two formulas nearly agree: free + inactive ≈ 8.1 GiB; free + file-backed ≈ 8.3 GiB plus purgeable.
 - To load without compressing application memory, "available" needs to be at least the wired increment (~10.4 GiB). To leave the system a working margin (file cache for QB/node/git, the compressor, the QB process, transient prompt-cache growth), it needs **~11.5 to 12.5 GiB**. [inference]
 
@@ -148,11 +153,11 @@ After load, the wired total becomes ~2.7 + ~10.1 ≈ **12.8 GiB**. That leaves ~
 
 | Host state | "available" | Reclaimable without pressure (≈ free + file-backed) | Shortfall vs ~10.4 GiB | Expected outcome [inference] |
 |---|---|---|---|---|
-| A: VS Code open, Docker and Brave closed | ~8.1 GiB | ~8.3 GiB | **~2.1 GiB**, plus a working file cache | macOS must compress or swap ~2 to 3 GiB of the 5.2 GiB anonymous memory, and the file cache is driven near zero (QB itself reads files and spawns node). **Pressure level 2 (warn) likely; swap growth > 256 MiB likely.** Chance of a clean cold admission plus a clean batch: **≲ 25%**. |
-| B: VS Code also closed | ~10.4 GiB | ~10.6 GiB | **~0 ± 0.7 GiB** | It loads, but with no margin. Brief compression during load is plausible, and later prompt-cache growth makes warn and swap likely in later items. Chance of a clean batch: **~40 to 60%**, lower if the prompt cache stays on. |
-| C: fresh boot, Terminal.app only, no login items (not measured) | probably ~11 to 12.5 GiB | similar | margin ~0.6 to 2 GiB | Clean run likely (**≳ 70%**), especially with `LLAMA_ARG_CACHE_RAM=0`. Whether this state reaches 13.0 GiB is unknown. It can be measured read-only (§5a). |
+| A: VS Code open, Docker and Brave closed | ~8.1 GiB | ~8.3 GiB | **~2.1 GiB**, plus a working file cache | macOS must compress or swap ~2 to 3 GiB of the 5.2 GiB anonymous memory, and the file cache is driven near zero (QB itself reads files and spawns node). **Pressure level 2 (warn) and swap growth > 256 MiB are expected.** |
+| B: VS Code also closed | ~10.4 GiB | ~10.6 GiB | **~0 ± 0.7 GiB** | It loads, but with no margin. Brief compression during load is plausible, and later prompt-cache growth makes warn and swap likely in later items. |
+| C: fresh boot, Terminal.app only, no login items (not measured) | probably ~11 to 12.5 GiB | similar | margin ~0.6 to 2 GiB | A positive estimated margin, smaller if the prompt cache grows. Whether this state reaches 13.0 GiB is unknown. It can be measured read-only (§5a). |
 
-The uncertainty is about ±0.5 GiB on the footprint (FA state, real compute and process sizes) and ±1 GiB on how much of "inactive" is clean file cache. These percentages are judgment, not measurement.
+The uncertainty is about ±0.5 GiB on the footprint (FA state, real compute and process sizes) and ±1 GiB on how much of "inactive" is clean file cache. No probability of a clean run is given: no experiment or statistical model supports one. Flash attention (on or off), actual Metal residency and layer placement, process overhead and prompt-cache growth all remain **runtime uncertainties** that only an authorized model load can settle.
 
 ## 5. Options for the senior
 
@@ -173,8 +178,8 @@ The uncertainty is about ±0.5 GiB on the footprint (FA state, real compute and 
 - Running from Terminal.app instead of VS Code removes ~2.3 GiB of anonymous memory, which is the one real gain here.
 - Combined estimate: state B or C, about **10.4 to 12.5 GiB**, probably still **below 13.0**. So (b) alone most likely does not admit P-Mac under the current gate.
 
-**(c) Bounded revision with a stated basis.**
-- **`cold_runtime_bytes`: keep 11811160064 (11.0 GiB)**, now with a documented basis:
+**(c) Bounded revision (NOT approved; senior 10967 chose (b) with the unchanged 13.0 GiB gate).**
+- **`cold_runtime_bytes`: keep 11811160064 (11.0 GiB)**, already a documented estimate (weights + KV, plan §4 / `cold_runtime_estimate`), not measured; this analysis adds a finer estimate:
   - weights 8982142976 B (GGUF tensor table) + f16 KV 1610612736 B;
   - plus Metal compute ~0.3 GiB with FA on (~0.95 GiB if FA is off) plus process ~0.25 GiB;
   - = ~10.4 GiB central, 11.2 GiB worst case;
