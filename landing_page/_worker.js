@@ -12,14 +12,17 @@
  *   EMAIL_MODE      — 'live' (default) or 'test'. 'test' records deliveries as simulated and never
  *                     sends, except to EMAIL_ALLOWLIST. Any other value sends nothing (fails closed).
  *   EMAIL_ALLOWLIST — comma-separated recipients that EMAIL_MODE=test may really send to
- *   EMAIL_PROVIDER  — 'resend' (default) or 'gmail' (the owner's Gmail account, no domain needed)
+ *   EMAIL_PROVIDER  — 'resend' (default; production) or 'gmail' (the owner's Gmail account)
+ *   EMAIL_FROM      — From for 'resend' (default DEFAULT_FROM on quarterbackdev.com, the domain
+ *                     verified in Resend). Malformed: nothing is sent (configuration error).
+ *   REPLY_TO        — where replies and List-Unsubscribe go (default: the owner's address)
  *   GMAIL_SENDER    — From address for 'gmail' (default: the owner's address)
  *   ALLOWED_ORIGINS — comma-separated browser origins allowed to call POST /api/beta-access
  *                     cross-origin. Unset in production: the site's own form is same-origin.
  */
 
 const RESEND_URL = 'https://api.resend.com/emails';
-const FROM       = 'Quarterback Beta <onboarding@resend.dev>';
+const DEFAULT_FROM = 'Quarterback by Velora <beta@quarterbackdev.com>';
 const DEFAULT_SITE = 'https://quarterback.velorallc.workers.dev';
 const siteUrl = (env) => (env && env.SITE_URL) || DEFAULT_SITE;
 const OWNER      = 'ashaik8.us@gmail.com';
@@ -740,7 +743,7 @@ async function sendMail(env, msg) {
   }
   const provider = (env.EMAIL_PROVIDER || 'resend').trim();
   if (provider === 'gmail') return gmailSend(env, msg);
-  if (provider === 'resend') return resendSend(msg, env.RESEND_API_KEY);
+  if (provider === 'resend') return resendSend(msg, env);
   return { ok: false, config: true, error: `unknown EMAIL_PROVIDER ${JSON.stringify(provider).slice(0, 40)}: nothing sent` };
 }
 
@@ -749,13 +752,26 @@ async function sendMail(env, msg) {
  * send from duplicating. config: true marks errors that repeat until the configuration changes
  * (no key; the provider refusing the key or the sender: 401/403).
  */
-async function resendSend({ to, subject, html, text, idempotencyKey }, apiKey) {
+const MAILBOX   = /^[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+$/;                  // bare address
+const NAMED_BOX = /^[^<>"\r\n]+ <[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+>$/;    // Name <address>
+
+async function resendSend({ to, subject, html, text, idempotencyKey }, env) {
+  const apiKey = env.RESEND_API_KEY;
   if (!apiKey) return { ok: false, config: true, error: 'RESEND_API_KEY not configured' };
+  const from = String(env.EMAIL_FROM || DEFAULT_FROM).trim();
+  const replyTo = String(env.REPLY_TO || OWNER).trim();
+  if (/[\r\n]/.test(String(env.EMAIL_FROM || '')) || !(NAMED_BOX.test(from) || MAILBOX.test(from))) {
+    return { ok: false, config: true, error: 'EMAIL_FROM is not a valid sender: nothing sent' };
+  }
+  if (/[\r\n]/.test(String(env.REPLY_TO || '')) || !MAILBOX.test(replyTo)) {
+    return { ok: false, config: true, error: 'REPLY_TO is not a valid address: nothing sent' };
+  }
   try {
     const res = await fetch(RESEND_URL, {
       method:  'POST',
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
-      body:    JSON.stringify({ from: FROM, to, subject, html, ...(text ? { text } : {}) }),
+      body:    JSON.stringify({ from, to, subject, html, ...(text ? { text } : {}), reply_to: replyTo,
+        headers: { 'List-Unsubscribe': `<mailto:${replyTo}?subject=unsubscribe>` } }),
     });
     if (res.ok) return { ok: true };
     let detail = ''; try { detail = (await res.text()).slice(0, 200); } catch { /* none */ }
