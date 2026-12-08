@@ -33,7 +33,7 @@ Retention is up to you: delete the directories. `qb runs` lists the run records.
 
 ## Telemetry
 
-- **Off by default.** `--telemetry` must be passed on each run, with a verified token (QB-33). The remote telemetry upload is not qualified for the beta; leave it off.
+- **Off by default.** `--telemetry` must be passed on each run, with a verified token (QB-33). The remote feedback pipeline (this telemetry path: consent, upload, report and deletion) is unqualified for the beta; leave it off. Manually written, explicitly consented, redacted feedback by GitHub issue or email is a separate channel ([onboarding](../onboarding.md#sending-feedback)) and does not qualify this path.
 - **The exact payload, nothing else:**
 
   ```json
