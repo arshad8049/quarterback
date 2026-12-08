@@ -1,0 +1,537 @@
+name: candidate-qualification
+
+# KAN-44 10955, criteria C2-C4: qualify ONE integrated engineering candidate (a full commit SHA) on standard
+# public-repo GitHub-hosted ubuntu-24.04 x86_64 runners. Dispatch only; read-only token; no repository secrets; no
+# model, no sign-in, no real agent; no retries (a re-run attempt makes the report FAIL: dispatch a new run).
+#
+# Two checkouts per job: qual/ is this workflow's own commit (the evidence helpers, so the candidate cannot change how
+# it is judged); cand/ is the candidate at inputs.candidate_sha, verified clean with HEAD == the input before anything
+# runs. Every job runs on its own fresh VM, so every job records and checks its host (C2, fail closed) and its
+# checkout (C3), and the report requires the same source content digest from every job.
+#
+#   preflight           SHA format; SHA on a branch of this repository; content digest of every tracked file;
+#                       git archive sha256; lockfile sha256; Dockerfile FROM lines; host C2
+#   unit (20/22/24)     npm ci + npm run test:ci (ci.yml unit job)
+#   offline-container   npm run test:offline -- --container --ci (scripts/test-offline.sh: tracked-only snapshot minus
+#                       the credential denylist, --network none, isolation probe first); the snapshot's CONTENT hash
+#                       over its archived paths, its manifest, the probe answers, base and built image identity
+#   integration         npm run test:integration:ci, then T-LIFE npm run test:daemon:ci (stops dockerd; ci.yml);
+#                       sandbox image ids/digests/history; QB leftovers after the daemon interruption
+#   bench               the qb30-reproduce commands (build the pinned task repos, re-qualify the 30 frozen tasks with
+#                       the real grader in Docker, compare with the frozen specs). noAgent: no model, no agent
+#   onboarding          scripts/candidate-onboarding-rehearsal.sh: demo repo, doctor --agent dry-run, dry-run with
+#                       the reviewed contract, runs/show/replay, demo unchanged; fetch stubbed (preload-ollama)
+#   audit-docs          npm audit --json per package (recorded, not failing); doc/link check only if a script exists
+#   report              candidate-report.json/.md: one verdict, every job's evidence, sha256 of every evidence file
+#
+# NOT run, on purpose (each could reach a real model or Claude, or is not the candidate): scripts/qb31-walkthrough.sh
+# (installs the local model server and pulls a model; its rehearsal workflow then generates with it; it clones a
+# second copy instead of this checkout; --with-checkpoint tests an older fixed ref), the qb31 model-release step,
+# qb30-pilot, sign-in, and any claude-code agent run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: 'Full 40-hex commit SHA of the integrated candidate (must be on a branch of this repository)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+  EV: ${{ github.workspace }}/ev
+  QB_CI_JOB_TIMEOUT_MINUTES: '30'
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: candidate_sha is a full lowercase 40-hex commit id
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::candidate_sha must be a full lowercase 40-hex commit SHA"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean checkout at the candidate SHA; content digest, git archive, lockfiles (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo preflight > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js check-sha "$CANDIDATE_SHA"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json" --files "$EV/extra/files.json" --list "$EV/source-sha256.txt"
+      - name: The candidate is on a branch of this repository (not a fork-network-only commit)
+        run: |
+          git -C cand branch -r --contains "$CANDIDATE_SHA" | tee "$EV/containing-branches.txt"
+          [ -s "$EV/containing-branches.txt" ] || { echo "::error::$CANDIDATE_SHA is on no branch of this repository"; exit 1; }
+      - name: Host (C2; fail closed)
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: Build identity (Dockerfile FROM lines, commit, run)
+        run: |
+          git -C cand grep -n -E '^[[:space:]]*FROM[[:space:]]' -- '*Dockerfile*' > "$EV/dockerfile-from.txt" || true
+          git -C cand log -1 --format='commit %H%ntree %T%ncommitted %cI' > "$EV/commit.txt"
+          node -e 'const e = process.env; console.log(JSON.stringify({ repository: e.GITHUB_REPOSITORY, run_id: e.GITHUB_RUN_ID, run_attempt: e.GITHUB_RUN_ATTEMPT, workflow_sha: e.GITHUB_SHA, workflow_ref: e.GITHUB_WORKFLOW_REF, candidate_sha: e.CANDIDATE_SHA, runner_image: `${e.ImageOS} ${e.ImageVersion}` }, null, 2))' > "$EV/run.json"
+      - name: Evidence (after) - host, security, cleanup, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-preflight
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  unit:
+    name: unit-node${{ matrix.node }}
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Clean checkout at the candidate SHA (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo "unit-node${{ matrix.node }}" > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json"
+      - name: Host (C2; fail closed)
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: npm ci, root + layer packages (lockfile sha256 in checkout.json)
+        working-directory: cand
+        run: |
+          { echo "node $(node --version), npm $(npm --version)"; npm ci --no-audit --no-fund
+            for d in intent agent context verify memory bench; do (cd "$d" && echo "== $d" && npm ci --no-audit --no-fund) || exit 1; done; } 2>&1 | tee "$EV/logs/npm-ci.log"
+          [ -z "$(git status --porcelain)" ] || { echo "::error::npm ci changed tracked files"; git status --porcelain; exit 1; }
+      - name: Unit tests (Node ${{ matrix.node }})
+        working-directory: cand
+        run: npm run test:ci 2>&1 | tee "$EV/logs/unit.log"
+      - name: Unit totals (pass / fail / skipped / todo, named)
+        if: always()
+        run: |
+          cp cand/unit.tap "$EV/unit.tap" 2>/dev/null || echo "unit.tap missing" >> "$EV/logs/missing.txt"
+          node qual/scripts/candidate-evidence.js tap "$EV/unit.tap" "$EV/tap-unit.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Evidence (after) - host, security, cleanup, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-unit-node${{ matrix.node }}
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  offline-container:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean checkout at the candidate SHA (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo offline-container > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json"
+      - name: Host (C2; fail closed)
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: The candidate has the offline-container runner (fail closed)
+        run: |
+          test -f cand/scripts/test-offline.sh && test -f cand/scripts/offline-container.Dockerfile \
+            && node -e 'process.exit(require("./cand/package.json").scripts["test:offline"] ? 0 : 1)' \
+            || { echo "::error::the candidate has no test:offline / scripts/test-offline.sh --container: the C4 offline-container suite cannot run"; exit 1; }
+          (cd cand && bash scripts/test-offline.sh --container --print-profile) > "$EV/logs/offline-commands.txt" 2>&1
+          sha256sum cand/scripts/test-offline.sh cand/scripts/offline-container.Dockerfile > "$EV/offline-runner-sha256.txt"
+      - name: Unit tests in the offline container (image build networked; suite --network none; probe first)
+        working-directory: cand
+        run: npm run test:offline -- --container --ci 2>&1 | tee "$EV/logs/unit-offline.log"
+      - name: Offline evidence - totals, snapshot content hash + manifest, probe, images
+        if: always()
+        run: |
+          cp cand/unit.tap "$EV/unit-offline.tap" 2>/dev/null || echo "unit.tap missing" >> "$EV/logs/missing.txt"
+          cp cand/offline-snapshot-manifest.txt "$EV/offline-snapshot-manifest.txt" 2>/dev/null || echo "manifest missing" >> "$EV/logs/missing.txt"
+          node qual/scripts/candidate-evidence.js tap "$EV/unit-offline.tap" "$EV/tap-unit-offline.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          node qual/scripts/candidate-evidence.js offline cand "$EV/offline-snapshot-manifest.txt" "$EV/logs/unit-offline.log" "$EV/extra/offline.json"
+          major=$(node -p 'process.versions.node.split(".")[0]')
+          docker image inspect "qb-offline-unit:node$major" "node:$major-bookworm" > "$EV/images-offline.json" 2>> "$EV/logs/images.err" || true
+          docker history --no-trunc --format '{{json .}}' "qb-offline-unit:node$major" > "$EV/offline-image-history.jsonl" 2>> "$EV/logs/images.err" || true
+      - name: Evidence (after) - host, security, cleanup, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-offline-container
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  integration:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean checkout at the candidate SHA (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo integration > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json"
+      - name: Host (C2; fail closed)
+        id: host
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: npm ci, root + layer packages
+        id: npmci
+        working-directory: cand
+        run: |
+          { echo "node $(node --version), npm $(npm --version)"; npm ci --no-audit --no-fund
+            for d in intent agent context verify memory bench; do (cd "$d" && echo "== $d" && npm ci --no-audit --no-fund) || exit 1; done; } 2>&1 | tee "$EV/logs/npm-ci.log"
+          [ -z "$(git status --porcelain)" ] || { echo "::error::npm ci changed tracked files"; git status --porcelain; exit 1; }
+      - name: Sandbox image tags the candidate builds (content-addressed from its own Dockerfiles)
+        working-directory: cand
+        run: |
+          node -e '
+            const o = {};
+            for (const [m, keys] of [["./lib/sandbox/agent", ["AGENT_IMAGE", "AGENT_VERSION"]], ["./lib/sandbox/egress", ["PROXY_IMAGE"]], ["./lib/sandbox/workspace", ["TOOLS_IMAGE"]]]) {
+              try { const x = require(m); for (const k of keys) o[k] = x[k] ?? null; } catch (e) { o[m] = "error: " + e.message; }
+            }
+            console.log(JSON.stringify(o, null, 2));' > "$EV/qb-images.json"
+      - name: Integration tests (real Docker Engine; scripted agents, mocked model)
+        working-directory: cand
+        run: npm run test:integration:ci 2>&1 | tee "$EV/logs/integration.log"
+      - name: T-LIFE - Docker daemon stopped mid-run (stops dockerd; runs alone, last)
+        if: (success() || failure()) && steps.host.outcome == 'success' && steps.npmci.outcome == 'success'
+        working-directory: cand
+        env:
+          QB_DOCKER_DAEMON_CONTROL: '1'
+        run: npm run test:daemon:ci 2>&1 | tee "$EV/logs/daemon.log"
+      - name: Integration / T-LIFE totals and image identity
+        if: always()
+        run: |
+          for l in integration daemon; do
+            cp "cand/$l.tap" "$EV/$l.tap" 2>/dev/null || echo "$l.tap missing" >> "$EV/logs/missing.txt"
+            node qual/scripts/candidate-evidence.js tap "$EV/$l.tap" "$EV/tap-$l.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          docker image ls --digests --no-trunc --format '{{json .}}' > "$EV/images.jsonl" 2>> "$EV/logs/images.err" || true
+          imgs=$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -E '^(qb-|busybox:)' || true)
+          if [ -n "$imgs" ]; then
+            docker image inspect $imgs > "$EV/images-inspect.json" 2>> "$EV/logs/images.err" || true
+            for i in $imgs; do echo "== $i"; docker history --no-trunc --format '{{.CreatedBy}}' "$i"; done > "$EV/image-build-history.txt" 2>> "$EV/logs/images.err" || true
+          fi
+      - name: Evidence (after) - host, security, cleanup after the daemon interruption, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-integration
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  bench:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Clean checkout at the candidate SHA (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo bench > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json"
+      - name: Free disk (removes preinstalled toolchains only, as qb30-reproduce; no security setting is touched)
+        run: |
+          df -B1 / > "$EV/logs/disk-before-free.txt"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Host (C2; fail closed)
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: npm ci (root + bench, as qb30-reproduce)
+        id: npmci
+        working-directory: cand
+        run: |
+          { npm ci --no-audit --no-fund; [ -f bench/package-lock.json ] && npm ci --no-audit --no-fund --prefix bench; } 2>&1 | tee "$EV/logs/npm-ci.log"
+      - name: Build the 5 pinned task repositories
+        id: build
+        working-directory: cand
+        run: node bench/repos.js build all 2>&1 | tee "$EV/logs/bench-build.log"
+      - name: Re-qualify all 30 frozen tasks with the real grader (fresh drafts only; noAgent, no model)
+        id: qualify
+        working-directory: cand
+        run: |
+          rm -f bench/specs/*.draft.json      # never compare against the committed drafts (qb30-reproduce)
+          : > "$EV/logs/bench-qualify.log"; failed=0
+          for id in $(node -e "console.log(Object.keys(require('./bench/specs.lock.json').specs).sort().join(' '))"); do
+            echo "== $id" | tee -a "$EV/logs/bench-qualify.log"
+            node bench/curate.js qualify "$id" >> "$EV/logs/bench-qualify.log" 2>&1 || { echo "   qualify FAILED (exit $?)" | tee -a "$EV/logs/bench-qualify.log"; failed=$((failed + 1)); }
+          done
+          echo "$failed" > "$EV/qualify-failures.txt"
+      - name: Compare with the frozen specs
+        id: compare
+        working-directory: cand
+        run: node scripts/qb30-reproduce-check.js 2>&1 | tee "$EV/logs/bench-compare.log"
+      - name: Benchmark result
+        if: always()
+        run: |
+          mkdir -p "$EV/bench-drafts"; cp cand/bench/specs/*.draft.json "$EV/bench-drafts/" 2>/dev/null || true
+          node qual/scripts/candidate-evidence.js steps "$EV/extra/bench.json" \
+            npm_ci=${{ steps.npmci.outcome }} build=${{ steps.build.outcome }} qualify=${{ steps.qualify.outcome }} \
+            qualify_failures=$(cat "$EV/qualify-failures.txt" 2>/dev/null || echo missing) compare=${{ steps.compare.outcome }}
+      - name: Evidence (after) - host, security, cleanup, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-bench
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  onboarding:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Clean checkout at the candidate SHA (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo onboarding > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json"
+      - name: Host (C2; fail closed)
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: npm ci, root + layer packages (onboarding section 1)
+        working-directory: cand
+        run: |
+          { npm ci --no-audit --no-fund
+            for d in intent agent context verify memory bench; do (cd "$d" && echo "== $d" && npm ci --no-audit --no-fund) || exit 1; done; } 2>&1 | tee "$EV/logs/npm-ci.log"
+      - name: Model-free onboarding rehearsal (dry-run agent, stubbed fetch, same checkout)
+        id: rehearsal
+        run: bash qual/scripts/candidate-onboarding-rehearsal.sh cand "$EV/onboarding" 2>&1 | tee "$EV/logs/onboarding.log"
+      - name: Onboarding result
+        if: always()
+        run: |
+          node qual/scripts/candidate-evidence.js steps "$EV/extra/onboarding.json" rehearsal=${{ steps.rehearsal.outcome }} \
+            $(awk -F'\t' '{ print $1 "=" ($2 == "PASS" ? 0 : 1) }' "$EV/onboarding/steps.tsv" 2>/dev/null)
+      - name: Evidence (after) - host, security, cleanup, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-onboarding
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  audit-docs:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: cand
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean checkout at the candidate SHA (C3)
+        run: |
+          mkdir -p "$EV/logs" "$EV/extra"; echo audit-docs > "$EV/job.txt"
+          node qual/scripts/candidate-evidence.js checkout cand "$CANDIDATE_SHA" "$EV/checkout.json"
+      - name: Host (C2; fail closed)
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-before" cand --oom-probe
+          node qual/scripts/candidate-evidence.js host "$EV/raw-before" "$EV/host-before.json" --require
+      - name: npm audit per package (recorded; advisories do not fail the job)
+        working-directory: cand
+        run: |
+          mkdir -p "$EV/audit"
+          for d in . intent agent context verify memory bench; do
+            n=$([ "$d" = . ] && echo root || echo "$d")
+            [ -f "$d/package-lock.json" ] || { echo "$n: no package-lock.json" | tee -a "$EV/logs/audit.log"; continue; }
+            rc=0; (cd "$d" && npm audit --json) > "$EV/audit/$n.json" 2>> "$EV/logs/audit.log" || rc=$?
+            echo "$n: npm audit exit $rc" | tee -a "$EV/logs/audit.log"
+          done
+          node ../qual/scripts/candidate-evidence.js audit "$EV/audit" "$EV/extra/audit.json"
+      - name: Doc / link checks (only if the candidate defines a script for them)
+        working-directory: cand
+        run: |
+          scripts=$(node -e 'const s = require("./package.json").scripts || {}; console.log(Object.keys(s).filter((k) => /^(docs|lint:docs|check:docs|check:links|links|linkcheck)(:|$)/.test(k)).join(" "))')
+          if [ -z "$scripts" ]; then
+            node ../qual/scripts/candidate-evidence.js record "$EV/extra/docs.json" status=not_available "detail=no docs / link-check npm script in the candidate"
+            echo "doc/link check: no script in the candidate (recorded as not available)"
+          else
+            npm ci --no-audit --no-fund > "$EV/logs/docs-npm-ci.log" 2>&1
+            rc=0; for s in $scripts; do npm run "$s" 2>&1 | tee -a "$EV/logs/docs.log" || rc=1; done
+            node ../qual/scripts/candidate-evidence.js record "$EV/extra/docs.json" "status=$([ $rc -eq 0 ] && echo pass || echo fail)" "detail=ran: $scripts"
+            exit $rc
+          fi
+      - name: Evidence (after) - host, security, cleanup, redaction
+        if: always()
+        run: |
+          bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json"
+          bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup"
+          node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json"
+          node qual/scripts/candidate-evidence.js redact "$EV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ev-audit-docs
+          path: ev
+          if-no-files-found: error
+          retention-days: 30
+
+  report:
+    needs: [preflight, unit, offline-container, integration, bench, onboarding, audit-docs]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qual
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ev-*
+          path: report/evidence
+      - name: Assemble candidate-report.json / .md (one verdict over C2-C4)
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p report/evidence
+          node qual/scripts/candidate-evidence.js report report/evidence report/candidate-report.json report/candidate-report.md
+      - name: Summary and hashes
+        if: always()
+        run: |
+          [ -f report/candidate-report.md ] && cat report/candidate-report.md >> "$GITHUB_STEP_SUMMARY"
+          (cd report && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum) > report/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-report
+          path: report
+          if-no-files-found: error
+          retention-days: 90
