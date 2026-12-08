@@ -19,6 +19,8 @@ const { testPolicyErrors } = require('../verify/tests');
 const { preservationErrors } = require('../verify/preservation');
 const { validateTraceability, validateDefaults } = require('./requirements');
 const { clarificationErrors } = require('./dsa');
+const { exampleErrors } = require('./request-examples');
+const { groundingIdentity, groundingShapeErrors } = require('./api-grounding');
 
 function contractState(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { state: 'invalid', errors: ['contract is not an object'] };
@@ -45,6 +47,8 @@ function contractState(c) {
       if (!ac || typeof ac.criterion !== 'string' || !ac.criterion.trim()) errors.push(`criterion ${id || i + 1} has no text`);
     }
   }
+  // KAN-107 10933: QB's grounding (when present) has one entry per module path, so every reader sees the same fact
+  if (c.api_grounding !== undefined) errors.push(...groundingShapeErrors(c.api_grounding));
   // QB-09: the scope and constraint policy must be well-formed (they are enforced, not advisory text).
   if (!errors.length) errors.push(...policyErrors(c), ...testPolicyErrors(c), ...preservationErrors(c));
   // QB-17 re-review 2: a recorded clarification's parameterized choice carries a valid value.
@@ -55,7 +59,8 @@ function contractState(c) {
     for (const e of validateExamples(c).errors) errors.push(`${e.where} example is wrong: ${e.claim} (correct: ${e.correct})`);
   }
   // QB-14: every request clause traced; no uncovered requirement, unsupported addition or duplicate AC.
-  if (!errors.length) errors.push(...validateDefaults(c).errors, ...validateTraceability(c).errors);
+  if (!errors.length) errors.push(...validateDefaults(c).errors, ...validateTraceability(c).errors,
+    ...exampleErrors(c));   // KAN-107 (10766/10771): a supported request example must be the check, not a different one
   return errors.length ? { state: 'invalid', errors } : { state: 'finalized' };
 }
 
@@ -79,6 +84,10 @@ function approvedContent(c) {
     ...(c?.proposed_defaults !== undefined ? { proposed_defaults: c.proposed_defaults } : {}),
     // QB-17 re-review 2: the user's clarified choices and values (e.g. the numeric target)
     ...(c?.clarifications !== undefined ? { clarifications: c.clarifications } : {}),
+    // KAN-107 (senior 10847 a): QB's grounding decides whether request examples can be tied to a target, so its
+    // validator-relevant contents and source identity are approved with the oracle (absent -> not hashed, so
+    // contracts and approvals from before KAN-107 keep their hash; they are never migrated).
+    ...(c?.api_grounding !== undefined ? { api_grounding: groundingIdentity(c.api_grounding) } : {}),
   };
 }
 function contractHash(c) {
