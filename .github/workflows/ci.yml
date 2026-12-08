@@ -45,6 +45,43 @@ jobs:
             ci-evidence.json
             unit.tap
 
+  unit-offline-container:
+    # KAN-44 10922 (option b): the unit suite in a credential-free offline container (scripts/test-offline.sh
+    # --container). The image build is the only networked phase (npm ci inside it, from a copy of the repository on
+    # stdin). The suite then runs in docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges
+    # --user node, with no mount of the runner's home, the checkout or the Docker socket, no secrets and an
+    # allowlisted environment. A probe with dummy canaries must show, before anything runs: the in-image canary
+    # unreadable, a host canary absent, raw egress refused, no Docker socket, the host home absent, only loopback;
+    # otherwise exit 3. Nothing privileged, no host hardening change. Not continue-on-error: a failure is red.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      QB_CI_JOB_TIMEOUT_MINUTES: '25'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Environment
+        run: docker version; uname -a
+      - name: Unit tests in the offline container (image build networked; tests with --network none)
+        run: npm run test:offline -- --container --ci
+      - name: Evidence (runtime, timeouts, models, cost, counts, known defects)
+        # on the runner, after the offline run: the evidence script needs the packages, installed here and only here
+        if: always()
+        run: |
+          npm ci --no-audit --no-fund
+          for d in intent agent context verify memory bench; do (cd "$d" && npm ci --no-audit --no-fund); done
+          node scripts/ci-evidence.js unit-offline-container unit.tap ci-evidence-offline.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-unit-offline-container
+          path: |
+            ci-evidence-offline.json
+            unit.tap
+            offline-snapshot-manifest.txt
+
   integration:
     # Sandbox integration suite (QB-02): real Docker Engine on the supported
     # platform, no model credentials. Runs on every push and on demand.

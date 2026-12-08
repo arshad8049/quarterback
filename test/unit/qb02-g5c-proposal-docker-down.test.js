@@ -22,7 +22,7 @@ const STUB = path.join(dockerDir, 'docker');
 // An answering daemon with no containers, networks or volumes; while DOWN exists, every command fails
 // the way a stopped daemon does.
 fs.writeFileSync(STUB, `#!/bin/sh\nif [ -e '${DOWN}' ]; then echo 'Cannot connect to the Docker daemon' >&2; exit 1; fi\nexit 0\n`, { mode: 0o755 });
-process.env.QB_DOCKER_BIN = STUB;                 // before any lib/sandbox module reads it
+process.env.QB_DOCKER_BIN = require('../helpers/fake-registry').registerFake(STUB);                 // before any lib/sandbox module reads it
 process.env.QB_SANDBOX_RENEW_MS = '300';
 process.env.QB_SANDBOX_LEASE_TIMEOUT_MS = '1500';
 process.env.QB_SANDBOX_KILL_GRACE_MS = '500';

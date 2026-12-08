@@ -85,6 +85,8 @@ describe('T-AUTH (fake credential)', { skip: !ENABLED && 'set QB_INTEGRATION=1 (
   test('a failed pre-run refresh → AUTH_REFRESH_FAILED (real official binary, fake token)', async () => {
     await writeFakeCredential(-60_000);
     const w = await newWs();
+    // The default (live) refresh needs the qb CLI's capability (incident 2026-11-28, KAN-44 10908) EXCEPT on a disposable
+    // qb-test-* volume like this file's (QB_AUTH_VOLUME above): a fake credential on a disposable daemon, never the user's login.
     await assert.rejects(A.credentialsForRun(w, stateDir, { stageDeadlineMs: 600_000, env: {} }),
       (e) => e.code === 'AUTH_REFRESH_FAILED');
   });

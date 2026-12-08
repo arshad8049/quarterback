@@ -15,6 +15,11 @@
  *   node bench/run.js --no-llm-context     — skip L2 LLM enrichment
  */
 
+// KAN-44 10908 (Bench Mode S decision): a benchmark never uses the stored subscription login (no capability is granted
+// here), and never silently falls back to an API key found in a .env file. Refused FIRST, before any .env is read.
+let dropFileSourcedKeys;
+try { dropFileSourcedKeys = require('../lib/credential-mode').benchModeK(process.env); } catch (e) { console.error(`bench: ${e.message}`); process.exit(1); }
+
 require('dotenv').config({ path: require('path').join(__dirname, '../intent/.env') });
 
 const fs      = require('fs');
@@ -35,6 +40,7 @@ const { inputFromReport } = require('../verify/verdict');
 const { runPipeline } = require('../lib/qb-pipeline');   // QB-28: the production orchestration
 const { gradeArm }    = require('./grader');
 const { loadSpec, checkFrozen } = require('./spec');
+dropFileSourcedKeys();   // every module that loads a .env file is loaded: keep only the Mode K variable(s) the user set
 
 program
   .name('bench')

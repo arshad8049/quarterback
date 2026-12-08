@@ -12,7 +12,8 @@ const path = require('path');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-empty-docker-'));
 const stub = path.join(dir, 'docker');
 fs.writeFileSync(stub, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-process.env.QB_DOCKER_BIN = stub;
+// an explicit fake (test/helpers/fake-registry.js, KAN-44 10908): offline mode runs only registered stand-ins
+process.env.QB_DOCKER_BIN = require('./fake-registry').registerFake(stub);
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 
 module.exports = { stub };

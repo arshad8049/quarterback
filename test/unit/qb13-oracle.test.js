@@ -184,7 +184,7 @@ describe('entry points: the human approves before anything runs', () => {
       { id: 'X-2', difficulty: 'easy', tags: [], description: 'Add clamp' }] }));
     const r = spawnSync(process.execPath, ['--require', PRELOAD, '--require', PRELOAD_AGENT, path.join(ROOT, 'bench', 'run.js'),
       '--tasks', tasks, '--results', path.join(tmp, 'results'), '--no-llm-context', '--max-retries', '1', '--no-baseline'],
-    { encoding: 'utf8', timeout: 60_000, env: { ...process.env, QB_FAKE_AGENT_SCRIPT: script, QB_RUNS_DIR: path.join(tmp, 'runs'),
+    { encoding: 'utf8', timeout: 60_000, env: { ...process.env, ANTHROPIC_API_KEY: 'dummy-mode-k-for-fake-sandbox', QB_FAKE_AGENT_SCRIPT: script, QB_RUNS_DIR: path.join(tmp, 'runs'),
       QB_MEMORY_DIR: path.join(tmp, 'mem'), QB_TEST_OLLAMA_REPLY: JSON.stringify(MODEL) } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const res = (id) => JSON.parse(fs.readFileSync(path.join(tmp, 'results', fs.readdirSync(path.join(tmp, 'results')).find((f) => f.startsWith(id))), 'utf8')).qb;
@@ -291,7 +291,7 @@ describe('standalone agent CLI and benchmark honour the boundary', () => {
     const tasks = path.join(tmp, 'tasks.json');
     fs.writeFileSync(tasks, JSON.stringify({ meta: { repo: repo.dir, base_rev: 'HEAD' }, tasks: [{ id: 'X-1', difficulty: 'easy', tags: [], description: 'Add clamp' }] }));
     const r = spawnSync(process.execPath, ['--require', PRELOAD, '--require', PRELOAD_AGENT, path.join(ROOT, 'bench', 'run.js'),
-      '--tasks', tasks, '--results', path.join(tmp, 'results'), '--no-llm-context', '--max-retries', '1', ...extra], { encoding: 'utf8', timeout: 60_000, env: env() });
+      '--tasks', tasks, '--results', path.join(tmp, 'results'), '--no-llm-context', '--max-retries', '1', ...extra], { encoding: 'utf8', timeout: 60_000, env: { ...env(), ANTHROPIC_API_KEY: 'dummy-mode-k-for-fake-sandbox' } });   // KAN-44 10908: bench refuses Mode S
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return JSON.parse(fs.readFileSync(path.join(tmp, 'results', fs.readdirSync(path.join(tmp, 'results'))[0]), 'utf8'));
   };

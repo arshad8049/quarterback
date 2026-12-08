@@ -75,6 +75,8 @@ async function runAgentSandboxed(briefing, repoPath, options = {}) {
     snapshotPaths: options.snapshotPaths,
     checks: options.checks,
     signal: options.signal,          // QB-21: the run's cancellation (total-run deadline)
+    // KAN-44 10908: the qb CLI's live-credential capability, passed down explicitly (lib/sandbox/auth.js); absent otherwise
+    ...(options.liveCredentials ? { liveCredentials: options.liveCredentials } : {}),
   });
   const { status, diff = null, changes = [], unsupported_changes = [], base_tree = null, candidate_tree = null,
     exit_code = null, signal = null, stderr_tail = null, sandbox = null, patch_raw = null, base_listing = null } = r;

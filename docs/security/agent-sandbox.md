@@ -492,6 +492,15 @@ If E1 shows that persistent refresh *from execution* is unavoidable, that needs 
 
 **`qb auth logout`** runs the official `/logout` in an auth container, then removes `qb-claude-auth`.
 
+**Live-credential guard (in-process, defense in depth; [incident 2026-11-28](../review/incidents/2026-11-28-live-auth-call.md), KAN-44 10908):**
+
+- Every path that inspects, reads, copies or mounts `qb-claude-auth` (the run's refresh and copy, with or without an injected refresh; `qb doctor`, `qb auth status|login|logout`, the credential check at capture and at `qb patch`) first asserts access, before any Docker call.
+- Outside offline mode it needs the **live-credential capability**: an object minted once, only by `qb.js` running as the main program, and passed down explicitly. It is never read from the environment, a file or a flag. Without it: `LIVE_CREDENTIALS_NOT_ALLOWED`.
+- In offline mode it needs a **registered** fake Docker binary (exact path and content hash), and the live refresh is refused outright: `OFFLINE_LIVE_CALL_BLOCKED`.
+- A disposable `qb-test-*` volume (the integration suite on a disposable daemon) needs no capability.
+- Benchmark entry points hold no capability: they refuse Mode S up front and never fall back to an API key from a `.env` file.
+- This is an accident guard inside one Node process. The boundary that keeps offline work away from the owner's login is the OS sandbox of `npm run test:offline` (§10).
+
 ### 5.3 Mode K: API key or long-lived token (opt-in)
 
 - The user supplies `ANTHROPIC_API_KEY`, or a `CLAUDE_CODE_OAUTH_TOKEN` from the official `claude setup-token`, in the environment they start QB with. QB does not prompt for it, store it or generate it.
@@ -945,6 +954,44 @@ Global atomicity is not promised.
 - A unit test asserts that the shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV`.
 - Harness results are marked `isolation: "none-test-only"` and cannot satisfy any gate.
 
+**Offline unit runs (KAN-44 10908, 10922).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live. **The offline credential guard is not accepted yet:** it stays unaccepted until the revised source and the Linux CI evidence are reviewed (KAN-44 10922).
+
+1. It prepares dependencies with the network on (`npm ci` in the root and the layer packages; in container mode, inside the image build instead).
+2. It establishes an OS sandbox, probes it from inside and refuses to run (exit 3) if either step fails. It never runs unsandboxed.
+3. It runs the suite inside the sandbox.
+
+What the OS enforces inside that sandbox:
+
+- No network egress. Loopback is allowed for the tests' own fake servers, except port 11434 (a live Ollama).
+- `HOME` is a fresh temp directory, and the environment is reduced to an allowlist.
+- No Docker socket: `DOCKER_HOST` points at a nonexistent socket.
+- On macOS: no read or write under the real home, except the repository, its git directory and the Node install. No `/var/run/docker.sock` and no Docker.app. Nothing named `docker` or `claude` may execute outside the sandbox's temp directory.
+
+Platforms:
+
+- **macOS:** `sandbox-exec` (the owner's Mac).
+- **Container mode, `--container` (Linux CI; any OS with Docker), KAN-44 10922 option (b):**
+  - The image (`scripts/offline-container.Dockerfile`) is built from a **tracked-only snapshot** of the repository sent on stdin (KAN-44 10931):
+    - only paths in the git index (`git ls-files`), with their working-tree content. Untracked files, ignored or not (a local `.env`, a `credentials.json`, `.claude/worktrees/` agent checkouts), are never enumerated;
+    - if the snapshot cannot be enumerated (git fails, the root is not the top of a git repository, nothing is tracked), the runner refuses with exit 3 before any `docker build`. There is no fallback to copying the filesystem;
+    - a reviewed denylist is **excluded** even when tracked by accident: env files (`.env`, `.env.*`, `.envrc`), credentials files (`credentials`, `credentials*.json`, `client_secret*.json`, `service-account*.json`), package-manager / git / HTTP auth (`.npmrc`, `.yarnrc`, `.yarnrc.yml`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`, `.htpasswd`), SSH keys (`id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`), key and certificate stores (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.kdbx`) and anything under a `.aws/`, `.ssh/`, `.gnupg/`, `.docker/`, `.claude/`, `.kube/`, `.azure/`, `.gcloud/`, `node_modules/` or `.git/` directory (case-insensitive). Excluded, not refused: the archive never holds them either way, and a tracked template such as `intent/.env.example` would otherwise block every run. Each exclusion is printed;
+    - a manifest: the runner prints `snapshot: N tracked files archived, M excluded`; with `--ci` it writes `offline-snapshot-manifest.txt` (`+ path` per archived path, `- path<TAB>rule` per excluded one), which CI uploads with the evidence;
+    - the denylist is defense in depth against known credential file names. It is **not proof** that arbitrary tracked source holds no secret: a token pasted into a tracked `.js` file would still be copied.
+  - `npm ci` runs in that build. The build is **networked** (it fetches the lockfile-pinned packages) and is the only networked phase. It gets no host credential: no `--secret`, no build arg other than the base image, no `.npmrc`, no Docker config.
+  - The probe and the suite run as `docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node`. Nothing is privileged (no `--privileged`, no `--cap-add`, no host namespaces) and no host setting changes (no `sysctl`).
+  - Nothing is mounted: not the home, not the repository, not `~/.docker`, not the Docker socket. With `--ci` only, one fresh, empty output directory receives `unit.tap`.
+  - The environment is an explicit `-e NAME=value` allowlist.
+  - Dummy canaries, checked before the suite starts (else exit 3): a root-owned 0600 credential file in the image is unreadable (EACCES); a host file outside every mount is absent; a raw connect to 192.0.2.1 is refused (ENETUNREACH); no `/var/run/docker.sock` or `/run/docker.sock` exists (checked by `stat`, never connected); the host home is absent; the only interface is loopback.
+  - The runner's own `docker` CLI uses the daemon to build and start; the containers cannot reach it.
+- **Linux without `--container`:** `unshare -rnm`, only where unprivileged user namespaces already work. The runner never changes host hardening to get them; on Ubuntu 24.04 (AppArmor-restricted) it refuses with exit 3.
+- **CI:** the job `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container --ci`. It is not `continue-on-error`. It has been run locally on Docker Desktop but not yet on GitHub's runner when written. Whether it is a required status check is a branch-protection setting, unchanged here.
+
+**What is not the boundary.** The in-process wrappers (`lib/offline.js`, `test/helpers/preload-offline.js`), executable names (`docker`, `claude`), the fake registry and `qb-test-*` volume naming are not the security boundary. They catch accidents. The boundary is the OS sandbox or the offline container of `npm run test:offline`.
+
+Inside the test process, `test/helpers/preload-offline.js` adds defense in depth (lib/offline.js): it guards spawns, wrappers, clean-env children and network calls, and runs only registered fakes. `npm test` / `npm run test:ci` get only this in-process layer, not the OS boundary.
+
+The integration and daemon suites (`QB_OFFLINE=0`) need real Docker. They must run against a **separate, disposable Docker daemon** with dummy-only auth, never the owner's daemon. CI's runners are such daemons; locally that setup is a documented requirement, not yet provided.
+
 **Interim warning (removed in step 7, once the sandbox landed).** Previously in the README and the CLI banner on every run:
 
 > **QB does not yet contain repository code.** It runs the coding agent and your project's test command directly on this machine, with your user's privileges, file access and network access. Use it only on repositories you fully trust.
@@ -1191,6 +1238,7 @@ The shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV=test` (§10).
 - **Manual patch application** is not atomic (§9.3).
 - **Dependency builds that read application source** are not detected (§3.2). Stale artifacts behind a matching fingerprint are possible for such packages.
 - **Test tampering** inside the workspace: Phase 2.
+- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox or offline container of `npm run test:offline` is the boundary. It has been run on macOS (sandbox-exec) and, in container mode, on Docker Desktop; the Linux CI evidence (`unit-offline-container`) is pending review, and the guard is not accepted until then.
 
 ---
 

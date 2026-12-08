@@ -40,13 +40,22 @@ const AGENT_IDENTITY = {
   manual:        { type: 'manual',      version: 'human',       isolation: 'none' },
 };
 
+// The live-credential capability (incident 2026-11-28, docs/review/incidents/2026-11-28-live-auth-call.md; KAN-44 10908):
+// minted here, only when this file is the main program, and passed DOWN explicitly to the commands that may use the
+// stored subscription login (`qb doctor`, `qb auth`, `qb patch`, a run). A `require('./qb.js')` or any library import of
+// lib/sandbox never has one. Offline mode (QB_OFFLINE=1) refuses the login regardless.
+const LIVE_CREDENTIALS = (() => {
+  if (require.main !== module) return null;
+  try { return require('./lib/sandbox/auth').issueLiveCredentials(module); } catch { return null; }   // then Mode S is refused with the reason
+})();
+
 // `qb replay <run_id>` / `qb runs` — inspect stored run records.
 if (['replay', 'runs', 'show'].includes(process.argv[2])) {
   process.exit(require('./run/cli').main(process.argv.slice(2)));
 }
 // `qb doctor` — is this machine ready to run QB? (QB-31)
 if (process.argv[2] === 'doctor') {
-  require('./lib/doctor').main(process.argv.slice(3)).then((code) => process.exit(code), (e) => {
+  require('./lib/doctor').main(process.argv.slice(3), { liveCredentials: LIVE_CREDENTIALS }).then((code) => process.exit(code), (e) => {
     console.error(`qb doctor: ${e.message}`);
     process.exit(1);
   });
@@ -54,7 +63,7 @@ if (process.argv[2] === 'doctor') {
 }
 // `qb auth login|logout|status` and `qb patch <run_id>` — sandbox commands (QB-02).
 if (['auth', 'patch'].includes(process.argv[2])) {
-  require('./lib/sandbox/cli').main(process.argv.slice(2)).then((code) => process.exit(code), (e) => {
+  require('./lib/sandbox/cli').main(process.argv.slice(2), { liveCredentials: LIVE_CREDENTIALS }).then((code) => process.exit(code), (e) => {
     console.error(`qb ${process.argv[2]}: ${e.message}`);
     process.exit(1);
   });
@@ -300,7 +309,7 @@ async function main() {
   // ── L5 recall → L2 → L3/L4 repair loop → L5 persist: one API shared with the benchmark (QB-28)
   let held = false;   // KAN-44 10837: set by the credentialHold hook; names are withheld from the summary
   const { blocked, execution, report, attempt } = await runPipeline({
-    contract, repoPath, agent: opts.agent, maxRetries, run, budgetRun, baseSha, memory,
+    contract, repoPath, agent: opts.agent, maxRetries, run, budgetRun, baseSha, memory, liveCredentials: LIVE_CREDENTIALS,
     noLlmContext: !opts.llmContext, noLlmVerify: !opts.llmVerify, judgeCache: defaultJudgeCacheDir(),
     hooks: {
       memoryRecalled(fileHints, priorRepairs) {

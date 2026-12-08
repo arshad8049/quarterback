@@ -42,7 +42,8 @@ function imageIds() {
   const out = {};
   for (const [k, ref] of Object.entries(refs)) {
     let id = null;
-    try { id = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', ref], { encoding: 'utf8' }).trim(); } catch { /* not built */ }
+    // offline mode (lib/offline.js): this direct spawn bypasses lib/proc.js, so it is guarded here
+    try { require('../lib/offline').assertSpawnAllowed('docker'); id = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', ref], { encoding: 'utf8' }).trim(); } catch { /* not built */ }
     out[k] = { ref, id };
   }
   return out;
