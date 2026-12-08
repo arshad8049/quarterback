@@ -12,11 +12,13 @@ This is the factual basis for the privacy page (`landing_page/privacy.html`), th
 | Flow | Destination | What is sent | When |
 |---|---|---|---|
 | QB model calls (L1 intent, L2 context enrichment, L4 judge) | `QB_OLLAMA_URL`, default `http://127.0.0.1:11434` (your machine) | request text, contract, code excerpts, diffs, test evidence | every run, unless `--no-llm-*`. If you set a remote URL, this content goes there |
-| Coding agent (`--agent claude-code`) | Anthropic, under **your** Claude account (credentials from `qb auth login`) | the briefing (task, contract, file paths, code context) and whatever code the agent reads in the sandbox | every agent attempt. The sandbox's egress proxy allows only the inference endpoint during the agent stage |
+| Coding agent (`--agent claude-code`) | Anthropic, under **your** Claude account (credentials from `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or `qb auth login`) | the briefing (task, contract, file paths, code context) and whatever code the agent reads in the sandbox | every agent attempt. The sandbox's egress proxy allows only the inference endpoint during the agent stage |
 | Dependency install (sandbox stage ②) | npm registry, through the DEPS proxy | package names and versions from your lockfile | when the project has dependencies |
 | Telemetry | Quarterback (`/api/metrics`) | the payload below | **only** with `--telemetry` and a token |
 
 Nothing is sent to Quarterback's operators unless telemetry is enabled.
+
+Private repositories (confidential code) are not supported: the agent container can read its credential, and code is sent to Anthropic. Use a disposable repository with no production secrets ([support.md](../support.md#before-you-use-it)).
 
 ## Local storage (your machine)
 
@@ -31,7 +33,7 @@ Retention is up to you: delete the directories. `qb runs` lists the run records.
 
 ## Telemetry
 
-- **Off by default.** `--telemetry` must be passed on each run, with a verified token (QB-33).
+- **Off by default.** `--telemetry` must be passed on each run, with a verified token (QB-33). The remote telemetry upload is not qualified for the beta; leave it off.
 - **The exact payload, nothing else:**
 
   ```json

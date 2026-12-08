@@ -944,7 +944,7 @@ Global atomicity is not promised.
 
 ## 10. Unsupported paths and the test harness
 
-**Docker unavailable.** Docker missing, not running, version unsupported, or image digest mismatch: `qb` exits non-zero with a specific message and the fix, e.g. "Start Docker Engine; `qb doctor` for details". The run is recorded as `BLOCKED: sandbox_unavailable`. There is no fallback.
+**Docker unavailable.** Docker missing, not running, version unsupported, or image digest mismatch: `qb` exits non-zero with a specific message and the fix, e.g. "Start Docker Engine; `qb doctor` for details". There is no fallback. Observed codes (KAN-44 10908): Docker unavailable at the start of a `qb` run ends `BLOCKED live_restore_unknown` (`qb.js`'s live-restore pre-check fails closed); `BLOCKED: sandbox_unavailable` is reached only at the sandbox entry when `qb`'s pre-check is skipped (the benchmark) or Docker stops between the two reads. Docker lost during a run: `ERROR` (`infra_error`).
 
 **Test harness.** The fake agent is injected only through a **dependency-injected harness in `test/`**:
 
@@ -1133,7 +1133,7 @@ Both move to §11.2 T-LIFE. **The product supervisor must re-pass every scenario
 
 `QB_INTEGRATION=1`, real Docker, fixture payloads instead of Claude unless stated.
 
-**Support matrix (after this suite passes):** Linux x86_64 (kernel ≥ 5.6); Docker Engine (minimum version fixed at validation); CI on `ubuntu-24.04`, pinned rather than `-latest`. Docker Desktop on macOS gets a separate job and is unsupported until it passes.
+**Support matrix (after this suite passes):** Linux x86_64 (kernel ≥ 5.6); Docker Engine (minimum version fixed at validation); CI on `ubuntu-24.04`, pinned rather than `-latest`. Docker Desktop on macOS gets a separate job and is unvalidated until it passes (scope: [support.md](../support.md#platform)).
 
 #### T-NET
 
