@@ -1,19 +1,20 @@
-<!-- SCOPE (KAN-44 accepted scope; docs/support.md is the authority). id="supported" kept so existing links still land here. -->
+<!-- SCOPE (KAN-44 accepted scope, copy per ruling 10970 F2; docs/support.md is the authority). id="supported" kept so existing links still land here.
+     54c2f24 is the walkthrough commit recorded in docs/support.md (attempt 4, 2026-10-12). -->
 <section id="supported" class="qb-sec" aria-labelledby="supported-h">
   <div class="qb-wrap">
     <div class="qb-eyebrow">Scope</div>
     <h2 id="supported-h" class="qb-h2">A narrow, stated boundary.</h2>
-    <p class="qb-body">No release is approved, so nothing here is qualified for the beta yet. Anything not listed here is unsupported. <code>qb doctor</code> checks a machine against this list.</p>
+    <p class="qb-body">Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Anything not listed here is unsupported. <code>qb doctor</code> checks prerequisites, not beta readiness.</p>
     <div class="qb-table-wrap">
       <table class="qb-table qb-table-lg">
         <tbody>
-          <tr><th scope="row">Coding agent</th><td><strong>Claude Code</strong> only, run in Quarterback’s Docker sandbox: unqualified. It signs in with your Claude subscription or an Anthropic API key; both sign-in modes are unqualified. Cursor, Codex and Gemini are not supported.</td></tr>
+          <tr><th scope="row">Coding agent</th><td><strong>Claude Code</strong> only, run in Quarterback’s Docker sandbox. It signs in with your Claude subscription or an Anthropic API key. Cursor, Codex and Gemini are not supported.</td></tr>
           <tr><th scope="row">Projects</th><td>JavaScript and Node.js, tested with <strong>node:test</strong>, with an npm lockfile. Projects using another test runner (Jest, Mocha, Vitest and others) are refused before any model call.</td></tr>
-          <tr><th scope="row">What it checks</th><td>Your project’s node:test suite, and executable checks in the contract: that a module exports something, that a call returns or throws a value, or a sequence of calls. Changes to protected files fail the task. Type checking, linting, browser tests and security scanning are not part of verification.</td></tr>
-          <tr><th scope="row">Platform</th><td><strong>Ubuntu 24.04 on x86_64, with Docker Engine and 16 GB of RAM</strong>, is the only validated profile, per commit after a walkthrough; validated is not qualified. Other Linux: unqualified. macOS: unvalidated. Windows is not supported.</td></tr>
+          <tr><th scope="row">What it checks</th><td>Your project’s node:test suite, and executable checks in the contract: that a module exports something, that a call returns or throws a value, or a sequence of calls. Changes to protected files fail the task. Type checking, linting and browser tests are not part of verification. No general security audit; a limited credential scan can hold a patch and is not proof that it contains no secrets.</td></tr>
+          <tr><th scope="row">Platform</th><td>The intended environment is <strong>Ubuntu 24.04 on x86_64, with Docker Engine and 16 GB of RAM</strong>. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. Other Linux distributions and macOS are unvalidated. Windows is not supported.</td></tr>
           <tr><th scope="row">Also needed</th><td>Node.js 20 or newer, git, and <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> with <code>deepseek-r1:7b</code> for Quarterback’s local model calls.</td></tr>
-          <tr><th scope="row">Your code</th><td>Quarterback’s own model calls stay on your machine by default. During a Claude Code run, the task and the code the agent reads are sent to Anthropic under your account. Telemetry is off by default, and it is not anonymous; the remote upload is not qualified, so leave it off. <a href="./privacy.html">Data flows</a></td></tr>
-          <tr><th scope="row">Repositories</th><td>Private repositories are not supported. Use a disposable repository with no confidential code or production secrets, and review the patch before applying it.</td></tr>
+          <tr><th scope="row">Your code</th><td>Quarterback’s own model calls stay on your machine by default. During a Claude Code run, the task and the code the agent reads are sent to Anthropic under your account. Telemetry is off by default and is not anonymous. Its remote upload has not been validated, so leave it off. <a href="./privacy.html">Data flows</a></td></tr>
+          <tr><th scope="row">Repositories</th><td>Private repositories are not supported. Use a public, disposable repository, and review the patch before applying it.</td></tr>
         </tbody>
       </table>
     </div>
