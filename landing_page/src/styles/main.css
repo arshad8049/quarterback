@@ -984,3 +984,15 @@ button, a { min-height: 44px; }
   .qbx-pointer-light { display: none; }
   .qbx-btn { transition: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   KAN-120 (ruling 10989): phones. The pages use viewport-fit=cover, so edges keep clear of notches and the
+   home indicator with env(safe-area-inset-*). Every inset is 0 on desktops and on phones without one, so
+   nothing moves there. Phone-only rules are scoped to (max-width: 767px); 768px and up keep the original look.
+   ════════════════════════════════════════════════════════════════════════════ */
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.qb-foot { padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px)) !important; }
+@media (max-width: 768px) { .qb-foot { padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px)) !important; } }
+@media (max-width: 640px) { .qb-foot { padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)) !important; } }
+/* vh fallback first, small-viewport unit second (100vh alone jumps with the mobile URL bar) */
+.qbx-run.is-staged .qbx-run-stage { height: calc(100vh - 128px); height: calc(100svh - 128px); }

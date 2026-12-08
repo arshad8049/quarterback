@@ -27,8 +27,8 @@
 .bp-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 
 /* The scene */
-.bp.is-live .bp-pin { height: calc(100svh - var(--header)); min-height: 560px; }
-.bp.is-scroll .bp-track { height: 240svh; }
+.bp.is-live .bp-pin { height: calc(100vh - var(--header)); height: calc(100svh - var(--header)); min-height: 560px; }
+.bp.is-scroll .bp-track { height: 240vh; height: 240svh; }
 .bp.is-scroll .bp-pin { position: sticky; top: var(--header); }
 .bp-measure .bp-node { transform: none !important; }
 .bp.is-live .bp-scene { position: relative; flex: 1; min-height: 0; margin: 14px 0; }

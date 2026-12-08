@@ -17,6 +17,7 @@ const PAGES = [
     sections: ['home-nav', 'home-hero', 'home-logos', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'],
     // Homepage design (2026-11-09): warm-white shell, Inter, its own stylesheet
     shell: 'class="qbh"',
+    themeColor: '#f5f5f2',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css'],
     scripts: ['src/scripts/evidence.js', 'src/scripts/blueprint.js'],
@@ -28,6 +29,7 @@ const PAGES = [
     description: 'Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.',
     sections: ['nav', 'hero', 'example', 'steps', 'supported', 'progress', 'evidence', 'beta-cta', 'footer'],
     shell: `style="width: 100%; background: #0D100F; color: #F4F1EA; font-family: 'IBM Plex Sans', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased;"`,
+    themeColor: '#0D100F',
     preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css'],
   },
@@ -53,7 +55,8 @@ function build(page) {
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="${page.themeColor}">
   <title>${t}</title>
   <meta name="description" content="${d}">
   <link rel="canonical" href="${url}">
