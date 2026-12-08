@@ -440,6 +440,40 @@ describe('E5: the versioned unit skip/TODO allowlist', () => {
     assert.equal(offline.length, 2);
     for (const e of offline) assert.deepEqual(e.required_in, ['offline-container/unit-offline']);
   });
+  // Senior ruling on v3 (before dispatch): the Resend suite merged in #48 skips on Node 20 (no node:sqlite); it gets the
+  // exact Node 20 allowance and must run and pass on Node 22 and 24. Nothing else newly merged skips on Node 20.
+  const RESEND = 'Resend provider on quarterbackdev.com';
+  const RESEND_REASON = 'node:sqlite unavailable on node v20.20.2 (CI runs Node 22/24)';
+  const skipTap = (name, reason) => ({ skipped: 1, skipped_tests: [{ name, reason }], todo: 0, todo_tests: [], passed_tests: [] });
+  const ranTap = (names) => ({ skipped: 0, skipped_tests: [], todo: 0, todo_tests: [], passed_tests: names });
+  test('the Resend suite (#48) has exactly one entry: Node 20 only, the sqlite reason, required to pass on Node 22 and 24', () => {
+    const hits = doc.entries.filter((e) => e.name === RESEND);
+    assert.equal(hits.length, 1);
+    const e = hits[0];
+    assert.deepEqual(Object.keys(e).sort(), ['file', 'kind', 'name', 'reason_match', 'required_in', 'suites', 'why']);
+    assert.equal(e.kind, 'skip');
+    assert.equal(e.file, 'test/unit/signup-resend-domain.test.js');
+    assert.equal(e.reason_match, '^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$');
+    assert.deepEqual(e.suites, ['unit-node20/unit']);
+    assert.deepEqual(e.required_in, ['unit-node22/unit', 'unit-node24/unit']);
+    assert.ok(new RegExp(e.reason_match).test(RESEND_REASON));
+    assert.ok(!new RegExp(e.reason_match).test('node:sqlite unavailable on node v22.1.0 (CI runs Node 22/24)'), 'never on Node 22');
+  });
+  test('a Resend skip is a pass only on Node 20 with the sqlite reason and the suite passing on Node 22 and 24', () => {
+    const ran = { 'unit-node22/unit': ranTap([RESEND]), 'unit-node24/unit': ranTap([RESEND]) };
+    assert.equal(E.skipPolicy(skipTap(RESEND, RESEND_REASON), 'unit-node20/unit', doc, ran).ok, true);
+    const without = { ...doc, entries: doc.entries.filter((e) => e.name !== RESEND) };
+    const r = E.skipPolicy(skipTap(RESEND, RESEND_REASON), 'unit-node20/unit', without, ran);
+    assert.equal(r.ok, false, 'an unlisted Resend skip is a NON-PASS');
+    assert.deepEqual(r.unexpected.map((x) => x.name), [RESEND]);
+    for (const ctx of ['unit-node22/unit', 'unit-node24/unit', 'offline-container/unit-offline']) {
+      assert.equal(E.skipPolicy(skipTap(RESEND, RESEND_REASON), ctx, doc, ran).ok, false, `skipped in ${ctx}`);
+    }
+    assert.equal(E.skipPolicy(skipTap(RESEND, 'flaky'), 'unit-node20/unit', doc, ran).ok, false, 'another reason');
+    const unmet = E.skipPolicy(skipTap(RESEND, RESEND_REASON), 'unit-node20/unit', doc, { 'unit-node22/unit': ranTap([RESEND]), 'unit-node24/unit': ranTap([]) });
+    assert.equal(unmet.ok, false);
+    assert.deepEqual(unmet.unmet.map((x) => x.required_in), ['unit-node24/unit']);
+  });
 });
 
 describe('E5: skipPolicy over one suite (a skip / TODO not on the allowlist is a NON-PASS)', () => {
