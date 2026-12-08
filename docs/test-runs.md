@@ -1,3 +1,5 @@
+> **Historical record (last changed 2026-09-28); not current scope or support.** Current scope: [support.md](support.md).
+
 # Quarterback — Real-World Test Run Log
 
 **Repo under test:** `/Users/Arshad_1/Desktop/Start/projects/cue`  
