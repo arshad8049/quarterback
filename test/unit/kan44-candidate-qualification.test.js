@@ -356,7 +356,7 @@ describe('the workflow file (guards)', () => {
     assert.match(on, /candidate_sha:\n(?:\s+.*\n)*?\s+required: true/);
   });
   test('read-only permissions, no secrets, no retries, no continue-on-error', () => {
-    assert.match(code, /^permissions:\n {2}contents: read\n(?=\S)/m);
+    assert.match(code, /^permissions:\n {2}contents: read\n+(?=\S)/m);
     assert.doesNotMatch(code, /secrets\./);
     assert.doesNotMatch(code, /continue-on-error/);
     assert.doesNotMatch(code, /retry|rerun/i);
