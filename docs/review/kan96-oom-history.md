@@ -1,5 +1,7 @@
 # KAN-96: OOM miss history (maintained)
 
+**History last searched 2026-11-28.** Nothing after that date has been searched; the omissions and unverified entries below are kept as recorded.
+
 This is the maintained record of CI runs in which a real OOM kill was **not** reported, plus the red runs that are part of the KAN-96 evidence. Add new rows here; a success summary on Jira or a PR does not replace a row. Design and the decision rule are in `docs/design/kan96-oom-evidence.md`.
 
 ## Accepted scope (senior, KAN-96)
@@ -52,7 +54,7 @@ Found by reading the failed-job logs (`gh run view --log-failed`) of every faile
 | 24 | 2026-11-28 03:54 | kan107-consistency | 1a09fc9 | [46105033130](https://github.com/arshad8049/quarterback/actions/runs/46105033130) | 81/82 |
 | 25 | 2026-11-28 04:31 | kan107-consistency | bcdfe01 | [46107904576](https://github.com/arshad8049/quarterback/actions/runs/46107904576) | 81/82 |
 
-**Row 22, main 59abda9 (omitted at the time).** Commit 59abda9 is KAN-67 website photos and touches only `landing_page/` files, so the failure is the runner, not the change. It was on ordinary main CI, before the fix in #40. The junior did not report it when it happened; it was disclosed late in KAN-96 10874, and the senior asked in 10877 for it to be recorded here, not only in a success summary.
+**Row 22, main 59abda9 (omitted at the time).** Commit 59abda9 is KAN-67 website photos (`landing_page/` files): the commit changed website files only; the OOM-test failure's cause is not established by that diff. It was on ordinary main CI, before the fix in #40. The junior did not report it when it happened; it was disclosed late in KAN-96 10874, and the senior asked in 10877 for it to be recorded here, not only in a success summary.
 
 **Rows 24 and 25** are on `kan107-consistency` commits that did not yet contain the #40 fix.
 
