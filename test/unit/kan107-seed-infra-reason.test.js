@@ -16,7 +16,7 @@ const os = require('os');
 const path = require('path');
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-kan107-'));
-process.env.QB_DOCKER_BIN = path.join(__dirname, '..', 'helpers', 'fake-docker-gate.js');
+process.env.QB_DOCKER_BIN = require('../helpers/fake-registry').registerFake(path.join(__dirname, '..', 'helpers', 'fake-docker-gate.js'));   // explicit fake (KAN-44 10908)
 process.env.QB_SANDBOX_TOOLS_IMAGE = 'fake/image:1';
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 
