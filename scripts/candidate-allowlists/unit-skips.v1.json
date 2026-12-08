@@ -578,6 +578,20 @@
         "unit-node24/unit"
       ],
       "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "Resend provider on quarterbackdev.com",
+      "file": "test/unit/signup-resend-domain.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
     }
   ]
 }
