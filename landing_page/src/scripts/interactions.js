@@ -344,6 +344,8 @@
   // disabled, never silently pointed at production. The preview (GitHub Pages) uses staging,
   // whose database and email are separate and which never sends real email.
   const SIGNUP_API = {
+    'quarterbackdev.com': '',
+    'www.quarterbackdev.com': '',
     'quarterback.velorallc.workers.dev': '',
     'quarterback-staging.velorallc.workers.dev': '',
     'arshad8049.github.io': 'https://quarterback-staging.velorallc.workers.dev',
@@ -354,7 +356,7 @@
   if (betaForm && signupBase === null) {
     betaForm.querySelectorAll('input, button').forEach((el) => { el.disabled = true; });
     const fb = document.getElementById('form-feedback');
-    if (fb) fb.innerHTML = 'This copy of the page can’t take sign-ups. Please use the form on <a href="https://quarterback.velorallc.workers.dev/#beta" style="color:#E08A4C;">quarterback.velorallc.workers.dev</a>.';
+    if (fb) fb.innerHTML = 'This copy of the page can’t take sign-ups. Please use the form on <a href="https://quarterbackdev.com/#beta" style="color:#E08A4C;">quarterbackdev.com</a>.';
   }
   if (betaForm && signupBase !== null) {
     betaForm.addEventListener('submit', async (e) => {
