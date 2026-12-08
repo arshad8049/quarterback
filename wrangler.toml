@@ -13,10 +13,15 @@ binding       = "DB"
 database_name = "qb-beta"
 database_id   = "6bb621d5-e492-4154-bb38-a7bd567e363f"
 
-# Email goes out from the owner's Gmail account through the Gmail API (no domain; owner decision
-# 2026-11-07). Secrets GMAIL_CLIENT_ID/SECRET/REFRESH_TOKEN are set by tools/gmail-oauth/setup.js.
+# Email goes out through Resend from the owned domain quarterbackdev.com (owner, 2026-12-08; the
+# Gmail API route's refresh token failed with invalid_grant on 2026-11-30). The API key is the
+# secret RESEND_API_KEY (`npx wrangler secret put RESEND_API_KEY`), never a var. Replies and
+# List-Unsubscribe go to REPLY_TO (default: the owner's address). The Gmail route stays available
+# by setting EMAIL_PROVIDER = "gmail".
 [vars]
-EMAIL_PROVIDER = "gmail"
+EMAIL_PROVIDER = "resend"
+EMAIL_FROM     = "Quarterback by Velora <beta@quarterbackdev.com>"
+SITE_URL       = "https://quarterbackdev.com"
 
 # QB-35: retry pending/failed email deliveries
 [triggers]
