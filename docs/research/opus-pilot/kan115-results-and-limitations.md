@@ -1,10 +1,33 @@
-# KAN-115 draft: Opus 5.5 pilot, existing results, limitations and next research decision
+# KAN-115: Opus 5.5 pilot, existing results, limitations and next research decision
 
-**Status:** junior draft for senior review. Not posted to Jira. No model runs, CI dispatch or new experiments were made to prepare it.
+**Status:** revised for senior review (second draft, after the senior's review of the first draft). No model runs, CI dispatch or new experiments were made to prepare it.
 **Scope (senior rulings):** KAN-115 10787 ("report already completed runs, exact task counts, invalid/superseded results and limitations; no new model run needed") and KAN-109 11009 ("Keep KAN-115 To Do for a bounded offline report of EXISTING results and limitations. Label the fresh six-task experiment not run").
-**Prepared:** 2026-12-08 (repo time). Jira read: KAN-109, 110, 111, 112, 113, 114, 115, 117, and KAN-67 10995/11002 for the public wording. Evidence manifest: `origin/kan67-evidence` @ `c3269678fdc29ff272ac8205ed0396b6d543aec1` (manifest file last changed in `593a720`). Every GitHub run cited below was checked read-only with `gh run view` (see appendix).
+**Prepared:** 2026-12-08 (repo time); revised 2026-12-09 per senior review. Jira read: KAN-109, 110, 111, 112, 113, 114, 115, 117, and KAN-67 10995/11002 for the public wording. Evidence manifest, current: `landing_page/src/data/evidence-manifest.json` on branch `kan67-merged` @ `6ba2514b77cbaa953b39d1e68c317550424e8fe4` (manifest_version `2026-12-08.1`; includes the KAN-67 11002 corrections from `5eacc2d`). Evidence manifest, historical: the first draft of this report was checked against the older manifest on `kan67-evidence` @ `c3269678fdc29ff272ac8205ed0396b6d543aec1` (file last changed in `593a720`), before those corrections; it is cited below only where the history matters. Every GitHub run cited below was checked read-only with `gh run view` (see appendix).
 
 **The fresh six-task experiment was not run.** This report covers the existing results only. It does not deliver the full report KAN-115's description planned: there is no four-outcome paired table across six tasks, no holdout, and no measured human preparation time.
+
+---
+
+## One-page summary (plain language)
+
+**What we tried to learn.** Whether Claude Code does better on real coding tasks when Quarterback sits around it (a written checklist of what "done" means, checks against that checklist, and up to three attempts) than when Claude Code works alone.
+
+**What actually happened.** We ran one fair side-by-side comparison, on one task (axios-5892), with one attempt per side. Both sides fixed the task, and an independent grader we did not write accepted both fixes. Before that, Claude Code alone also fixed two other tasks (axios-4738 and axios-4731) with no Quarterback side to compare against. A planned second round on six new tasks never started: no new tasks qualified, the browser-capable test image had an unexplained sandbox failure, and the owner stopped research on 2026-11-18 to focus on the beta.
+
+**What this tells us.** Very little about whether Quarterback helps. One tie on one task that we had already worked on cannot show a gain or a loss in correctness. It does show the plumbing works: both setups can be run under the same rules, their usage can be recorded, and an outside grader can judge the result.
+
+**What it does not tell us.** Whether Quarterback improves success on new tasks, catches wrong "done" claims, reduces human review time, or costs more or less in total. Usage (tokens) was recorded for the existing trials, but comparable total cost, checklist preparation effort and human time were not measured, so no efficiency or cost conclusion can be drawn either way.
+
+**Recommendation.** Keep research **Pending** and give priority to the **supervised beta**. Before anyone proposes restarting the pilot, **reconcile the existing datasets offline** (no model runs): one bookkeeping table that agrees across KAN-110, KAN-111, KAN-114 and KAN-117 on what was imported (1,938), screened (26), qualified (3, now all seen), executed (3 tasks) and accepted as a comparison (1).
+
+**Why this recommendation.**
+
+1. *The beta is the faster route to real evidence.* Supervised beta users bring fresh, unseen work and real human review time, which is exactly what the pilot lacked (sections 3 and 4). The pilot's open questions about review effort and total cost are better informed by beta observations than by another small benchmark round.
+2. *A restart now would be expensive and still small.* The six-task expansion depends on an unresolved Chromium sandbox problem, would come from a single repository (preact), and even if it worked, six tasks cannot support an efficacy claim (KAN-115 description).
+3. *The bookkeeping must be right first.* Different cards count different sets (sections 5 Option C and 6 item 4). Reconciling them is cheap, needs no model or credentials, and any future restart proposal or public dataset funnel depends on it.
+4. *Nothing is lost by waiting.* The branches and run artifacts needed for a restart are kept (appendix), and the current result is already reported honestly on the site in the agreed wording.
+
+What would change this recommendation: the beta producing a concrete question that only a controlled comparison can answer, or the senior and owner deciding research should restart, in which case Option B in section 5 lists the preconditions already on record.
 
 ---
 
@@ -103,11 +126,11 @@ The Claude-only times were 194.693 s and 752.320 s (10618). The comparison in 10
 
 1. **Previously seen task.** axios-5892 was used to tune Quarterback (environment record, scenario checks, AC-4 map, frozen exceptions), replayed offline with the reference patch, run in the invalid v6 pair, and its reference was seen by calibration staff (10718 section 2; 10689: "axios-5892 is now a seen development task, not fresh holdout").
 2. **n = 1 for the comparison, one attempt per arm.** No variance estimate is possible; a single tie says nothing about rates.
-3. **Ceiling effect.** Both arms solved. A task that Claude Code alone solves cannot show a Quarterback gain.
+3. **Ceiling effect.** Both arms solved, so this pair showed no correctness gain for Quarterback. That is a statement about correctness on this one task only. Other possible benefits (fewer wrong "done" claims, less human review, clearer evidence for the reviewer) were not measured, so the pair says nothing about them either way.
 4. **L1 bypassed.** The checklist was model-authored and AI-reviewed; the part of Quarterback that drafts checklists automatically was not exercised.
 5. **Preparation cost not measured.** Checklist authoring time, tokens and review rounds were not recorded, so "total work" cannot be compared.
 6. **Human time not measured.** No active review minutes, interventions or owner minutes were recorded for either arm. No comparable humans participated, so no intervention-reduction claim is possible.
-7. **Cost not measured.** A subscription has no per-trial meter. Token counts exist for v8, but no dollar figure or savings claim may be derived from subscription tokens.
+7. **Comparable total cost not measured.** Usage was recorded for the existing trials (token counts per arm for v8, section 2.1). A subscription has no per-trial meter, so no dollar figure or savings claim may be derived from those tokens, and checklist preparation and human effort were not recorded, so total cost cannot be compared.
 8. **Training contamination risk.** All tasks are public; public data cannot guarantee absence from model training.
 9. **Selection limits.** Only JavaScript npm tasks with no services or workspaces were eligible; 0 of 1,938 fit Quarterback's existing rules; the qualified tasks are all axios. The provisional six were all from one repository (preact).
 10. **Reproducibility.** Provider backend behaviour is not guaranteed identical across runs.
@@ -120,13 +143,15 @@ The Claude-only times were 194.693 s and 752.320 s (10618). The comparison in 10
 
 Still unknown: whether Quarterback improves success, reduces review work or saves money on fresh tasks.
 
-(Wording from KAN-67 10995.) No measurement has been recorded yet for: fresh tasks independently solved per arm, false approvals, human interventions, active review minutes, total elapsed time including checklist preparation, or recorded usage and cost. The existing result is consistent with either a benefit, no difference, or added overhead from Quarterback.
+(Wording from KAN-67 10995.) Usage **was** recorded for the existing trials (tokens per arm for the v8 pair, section 2.1). What has **not** been measured: fresh tasks independently solved per arm, false approvals, human interventions, active review minutes, total elapsed time including checklist preparation, and comparable total cost (subscription usage has no per-trial price, and preparation and human effort were not recorded). The existing result is consistent with either a benefit, no difference, or added overhead from Quarterback.
 
 ---
 
 ## 5. Next research decision: options for the senior
 
-These are options only. None of them is authorized by this report; each would need an explicit new research decision, and per KAN-109 11009 restarting the stopped pilot needs that decision. Current priority (10787, 10799, 11009) is the supervised beta first.
+These are options for the senior. None of them is authorized by this report; each would need an explicit new research decision, and per KAN-109 11009 restarting the stopped pilot needs that decision. Current priority (10787, 10799, 11009) is the supervised beta first.
+
+**Recommended: Option A now, with Option C done offline before any restart is proposed** (reasoning in the one-page summary). Options B, D and E stay on record for a later restart decision.
 
 **Option A: keep the pilot Pending and report only (status quo).**
 Publish this report and the site's existing-results section; no new runs. Cost: none. Leaves all questions in section 4 open.
@@ -156,13 +181,13 @@ What would be needed to answer section 4 at all: fresh, unseen tasks; checklist 
 2. **U2 probe wording.** 10738 says "the sandbox-on probe was **not** started". The run annotation (run 44382782135) shows the probe ran and reported `sandbox_started=false`, `no_usable_sandbox_msg=true`. 10732 said "Chromium started without its sandbox", which 10735 corrected to "the sandbox-on launch failed, cause unknown". Recommended wording: the probe ran; the sandbox-on launch failed; cause unknown.
 3. **U2 provenance file.** 10732 and 10738 imply `u2-image-provenance.json` will show the cause. 10735 says the provenance does not persist Chromium stderr, kernel or security settings, so the download cannot recover them. Resuming would need the probe-only diagnostic patch, not just reading the file.
 4. **Task classification shifted between 10615 and 10718.** 10615: 2 of 26 qualified, with axios-5892 excluded for its root `prepare` script, preact-2757 under `prepare`, and preact-2896 under the leak rule. 10718: 3 qualified (axios-5892 added via the pinned `deps-root-scripts-v1` rule from 10625); preact-2757 and 2896 listed under "lockfile v1 plus karma". The totals reconcile (24 then 23 exclusions) but the blocker labels differ. Part of the Option C reconciliation.
-5. **Manifest unit label.** The manifest at `c326967` still has `denominator_unit: "attempts"` on the two paired entries; KAN-67 11002 item 1 asks for "tasks evaluated" with one attempt per arm recorded separately. Not a number error, but this report uses "1 of 1 task, one attempt per arm".
-6. **Manifest omits the Claude-only batch.** The manifest does not list axios-4738/4731 (2 of 2, Claude-only). That fits a site focused on the comparison, but a KAN-115 report must include them as recorded results (done in 2.4).
+5. **Manifest unit label (historical; fixed in the current manifest).** The older manifest on `kan67-evidence` @ `c326967` had `denominator_unit: "attempts"` on the two paired entries; KAN-67 11002 item 1 asked for "tasks evaluated" with one attempt per arm recorded separately. The current manifest on `kan67-merged` @ `6ba2514` (change `5eacc2d`) has `denominator_unit: "tasks evaluated"` and `attempts_per_arm: 1`, matching this report's "1 of 1 task, one attempt per arm". Recorded here only so the first draft's finding is traceable.
+6. **Manifest omits the Claude-only batch.** The manifest (both the historical `c326967` and the current `6ba2514`) does not list axios-4738/4731 (2 of 2, Claude-only). That fits a site focused on the comparison, but a KAN-115 report must include them as recorded results (done in 2.4).
 7. **v6 timing, minor.** 10686 gives arm B's whole QB invocation as 664.5 s; 10688 gives total 664,803 ms (664.8 s). Small difference, probably different measurement points; v6 is invalid anyway.
 8. **Run conclusion vs validity.** GitHub shows run 44146278864 (v6) as `success`. A green workflow is not the review determination; 10689 rules the comparison invalid.
-9. **Manifest date for 10995.** The manifest lists "KAN-67 10995 (2026-12-09 UTC)". Jira shows it created 2026-12-09T15:39+11:00, which is 2026-12-09 04:39 UTC. Consistent once converted; noted only because the manifest's `as_of` is 2026-12-08.
+9. **Manifest date for 10995.** The manifest (unchanged between `c326967` and `6ba2514`) lists "KAN-67 10995 (2026-12-09 UTC)". Jira shows it created 2026-12-09T15:39+11:00, which is 2026-12-09 04:39 UTC. Consistent once converted; noted only because the manifest's `as_of` is 2026-12-08.
 
-No numeric contradiction was found between the manifest values and the Jira text for the comparison (1 of 1 vs 1 of 1), calibration (3 of 3, 3 of 3) or the halt.
+No numeric contradiction was found between the current manifest (`6ba2514`) values and the Jira text for the comparison (1 of 1 vs 1 of 1), calibration (3 of 3, 3 of 3) or the halt.
 
 ---
 
