@@ -215,7 +215,7 @@ Run in: `~/qb-beta`.
 qb doctor --repo qb-demo
 ```
 
-Each check prints `✓` ok, `!` warning, `✗` problem or `–` skipped. Expected: no `✗` line, and a last line that starts with `Ready`. The number of warnings depends on your machine. For example, `agent-auth` always shows `!` "validity not verified" because doctor makes no API call, and `memory` shows `!` "not measured" on systems other than Linux. The checks are described in the [reference](#qb-doctor-checks).
+Each check prints `✓` ok, `!` warning, `✗` problem or `–` skipped. Expected: no `✗` line, and a last line that starts with `Prerequisites met` (it is a prerequisite check, not beta-readiness or security approval). The number of warnings depends on your machine. For example, `agent-auth` always shows `!` "validity not verified" because doctor makes no API call, and `memory` shows `!` "not measured" on systems other than Linux. The checks are described in the [reference](#qb-doctor-checks).
 
 Every `✗` line prints a `fix:` line. Apply it and run doctor again. **Next:** step 9 once there is no `✗`.
 
