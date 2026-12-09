@@ -28,6 +28,15 @@ const ORBIT_DIR = path.join(LP, 'media/orbit');
 const SVGS = fs.existsSync(ORBIT_DIR) ? fs.readdirSync(ORBIT_DIR).filter((f) => f.endsWith('.svg')) : [];
 
 describe('a glass object on every card, and nothing else on its face', () => {
+  test('owner 2026-12-09 reference: each picture is one glossy white puck with a soft grey debossed pictogram on charcoal', () => {
+    for (const f of SVGS) {
+      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
+      assert.match(s, /<radialGradient id="puck"/, f);
+      assert.match(s, /<circle cx="120" cy="80" r="66" fill="url\(#puck\)"\/>/, f);
+      assert.equal((s.match(/stroke-linecap="round" stroke-linejoin="round"/g) || []).length, 3, `${f}: glyph drawn as highlight, shadow and face`);
+      assert.match(s, /stroke="#c9c9c9" stroke-opacity="1"/, `${f}: light grey glyph face`);
+    }
+  });
   test('ten cards, each with its own picture from media/orbit/ (decorative: the open button names the card)', () => {
     assert.equal(CARDS.length, 10);
     const srcs = [];
