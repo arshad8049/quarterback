@@ -1,12 +1,63 @@
 # Execution sandbox: threat model and design (QB-02)
 
-Status: **v3.1: approved as the working design for experiments E1–E4 and incremental implementation. EXPERIMENTAL; not final; the sandbox is not shipped.** ([v2 review](reviews/agent-sandbox-v2-review.md), [v3 review](reviews/agent-sandbox-v3-review.md).) Every claim that depends on Docker/kernel behaviour not yet observed is gated on an experiment in §11.1 and marked **[gated: En]**. QB-02 is complete only when E1–E4 pass, their results are folded in here, and the implementation passes §11.2. v3.1 applies the eight targeted corrections from the v3 review (§0.1).
-Ticket: QB-02 (High, Phase 1). Review reference: p.10, Phase 1 exit gate p.23.
-Platform claims are limited to **Linux x86_64 + Docker Engine** until §11 validation passes. macOS (Docker Desktop) is unsupported until it is validated separately.
+**Current status (2026-12-08, reviewed `main` 5e1f6c7): the sandbox is implemented and is the only way QB runs a coding agent. It is not beta-qualified. The only profile with walkthrough evidence is the narrow Ubuntu 24.04 x86_64 + Docker Engine, 16 GB profile (a walkthrough passed there at `54c2f24`); the current version has not completed beta validation, and other Linux is unqualified. It is not a guarantee against malicious code or a stolen credential.** History, dated: on 2026-10-03 the QB-02 design and implementation were accepted by the senior reviewer for a narrow Linux scope (KAN-2 comment 10063); that acceptance is a record of that date, not a current qualification. Read "Current status" below first. §0 and §13 are history; §1–§12 are the design, and where they differ from "Current status", "Current status" is right.
+
+Ticket: QB-02 (KAN-2). Reviews: [v2](reviews/agent-sandbox-v2-review.md), [v3](reviews/agent-sandbox-v3-review.md).
 
 ---
 
-## 0. Review response (v2 → v3)
+## Current status
+
+### What is true today
+
+| Statement | Basis |
+|---|---|
+| A coding agent runs only in the sandbox. Host agent execution, host capture and host test runs are removed. | `lib/sandbox/pipeline.js`; `test/unit/qb02-no-agent-override.test.js` |
+| During the agent stage the only reachable host is `api.anthropic.com`, through a per-run proxy. Dependency install reaches only `registry.npmjs.org`. Sign-in containers reach the four Anthropic hosts in `POLICIES.AUTH` and never hold repository code. | `lib/sandbox/egress.js`; `test/integration/qb02-sandbox-network.test.js` |
+| The agent container runs as uid 10001 with a read-only root, no capabilities and no Docker socket. | same test; no socket mount in `lib/sandbox` or `sandbox/` |
+| The user's checkout is mounted read-only, only in the seed reader, and is never written. Changes come back as a patch the user applies. | `test/integration/qb02-sandbox-pipeline.test.js`; `qb patch` |
+| Deadlines and cleanup are enforced by a detached host supervisor; a stopped Docker daemon is handled and recorded. | `test/integration/qb02-sandbox-lifecycle.test.js`, `test/daemon/` |
+| Nothing an agent run writes becomes persistent sign-in state. | `test/integration/qb02-sandbox-auth.test.js` (fake credentials) |
+| These integration and daemon suites pass in CI on `ubuntu-24.04` for reviewed `main` 5e1f6c7 (dummy credentials; CI is not a walkthrough). | `ci` run 48094291465 (jobs `integration`, `unit (20/22/24)`, `unit-offline-container`); `qb30-reproduce` run 48094291470; `qb31-rehearsal` run 48094291639; all `success` at 5e1f6c7 |
+| Docker live-restore enabled or unreadable: every sandboxed run and `qb auth login` is refused (`BLOCKED live_restore_enabled` / `live_restore_unknown`) before anything is created. Read only, checked once at run start. | `lib/sandbox/live-restore.js`, `lib/sandbox/pipeline.js` (`runSandboxed`), `lib/sandbox/cli.js` (`auth`), `qb.js` pre-check |
+| The captured patch is scanned for known credential formats and the run's own credential. A finding or an incomplete scan holds it: no model judge, no further attempt, `qb patch` refuses export. | `lib/credential-scan.js`, `lib/qb-pipeline.js`, `verify/verifier.js`, `lib/sandbox/cli.js` (`credentialGate`) |
+
+**Platform.** The only profile with walkthrough evidence is Ubuntu 24.04 x86_64 with Docker Engine (16 GB); the current version has not completed beta validation there. Other Linux: unqualified. macOS with Docker Desktop is **unvalidated** and not supported: host memory admission is not measured or validated there by the current Linux-oriented check (admission is skipped, `memory_checked: false`), and the supplementary cgroup OOM evidence is unavailable. History, not support: supervised runs on macOS completed (for example the rehearsal at `2f01d93`, see T-POLICY below); those runs are samples, not validation. Windows is not supported. See [support.md](../support.md#platform).
+
+**Commits.** `54c2f24` is the only commit with a recorded fresh-machine walkthrough (Ubuntu 24.04 x86_64, a real subscription sign-in). `lib/sandbox/` has changed since, so that walkthrough does not validate current `main`. History (2026-11-24): `ci` run 44419576321 passed for `main` 0970e1c, and the pinned demo commit `2f01d93` and 0970e1c had identical `lib/sandbox/` and `sandbox/` trees; that run is evidence for 0970e1c only, not for 5e1f6c7, whose `lib/sandbox/` differs.
+
+**Agent image.** Claude Code `2.1.288`, pinned in `sandbox/agent/Dockerfile`, run as `claude -p --dangerously-skip-permissions`. The container is the boundary; Claude Code's own permission prompts are off. The managed settings deny `WebFetch` and `WebSearch` and turn hooks and project MCP servers off. A test checks that the file is installed, **not** that the pinned binary enforces each key (see T-POLICY).
+
+### What a customer must be told
+
+- **Code in the agent container can read the Claude credential it runs with** (§5.4). This is by design of the current authentication, not a defect that a setting turns off. It can be sent only to `api.anthropic.com` over the network, but it can also be written into the patch, generated files or logs.
+- **Your code goes to Anthropic** under your account ([data flows](../privacy/data-flows.md)).
+- **Use a disposable copy of the repository with no production secrets**, and review the patch before applying it.
+- A dedicated Claude account or workspace for QB is recommended.
+
+The credential arrangement used for the KAN-109 research runs was a separate, owner-accepted exception on a research branch. Its isolation test failed (KAN-113 comment 10614), it is not in `main`, and **it is not part of the customer posture**.
+
+### Open before a customer uses private code
+
+| Item | What is known | What is missing |
+|---|---|---|
+| **T-POLICY** | *Partly evidenced.* The real pinned binary completed tasks through the INFERENCE proxy in the `54c2f24` walkthrough (two verified runs, subscription sign-in), and in one supervised rehearsal at `2f01d93` on macOS. | A recorded proxy log showing only the policy host; the same for Mode K; evidence that 2.1.288 enforces each managed-settings key. Never run as the defined test. |
+| **Mode S decision (E1)** | The 2026-10-02 watch (§0.2) showed a stored sign-in lasting about one access-token lifetime, then failing. `main` refuses a run unless the token outlives the agent stage (30 min) plus 10 min (`AUTH_REFRESH_REQUIRED`), and the agent stage cannot reach the refresh host. From reading the code, that should avoid the situation the watch failed in (runs near expiry, refresh inside a run). No repeat watch has tested it. | The reviewer's choice between the three options in §0.2, and a repeat watch. Until then, expect to sign in again about once per token lifetime. Mode K is unaffected. |
+| **§5.5 authentication obligations** | No conclusion with sources is recorded. An owner decision to accept a risk for research does not answer it. | The check itself, recorded in §5.5. It is a beta blocker for Mode S. |
+| **Copied-secret scan and hold** (§5.4, T-AUTH) | **Implemented on `main`** ([patch-credential-check](patch-credential-check.md)). The captured patch is scanned for known credential formats and the run's own credential. A finding, or a scan that cannot finish, holds the patch: the run ends `UNRESOLVED` (`security_hold`; an execution error stays `ERROR`), never a pass, the diff is not sent to any model judge, no further attempt is made, and `qb patch` refuses to export (it rescans the exact bytes and fails closed). There is no override. The held patch and its run record stay local and are sensitive. No general security audit; a limited credential scan can hold a patch and is not proof that it contains no secrets: encoded, split or unknown-format values, binary file content, logs and other local evidence are not covered. The run record redacts known key formats in text artifacts only; the exact patch bytes are stored unredacted. | Verification on an approved release candidate with dummy secrets. |
+| **Docker `live-restore`** (G5c, §12) | **Implemented on `main`, fail closed, not a warning.** Enabled or unreadable: every sandboxed run and `qb auth login` is refused before anything is created (`BLOCKED live_restore_enabled` / `live_restore_unknown`); `qb doctor` shows `✗`. QB never changes the setting. Unresolved cleanup: a new run is also refused while an earlier run's container may still be running (`BLOCKED unresolved_workload`) or Docker cannot say (`unresolved_workload_unknown`); its supervisor stops it once Docker answers. Residual: the setting is read once at run start; a daemon reconfigured or restarted with live-restore during a run is not detected. | Verification on an approved release candidate. |
+| **OOM classification** (§8.4) | **Merged (KAN-96): supplementary positive cgroup evidence.** A host-side observer of the container's own memory cgroup records a positive OOM kill even when Docker does not report it (`lib/sandbox/oom-observer.js`, `states.js` `cgroupEvidence`). `unavailable` (for example Docker Desktop, or an observer failure) means **unknown**, never "no OOM". A kill missed by both Docker and the observer remains possible, so it can still be recorded as `completed`; verification still decides, and it is never a passed task by itself. Historical samples, before the merge: 4 of 16 `main` CI runs from 2026-10-24 to 2026-11-22, and 4 of 50 in diagnostic run 45503431684 (a sample, not a customer rate). | A measured joint-miss rate on an approved release candidate. |
+| **Release candidate** | None is pinned. | On the pinned candidate: no host or Docker socket access, mount and network policy, and cancellation, timeout and crash cleanup, with dummy secrets (KAN-44 comment 10798), plus a fresh-machine walkthrough. |
+
+### What this document does not claim
+
+It is a design and status record, not a penetration test. Passing tests show the tested cases only. Residual risks are in §12.
+
+---
+
+## 0. History: review response (v2 → v3)
+
+> History, kept for the record. It describes the state on the dates given and is not the current status.
 
 ### Decisions
 
@@ -42,7 +93,7 @@ Platform claims are limited to **Linux x86_64 + Docker Engine** until §11 valid
 - **"No network interface"** was wrong. `--network none` leaves loopback.
 - **"Containers run one at a time"** was wrong. The proxy (and the keeper, if E2 needs one) run alongside workloads.
 
-### 0.1 v3 review: rulings and v3.1 corrections
+### 0.1 History: v3 review, rulings and v3.1 corrections
 
 | Decision (§13) | Ruling | Where it's reflected |
 |---|---|---|
@@ -64,7 +115,7 @@ Platform claims are limited to **Linux x86_64 + Docker Engine** until §11 valid
 | 7. Export must not harm the checkout | Default artifact dir, no overwrite, no following destination symlinks, diagnostics on stderr, honest status label, safe recovery advice | §9.3 |
 | 8. DNS fallback contradiction | The fallback rejects the whole answer set if any answer is denied | §4.1 |
 
-### 0.2 Implementation status (2026-10-03)
+### 0.2 History: implementation status (2026-10-03)
 
 The sandbox is implemented in `lib/sandbox/` and `sandbox/`, in seven reviewable commits on the hardening branch, now merged into `main` (tag `phase-0-2-accepted`):
 
@@ -126,14 +177,16 @@ Done since the step-7 commit (all on Linux CI, ubuntu-24.04 + Docker Engine; uni
   - (b) a guarded write-back of a *rotated refresh token only*, under the auth lock;
   - (c) refresh well before expiry (more than ~15 min of margin), so a run never starts on a nearly expired token and copies never refresh in-run.
 
-**Still open:**
+**Still open on 2026-10-03** (for today, see Current status):
 - **T-POLICY:** the real Claude binary through the INFERENCE proxy, plus validating the managed-settings keys. It needs a working login (`qb auth login` / `run.sh login`) after the E1 result above.
 - **The Mode S decision** above (E1).
 - **§5.5:** the authentication-obligations check (beta blocker).
 
-### Still open from v2 (QB-03)
+### History: open from v2 (QB-03), closed by step 3
 
-`agent/capture.js` runs `git add` on the host using the workspace's own `.git/config`. Two attacks were reproduced against it: an agent-written `core.fsmonitor`, and a clean-filter plus `.gitattributes`. They are executable reproductions in `test/unit/hostile-tree-seeds.test.js` and are reported as **demonstrated defects**, not passing regressions. They become passing security regressions only when the §6 capture replaces `agent/capture.js`, and **QB-03 cannot close before then** (§11.2 T-TREE).
+> Resolved. `agent/capture.js` was deleted in step 7 and the §6 capture replaced it. The paragraph below describes the state before that.
+
+`agent/capture.js` ran `git add` on the host using the workspace's own `.git/config`. Two attacks were reproduced against it: an agent-written `core.fsmonitor`, and a clean-filter plus `.gitattributes`. They are executable reproductions in `test/unit/hostile-tree-seeds.test.js` and are reported as **demonstrated defects**, not passing regressions. They become passing security regressions only when the §6 capture replaces `agent/capture.js`, and **QB-03 cannot close before then** (§11.2 T-TREE).
 
 **Host-execution paths: removed (step 7).** The agent runs only through `lib/sandbox/pipeline.js`, `verify/checker.js` reads test results from the sandbox's verify stage, and `agent/capture.js` is deleted. `test/unit/qb02-no-agent-override.test.js` guards all three.
 
@@ -176,7 +229,7 @@ Inside an untrusted container the adversary has full control of every process ru
 |---|---|
 | G1 | No repository-originated code executes on the host. |
 | G2 | Untrusted containers have no external network interface. Their only egress is the per-run proxy, which connects only to policy-listed hostnames at public addresses. |
-| G3 | QB provisions no host secrets to untrusted containers, and provisions the Claude credential only to the agent container (§5). Files the agent produces may contain copied secrets; detection is best-effort (§5.4). Nothing an agent run writes ever becomes persistent authentication state. |
+| G3 | QB provisions no host secrets to untrusted containers, and provisions the Claude credential only to the agent container (§5). Files the agent produces may contain copied secrets. A limited credential scan of the captured patch is implemented on `main` and holds the patch on a finding or an incomplete scan (§5.4, [Current status](#current-status)); it is not proof that the patch contains no secrets, and it does not cover logs or other local evidence. (Until 2026-12, this row read "detection is designed but not implemented".) Nothing an agent run writes ever becomes persistent authentication state. |
 | G4 | The user's checkout is preserved (§9.1) on every success, failure and crash path. |
 | G5 | See below. |
 
@@ -186,7 +239,7 @@ Inside an untrusted container the adversary has full control of every process ru
 |---|---|
 | **G5a: termination** | While the supervisor and Docker daemon are running, a `docker kill` is issued to every workload container of a run no later than `T_end + KILL_GRACE`, and the containers are confirmed stopped within a further `DOCKER_OP_TIMEOUT`. `T_end` is the **earlier of** the stage deadline and the last lease renewal + `LEASE_TIMEOUT`. Defaults: `KILL_GRACE` 10 s, `LEASE_TIMEOUT` 30 s, `DOCKER_OP_TIMEOUT` 30 s. This is the one bound E4 and T-LIFE test. Nothing inside a container can extend it, and lease renewal cannot extend a stage deadline (§8.3). |
 | **G5b: removal** | Stopped containers, the per-run network and all per-run volumes are removed by the supervisor right after it commits the terminal state. Removal is a separate step after the terminal write, recorded on its own (`left` in `enforcement.json`); a committed terminal state does not mean removal has finished. If the supervisor is not running, removal is **eventual**: by the reaper at the start of the next sandboxed run. There is no separate recovery command. |
-| **G5c: Docker unavailable** | Nothing can be killed or removed. The supervisor retries with backoff. No terminal state (a CLI proposal, a timeout or `ABANDONED`) is committed until Docker confirms nothing of the run is running; when Docker returns, the run is committed as `infra_error` / `docker_unavailable (…)`, e.g. `docker_unavailable (cli_proposal: …)`. If Docker is still unavailable after `DOCKER_DOWN_MAX` (default 10 min), the run is recorded as **enforcement unconfirmed** (§8.3) with no terminal state, and the supervisor goes on retrying; cleanup is not complete and is not reported as complete. Under daemon `live-restore`, workloads can keep running until the daemon returns. Since KAN-44 10837 (branch `kan44-safety-controls`), `runSandboxed` refuses to start (BLOCKED `live_restore_enabled` / `live_restore_unknown`) when the setting is enabled or cannot be read, for every caller; QB only reads it. This is checked once, at the start of a run: a daemon reconfigured or restarted with `live-restore` during a run is not detected (§12). |
+| **G5c: Docker unavailable** | Nothing can be killed or removed. The supervisor retries with backoff. No terminal state (a CLI proposal, a timeout or `ABANDONED`) is committed until Docker confirms nothing of the run is running; when Docker returns, the run is committed as `infra_error` / `docker_unavailable (…)`, e.g. `docker_unavailable (cli_proposal: …)`. If Docker is still unavailable after `DOCKER_DOWN_MAX` (default 10 min), the run is recorded as **enforcement unconfirmed** (§8.3) with no terminal state, and the supervisor goes on retrying; cleanup is not complete and is not reported as complete. Under daemon `live-restore`, workloads can keep running until the daemon returns. Since KAN-44 10837 (implemented on `main`), `runSandboxed` refuses to start (BLOCKED `live_restore_enabled` / `live_restore_unknown`) when the setting is enabled or cannot be read, for every caller; QB only reads it. This is checked once, at the start of a run: a daemon reconfigured or restarted with `live-restore` during a run is not detected (§12). |
 | **G5d: intentionally retained** | The `qb-claude-auth` volume (until `qb auth logout`), QB images, and run records under `run/`. Nothing else. |
 | **G5e: recorded end** | Every run ends in a recorded terminal state once Docker can confirm that its workloads have stopped. During a Docker outage that outlasts `DOCKER_DOWN_MAX` (G5c), a run can stay open with no terminal state, recorded as enforcement unconfirmed (§8.3), until the supervisor or, if it is gone, the reaper gets that confirmation. A run the reaper finds with no terminal state and dead owners is marked `ABANDONED` only after that confirmation. |
 
@@ -514,7 +567,7 @@ Code inside ③ can read the credential, and Claude Code's own documentation war
 
 - **Network:** send it only to INFERENCE hosts, and use it there for any operation the credential allows (§4.1).
 - **Output channels:** write it into the workspace, and so into the patch or generated files, or into stdout/stderr and logs that the user later reads or exports. The network policy does not cover these.
-  - Mitigation (KAN-44, branch `kan44-safety-controls`; see [patch-credential-check.md](patch-credential-check.md)): the captured patch only (not the capture manifest or logs) is scanned for known credential formats and for the run's own credential. A finding, or a scan that could not finish, holds the patch: no model judge, no further attempt, no export by `qb patch`. Findings name kinds and file numbers, never values or file names. This is defence in depth, not credential isolation: a clean result is not proof, and the credential stays readable inside ③.
+  - Mitigation (KAN-44, implemented on `main`; see [patch-credential-check.md](patch-credential-check.md)): the captured patch only (not the capture manifest or logs) is scanned for known credential formats and for the run's own credential. A finding, or a scan that could not finish, holds the patch: no model judge, no further attempt, no export by `qb patch`. Findings name kinds and file numbers, never values or file names. This is defence in depth, not credential isolation: a clean result is not proof, and the credential stays readable inside ③.
 - **Other stages:** QB does not intentionally provision credentials to ①, ②, ④ or ⑤. But agent-produced files may contain copied secrets, and those files are read by ④ and checked out for ⑤. Detection is best-effort.
 - **Recommendation:** a dedicated account or workspace for QB use, stated in user docs.
 
@@ -944,7 +997,7 @@ Global atomicity is not promised.
 
 ## 10. Unsupported paths and the test harness
 
-**Docker unavailable.** Docker missing, not running, version unsupported, or image digest mismatch: `qb` exits non-zero with a specific message and the fix, e.g. "Start Docker Engine; `qb doctor` for details". The run is recorded as `BLOCKED: sandbox_unavailable`. There is no fallback.
+**Docker unavailable.** Docker missing, not running, version unsupported, or image digest mismatch: `qb` exits non-zero with a specific message and the fix, e.g. "Start Docker Engine; `qb doctor` for details". There is no fallback. Observed codes (KAN-44 10908): Docker unavailable at the start of a `qb` run ends `BLOCKED live_restore_unknown` (`qb.js`'s live-restore pre-check fails closed); `BLOCKED: sandbox_unavailable` is reached only at the sandbox entry when `qb`'s pre-check is skipped (the benchmark) or Docker stops between the two reads. Docker lost during a run: `ERROR` (`infra_error`).
 
 **Test harness.** The fake agent is injected only through a **dependency-injected harness in `test/`**:
 
@@ -954,7 +1007,7 @@ Global atomicity is not promised.
 - A unit test asserts that the shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV`.
 - Harness results are marked `isolation: "none-test-only"` and cannot satisfy any gate.
 
-**Offline unit runs (KAN-44 10908, 10922).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live. **The offline credential guard is not accepted yet:** it stays unaccepted until the revised source and the Linux CI evidence are reviewed (KAN-44 10922).
+**Offline unit runs (KAN-44 10908, 10922).** `npm run test:offline` (`scripts/test-offline.sh`) is the required way to run the unit suite where the owner's credentials live. **The offline credential guard is merged in #45** (merge commit `5e1f6c7`, 2026-12-08). History: until that merge it was not accepted, pending review of the revised source and the Linux CI evidence (KAN-44 10922).
 
 1. It prepares dependencies with the network on (`npm ci` in the root and the layer packages; in container mode, inside the image build instead).
 2. It establishes an OS sandbox, probes it from inside and refuses to run (exit 3) if either step fails. It never runs unsandboxed.
@@ -984,7 +1037,7 @@ Platforms:
   - Dummy canaries, checked before the suite starts (else exit 3): a root-owned 0600 credential file in the image is unreadable (EACCES); a host file outside every mount is absent; a raw connect to 192.0.2.1 is refused (ENETUNREACH); no `/var/run/docker.sock` or `/run/docker.sock` exists (checked by `stat`, never connected); the host home is absent; the only interface is loopback.
   - The runner's own `docker` CLI uses the daemon to build and start; the containers cannot reach it.
 - **Linux without `--container`:** `unshare -rnm`, only where unprivileged user namespaces already work. The runner never changes host hardening to get them; on Ubuntu 24.04 (AppArmor-restricted) it refuses with exit 3.
-- **CI:** the job `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container --ci`. It is not `continue-on-error`. It has been run locally on Docker Desktop but not yet on GitHub's runner when written. Whether it is a required status check is a branch-protection setting, unchanged here.
+- **CI:** the job `unit-offline-container` (ubuntu-24.04) runs `npm run test:offline -- --container --ci`. It is not `continue-on-error`. History: when first written it had been run locally on Docker Desktop but not yet on GitHub's runner. It passed on GitHub's runner for `main` 5e1f6c7 (`ci` run 48094291465). Whether it is a required status check is a branch-protection setting, unchanged here.
 
 **What is not the boundary.** The in-process wrappers (`lib/offline.js`, `test/helpers/preload-offline.js`), executable names (`docker`, `claude`), the fake registry and `qb-test-*` volume naming are not the security boundary. They catch accidents. The boundary is the OS sandbox or the offline container of `npm run test:offline`.
 
@@ -1133,7 +1186,7 @@ Both move to §11.2 T-LIFE. **The product supervisor must re-pass every scenario
 
 `QB_INTEGRATION=1`, real Docker, fixture payloads instead of Claude unless stated.
 
-**Support matrix (after this suite passes):** Linux x86_64 (kernel ≥ 5.6); Docker Engine (minimum version fixed at validation); CI on `ubuntu-24.04`, pinned rather than `-latest`. Docker Desktop on macOS gets a separate job and is unsupported until it passes.
+**Support matrix (after this suite passes):** Linux x86_64 (kernel ≥ 5.6); Docker Engine (minimum version fixed at validation); CI on `ubuntu-24.04`, pinned rather than `-latest`. Docker Desktop on macOS gets a separate job and is unvalidated until it passes (scope: [support.md](../support.md#platform)).
 
 #### T-NET
 
@@ -1230,7 +1283,7 @@ The shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV=test` (§10).
   - the npm registry during deps: request paths;
   - **output channels:** the patch, generated files, stdout/stderr and logs, including a stolen credential written into them (§5.4).
 
-  Mitigated by the workspace containing only the repository, per-policy scoping, the best-effort credential scan, user review of the patch, and the dedicated-account recommendation.
+  Mitigated by the workspace containing only the repository, per-policy scoping, user review of the patch, the limited credential scan and hold of §5.4 (implemented on `main`; see [Current status](#current-status)), and the dedicated-account recommendation. Residual: no general security audit; a limited credential scan can hold a patch and is not proof that it contains no secrets. Transformed or unknown-format values, binary content, stdout/stderr, logs and other local evidence are not scanned, and held evidence stays local and sensitive.
 - **Credential theft within the agent container** (§5.4).
 - **tmpfs-backed caps consume host RAM.** Contents may reach host swap (§8.2). Bounded by admission (§8.1), which is per installation and point-in-time: other users, other installations, and unrelated applications can still push the host into memory pressure.
 - **Docker `live-restore`.** Workloads can outlive a daemon outage beyond G5a's bound (G5c). QB refuses to start a sandboxed run when it is enabled or unreadable (KAN-44 10837), but checks only at run start: later host or daemon reconfiguration is not detected.
@@ -1238,11 +1291,13 @@ The shipped CLI ignores `QB_AGENT_COMMAND` and `NODE_ENV=test` (§10).
 - **Manual patch application** is not atomic (§9.3).
 - **Dependency builds that read application source** are not detected (§3.2). Stale artifacts behind a matching fingerprint are possible for such packages.
 - **Test tampering** inside the workspace: Phase 2.
-- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox or offline container of `npm run test:offline` is the boundary. It has been run on macOS (sandbox-exec) and, in container mode, on Docker Desktop; the Linux CI evidence (`unit-offline-container`) is pending review, and the guard is not accepted until then.
+- **Offline runs outside the sandboxed runner** (`npm test`, a single test file, an agent's `node -e`) get only the in-process accident guard (§5.2, §10). It cannot stop a deliberate bypass: a wrapper that execs the real binary, a native addon, UDP/DNS, editing the guard. The OS sandbox or offline container of `npm run test:offline` is the boundary. It has been run on macOS (sandbox-exec) and, in container mode, on Docker Desktop and in Linux CI (`unit-offline-container`, `ci` run 48094291465 at `5e1f6c7`); the guard is merged in #45 (`5e1f6c7`).
 
 ---
 
-## 13. Status of decisions and next evidence
+## 13. History: status of decisions and next evidence (v3.1)
+
+> History. Items 1–5 were done by 2026-10-03; the last line still holds. See Current status.
 
 All six v3 decisions were ruled on in the v3 review (§0.1). There are no open architecture questions this round.
 

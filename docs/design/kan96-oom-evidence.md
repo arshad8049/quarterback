@@ -2,6 +2,8 @@
 
 The decision part was approved in 10813 and is implemented in `lib/sandbox/states.js`. Since 10836 the observer is wired into the real stage path (`lib/sandbox/docker.js` runStage, every caller) as **supplementary, fallible** evidence: see "Real producer (10836)" below. It is not a reliable negative detector and not a complete fix: `unavailable` is never "no OOM", and a kill both Docker and the observer miss (row 16 of run 45509067778) still reads `completed` / `unavailable`. The integration OOM assertion is unchanged until this is reviewed.
 
+The maintained history of CI OOM misses, including main 59abda9 (run 45913096363), is in `docs/review/kan96-oom-history.md`.
+
 ## What the diagnostic showed
 
 Run [45503431684](https://github.com/arshad8049/quarterback/actions/runs/45503431684), commit `b661872` on `kan96-oom-diagnostic`, one batch, 50 of 50 iterations, no rerun.

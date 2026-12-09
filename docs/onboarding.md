@@ -2,7 +2,7 @@
 
 This guide takes you from a fresh machine to a verified demo run and an applied patch, in order. Follow it top to bottom: every step says where it runs, what you should see, and what to do next.
 
-**Before you install: this is pre-release software.** Quarterback (QB) has no published release yet: you install the latest `main` branch, which changes as fixes land. [Sign up on the website](https://quarterback.velorallc.workers.dev/#beta) and you can reply to the welcome email at any step for help.
+**Before you install: this is pre-release software.** Quarterback (QB) has no published release and no approved release SHA yet. **These are developer/evaluator instructions:** they install the `main` branch, which changes as fixes land, and cloning `main` is not a beta release. Customer onboarding will pin a separately approved release SHA. A walkthrough passed on Ubuntu 24.04 x86_64 at `54c2f24`; the current version has not completed beta validation. The scope of each route, platform and sign-in mode is in [support.md](support.md), which wins if this guide disagrees. [Sign up on the website](https://quarterback.velorallc.workers.dev/#beta) and you can reply to the welcome email at any step for help.
 
 **Contents:**
 - [Before you start](#before-you-start): requirements, cost, which version, what approving a contract means
@@ -31,15 +31,15 @@ This guide takes you from a fresh machine to a verified demo run and an applied 
 
 | | Dry run (step 6) | Claude Code run (steps 7–10) |
 |---|---|---|
-| OS | Linux or macOS | **Ubuntu 24.04 LTS on x86_64** is the validated profile. macOS with Docker Desktop: limited successful runs; not a validated supported environment. Windows is not supported. |
+| OS | Needs only Node.js and git (no Docker). The platform scope is the same as in the next column. | **Ubuntu 24.04 LTS on x86_64 with Docker Engine** is the only validated profile: a walkthrough passed there at `54c2f24`. The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: **unvalidated** (host memory admission is not measured or validated there by the current Linux-oriented check, and the Docker Desktop route has no walkthrough evidence). Windows is not supported. |
 | Node.js 20 or newer, git | ✓ | ✓ |
-| Docker Engine | — | ✓ |
+| Docker Engine | — | ✓, with live-restore **disabled** (step 1) |
 | Memory | — | **16 GB RAM**. A run starts only with about 11.1 GiB free (the sandbox's peak plus a 2 GiB reserve), so an 8 GB machine cannot run it. QB unloads the local model before the sandbox starts, so its memory is not counted on top. |
 | [Ollama](https://ollama.com) with `deepseek-r1:7b` | — | ✓ (used for context and the reviewer model) |
-| Claude access | — | A Claude subscription, or an Anthropic API key |
+| Claude access | — | An Anthropic API key or a `claude setup-token` token (Mode K), or a Claude subscription (Mode S). Both modes are **unqualified** ([support.md](support.md#sign-in)). |
 | Target repository | — | JavaScript / Node.js, tested with **node:test**, with an npm lockfile. The demo repository in step 4 meets this. |
 
-The full support matrix is in [support.md](support.md). No 16 GB machine? The documented GitHub Codespace configuration (4-core / 16 GB) runs this whole guide; check your own Codespaces allowance first: [review/qb31-codespaces.md](review/qb31-codespaces.md).
+The full support matrix is in [support.md](support.md). Read its [Before you use it](support.md#before-you-use-it) list first: use a dedicated Claude account or workspace and a disposable repository with no production secrets; private repositories are not supported. No 16 GB machine? The documented GitHub Codespace configuration (4-core / 16 GB) runs this whole guide; check your own Codespaces allowance first: [review/qb31-codespaces.md](review/qb31-codespaces.md).
 
 ### What it costs
 
@@ -49,9 +49,9 @@ The full support matrix is in [support.md](support.md). No 16 GB machine? The do
 
 ### Which version to install
 
-Install the latest **`main`** branch. There is no packaged release or version tag yet. `main` moves as fixes land, so step 2 has you record the exact commit you installed: quote it in any feedback, so we know exactly what you ran.
+**Developer/evaluator instructions:** install the **`main`** branch. There is no packaged release, version tag or approved release SHA yet, and cloning `main` is not a beta release; customer onboarding will pin a separately approved release SHA. `main` moves as fixes land, so step 2 has you record the exact commit you installed: quote it in any feedback, so we know exactly what you ran.
 
-Commits that passed this full walkthrough are listed in [support.md](support.md#validated-commits). So far that is only `54c2f24`, on 2026-10-12, which predates later fixes. That record shows the walkthrough passed for that commit in that environment; it doesn't qualify later commits.
+Commits that passed this full walkthrough are listed in [support.md](support.md#validated-commits). So far that is only `54c2f24`, on 2026-10-12 (Ubuntu 24.04 x86_64), which predates later fixes. The current version has not completed beta validation.
 
 ### What approving a contract means
 
@@ -61,13 +61,13 @@ There are two ways to approve one:
 - **`--contract-file <file>`:** passing a file **is** your approval, so read it first. Quarterback records the file's hash, and any change to it voids the approval. Quarterback never rewrites a file you supply; if the file is invalid, the run stops.
 - **Without `--contract-file`:** Quarterback drafts a contract from your request, prints it, and asks `Approve this contract as the test oracle? [y/N]`. Without a terminal it saves the draft for review and stops.
 
-**Recommended evaluation path:** start from a contract you have written or reviewed, as the demo below does. Automatic drafting is still in development and often fails Quarterback's own validation. Using a reviewed contract avoids that problem; it does not make the rest of the product proven.
+**Documented route (not qualified):** start from a contract you have written or reviewed, as the demo below does. Automatic drafting from a natural-language request is **unqualified**: it often fails Quarterback's own validation, and nothing runs on a rejected draft. Using a reviewed contract avoids that problem; it does not make the rest of the product proven.
 
 ---
 
 ## 1. Install the prerequisites
 
-Run in: any folder. These commands are for Ubuntu 24.04. On macOS, install Node 20+, git, [Docker Desktop](https://docs.docker.com/desktop/) and [Ollama](https://ollama.com/download) from their installers, then run `ollama pull deepseek-r1:7b`.
+Run in: any folder. These commands are for Ubuntu 24.04 on x86_64, the only validated profile. macOS is unvalidated, so this guide gives no macOS steps.
 
 ```bash
 # git, curl; zstd is needed by the Ollama installer
@@ -92,11 +92,19 @@ curl -fsSL https://ollama.com/install.sh | sh
 ollama pull deepseek-r1:7b
 ```
 
-Expected: `node --version` prints v20 or newer, `docker run --rm hello-world` works without `sudo` (after logging back in), and `ollama list` shows `deepseek-r1:7b`. **Next:** step 2. If you only want the dry run, Node and git are enough.
+Then check that Docker's live-restore is disabled (QB refuses to run or sign in otherwise, and never changes the setting itself):
+
+```bash
+docker info --format '{{.LiveRestoreEnabled}}'   # must print false
+```
+
+If it prints `true`, set `"live-restore": false` in Docker's `daemon.json` yourself and restart Docker.
+
+Expected: `node --version` prints v20 or newer, `docker run --rm hello-world` works without `sudo` (after logging back in), the live-restore check prints `false`, and `ollama list` shows `deepseek-r1:7b`. **Next:** step 2. If you only want the dry run, Node and git are enough.
 
 ## 2. Install Quarterback
 
-Run in: any folder. Everything from here on uses one work folder, `~/qb-beta`, holding the Quarterback checkout and the demo repository. The commands work in bash and zsh.
+Developer/evaluator instructions: this clones the current `main`, not an approved release. Run in: any folder. Everything from here on uses one work folder, `~/qb-beta`, holding the Quarterback checkout and the demo repository. The commands work in bash and zsh.
 
 ```bash
 mkdir -p ~/qb-beta && cd ~/qb-beta
@@ -186,24 +194,24 @@ Each criterion is listed with `~` (not verified: there was no change). The exit 
 
 ## 7. Sign in to Claude
 
-Run in: `~/qb-beta`. Use **one** of these.
+Run in: `~/qb-beta`. Use **one** of these. Neither mode is qualified yet ([support.md](support.md#sign-in)); use a dedicated Claude account or workspace.
 
-**Claude subscription:**
-
-```bash
-qb auth login
-```
-
-Open the printed URL, sign in, paste the code the page shows back into the terminal and press Enter. Expected: `signed in; access token expires …`. If it says `sign-in did not complete`, run it again. This login is QB-scoped: your own `~/.claude` login is neither used nor changed.
-
-**API key (or a token from `claude setup-token`):** type it at a prompt that doesn't show it, so it never appears on screen or in your shell history:
+**API key or `claude setup-token` token (Mode K, unqualified):** type it at a prompt that doesn't show it, so it never appears on screen or in your shell history:
 
 ```bash
 printf 'Anthropic API key: '; read -rs ANTHROPIC_API_KEY; echo
 export ANTHROPIC_API_KEY
 ```
 
-For a `claude setup-token` token, use the same two lines with `CLAUDE_CODE_OAUTH_TOKEN` in place of `ANTHROPIC_API_KEY`. Don't write the key into the command itself (`export ANTHROPIC_API_KEY=sk-…`): that line is saved in your shell history. The variable lasts for this terminal only. Quarterback passes it to the sandbox by name and redacts it from run records.
+For a `claude setup-token` token, use the same two lines with `CLAUDE_CODE_OAUTH_TOKEN` in place of `ANTHROPIC_API_KEY`. Don't write the key into the command itself (`export ANTHROPIC_API_KEY=sk-…`): that line is saved in your shell history. The variable lasts for this terminal only. Quarterback passes it to the sandbox by name and redacts known credential patterns from the run records it writes; that redaction is not complete, so keep run records local. If either variable is set, a stored `qb auth login` is not used.
+
+**Claude subscription (Mode S, unqualified, for evaluation only):**
+
+```bash
+qb auth login
+```
+
+Open the printed URL, sign in, paste the code the page shows back into the terminal and press Enter. Expected: `signed in; access token expires …`. If it says `sign-in did not complete`, run it again. This login is QB-scoped: your own `~/.claude` login is neither used nor changed. Expect to sign in again about once per token lifetime: a run that ends `BLOCKED auth_refresh_failed` means `qb auth status`, then `qb auth login`, then run again.
 
 **Next:** step 8, in the same terminal.
 
@@ -215,7 +223,7 @@ Run in: `~/qb-beta`.
 qb doctor --repo qb-demo
 ```
 
-Each check prints `✓` ok, `!` warning, `✗` problem or `–` skipped. Expected: no `✗` line, and a last line that starts with `Ready`. The number of warnings depends on your machine. For example, `agent-auth` always shows `!` "validity not verified" because doctor makes no API call, and `memory` shows `!` "not measured" on systems other than Linux. The checks are described in the [reference](#qb-doctor-checks).
+Each check prints `✓` ok, `!` warning, `✗` problem or `–` skipped. Expected: no `✗` line, and a last line that starts with `Prerequisites met` (it is a prerequisite check, not beta-readiness or security approval). The number of warnings depends on your machine. For example, `agent-auth` always shows `!` "validity not verified" because doctor makes no API call, and `memory` shows `!` "not measured" on systems other than Linux. The checks are described in the [reference](#qb-doctor-checks).
 
 Every `✗` line prints a `fix:` line. Apply it and run doctor again. **Next:** step 9 once there is no `✗`.
 
@@ -282,7 +290,11 @@ The demo run's record stays in `~/.qb/runs`, with any other runs you have made; 
 | `✗ Contract file rejected: …` | The file you passed is not a valid contract. Quarterback never rewrites it. | Fix the file and run again. |
 | Verdict `fail` | A check or test failed after every repair attempt (`--max-retries`, 1–10). | `qb show <run_id>` lists the failing criteria and new test failures with their evidence. |
 | Verdict `unresolved` / `partial` | Something couldn't be verified, such as a criterion with no executable check or tests that didn't run. | `qb show <run_id>` names what is missing. |
-| Outcome `ERROR` | The execution itself failed, for example a timeout, running out of memory, or an infrastructure problem such as Docker stopping. | Run `qb doctor`; for sign-in problems, `qb auth status`, then `qb auth login`. Then run again. |
+| Outcome `ERROR` | The execution itself failed, for example a timeout, running out of memory, or an infrastructure problem such as Docker stopping **during** the run. | Run `qb doctor`; for sign-in problems, `qb auth status`, then `qb auth login`. Then run again. |
+| `✗ Blocked: live_restore_unknown: …` (outcome `BLOCKED`) | Docker was not running (or not reachable) when the run started, so QB could not read its live-restore setting and refused. Nothing ran. | `qb doctor` shows `✗ docker`. Start Docker, run doctor again, then run again (see the recovery below). |
+| `✗ Blocked: live_restore_enabled: …` | Docker's live-restore is on. | Set `"live-restore": false` in Docker's `daemon.json` yourself and restart Docker. QB does not change it. |
+| `✗ Blocked: unresolved_workload: …` on the run after an interruption | An earlier run's sandbox may still be running; QB will not start new work past it. | Wait until Docker answers, then run again. Don't delete `~/.qb/sandbox` by hand. |
+| `✗ The captured patch appears to contain a credential. …` then `RESULT is UNRESOLVED because of a security hold …: export denied.`, or `✗ QB could not finish the credential check of the captured patch …` | A credential format, or the run's own credential, is in the patch (or the check could not finish, which is treated the same). `qb patch` refuses to export it. | If it is real, revoke or rotate it now. Keep the run record local; don't attach it to feedback. Run the task again. There is no override. No general security audit; a limited credential scan can hold a patch and is not proof that it contains no secrets, so review every patch before applying it. |
 | Outcome `BLOCKED` | The run stopped before verification. The reason is recorded: for example, the contract was not approved or was invalid, a clarification is still needed, the sandbox refused the project's dependencies, or the machine lacked memory. Not every `BLOCKED` is an environment problem. | `qb show <run_id>` shows the reason. Fix what it names: approve or correct the contract, answer the question, or fix the environment. |
 | A run that takes too long | — | `--deadline <minutes>` ends it as `CANCELLED`, naming the stage it was in. |
 
@@ -295,15 +307,14 @@ sudo systemctl start docker
 qb doctor                              # ✓ docker
 ```
 
-On macOS, quit and restart Docker Desktop instead.
 
 ---
 
 ## On your own repository
 
-Run in: the folder holding your repository, with `qb` defined as in [step 3](#3-make-the-qb-command-available). Your repository must meet the [target requirements](#what-you-need); `qb doctor --repo my-repo` checks it.
+Run in: the folder holding your repository, with `qb` defined as in [step 3](#3-make-the-qb-command-available). Your repository must meet the [target requirements](#what-you-need); `qb doctor --repo my-repo` checks it. Use a disposable repository with no production secrets: private repositories (confidential code) are not supported ([support.md](support.md#before-you-use-it)).
 
-Start from a contract you review. Write one by hand using [`demo/clamp-contract.json`](demo/clamp-contract.json) as the model (the fields are described in [verify/](verify/)), or let Quarterback draft one and save it without running anything:
+Start from a contract you review (the documented route, not qualified). Write one by hand using [`demo/clamp-contract.json`](demo/clamp-contract.json) as the model (the fields are described in [verify/](verify/)), or let Quarterback draft one (automatic drafting is unqualified) and save it without running anything:
 
 ```bash
 qb "<your request>" --repo my-repo --agent claude-code < /dev/null
@@ -338,8 +349,9 @@ Exit code 0 means no `✗`; 1 means fix the `✗` lines first.
 | `runtime` | Node 20 or newer |
 | `git` | git on PATH |
 | `docker` | the Docker daemon answers (required for `claude-code`) |
+| `live-restore` | Docker's live-restore is disabled (only for `claude-code`). Enabled or unreadable is `✗`: `qb` refuses to run |
 | `memory` | free memory covers the sandbox admission need, about 11.1 GiB (only for `claude-code`; measured on Linux, elsewhere it shows `!` not measured) |
-| `agent-auth` | a credential is **stored**: one saved by `qb auth login`, or `ANTHROPIC_API_KEY` (only for `claude-code`). Doctor makes no API call, so it can't tell whether the credential is valid and always shows `!` "validity not verified". The first authenticated call of a real run is the proof. |
+| `agent-auth` | a credential is **stored**: `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (if either is set, a stored `qb auth login` is not used), or one saved by `qb auth login` (only for `claude-code`). Doctor makes no API call, so it can't tell whether the credential is valid and always shows `!` "validity not verified". The first authenticated call of a real run is the proof. |
 | `model` | Ollama at `QB_OLLAMA_URL` with `QB_MODEL` pulled |
 | `agent-adapter` | a supported agent (`qb-agent-adapter/1`) |
 | `check-registry` | the executable-check registry loads |
@@ -371,7 +383,9 @@ Run records are stored in `~/.qb/runs` (or `QB_RUNS_DIR`).
 
 ## Sending feedback
 
-Send feedback through your evaluation contact, or open an issue on [GitHub](https://github.com/arshad8049/quarterback/issues) with this template:
+Feedback here is manual: you write it, redact it, and choose to send it, by email to your evaluation contact or as an issue on [GitHub](https://github.com/arshad8049/quarterback/issues). That is allowed separately from the remote feedback pipeline, which is unqualified: the product telemetry path (consent, upload, report and deletion, `--telemetry`) stays off, and manual feedback does not qualify it ([support.md](support.md#before-you-use-it)). Email delivery is not guaranteed: if you get no reply, open a GitHub issue as well.
+
+Use this template:
 
 ```markdown
 **Quarterback commit:** <output of `git -C ~/qb-beta/quarterback rev-parse HEAD`>

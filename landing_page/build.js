@@ -5,7 +5,7 @@
 // {{ORBIT}} in a section is replaced by src/orbit.svg.html (the decorative hero orbit).
 const fs = require('fs');
 
-const SITE = 'https://quarterback.velorallc.workers.dev';
+const SITE = 'https://quarterbackdev.com';
 const ORBIT = fs.readFileSync('src/orbit.svg.html', 'utf8').trim();
 
 const PAGES = [
