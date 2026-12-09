@@ -1,7 +1,8 @@
 /**
  * KAN-67 v2 (owner ruling after the slice 1 preview): the redesign builds on the existing site.
- *   - no blue, indigo or violet anywhere in the site's styles, sections or built pages (the slice 1 accent
- *     #4636d8 and its family); the colours stay the existing site's;
+ *   - no blue, indigo, violet or purple anywhere in the site's sources (html, css, js, svg), brand marks or built pages
+ *     (the slice 1 accent #4636d8, its family and the #2f5f7d steel dots); only the hero coil keeps its palette
+ *     (owner 2026-12-09: coil stays as is); the colours stay the existing site's;
  *   - no tokens.css (the slice 1 palette) and no "Workflow illustration" on either page;
  *   - the existing hero coil, the blueprint and the developers orbit stay;
  *   - the homepage hero has no "Supervised demos" pill;
@@ -23,43 +24,89 @@ const PAGES = { 'index.html': read('index.html'), 'developers.html': read('devel
 const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
 
 /* ───────────────────────── colour ───────────────────────── */
-const BANNED = ['#4636d8', '#3829bd', '#eeecfc', '#cdc8f6', '#aea7ff', '#4338ca', '#5753c9', '#6366f1', '#7c3aed', '#4048ff', '#4812e6', '#4f46e5', '#8b5cf6', '#6d28d9'];
-function hue(hex) {
-  let h = hex.slice(1); if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  if (!d) return { h: 0, s: 0 };
+// Senior review of 6ba2514: the old check started at hue 215 and missed the #2f5f7d status dots (hue ~203). Now any
+// blue, indigo, violet or purple fails: hue 180-300 with meaningful saturation (HSL s > 0.2) and chroma (> 0.06), so
+// near-greys such as the ink #0c0e0e (hue 180, s 0.08) stay allowed. Hex (3, 4, 6, 8 digits), rgb()/rgba() (comma or
+// space separated), hsl()/hsla() and, in scripts, [r, g, b] colour arrays are all read.
+const BANNED = ['#4636d8', '#3829bd', '#eeecfc', '#cdc8f6', '#aea7ff', '#4338ca', '#5753c9', '#6366f1', '#7c3aed', '#4048ff', '#4812e6', '#4f46e5', '#8b5cf6', '#6d28d9', '#2f5f7d'];
+function hsl(r, g, b) {
+  [r, g, b] = [r, g, b].map((v) => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  if (!d) return { h: 0, s: 0, c: 0 };
   let x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   x = (x * 60 + 360) % 360;
-  const l = (mx + mn) / 2;
-  return { h: x, s: d / (1 - Math.abs(2 * l - 1)) };
+  return { h: x, s: d / (1 - Math.abs(2 * l - 1)), c: d };
 }
-// blue-violet: hue 215 to 300 with real saturation (the existing #2f5f7d steel accent sits at 203 and stays)
-const isBlueViolet = (hex) => { const { h, s } = hue(hex); return h >= 215 && h <= 300 && s > 0.3; };
-function blueIn(src) {
+const blueHue = ({ h, s, c }) => h >= 180 && h <= 300 && s > 0.2 && c > 0.06;
+const isBlueRgb = (r, g, b) => [r, g, b].every((v) => v >= 0 && v <= 255) && blueHue(hsl(r, g, b));
+function hexRgb(hex) {
+  let h = hex.slice(1);
+  if (h.length <= 4) h = h.slice(0, 3).split('').map((c) => c + c).join('');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+const isBlueViolet = (hex) => isBlueRgb(...hexRgb(hex));
+// owner 2026-12-09: coil stays as is. The hero coil's canvas palette (src/scripts/interactions.js) is the only allowed blue.
+const COIL_FILE = 'src/scripts/interactions.js';
+const COIL = ['[70, 170, 255]', '[64, 72, 255]', '[72, 18, 230]', '[40, 12, 150]'];
+function blueIn(src, file = '') {
   const out = [];
-  for (const m of src.matchAll(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
+  for (const m of src.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi)) {
     const v = m[0].toLowerCase();
     if (BANNED.includes(v) || isBlueViolet(v)) out.push(v);
   }
-  for (const m of src.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)) {
-    const [r, g, b] = [m[1], m[2], m[3]].map(Number);
-    const hex = '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('');
-    if (isBlueViolet(hex)) out.push(m[0]);
+  for (const m of src.matchAll(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/gi)) {
+    if (isBlueRgb(+m[1], +m[2], +m[3])) out.push(m[0]);
+  }
+  for (const m of src.matchAll(/hsla?\(\s*([\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%/gi)) {
+    const h = +m[1] % 360, s = +m[2] / 100, l = +m[3] / 100, c = s * (1 - Math.abs(2 * l - 1));
+    if (blueHue({ h, s, c })) out.push(m[0]);
+  }
+  if (/\.js$/.test(file)) {
+    for (const m of src.matchAll(/\[\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\]/g)) {
+      if (file === COIL_FILE && COIL.includes(m[0])) continue; // owner 2026-12-09: coil stays as is
+      if (isBlueRgb(+m[1], +m[2], +m[3])) out.push(m[0]);
+    }
   }
   return out;
 }
+function walk(dir) {
+  return fs.readdirSync(path.join(LP, dir), { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+}
 
 describe('no blue, indigo or violet', () => {
+  // every source file (html, css, js, svg) under src/, the brand marks, the favicon and the built pages
   const files = [
-    ...fs.readdirSync(path.join(LP, 'src/styles')).filter((f) => f.endsWith('.css')).map((f) => `src/styles/${f}`),
-    ...fs.readdirSync(path.join(LP, 'src')).filter((f) => f.endsWith('.html')).map((f) => `src/${f}`),
-    'index.html', 'developers.html',
+    ...walk('src').filter((f) => /\.(html|css|js|svg)$/.test(f)),
+    ...walk('brand').filter((f) => /\.svg$/.test(f)),
+    'favicon.svg', 'index.html', 'developers.html',
   ];
-  for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(read(f)), []));
+  test('the scan covers scripts and the brand marks', () => {
+    for (const f of ['src/scripts/interactions.js', 'src/styles/home.css', 'src/home-progress.html', 'brand/mark-charcoal.svg']) assert.ok(files.includes(f), f);
+  });
+  for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(read(f), f), []));
   test('the colour check itself catches the slice 1 accent and its family', () => {
     assert.deepEqual(blueIn('a{color:#4636d8;background:#4338CA;border-color:#5753C9} b{color:#6366F1;fill:#7C3AED;box-shadow:0 0 0 3px rgba(70, 54, 216, 0.28)}').length, 6);
-    assert.deepEqual(blueIn('a{color:#2f5f7d;background:#e08547;color:#0c0e0e}'), []);
+  });
+  test('the colour check catches the #2f5f7d steel blue (hue ~203) in every notation', () => {
+    for (const s of ['fill="#2f5f7d"', 'color:#2F5F7DCC', 'color: rgb(47, 95, 125)', 'color: rgb(47 95 125 / .5)', 'color:rgba(47,95,125,0.4)', 'color: hsl(203, 45%, 34%)', 'color: hsla(203deg 45% 34% / 1)']) {
+      assert.equal(blueIn(s).length, 1, s);
+    }
+    for (const s of ['color:#25f', 'color:#0ff8', 'color:#36c', 'color:#80f', 'color:#a0f']) assert.equal(blueIn(s).length, 1, s); // 3/4-digit blue, cyan, violet, purple
+    assert.deepEqual(blueIn('const X = [47, 95, 125];', 'src/scripts/x.js'), ['[47, 95, 125]']);
+    assert.deepEqual(blueIn('const X = [70, 170, 255];', 'src/scripts/other.js'), ['[70, 170, 255]'], 'the coil allowlist is bound to its file');
+  });
+  test('the site palette passes: charcoal, ink, off-white, warm orange, mint and near-greys', () => {
+    const ok = 'a{color:#141414;color:#0c0e0e;color:#050606;background:#f5f5f2;color:#F4F1EA;background:#0D100F;stroke:#1B2621;' +
+      'color:#e08547;color:#a8501a;background:rgba(224,133,71,0.12);color:#6FBF9F;color:#6eb696;color:#8fd0b3;color:#2f7d5c;' +
+      'border-color:rgba(12, 14, 14, 0.1);color:rgba(245, 245, 242, 0.32);color:rgba(236,255,240,0.5);color:#fff;color:#000}';
+    assert.deepEqual(blueIn(ok), []);
+    assert.deepEqual(blueIn('const A = [0, 2, 4], B = [226, 250, 236];', 'src/scripts/x.js'), []);
+  });
+  test('progress: an accepted status dot uses the site mint, not blue', () => {
+    const p = read('src/home-progress.html');
+    assert.doesNotMatch(p, /#2f5f7d/i);
+    assert.equal((p.match(/<circle cx="6" cy="6" r="5" fill="#2f7d5c"\/>/g) || []).length, 2);
   });
   test('the slice 1 palette (tokens.css) is not loaded and not shipped', () => {
     for (const html of Object.values(PAGES)) assert.doesNotMatch(html, /tokens\.css|system\.css/);
