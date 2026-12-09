@@ -24,9 +24,15 @@
     const list = Array.from(doc.querySelectorAll('details[data-qb-collapse]'));
     if (!list.length || !win.matchMedia) return null;
     const mq = win.matchMedia(QUERY);
+    let small = mq.matches;
     const apply = (e) => {
-      const small = e && typeof e.matches === 'boolean' ? e.matches : mq.matches;
-      list.forEach((d) => { d.open = !small; });
+      small = e && typeof e.matches === 'boolean' ? e.matches : mq.matches;
+      list.forEach((d) => {
+        d.open = !small;
+        // A summary that stays visible on desktop (a heading used as the summary) is not a control there
+        const s = d.querySelector && d.querySelector(':scope > summary');
+        if (s && d.classList && d.classList.contains('qb-collapse-head')) { if (small) s.removeAttribute('tabindex'); else s.setAttribute('tabindex', '-1'); }
+      });
     };
     apply();
     if (mq.addEventListener) mq.addEventListener('change', apply);
@@ -36,8 +42,13 @@
     win.addEventListener('hashchange', fromHash);
     // Capture phase: runs before interactions.js scrolls to and focuses the target
     doc.addEventListener('click', (e) => {
-      const a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
+      const t = e.target && e.target.closest ? e.target : null;
+      if (!t) return;
+      const a = t.closest('a[href^="#"]');
       if (a) revealId(doc, a.getAttribute('href').slice(1));
+      // Desktop keeps every block expanded: its summary does not toggle there
+      const s = !small && t.closest('summary');
+      if (s && list.indexOf(s.parentElement) !== -1) e.preventDefault();
     }, true);
     return { mq, list, apply };
   }
