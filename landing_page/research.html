@@ -121,6 +121,8 @@
     @media (max-width: 480px) {
       [style*="repeat(4, 1fr)"] { grid-template-columns: 1fr !important; }
     }
+    /* KAN-120: no essential label under 12px on phones */
+    @media (max-width: 767px) { .tag { font-size: 12px; } }
   </style>
 </head>
 <body>

@@ -354,7 +354,7 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh-label { margin-bottom: 18px; font-size: 14px; }
   .qbh-h1 { font-size: clamp(32px, 9.4vw, 40px); line-height: 1.06; }
   .qbh-lead { margin-top: 14px; }
-  .qbh-actions { flex-direction: column; gap: 10px; margin-top: 22px; }
+  .qbh-actions { flex-direction: column; gap: 10px; max-width: 520px; margin-top: 22px; }
   .qbh-actions .qbh-btn { width: 100%; min-height: 48px; font-size: 16px; }
   /* The still poster and its optional Play button share one row under the actions */
   .qbh-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -392,6 +392,13 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh .qb-collapse > summary::after { border-color: var(--orange-text); }
   .qbh .qb-collapse > summary:focus-visible { outline-color: var(--orange-text); }
   .qbh .qbh-history .qb-collapse > summary { margin-top: 12px; }
+  /* "Run details" (closed at every width) gets the same full-width disclosure row; .qbh outranks blueprint.css */
+  .qbh .bp-details { padding: 4px var(--gutter) 8px; }
+  .qbh .bp-details > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 16px; font-weight: 500; }
+  .qbh .bp-details > summary::-webkit-details-marker { display: none; }
+  .qbh .bp-details > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px; border-right: 2px solid var(--orange-text); border-bottom: 2px solid var(--orange-text); transform: translateY(-2px) rotate(45deg); }
+  .qbh .bp-details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+  .qbh .bp-details[open] > summary { margin-bottom: 8px; }
   .bp-rec-more { margin: 20px 0 24px; }
   .bp-rec-more .bp-rec { margin: 0; }
 }

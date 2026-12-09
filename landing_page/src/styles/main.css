@@ -1045,4 +1045,5 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .qb-nav { gap: 6px; padding-left: 12px !important; padding-right: 8px !important; }
   .qb-nav .qb-logo-link img { display: none !important; }
   .qb-nav-mcta { padding: 0 12px; }
+  .qb-backdrop .qb-hero-cta .qb-btn-primary { padding: 0 14px !important; font-size: 15px !important; text-align: center; }
 }
