@@ -86,6 +86,24 @@ test('an in-page link to an element inside a closed block opens it before the ju
   assert.equal(env.blocks[1].open, true);
 });
 
+test('on desktop a collapsible block cannot be closed by its summary (content stays expanded)', () => {
+  const env = fakeEnv({ small: false });
+  collapse.init(env.win, env.doc);
+  const summary = { tagName: 'SUMMARY', parentElement: env.blocks[0] };
+  let prevented = false;
+  const evt = { target: { closest: (sel) => (sel === 'summary' ? summary : null) }, preventDefault: () => { prevented = true; } };
+  (env.docListeners.click || []).forEach((fn) => fn(evt));
+  assert.equal(prevented, true, 'desktop summary click is cancelled');
+
+  const phone = fakeEnv({ small: true });
+  collapse.init(phone.win, phone.doc);
+  let p2 = false;
+  const s2 = { tagName: 'SUMMARY', parentElement: phone.blocks[0] };
+  const e2 = { target: { closest: (sel) => (sel === 'summary' ? s2 : null) }, preventDefault: () => { p2 = true; } };
+  (phone.docListeners.click || []).forEach((fn) => fn(e2));
+  assert.equal(p2, false, 'on a phone the summary toggles normally');
+});
+
 test('every [data-qb-collapse] block in the page sources ships open, with a summary', () => {
   const src = path.join(SITE, 'src');
   let n = 0;
