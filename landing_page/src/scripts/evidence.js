@@ -252,7 +252,7 @@
       }
       const W = Math.max(0, (stage.clientWidth - tile.offsetWidth) / 2 - 8);
       const H = Math.max(0, (stage.clientHeight - tile.offsetHeight) / 2 - 8);
-      let b = H * 0.92;
+      let b = H;
       let a = Math.sqrt(Math.max(0, W * W - b * b * s * s)) / c;
       const yExt = Math.sqrt(a * a * s * s + b * b * c * c);
       if (yExt > H && yExt > 0) { a *= H / yExt; b *= H / yExt; }
