@@ -125,6 +125,27 @@ describe('phones keep the orbit turning', () => {
   });
 });
 
+describe('polish: a phone ring that fits, a laptop ring that fits', () => {
+  test('phone ring: only the front card shows its title and label (below its picture); every other card is picture only', () => {
+    assert.match(CSS, /\.qbi\.is-compact \.qbi-card:not\(\.is-front\) h4,\s*\.qbi\.is-compact \.qbi-card:not\(\.is-front\) \.qbi-kind\s*\{[^}]*visibility:\s*hidden/);
+    assert.match(CSS, /\.qbi\.is-compact \.qbi-card h4\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100% \+/);
+    assert.doesNotMatch(CSS, /opacity:\s*calc\(\(var\(--qbi-d\)/, 'no half-faded text fragments');
+  });
+  test('phone ring: the front card and its two neighbours are prominent; the rest of the ring fades right back', () => {
+    assert.match(JS, /compact \? 0\.06 \+ 0\.94 \* clamp01\(\(d - 0\.6\) \/ 0\.3\)/);
+  });
+  test('phone ring: the radius puts the neighbours at the stage edge (full width inside the gutters), with room for the caption', () => {
+    assert.match(JS, /const NEAR = Math\.abs\(Math\.cos\(Math\.PI \/ 2 \+ TAU \/ N\)\)/);
+    assert.match(JS, /capH/);
+  });
+  test('phone: the note moves under the ring and its buttons, so the ring sits right under the heading', () => {
+    assert.match(JS, /ctl\.after\(note\)/);
+  });
+  test('laptop: card size follows the viewport height too, so the ring fits a 720px-high screen', () => {
+    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*width:\s*clamp\(\d+px,\s*min\([^)]*vw,[^)]*vh\)/);
+  });
+});
+
 describe('built page', () => {
   test('index.html carries the single orbit with its pictures', () => {
     assert.match(INDEX, /src="\.\/media\/orbit\/request\.svg"/);
