@@ -16,7 +16,7 @@ Quarterback runs Claude Code against requirements you approve, checks the result
 ## What it does
 
 1. **You describe the task** in plain language, pointing at a repository.
-2. **A contract pins it down:** the requirements, the limits (which files may change, which must not), and the executable checks that decide the result. You can supply a contract, or ask Quarterback to draft one with a local model; drafting is still in development and not yet reliable.
+2. **A contract pins it down:** the requirements, the limits (which files may change, which must not), and the executable checks that decide the result. You can supply a contract (the documented route, not qualified), or ask Quarterback to draft one with a local model (unqualified: drafting is not yet reliable).
 3. **You approve the contract.** The coding agent does not execute before approval, and changing the contract later voids it.
 4. **Claude Code runs in an isolated workspace**, briefed with the contract and the relevant code.
 5. **Quarterback verifies the result.** The repository's tests and the contract's executable checks run on the exact captured change. A separate model reviews only the criteria that can't be executed, such as documentation or naming. If verification fails, the agent gets repair hints for another attempt.
@@ -52,7 +52,7 @@ Quarterback ran the checks and the repository's tests on exactly the change Clau
 
 <sub>Recorded output, excerpted (criterion text is truncated as printed). Onboarding walkthrough, attempt 4, GitHub Codespace (Ubuntu 24.04, 4-core / 16 GB), Quarterback commit `54c2f24`, 2026-10-12. It is a record of that commit, not a test of later ones. [Full log](docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/logs/07-demo-run.log).</sub>
 
-The checkout was not touched; the change came back as a patch to read and apply. This demo starts from a contract a person had already reviewed, which is the recommended evaluation path today. The [setup guide](docs/onboarding.md) walks through the same run.
+The checkout was not touched; the change came back as a patch to read and apply. This demo starts from a contract a person had already reviewed: the documented route today, which is not a qualification. The [setup guide](docs/onboarding.md) walks through the same run.
 
 ---
 
@@ -62,10 +62,10 @@ The checkout was not touched; the change came back as a patch to read and apply.
 |---|---|
 | Coding agent | **Claude Code** only, run in Quarterback's Docker sandbox. Cursor, Codex and Gemini are not supported. |
 | Repositories | JavaScript / Node.js, tested with **node:test**, with an npm lockfile. Agent runs on repositories using another test runner (Jest, Mocha, Vitest, …) are refused before any model call. |
-| Platform | **Ubuntu 24.04 LTS on x86_64 with Docker Engine and 16 GB RAM** is the validated profile. macOS with Docker Desktop: limited successful runs; not a validated supported environment. Windows is not supported. |
-| Also needed | Node 20+, git, [Ollama](https://ollama.com) with `deepseek-r1:7b`, and a Claude subscription or Anthropic API key. |
+| Platform | **Ubuntu 24.04 LTS on x86_64 with Docker Engine and 16 GB RAM** is the only validated profile: a walkthrough passed there at `54c2f24`. The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: unvalidated. Windows is not supported. Docker live-restore must be disabled. |
+| Also needed | Node 20+, git, [Ollama](https://ollama.com) with `deepseek-r1:7b`, and an Anthropic API key or `claude setup-token` token, or a Claude subscription. Neither sign-in mode is qualified yet. |
 
-The full matrix is in [support.md](docs/support.md).
+No route, platform or sign-in mode is qualified for the private beta yet, and no release SHA is approved. The full matrix is in [support.md](docs/support.md).
 
 ---
 
@@ -79,11 +79,11 @@ The full matrix is in [support.md](docs/support.md).
 
 ## Limitations
 
-- **Pre-release 0.1.0, best-effort support, no SLA.** There is no published release. The fresh-machine walkthrough passed at commit `54c2f24` in a GitHub Codespace on 2026-10-12. That validates that commit and environment only; qualification of a current commit is pending.
+- **Pre-release 0.1.0, best-effort support, no SLA.** There is no published release and no approved release SHA. A walkthrough passed on Ubuntu 24.04 x86_64 at `54c2f24` (a GitHub Codespace, 2026-10-12). The current version has not completed beta validation. Cloning `main` is for developers and evaluators, not a beta release: customer onboarding will pin a separately approved release SHA.
 - **Contract drafting is not yet reliable.** When Quarterback drafts a contract from your request with the local model, the draft is often rejected by its own validation, and a draft that passes still needs careful review. Nothing runs on a rejected draft. Starting from a contract you write or review avoids that problem, but it does not make the rest of the product proven.
 - **Checks cover what the contract states.** A PASS means the configured checks and tests passed, not that every possible bug was ruled out. Writing good checks takes effort, and a criterion without a check stays unresolved rather than passing.
 - **No measured benefit yet.** Two exploratory comparisons of Claude Code alone against Claude Code with Quarterback show no measured Quarterback advantage. Controlled results and an independent holdout evaluation are pending. Details: [evaluation status](docs/engineering.md#evaluation-status).
-- **Your code goes to Anthropic during Claude Code runs.** The agent's briefing and the code it reads in the sandbox are sent to Anthropic under your Claude account. Quarterback's own model calls go to a local Ollama by default, and its run records under `~/.qb` and `~/.quarterback` can contain source code and task text. Telemetry is off unless you opt in, and it is not anonymous. Read [data flows](docs/privacy/data-flows.md) before using a confidential repository.
+- **Your code goes to Anthropic during Claude Code runs.** The agent's briefing and the code it reads in the sandbox are sent to Anthropic under your Claude account. Quarterback's own model calls go to a local Ollama by default, and its run records under `~/.qb` and `~/.quarterback` can contain source code and task text. Telemetry is off unless you opt in, and it is not anonymous; the remote feedback pipeline (telemetry consent, upload, report and deletion) is unqualified, so leave it off. Feedback you send yourself, redacted, is separate (see the [template](docs/onboarding.md#sending-feedback)). **Private repositories (confidential code) are not supported:** use a disposable repository with no production secrets. Details: [data flows](docs/privacy/data-flows.md).
 - **The sandbox is a safety control, not a production-security guarantee.** While the agent runs, its only network access is the Claude endpoint through a policy proxy, and changes to protected paths fail the task. Design and threat model: [agent sandbox](docs/security/agent-sandbox.md).
 
 ---
