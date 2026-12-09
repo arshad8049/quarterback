@@ -323,7 +323,9 @@ describe('signup states (the real interactions.js handler with a fake DOM)', () 
     await h.submit();
     assert.equal(h.btn.dataset.state, 'error');
     assert.match(h.feedback.innerHTML, /Something went wrong on our end/);
-    await h.submit();
+    const retry = h.submit();
+    assert.doesNotMatch(h.feedback.innerHTML, /Something went wrong/, 'a retry clears the old error message');
+    await retry;
     assert.equal(h.calls.length, 2);
     assert.equal(h.btn.dataset.state, 'success');
   });

@@ -190,6 +190,9 @@
     const btn = betaForm.querySelector('button[type="submit"]');
     const label = (btn && btn.querySelector('[data-label]')) || btn;
     const originalText = label.textContent;
+    // The privacy note under the button; a retry puts it back in place of the previous error message
+    const note0 = document.getElementById('form-feedback');
+    const noteHTML = note0 ? note0.innerHTML : '';
     const announce = (msg) => { const status = document.getElementById('form-status'); if (status) status.textContent = msg; };
     const setState = (state, text) => {
       btn.dataset.state = state;
@@ -205,6 +208,7 @@
       const emailVal = betaForm.querySelector('[name="email"]').value.trim();
       const agentVal = (betaForm.querySelector('[name="agent"]') || {}).value || '';
       setState('pending', 'Sending…');
+      if (note0) note0.innerHTML = noteHTML;
       announce('Sending…');
 
       // QB-35: the server says what actually happened (registered; welcome email sent or
