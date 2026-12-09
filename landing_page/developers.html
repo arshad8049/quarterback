@@ -219,9 +219,11 @@
             <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener" class="qb-link">GitHub →</a>
           </div>
         </div>
+        <details class="qb-collapse" data-qb-collapse open><summary>Terminal output from the run</summary>
         <figure class="qb-term" style="margin: 0;" aria-label="Terminal output from a real Quarterback run, October 15, 2026">
             <div class="qb-term-bar" aria-hidden="true"><span class="qb-term-dot"></span><span class="qb-term-dot"></span><span class="qb-term-dot"></span></div><pre><span style="color:#E08A4C">$ qb "formatDuration should show durations under one minute as seconds only, …" --contract-file contract.json</span>&#10;[L1]   Using the reviewed contract file ~/demo/hero-demo-contract.json (sha256 baa7c3f237de)&#10;[L1]   Oracle approved (contract-file); frozen as 96682f70adb8&#10;[L2]   Context ready  (31639ms)&#10;[L3]   Execution done  (79470ms)  status=completed&#10;   src/duration.js                        +2 -1&#10;<span style="color:#7FCBAA">[L4]   Verdict: ✓ PASS  (82ms)</span>&#10;<span style="color:#7FCBAA">   ✓ [AC-1] formatDuration(30000) should return "30s"</span>&#10;<span style="color:#7FCBAA">   ✓ [AC-2] formatDuration(90000) should return "1m 30s"</span>&#10;<span style="color:#A7B0AB">…</span>&#10;<span style="color:#7FCBAA">RESULT: ✓ PASS</span>&#10;Attempts: 1 / 3&#10;Total time: 111.4s</pre><figcaption class="qb-term-cap">Real run, October 15, 2026, Quarterback <code>3fc08fd</code>, Claude Code 2.1.288. Command abbreviated; a cut is marked “…”. <a href="#example">The request, checks and patch</a></figcaption>
           </figure>
+        </details>
       </div>
     </div>
   </div>
@@ -266,7 +268,9 @@
         </li>
         <li class="qb-panel qb-panel-wide">
           <div class="qb-step-label"><span>4</span> The patch, proposed and not applied</div>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the patch</summary>
           <pre class="qb-diff" aria-label="The proposed patch to src/duration.js"><span class="qb-diff-meta">--- a/src/duration.js</span>&#10;<span class="qb-diff-meta">+++ b/src/duration.js</span>&#10;<span class="qb-diff-del">-/** Formats a duration in milliseconds for the status line, e.g. 90000 -&gt; "1m 30s". */</span>&#10;<span class="qb-diff-add">+/** Formats a duration in milliseconds for the status line, e.g. 90000 -&gt; "1m 30s", 30000 -&gt; "30s". */</span>&#10; function formatDuration(ms) {&#10;   const minutes = Math.floor(ms / 60000);&#10;   const seconds = Math.floor((ms % 60000) / 1000);&#10;<span class="qb-diff-add">+  if (minutes === 0) return `${seconds}s`;</span>&#10;   return `${minutes}m ${seconds}s`;&#10; }</pre>
+          </details>
         </li>
       </ol>
   
@@ -344,6 +348,7 @@
       <div class="qb-cols qb-cols-progress">
         <div>
           <h3 class="qb-h3">Changed</h3>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the five changes</summary>
           <p class="qb-tag">Merged into main, not a packaged release</p>
           <ul class="qb-list">
             <li><strong>Bounded draft recovery.</strong> When a drafted contract fails validation, or the model’s reply isn’t valid JSON, Quarterback makes one correction attempt and then stops with a clear message instead of retrying. <a href="https://github.com/arshad8049/quarterback/pull/19" target="_blank" rel="noopener">#19</a>, <a href="https://github.com/arshad8049/quarterback/pull/20" target="_blank" rel="noopener">#20</a>, <a href="https://github.com/arshad8049/quarterback/pull/21" target="_blank" rel="noopener">#21</a>, November 4.</li>
@@ -355,6 +360,7 @@
             <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It has been run end to end once on macOS, which is not the validated profile.</li>
             <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment.</li>
           </ul>
+          </details>
         </div>
         <div>
           <h3 class="qb-h3">Remains</h3>
@@ -387,6 +393,7 @@
       <div class="qb-eyebrow">Evidence</div>
       <h2 id="evidence-h" class="qb-h2">The numbers so far, with their limits.</h2>
       <p class="qb-body">Each result gives its denominator, method, date and revision, and links to the data. None of these numbers measures customer benefit.</p>
+      <details class="qb-collapse" data-qb-collapse open><summary>Show the six results and their limits</summary>
       <div class="qb-table-wrap">
         <table class="qb-table qb-table-ev">
           <thead><tr><th scope="col">What was measured</th><th scope="col">Result</th><th scope="col">Method, date and revision</th><th scope="col">Limits</th></tr></thead>
@@ -430,6 +437,7 @@
           </tbody>
         </table>
       </div>
+      </details>
     </div>
   </section>
 
@@ -493,5 +501,6 @@
 </div>
 
 <script src="./src/scripts/interactions.js" defer></script>
+<script src="./src/scripts/collapse.js" defer></script>
 </body>
 </html>

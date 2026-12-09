@@ -20,7 +20,8 @@ const PAGES = [
     themeColor: '#f5f5f2',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css'],
-    scripts: ['src/scripts/evidence.js', 'src/scripts/blueprint.js'],
+    // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
+    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js'],
   },
   {
     file: 'developers.html',
@@ -32,6 +33,7 @@ const PAGES = [
     themeColor: '#0D100F',
     preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css'],
+    scripts: ['src/scripts/collapse.js'],
   },
 ];
 

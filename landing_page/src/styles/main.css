@@ -996,3 +996,53 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 @media (max-width: 640px) { .qb-foot { padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)) !important; } }
 /* vh fallback first, small-viewport unit second (100vh alone jumps with the mobile URL bar) */
 .qbx-run.is-staged .qbx-run-stage { height: calc(100vh - 128px); height: calc(100svh - 128px); }
+
+/* Long supporting evidence: <details data-qb-collapse open>. From 768px up the summary is hidden and the block
+   stays open (collapse.js), so desktop looks as before; below 768px it is a full-width disclosure row. */
+.qb-collapse > summary { list-style: none; cursor: pointer; }
+.qb-collapse > summary::-webkit-details-marker { display: none; }
+@media (min-width: 768px) { .qb-collapse > summary { display: none; } }
+.qb-cols-progress .qb-h3 + .qb-collapse > summary + .qb-tag { margin-top: 0; }
+
+/* Phone-only header link to the signup section (both built pages) */
+.qb-nav-mcta { display: none; }
+
+@media (max-width: 767px) {
+  .qb-collapse > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin: 16px 0 0; padding: 10px 16px; border: 1px solid #2E3C38; border-radius: 10px; background: #121615; color: #F4F1EA; font-size: 16px; font-weight: 500; line-height: 1.4; }
+  .qb-collapse > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px; border-right: 2px solid #E08A4C; border-bottom: 2px solid #E08A4C; transform: translateY(-2px) rotate(45deg); }
+  .qb-collapse[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+  .qb-collapse[open] > summary { margin-bottom: 14px; }
+  .qb-collapse > summary:focus-visible { outline: 2px solid #E08A4C; outline-offset: 3px; }
+
+  /* Developers header: brand, a direct "Request demo" link and the menu button, all ≥ 44px */
+  .qb-nav { gap: 8px; padding-left: 16px !important; padding-right: 12px !important; }
+  .qb-nav-mcta { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; padding: 0 14px; border: 1px solid rgba(224, 138, 76, 0.7); border-radius: 8px; color: #E08A4C; font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .qb-nav-mcta:hover { color: #F0A369; }
+
+  /* Developers hero: name, short explanation and the primary action first; the status note follows it */
+  .qb-hero.qb-sec { padding-top: 20px !important; padding-bottom: 48px !important; }
+  .qb-hero-wrap .qb-backdrop { display: flex; flex-direction: column; padding: 22px 18px 24px; }
+  .qb-backdrop .qb-eyebrow { margin-bottom: 14px; line-height: 1.5; }
+  .qb-backdrop .qb-h1 { font-size: 32px !important; line-height: 1.1; }
+  .qb-backdrop .qb-lead { margin-top: 14px; font-size: 17px !important; line-height: 1.55; }
+  .qb-backdrop .qb-hero-cta { order: 1; flex-direction: row !important; flex-wrap: wrap; align-items: center !important; gap: 4px 24px !important; margin-top: 20px !important; }
+  .qb-backdrop .qb-hero-cta .qb-btn-primary { flex: 1 1 100%; justify-content: center; }
+  .qb-hero-cols { gap: 20px; }
+  .qb-backdrop .qb-hero-cta .qb-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .qb-backdrop .qb-status { order: 2; margin-top: 16px; padding: 14px 16px; font-size: 15px; }
+  .qb-term pre { font-size: 13px; }
+  .qb-term-cap { font-size: 14px; }
+  .qb-diff { font-size: 13px; }
+  .qb-caption { font-size: 15px; }
+  .qb-cols-progress .qb-collapse > summary { margin-top: 4px; }
+
+  /* Footer links (both built pages): ≥ 14px and a full-height tap row */
+  .qb-foot-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+  .qb-foot > div > div:last-child { gap: 0 20px !important; }
+}
+@media (max-width: 359px) {
+  /* 320px: the word mark stays, the app icon steps aside so the header link and menu still fit */
+  .qb-nav { gap: 6px; padding-left: 12px !important; padding-right: 8px !important; }
+  .qb-nav .qb-logo-link img { display: none !important; }
+  .qb-nav-mcta { padding: 0 12px; }
+}
