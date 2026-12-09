@@ -185,9 +185,28 @@ a:hover { color: #F0A369; }
 }
 @keyframes qb-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
-/* ── Form inputs and buttons: neutral defaults. KAN-67 slice 1 removed the global orange focus glow and the
-   orange button:hover wash; focus rings and button states come from system.css (tokens.css colours). ── */
-button { cursor: pointer; }
+/* ── Form inputs ── */
+input {
+  transition: border-color 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              box-shadow 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+input:focus {
+  outline: none;
+  border-color: #E08A4C !important;
+  box-shadow: 0 0 0 3px rgba(224, 138, 76, 0.14), 0 0 0 1px rgba(224,138,76,0.6);
+}
+button {
+  cursor: pointer;
+  transition: background 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              box-shadow 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+button:hover {
+  background: #EF9A5E !important;
+  box-shadow: 0 0 28px rgba(224, 138, 76, 0.35) !important;
+  transform: translateY(-2px) !important;
+}
+button:active { transform: translateY(0) scale(0.99) !important; }
 
 /* ── Touch targets — prevent 300ms tap delay on mobile ── */
 a, button, input[type="submit"], [role="button"] {
