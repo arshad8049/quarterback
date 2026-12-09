@@ -7,6 +7,7 @@
     <div class="qb-cols qb-cols-progress">
       <div>
         <h3 class="qb-h3">Changed</h3>
+        <details class="qb-collapse" data-qb-collapse open><summary>Show the five changes</summary>
         <p class="qb-tag">Merged into main, not a packaged release</p>
         <ul class="qb-list">
           <li><strong>Bounded draft recovery.</strong> When a drafted contract fails validation, or the model’s reply isn’t valid JSON, Quarterback makes one correction attempt and then stops with a clear message instead of retrying. <a href="https://github.com/arshad8049/quarterback/pull/19" target="_blank" rel="noopener">#19</a>, <a href="https://github.com/arshad8049/quarterback/pull/20" target="_blank" rel="noopener">#20</a>, <a href="https://github.com/arshad8049/quarterback/pull/21" target="_blank" rel="noopener">#21</a>, November 4.</li>
@@ -18,6 +19,7 @@
           <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It has been run end to end once on macOS, which is not the validated profile.</li>
           <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment.</li>
         </ul>
+        </details>
       </div>
       <div>
         <h3 class="qb-h3">Remains</h3>

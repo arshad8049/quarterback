@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D100F">
   <title>Quarterback for developers: check AI-written code against requirements you approve</title>
   <meta name="description" content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.">
   <link rel="canonical" href="https://quarterbackdev.com/developers">
@@ -58,10 +59,11 @@
         <span style="font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; color: #F4F1EA;">Quarterback</span>
       </a>
     </div>
-    <button class="qb-nav-toggle" aria-label="Open navigation menu" aria-expanded="false">
+    <a href="#beta" class="qb-nav-mcta">Request demo</a>
+    <button class="qb-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="qb-nav-links">
       <span></span><span></span><span></span>
     </button>
-    <div class="qb-nav-links" style="display: flex; align-items: center; gap: 28px;">
+    <div class="qb-nav-links" id="qb-nav-links" style="display: flex; align-items: center; gap: 28px;">
       <a href="./" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Home</a>
       <a href="#example" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Example</a>
       <a href="#how" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">How it works</a>
@@ -218,9 +220,11 @@
             <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener" class="qb-link">GitHub →</a>
           </div>
         </div>
+        <details class="qb-collapse" data-qb-collapse open><summary>Terminal output from the run</summary>
         <figure class="qb-term" style="margin: 0;" aria-label="Terminal output from a real Quarterback run, October 15, 2026">
             <div class="qb-term-bar" aria-hidden="true"><span class="qb-term-dot"></span><span class="qb-term-dot"></span><span class="qb-term-dot"></span></div><pre><span style="color:#E08A4C">$ qb "formatDuration should show durations under one minute as seconds only, …" --contract-file contract.json</span>&#10;[L1]   Using the reviewed contract file ~/demo/hero-demo-contract.json (sha256 baa7c3f237de)&#10;[L1]   Oracle approved (contract-file); frozen as 96682f70adb8&#10;[L2]   Context ready  (31639ms)&#10;[L3]   Execution done  (79470ms)  status=completed&#10;   src/duration.js                        +2 -1&#10;<span style="color:#7FCBAA">[L4]   Verdict: ✓ PASS  (82ms)</span>&#10;<span style="color:#7FCBAA">   ✓ [AC-1] formatDuration(30000) should return "30s"</span>&#10;<span style="color:#7FCBAA">   ✓ [AC-2] formatDuration(90000) should return "1m 30s"</span>&#10;<span style="color:#A7B0AB">…</span>&#10;<span style="color:#7FCBAA">RESULT: ✓ PASS</span>&#10;Attempts: 1 / 3&#10;Total time: 111.4s</pre><figcaption class="qb-term-cap">Real run, October 15, 2026, Quarterback <code>3fc08fd</code>, Claude Code 2.1.288. Command abbreviated; a cut is marked “…”. <a href="#example">The request, checks and patch</a></figcaption>
           </figure>
+        </details>
       </div>
     </div>
   </div>
@@ -265,7 +269,9 @@
         </li>
         <li class="qb-panel qb-panel-wide">
           <div class="qb-step-label"><span>4</span> The patch, proposed and not applied</div>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the patch</summary>
           <pre class="qb-diff" aria-label="The proposed patch to src/duration.js"><span class="qb-diff-meta">--- a/src/duration.js</span>&#10;<span class="qb-diff-meta">+++ b/src/duration.js</span>&#10;<span class="qb-diff-del">-/** Formats a duration in milliseconds for the status line, e.g. 90000 -&gt; "1m 30s". */</span>&#10;<span class="qb-diff-add">+/** Formats a duration in milliseconds for the status line, e.g. 90000 -&gt; "1m 30s", 30000 -&gt; "30s". */</span>&#10; function formatDuration(ms) {&#10;   const minutes = Math.floor(ms / 60000);&#10;   const seconds = Math.floor((ms % 60000) / 1000);&#10;<span class="qb-diff-add">+  if (minutes === 0) return `${seconds}s`;</span>&#10;   return `${minutes}m ${seconds}s`;&#10; }</pre>
+          </details>
         </li>
       </ol>
   
@@ -343,6 +349,7 @@
       <div class="qb-cols qb-cols-progress">
         <div>
           <h3 class="qb-h3">Changed</h3>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the five changes</summary>
           <p class="qb-tag">Merged into main, not a packaged release</p>
           <ul class="qb-list">
             <li><strong>Bounded draft recovery.</strong> When a drafted contract fails validation, or the model’s reply isn’t valid JSON, Quarterback makes one correction attempt and then stops with a clear message instead of retrying. <a href="https://github.com/arshad8049/quarterback/pull/19" target="_blank" rel="noopener">#19</a>, <a href="https://github.com/arshad8049/quarterback/pull/20" target="_blank" rel="noopener">#20</a>, <a href="https://github.com/arshad8049/quarterback/pull/21" target="_blank" rel="noopener">#21</a>, November 4.</li>
@@ -354,6 +361,7 @@
             <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It has been run end to end once on macOS, which is not the validated profile.</li>
             <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment.</li>
           </ul>
+          </details>
         </div>
         <div>
           <h3 class="qb-h3">Remains</h3>
@@ -393,19 +401,19 @@
             <tr>
               <th scope="row">Drafted contracts that passed Quarterback’s validation</th>
               <td><strong>deepseek-r1:7b: 3 / 30</strong><br><strong>qwen2.5-coder:14b: 12 / 30</strong></td>
-              <td>6 small JavaScript tasks × 5 drafts per model, on a local Ollama on one Mac (Apple silicon, 18 GB). November 4, 2026. Drafting code as on main at <code>d946ff3</code>; it predates the impossible-scope guard. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a> · <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/PROVENANCE.md" target="_blank" rel="noopener">Provenance</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>6 small JavaScript tasks × 5 drafts per model, on a local Ollama on one Mac (Apple silicon, 18 GB). November 4, 2026. Drafting code as on main at <code>d946ff3</code>; it predates the impossible-scope guard. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a> · <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/PROVENANCE.md" target="_blank" rel="noopener">Provenance</a></details></td>
               <td>Exploratory, with a small task set on one machine. Two different models on the same tasks, not an improvement over time, and not a measure of current reliability. Passing validation does not mean the contract is correct.</td>
             </tr>
             <tr>
               <th scope="row">Drafted contracts that also contained every expected check</th>
               <td><strong>deepseek-r1:7b: 2 / 30</strong><br><strong>qwen2.5-coder:14b: 12 / 30</strong></td>
-              <td>The same 60 drafts, scored against the checks each task is expected to have. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>The same 60 drafts, scored against the checks each task is expected to have. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a></details></td>
               <td><strong>Proxy pass: not correctness or coding success.</strong> It doesn’t penalise extra, meaningless checks, and no code was written.</td>
             </tr>
             <tr>
               <th scope="row">Fresh-machine onboarding walkthrough</th>
               <td><strong>Passed once</strong>, including a real Claude Code run and a recovery drill</td>
-              <td>GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB, at commit <code>54c2f24</code>. October 12, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/evidence.md" target="_blank" rel="noopener">Record</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB, at commit <code>54c2f24</code>. October 12, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/evidence.md" target="_blank" rel="noopener">Record</a></details></td>
               <td>Historical: it validates that commit in that environment only. Qualifying a current commit is pending.</td>
             </tr>
             <tr>
@@ -417,13 +425,13 @@
             <tr>
               <th scope="row">Findings from the original engineering review</th>
               <td><strong>36 of 38</strong> fixed and accepted</td>
-              <td>Internal review, each fix with a failing test written first. As of November 7, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/issue-register.md" target="_blank" rel="noopener">Issue register</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>Internal review, each fix with a failing test written first. As of November 7, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/issue-register.md" target="_blank" rel="noopener">Issue register</a></details></td>
               <td>Engineering fixes, not a measure of product effectiveness or customer benefit.</td>
             </tr>
             <tr>
               <th scope="row">Benefit to developers: less review time, more tasks accepted</th>
               <td><strong>Not yet established</strong></td>
-              <td>Two exploratory comparisons of Claude Code alone against Claude Code with Quarterback. <a href="./research.html">Evaluation</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>Two exploratory comparisons of Claude Code alone against Claude Code with Quarterback. <a href="./research.html">Evaluation</a></details></td>
               <td>Neither showed a measured advantage for Quarterback. A controlled evaluation with independently checked tasks is planned.</td>
             </tr>
           </tbody>
@@ -471,7 +479,7 @@
   <!-- ============================================================ -->
   </main>
   <!-- FOOTER -->
-  <footer style="padding: 44px 80px; border-top: 1px solid #222A27; background: #0A0D0C;">
+  <footer class="qb-foot" style="padding: 44px 80px; border-top: 1px solid #222A27; background: #0A0D0C;">
     <div style="max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
       <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
         <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: #C6CFCB;">Quarterback</span>
@@ -492,5 +500,6 @@
 </div>
 
 <script src="./src/scripts/interactions.js" defer></script>
+<script src="./src/scripts/collapse.js" defer></script>
 </body>
 </html>
