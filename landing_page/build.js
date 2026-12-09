@@ -3,6 +3,7 @@
 //   index.html      — the homepage, written for a non-technical visitor
 //   developers.html — the technical page (served at /developers)
 // {{ORBIT}} in a section is replaced by src/orbit.svg.html (the decorative hero orbit).
+// #top is the page wrapper: the footer's Back to top link targets it (focusable with tabindex=-1; src/scripts/top.js).
 const fs = require('fs');
 
 const SITE = 'https://quarterbackdev.com';
@@ -19,9 +20,9 @@ const PAGES = [
     shell: 'class="qbh"',
     themeColor: '#f5f5f2',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css'],
+    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css'],
     // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
-    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js'],
+    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js'],
   },
   {
     file: 'developers.html',
@@ -31,9 +32,10 @@ const PAGES = [
     sections: ['nav', 'hero', 'example', 'steps', 'supported', 'progress', 'evidence', 'beta-cta', 'footer'],
     shell: `style="width: 100%; background: #0D100F; color: #F4F1EA; font-family: 'IBM Plex Sans', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased;"`,
     themeColor: '#0D100F',
-    preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css'],
-    scripts: ['src/scripts/collapse.js'],
+    // KAN-67 v2: the footer (wordmark + Back to top) is set in Inter, as on the homepage
+    preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2', 'src/fonts/inter/inter-latin-wght.woff2'],
+    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/footer.css'],
+    scripts: ['src/scripts/collapse.js', 'src/scripts/top.js'],
   },
 ];
 
@@ -63,6 +65,7 @@ function build(page) {
   <meta name="description" content="${d}">
   <link rel="canonical" href="${url}">
 
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
@@ -99,7 +102,7 @@ ${page.styles.map((f) => `  <link rel="stylesheet" href="./${f}">`).join('\n')}
 </head>
 <body>
 <a class="qb-skip" href="#main">Skip to content</a>
-<div ${page.shell}>${body}
+<div id="top" tabindex="-1" ${page.shell}>${body}
 </div>
 
 <script src="./src/scripts/interactions.js" defer></script>

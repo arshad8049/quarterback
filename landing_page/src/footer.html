@@ -1,18 +1,27 @@
-<!-- FOOTER -->
-<footer class="qb-foot" style="padding: 44px 80px; border-top: 1px solid #222A27; background: #0A0D0C;">
-  <div style="max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
-    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-      <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: #C6CFCB;">Quarterback</span>
-      <span style="font-size: 14px; color: #A7B0AB;">· pre-release, in supervised evaluation · a <a href="https://velorallc.netlify.app/" target="_blank" rel="noopener" class="qb-velora-link" style="color: #A7B0AB; text-decoration: none; border-bottom: 1px solid rgba(138,148,143,0.35);">Velora</a> product</span>
+<!-- FOOTER, both pages (KAN-67 v2: the slice 1 footer, in the existing site's colours, src/styles/footer.css).
+     The large "quarterback" wordmark repeats the brand name, so it is aria-hidden.
+     Back to top is a real link to #top (the page wrapper, tabindex="-1", built by build.js): it works without
+     JavaScript; with JavaScript, src/scripts/top.js scrolls smoothly only when reduced motion is not requested and
+     moves focus to the top of the page, so the next Tab starts at the header again. -->
+<footer class="qs-foot">
+  <div class="qs-foot-inner">
+    <div class="qs-foot-top">
+      <p class="qs-foot-meta">Quarterback is pre-release, in supervised evaluation. A <a href="https://velorallc.netlify.app/" target="_blank" rel="noopener">Velora</a> product.</p>
+      <nav aria-label="Footer">
+        <ul class="qs-foot-links">
+          <li><a href="./privacy.html">Privacy</a></li>
+          <li><a href="mailto:ashaik8.us@gmail.com">Contact</a></li>
+          <li><a href="./developers">For developers</a></li>
+          <li><a href="./engineering.html">Engineering</a></li>
+          <li><a href="./research.html">Evaluation</a></li>
+          <li><a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener">GitHub</a></li>
+        </ul>
+      </nav>
     </div>
-    <div style="display: flex; align-items: center; gap: 24px; flex-wrap: wrap;">
-      <a href="./privacy.html" class="qb-foot-link">Privacy</a>
-      <a href="mailto:ashaik8.us@gmail.com" class="qb-foot-link">Contact</a>
-      <a href="./developers" class="qb-foot-link">For developers</a>
-      <a href="./engineering.html" class="qb-foot-link">Engineering</a>
-      <a href="./research.html" class="qb-foot-link">Evaluation</a>
-      <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener" class="qb-foot-link">GitHub</a>
-      <span style="font-size: 13px; color: #A7B0AB;">© 2026 Velora</span>
+    <p class="qs-wordmark" aria-hidden="true">quarterback</p>
+    <div class="qs-foot-bottom">
+      <span>© 2026 Velora</span>
+      <a href="#top" class="qs-top">Back to top<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></a>
     </div>
   </div>
 </footer>

@@ -99,7 +99,7 @@ describe('footer: wordmark and Back to top on both pages', () => {
       assert.equal((html.match(/\sid="top"/g) || []).length, 1);
     });
     test(`${file}: the footer has the "quarterback" wordmark and Back to top -> #top`, () => {
-      const i = html.indexOf('<footer');
+      const i = html.indexOf('<footer class="qs-foot"'); // index.html also has the blueprint's <footer class="bp-foot">
       assert.ok(i > 0);
       const foot = html.slice(i, html.indexOf('</footer>', i));
       assert.match(foot, /class="[^"]*qs-wordmark[^"]*"[^>]*aria-hidden="true"[^>]*>quarterback</);
