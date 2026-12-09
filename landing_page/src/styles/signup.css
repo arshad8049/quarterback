@@ -1,17 +1,18 @@
 /* KAN-67 signup (src/beta-cta.html), loaded last on both pages (build.js).
    Same section and layout as before; colours and states only, in each page's own palette:
-     /developers  dark card on the dark page (--qbx-* tokens, main.css); mint primary button, mint focus ring
-     homepage     the same dark card on the warm-white page (owner 2026-12-09); mint button, mint focus ring
+     both pages   a charcoal card, white button with charcoal text, white focus ring, white links in the card
+                  (owner 2026-12-09: white and charcoal only, no green, no orange, the same everywhere)
    The global button:hover / input:focus rules in main.css paint orange with a glow (!important) and the homepage
    pointer draws a copper light; both are neutralised inside #beta here, so the form has no hover wash.
    Button states come from interactions.js (data-state): idle, pending (spinner), success (check), error. */
 
 #beta {
-  --su-card: var(--qbx-surface); --su-card-line: #2A3531;
-  --su-label: var(--qbx-body); --su-note: var(--qbx-muted); --su-strong: var(--qbx-text);
-  --su-input: var(--qbx-bg); --su-input-line: #5B6763; --su-input-text: var(--qbx-text); --su-placeholder: #7D8883;
-  --su-btn: var(--qbx-mint); --su-btn-hover: #86D0B2; --su-btn-text: #08110D;
-  --su-ring: var(--qbx-mint);
+  /* Owner 2026-12-09: white and charcoal only, identical on both pages; no green, no orange */
+  --su-card: #141414; --su-card-line: #2E2E2E;
+  --su-label: #E6E6E6; --su-note: #A3A3A3; --su-strong: #FFFFFF;
+  --su-input: #0B0B0B; --su-input-line: #4A4A4A; --su-input-text: #FFFFFF; --su-placeholder: #7A7A7A;
+  --su-btn: #FFFFFF; --su-btn-hover: #E4E4E4; --su-btn-text: #141414;
+  --su-ring: #FFFFFF;
 }
 .qbh #beta {
   /* Owner 2026-12-09: the card is dark on the homepage too (the #beta tokens above), on the page's own paper.
@@ -30,11 +31,15 @@
 #beta .qbx-input::placeholder { color: var(--su-placeholder); opacity: 1; }
 #beta .qbx-input[readonly] { cursor: default; }
 #beta .qbx-form-note { color: var(--su-note); }
+#beta .qbx-form-card a { color: #FFFFFF; text-decoration-color: rgba(255,255,255,.5); }
+#beta a:not(.qbx-form-card a) { color: #FFFFFF; text-decoration-color: rgba(255,255,255,.5); }
+.qbh #beta a:not(.qbx-form-card a) { color: #141414; text-decoration-color: rgba(20,20,20,.4); }
 #beta .qbx-form-note[data-tone="error"], #beta .qbx-form-note[data-tone="done"] { color: var(--su-strong); font-weight: 500; }
 
-/* main.css paints every focused input orange (border + glow, !important): one ring in the page's accent instead */
+/* main.css paints every focused input orange (border + glow, !important): one white ring instead */
 #beta-form input:focus { border-color: var(--su-input-line) !important; box-shadow: none !important; }
-#beta .qbx-input:focus-visible, #beta .qbx-btn:focus-visible, #beta a:focus-visible { outline: 2px solid var(--qbx-mint); outline-offset: 2px; }
+#beta .qbx-input:focus-visible, #beta .qbx-btn:focus-visible, #beta a:focus-visible { outline: 2px solid var(--su-ring); outline-offset: 2px; }
+.qbh #beta a:not(.qbx-form-card a):focus-visible { outline-color: #141414; }
 #beta .qbx-input:focus-visible { border-radius: 10px; }
 
 /* ── Button: idle, hover (a plain shade, no glow, no lift), pressed .98, pending, success ── */
