@@ -362,7 +362,7 @@
             <li><strong>Memory failure detection.</strong> When Docker does not flag an out-of-memory kill, Quarterback can classify it from memory evidence bound to that container. <a href="https://github.com/arshad8049/quarterback/pull/40" target="_blank" rel="noopener">#40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d" target="_blank" rel="noopener">824d41f</a>), November 28.</li>
             <li><strong>Beta safety controls.</strong> Runs are blocked when Docker’s live-restore setting is on or unreadable, and a limited credential scan can hold a patch. Merged; beta qualification is still in progress. <a href="https://github.com/arshad8049/quarterback/pull/38" target="_blank" rel="noopener">#38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5" target="_blank" rel="noopener">3e31f2f</a>), November 28.</li>
             <li><strong>Cleanup.</strong> A run is recorded as finished only after Docker confirms the run’s own managed containers are gone; if it cannot confirm, the record says so. <a href="https://github.com/arshad8049/quarterback/pull/35" target="_blank" rel="noopener">#35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c" target="_blank" rel="noopener">bb56ff6</a>), November 28.</li>
-            <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It had been run end to end once on macOS, which is not the validated profile. <a href="https://github.com/arshad8049/quarterback/pull/24" target="_blank" rel="noopener">#24</a> (<a href="https://github.com/arshad8049/quarterback/commit/f5e51409876bd5f119adae8adab6db902a0224cf" target="_blank" rel="noopener">f5e5140</a>), November 8.</li>
+            <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It had been run end to end once on macOS, which is not the historically tested profile (Ubuntu 24.04 x86_64 with Docker Engine). <a href="https://github.com/arshad8049/quarterback/pull/24" target="_blank" rel="noopener">#24</a> (<a href="https://github.com/arshad8049/quarterback/commit/f5e51409876bd5f119adae8adab6db902a0224cf" target="_blank" rel="noopener">f5e5140</a>), November 8.</li>
             <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment. <a href="https://github.com/arshad8049/quarterback/pull/25" target="_blank" rel="noopener">#25</a> (<a href="https://github.com/arshad8049/quarterback/commit/609ef88ba0194553d4e7dd47326025f7d821a21f" target="_blank" rel="noopener">609ef88</a>), November 8.</li>
             <li><strong>Bounded draft recovery.</strong> When a drafted contract fails validation, or the model’s reply isn’t valid JSON, Quarterback makes one correction attempt and then stops with a clear message instead of retrying. <a href="https://github.com/arshad8049/quarterback/pull/19" target="_blank" rel="noopener">#19</a>, <a href="https://github.com/arshad8049/quarterback/pull/20" target="_blank" rel="noopener">#20</a>, <a href="https://github.com/arshad8049/quarterback/pull/21" target="_blank" rel="noopener">#21</a>, November 4.</li>
             <li><strong>Impossible-scope guard.</strong> A draft whose only allowed change is a protected file is rejected before any agent runs. <a href="https://github.com/arshad8049/quarterback/pull/23" target="_blank" rel="noopener">#23</a>, November 5.</li>
@@ -383,7 +383,7 @@
           <h3 class="qb-h3">Next</h3>
           <p class="qb-tag">Planned</p>
           <ul class="qb-list">
-            <li><strong>Qualify one supported installation path</strong> at a current commit, on the validated profile, with the evidence recorded.</li>
+            <li><strong>Qualify one supported installation path</strong> at a current commit, on the historically tested profile (Ubuntu 24.04 x86_64 with Docker Engine), with the evidence recorded; the current version is not yet qualified there.</li>
             <li><strong>Measure Quarterback against Claude Code alone</strong> on fresh tasks whose results are checked independently, not by Quarterback itself. A six-task comparison, to be independently graded, is paused: it stopped before any task ran, so there are no results yet.</li>
           </ul>
         </div>
@@ -430,7 +430,7 @@
               <th scope="row">A demo run on macOS</th>
               <td><strong>1 run passed</strong> (4 of 4 checks)</td>
               <td>Mac with Docker Desktop, Quarterback <code>ca45764</code>, the setup guide’s clamp demo. November 7, 2026. <strong>Not publicly substantiated:</strong> its record is internal.</td>
-              <td>A single run on an environment that is not validated. It is not platform qualification.</td>
+              <td>A single run outside the historically tested profile. It is not platform qualification.</td>
             </tr>
             <tr>
               <th scope="row">Findings from the original engineering review</th>
