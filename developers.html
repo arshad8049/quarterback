@@ -3,27 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D100F">
   <title>Quarterback for developers: check AI-written code against requirements you approve</title>
-  <meta name="description" content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Supported setup, a real run, dated progress and evidence with its limits.">
-  <link rel="canonical" href="https://quarterback.velorallc.workers.dev/developers">
+  <meta name="description" content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.">
+  <link rel="canonical" href="https://quarterbackdev.com/developers">
 
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
   <meta property="og:type"         content="website">
   <meta property="og:site_name"    content="Quarterback">
-  <meta property="og:url"          content="https://quarterback.velorallc.workers.dev/developers">
+  <meta property="og:url"          content="https://quarterbackdev.com/developers">
   <meta property="og:title"        content="Quarterback for developers: check AI-written code against requirements you approve">
-  <meta property="og:description"  content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Supported setup, a real run, dated progress and evidence with its limits.">
-  <meta property="og:image"        content="https://quarterback.velorallc.workers.dev/og-image.png">
+  <meta property="og:description"  content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.">
+  <meta property="og:image"        content="https://quarterbackdev.com/og-image.png">
   <meta property="og:image:width"  content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt"    content="Quarterback: review AI-written code with evidence. Early beta.">
   <meta name="twitter:card"        content="summary_large_image">
   <meta name="twitter:title"       content="Quarterback for developers: check AI-written code against requirements you approve">
-  <meta name="twitter:description" content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Supported setup, a real run, dated progress and evidence with its limits.">
-  <meta name="twitter:image"       content="https://quarterback.velorallc.workers.dev/og-image.png">
+  <meta name="twitter:description" content="Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.">
+  <meta name="twitter:image"       content="https://quarterbackdev.com/og-image.png">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <script type="application/ld+json">
@@ -31,10 +32,10 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Quarterback",
-    "description": "Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Supported setup, a real run, dated progress and evidence with its limits.",
-    "url": "https://quarterback.velorallc.workers.dev/developers",
+    "description": "Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.",
+    "url": "https://quarterbackdev.com/developers",
     "applicationCategory": "DeveloperApplication",
-    "operatingSystem": "Linux",
+    "operatingSystem": "Ubuntu 24.04",
     "author": { "@type": "Organization", "name": "Velora", "url": "https://velorallc.netlify.app/" }
   }
   </script>
@@ -59,14 +60,15 @@
         <span style="font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; color: #F4F1EA;">Quarterback</span>
       </a>
     </div>
-    <button class="qb-nav-toggle" aria-label="Open navigation menu" aria-expanded="false">
+    <a href="#beta" class="qb-nav-mcta">Request demo</a>
+    <button class="qb-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="qb-nav-links">
       <span></span><span></span><span></span>
     </button>
-    <div class="qb-nav-links" style="display: flex; align-items: center; gap: 28px;">
+    <div class="qb-nav-links" id="qb-nav-links" style="display: flex; align-items: center; gap: 28px;">
       <a href="./" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Home</a>
       <a href="#example" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Example</a>
       <a href="#how" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">How it works</a>
-      <a href="#supported" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Supported</a>
+      <a href="#supported" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Scope</a>
       <a href="#progress" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Progress</a>
       <a href="#evidence" class="qb-nav-link" style="font-size: 14px; color: #A7B0AB; text-decoration: none;">Evidence</a>
       <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener noreferrer" class="qb-github-link qb-nav-link" style="display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: #A7B0AB; text-decoration: none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.868-.014-1.703-2.782.604-3.369-1.341-3.369-1.341-.454-1.154-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0 1 12 6.836a9.59 9.59 0 0 1 2.504.337c1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.202 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.138 20.163 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg><span>GitHub</span></a>
@@ -219,9 +221,11 @@
             <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener" class="qb-link">GitHub →</a>
           </div>
         </div>
+        <details class="qb-collapse" data-qb-collapse open><summary>Terminal output from the run</summary>
         <figure class="qb-term" style="margin: 0;" aria-label="Terminal output from a real Quarterback run, October 15, 2026">
             <div class="qb-term-bar" aria-hidden="true"><span class="qb-term-dot"></span><span class="qb-term-dot"></span><span class="qb-term-dot"></span></div><pre><span style="color:#E08A4C">$ qb "formatDuration should show durations under one minute as seconds only, …" --contract-file contract.json</span>&#10;[L1]   Using the reviewed contract file ~/demo/hero-demo-contract.json (sha256 baa7c3f237de)&#10;[L1]   Oracle approved (contract-file); frozen as 96682f70adb8&#10;[L2]   Context ready  (31639ms)&#10;[L3]   Execution done  (79470ms)  status=completed&#10;   src/duration.js                        +2 -1&#10;<span style="color:#7FCBAA">[L4]   Verdict: ✓ PASS  (82ms)</span>&#10;<span style="color:#7FCBAA">   ✓ [AC-1] formatDuration(30000) should return "30s"</span>&#10;<span style="color:#7FCBAA">   ✓ [AC-2] formatDuration(90000) should return "1m 30s"</span>&#10;<span style="color:#A7B0AB">…</span>&#10;<span style="color:#7FCBAA">RESULT: ✓ PASS</span>&#10;Attempts: 1 / 3&#10;Total time: 111.4s</pre><figcaption class="qb-term-cap">Real run, October 15, 2026, Quarterback <code>3fc08fd</code>, Claude Code 2.1.288. Command abbreviated; a cut is marked “…”. <a href="#example">The request, checks and patch</a></figcaption>
           </figure>
+        </details>
       </div>
     </div>
   </div>
@@ -266,7 +270,9 @@
         </li>
         <li class="qb-panel qb-panel-wide">
           <div class="qb-step-label"><span>4</span> The patch, proposed and not applied</div>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the patch</summary>
           <pre class="qb-diff" aria-label="The proposed patch to src/duration.js"><span class="qb-diff-meta">--- a/src/duration.js</span>&#10;<span class="qb-diff-meta">+++ b/src/duration.js</span>&#10;<span class="qb-diff-del">-/** Formats a duration in milliseconds for the status line, e.g. 90000 -&gt; "1m 30s". */</span>&#10;<span class="qb-diff-add">+/** Formats a duration in milliseconds for the status line, e.g. 90000 -&gt; "1m 30s", 30000 -&gt; "30s". */</span>&#10; function formatDuration(ms) {&#10;   const minutes = Math.floor(ms / 60000);&#10;   const seconds = Math.floor((ms % 60000) / 1000);&#10;<span class="qb-diff-add">+  if (minutes === 0) return `${seconds}s`;</span>&#10;   return `${minutes}m ${seconds}s`;&#10; }</pre>
+          </details>
         </li>
       </ol>
   
@@ -307,25 +313,27 @@
   <!-- ============================================================ -->
   <!-- SECTION: SUPPORTED → edit: src/supported.html -->
   <!-- ============================================================ -->
-  <!-- SUPPORTED TODAY -->
+  <!-- SCOPE (KAN-44 accepted scope, copy per ruling 10970 F2; docs/support.md is the authority). id="supported" kept so existing links still land here.
+       54c2f24 is the walkthrough commit recorded in docs/support.md (attempt 4, 2026-10-12). -->
   <section id="supported" class="qb-sec" aria-labelledby="supported-h">
     <div class="qb-wrap">
-      <div class="qb-eyebrow">Supported today</div>
+      <div class="qb-eyebrow">Scope</div>
       <h2 id="supported-h" class="qb-h2">A narrow, stated boundary.</h2>
-      <p class="qb-body">Anything not listed here is unsupported. <code>qb doctor</code> checks a machine against this list.</p>
+      <p class="qb-body">Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Anything not listed here is unsupported. <code>qb doctor</code> checks prerequisites, not beta readiness.</p>
       <div class="qb-table-wrap">
         <table class="qb-table qb-table-lg">
           <tbody>
-            <tr><th scope="row">Coding agent</th><td><strong>Claude Code</strong> only, run in Quarterback’s Docker sandbox, with your Claude subscription or Anthropic API key. Cursor, Codex and Gemini are not supported.</td></tr>
+            <tr><th scope="row">Coding agent</th><td><strong>Claude Code</strong> only, run in Quarterback’s Docker sandbox. It signs in with your Claude subscription or an Anthropic API key. Cursor, Codex and Gemini are not supported.</td></tr>
             <tr><th scope="row">Projects</th><td>JavaScript and Node.js, tested with <strong>node:test</strong>, with an npm lockfile. Projects using another test runner (Jest, Mocha, Vitest and others) are refused before any model call.</td></tr>
-            <tr><th scope="row">What it checks</th><td>Your project’s node:test suite, and executable checks in the contract: that a module exports something, that a call returns or throws a value, or a sequence of calls. Changes to protected files fail the task. Type checking, linting, browser tests and security scanning are not part of verification.</td></tr>
-            <tr><th scope="row">Platform</th><td><strong>Ubuntu 24.04 on x86_64, with Docker Engine and 16 GB of RAM</strong>, is the validated profile. macOS: limited successful runs; not a validated supported environment. Windows is not supported.</td></tr>
+            <tr><th scope="row">What it checks</th><td>Your project’s node:test suite, and executable checks in the contract: that a module exports something, that a call returns or throws a value, or a sequence of calls. Changes to protected files fail the task. Type checking, linting and browser tests are not part of verification. No general security audit; a limited credential scan can hold a patch and is not proof that it contains no secrets.</td></tr>
+            <tr><th scope="row">Platform</th><td>The intended environment is <strong>Ubuntu 24.04 on x86_64, with Docker Engine and 16 GB of RAM</strong>. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. Other Linux distributions and macOS are unvalidated. Windows is not supported.</td></tr>
             <tr><th scope="row">Also needed</th><td>Node.js 20 or newer, git, and <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> with <code>deepseek-r1:7b</code> for Quarterback’s local model calls.</td></tr>
-            <tr><th scope="row">Your code</th><td>Quarterback’s own model calls stay on your machine by default. During a Claude Code run, the task and the code the agent reads are sent to Anthropic under your account. Telemetry is off unless you opt in, and it is not anonymous. <a href="./privacy.html">Data flows</a></td></tr>
+            <tr><th scope="row">Your code</th><td>Quarterback’s own model calls stay on your machine by default. During a Claude Code run, the task and the code the agent reads are sent to Anthropic under your account. Telemetry is off by default and is not anonymous. Its remote upload has not been validated, so leave it off. <a href="./privacy.html">Data flows</a></td></tr>
+            <tr><th scope="row">Repositories</th><td>Private repositories are not supported. Use a public, disposable repository, and review the patch before applying it.</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="qb-small"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md" target="_blank" rel="noopener">Full support matrix →</a></p>
+      <p class="qb-small"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md" target="_blank" rel="noopener">Full scope and support matrix →</a></p>
     </div>
   </section>
 
@@ -338,11 +346,12 @@
     <div class="qb-wrap">
       <div class="qb-eyebrow">Progress update · November 7, 2026</div>
       <h2 id="progress-h" class="qb-h2">What changed, what remains, what’s next.</h2>
-      <p class="qb-body">“Shipped” means merged into Quarterback’s main branch and verified there; for the website, deployed with its recorded version. There is no packaged release.</p>
+      <p class="qb-body">“Merged” means merged into Quarterback’s main branch. It does not mean released or deployed: there is no packaged release, and merged changes reach an evaluator only when they install a main commit.</p>
       <div class="qb-cols qb-cols-progress">
         <div>
           <h3 class="qb-h3">Changed</h3>
-          <p class="qb-tag">Shipped: merged into main</p>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the five changes</summary>
+          <p class="qb-tag">Merged into main, not a packaged release</p>
           <ul class="qb-list">
             <li><strong>Bounded draft recovery.</strong> When a drafted contract fails validation, or the model’s reply isn’t valid JSON, Quarterback makes one correction attempt and then stops with a clear message instead of retrying. <a href="https://github.com/arshad8049/quarterback/pull/19" target="_blank" rel="noopener">#19</a>, <a href="https://github.com/arshad8049/quarterback/pull/20" target="_blank" rel="noopener">#20</a>, <a href="https://github.com/arshad8049/quarterback/pull/21" target="_blank" rel="noopener">#21</a>, November 4.</li>
             <li><strong>Impossible-scope guard.</strong> A draft whose only allowed change is a protected file is rejected before any agent runs. <a href="https://github.com/arshad8049/quarterback/pull/23" target="_blank" rel="noopener">#23</a>, November 5.</li>
@@ -353,6 +362,7 @@
             <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It has been run end to end once on macOS, which is not the validated profile.</li>
             <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment.</li>
           </ul>
+          </details>
         </div>
         <div>
           <h3 class="qb-h3">Remains</h3>
@@ -392,37 +402,37 @@
             <tr>
               <th scope="row">Drafted contracts that passed Quarterback’s validation</th>
               <td><strong>deepseek-r1:7b: 3 / 30</strong><br><strong>qwen2.5-coder:14b: 12 / 30</strong></td>
-              <td>6 small JavaScript tasks × 5 drafts per model, on a local Ollama on one Mac (Apple silicon, 18 GB). November 4, 2026. Drafting code as on main at <code>d946ff3</code>; it predates the impossible-scope guard. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a> · <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/PROVENANCE.md" target="_blank" rel="noopener">Provenance</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>6 small JavaScript tasks × 5 drafts per model, on a local Ollama on one Mac (Apple silicon, 18 GB). November 4, 2026. Drafting code as on main at <code>d946ff3</code>; it predates the impossible-scope guard. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a> · <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/PROVENANCE.md" target="_blank" rel="noopener">Provenance</a></details></td>
               <td>Exploratory, with a small task set on one machine. Two different models on the same tasks, not an improvement over time, and not a measure of current reliability. Passing validation does not mean the contract is correct.</td>
             </tr>
             <tr>
               <th scope="row">Drafted contracts that also contained every expected check</th>
               <td><strong>deepseek-r1:7b: 2 / 30</strong><br><strong>qwen2.5-coder:14b: 12 / 30</strong></td>
-              <td>The same 60 drafts, scored against the checks each task is expected to have. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>The same 60 drafts, scored against the checks each task is expected to have. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a></details></td>
               <td><strong>Proxy pass: not correctness or coding success.</strong> It doesn’t penalise extra, meaningless checks, and no code was written.</td>
             </tr>
             <tr>
               <th scope="row">Fresh-machine onboarding walkthrough</th>
               <td><strong>Passed once</strong>, including a real Claude Code run and a recovery drill</td>
-              <td>GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB, at commit <code>54c2f24</code>. October 12, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/evidence.md" target="_blank" rel="noopener">Record</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB, at commit <code>54c2f24</code>. October 12, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/evidence.md" target="_blank" rel="noopener">Record</a></details></td>
               <td>Historical: it validates that commit in that environment only. Qualifying a current commit is pending.</td>
             </tr>
             <tr>
               <th scope="row">A demo run on macOS</th>
               <td><strong>1 run passed</strong> (4 of 4 checks)</td>
-              <td>Mac with Docker Desktop, Quarterback <code>ca45764</code>, the setup guide’s clamp demo. November 7, 2026. Recorded on Jira KAN-37.</td>
+              <td>Mac with Docker Desktop, Quarterback <code>ca45764</code>, the setup guide’s clamp demo. November 7, 2026. <strong>Not publicly substantiated:</strong> its record is internal.</td>
               <td>A single run on an environment that is not validated. It is not platform qualification.</td>
             </tr>
             <tr>
               <th scope="row">Findings from the original engineering review</th>
               <td><strong>36 of 38</strong> fixed and accepted</td>
-              <td>Internal review, each fix with a failing test written first. As of November 7, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/issue-register.md" target="_blank" rel="noopener">Issue register</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>Internal review, each fix with a failing test written first. As of November 7, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/issue-register.md" target="_blank" rel="noopener">Issue register</a></details></td>
               <td>Engineering fixes, not a measure of product effectiveness or customer benefit.</td>
             </tr>
             <tr>
               <th scope="row">Benefit to developers: less review time, more tasks accepted</th>
               <td><strong>Not yet established</strong></td>
-              <td>Two exploratory comparisons of Claude Code alone against Claude Code with Quarterback. <a href="./research.html">Evaluation</a></td>
+              <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>Two exploratory comparisons of Claude Code alone against Claude Code with Quarterback. <a href="./research.html">Evaluation</a></details></td>
               <td>Neither showed a measured advantage for Quarterback. A controlled evaluation with independently checked tasks is planned.</td>
             </tr>
           </tbody>
@@ -443,11 +453,11 @@
         <h2 id="beta-h" class="qbx-h2">Request a guided demo.</h2>
         <p class="qbx-sub">Sign up and we email you the setup guide. Reply at any step and we’ll help you try it on a real task.</p>
         <ul class="qbx-compat">
-          <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key</li>
-          <li><span>Projects</span>JavaScript or Node.js, tested with node:test</li>
-          <li><span>Computer</span>Ubuntu 24.04 with Docker and 16 GB of memory is validated. macOS: limited successful runs; not a validated supported environment. No Windows.</li>
+          <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key.</li>
+          <li><span>Projects</span>Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Tests use node:test.</li>
+          <li><span>Computer</span>Ubuntu 24.04 (x86_64) with Docker Engine and 16 GB of memory. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. macOS is unvalidated. No Windows.</li>
         </ul>
-        <p class="qbx-links"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md" target="_blank" rel="noopener">Read the setup guide</a> <a href="./developers">For developers</a></p>
+        <p class="qbx-links"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md" target="_blank" rel="noopener">Read the setup guide</a> <a href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md" target="_blank" rel="noopener">Support matrix</a> <a href="./developers">For developers</a></p>
       </div>
   
       <div class="qbx-form-card qb-reveal">
@@ -470,7 +480,7 @@
   <!-- ============================================================ -->
   </main>
   <!-- FOOTER -->
-  <footer style="padding: 44px 80px; border-top: 1px solid #222A27; background: #0A0D0C;">
+  <footer class="qb-foot" style="padding: 44px 80px; border-top: 1px solid #222A27; background: #0A0D0C;">
     <div style="max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
       <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
         <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: #C6CFCB;">Quarterback</span>
@@ -491,5 +501,6 @@
 </div>
 
 <script src="./src/scripts/interactions.js" defer></script>
+<script src="./src/scripts/collapse.js" defer></script>
 </body>
 </html>

@@ -8,6 +8,12 @@
   // event and leave motion on after the user turns it off.
   let motionReduced = motionQuery.matches;
   const reduced = () => motionReduced;
+  // KAN-120 (ruling 10989): below 768px the hero coil is a still poster and the logo strip a static grid.
+  // Read .matches only at load and in its change event, as for motionQuery above.
+  const phoneQuery = window.matchMedia('(max-width: 767px)');
+  let phone = phoneQuery.matches;
+  const onQuery = (q, f) => (q.addEventListener ? q.addEventListener('change', f) : q.addListener && q.addListener(f));
+  onQuery(phoneQuery, (e) => { phone = e.matches; });
   const orbits = Array.from(document.querySelectorAll('.qb-orbit')).filter((o) => !o.closest('[data-qbh-hero]'));
   let driftOn = false;
   const drift = () => {
@@ -143,7 +149,7 @@
       let popRaf = 0;
       const popUpdate = () => {
         popRaf = 0;
-        if (reduced()) { pop.style.removeProperty('--pop'); return; }
+        if (reduced() || phone) { pop.style.removeProperty('--pop'); return; }
         const r = hero.getBoundingClientRect();
         const p = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height * 0.8)));
         pop.style.setProperty('--pop', p.toFixed(3));
@@ -152,6 +158,7 @@
       window.addEventListener('scroll', popKick, { passive: true });
       window.addEventListener('resize', popKick, { passive: true });
       if (motionQuery.addEventListener) motionQuery.addEventListener('change', popKick);
+      onQuery(phoneQuery, popKick);
       popKick();
     }
     const sync = () => { if (!active()) clear(); };
@@ -181,7 +188,7 @@
     track.appendChild(copy);
     let paused = false;
     const syncStrip = () => {
-      const on = !reduced();
+      const on = !reduced() && !phone;   // phones: a static grid, no marquee (KAN-120)
       strip.classList.toggle('is-animated', on);
       btn.hidden = !on;
     };
@@ -194,6 +201,7 @@
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { strip.classList.toggle('is-offscreen', !es[0].isIntersecting); }).observe(strip);
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', syncStrip);
     else if (motionQuery.addListener) motionQuery.addListener(syncStrip);
+    onQuery(phoneQuery, syncStrip);
     syncStrip();
   }
 
@@ -288,8 +296,11 @@
     };
     qtoggle.addEventListener('click', () => setOpenH(!qnav.classList.contains('is-open')));
     qnav.querySelectorAll('.qbh-link').forEach((l) => l.addEventListener('click', () => setOpenH(false)));
-    qnav.addEventListener('keydown', (e) => { if (e.key === 'Escape' && qnav.classList.contains('is-open')) { setOpenH(false); qtoggle.focus(); } });
+    // Escape closes from anywhere (Safari does not focus a tapped or clicked button, so focus may be outside the nav)
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && qnav.classList.contains('is-open')) { setOpenH(false); qtoggle.focus(); } });
     qnav.addEventListener('focusout', (e) => { if (qnav.classList.contains('is-open') && e.relatedTarget && !qnav.contains(e.relatedTarget)) setOpenH(false); });
+    // A tap outside the open menu closes it (no scroll lock: the page behind stays scrollable)
+    document.addEventListener('click', (e) => { if (qnav.classList.contains('is-open') && !qnav.contains(e.target)) setOpenH(false); });
   }
 
   /* ── Sticky nav background after scrolling ── */
@@ -322,7 +333,7 @@
       navEl.classList.toggle('qb-nav-open', isOpen);
       navToggle.setAttribute('aria-expanded', String(isOpen));
       navToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
-      document.body.style.overflow = isOpen ? 'hidden' : '';
+      // KAN-120: no scroll lock while the menu is open; Escape, a link, tabbing out or a tap outside closes it
     };
     navToggle.addEventListener('click', () => setOpen(!navEl.classList.contains('qb-nav-open')));
     navEl.querySelectorAll('.qb-nav-link, .qb-cta-btn').forEach((link) => {
@@ -330,12 +341,13 @@
     });
     // Keyboard: Escape closes and returns to the button; tabbing out of the menu closes it, so
     // focus never lands on page links hidden behind the open panel
-    navEl.addEventListener('keydown', (e) => {
+    document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && navEl.classList.contains('qb-nav-open')) { setOpen(false); navToggle.focus(); }
     });
     navEl.addEventListener('focusout', (e) => {
       if (navEl.classList.contains('qb-nav-open') && e.relatedTarget && !navEl.contains(e.relatedTarget)) setOpen(false);
     });
+    document.addEventListener('click', (e) => { if (navEl.classList.contains('qb-nav-open') && !navEl.contains(e.target)) setOpen(false); });
   }
 
   /* ── Beta form submission ── */
@@ -344,6 +356,8 @@
   // disabled, never silently pointed at production. The preview (GitHub Pages) uses staging,
   // whose database and email are separate and which never sends real email.
   const SIGNUP_API = {
+    'quarterbackdev.com': '',
+    'www.quarterbackdev.com': '',
     'quarterback.velorallc.workers.dev': '',
     'quarterback-staging.velorallc.workers.dev': '',
     'arshad8049.github.io': 'https://quarterback-staging.velorallc.workers.dev',
@@ -354,7 +368,7 @@
   if (betaForm && signupBase === null) {
     betaForm.querySelectorAll('input, button').forEach((el) => { el.disabled = true; });
     const fb = document.getElementById('form-feedback');
-    if (fb) fb.innerHTML = 'This copy of the page can’t take sign-ups. Please use the form on <a href="https://quarterback.velorallc.workers.dev/#beta" style="color:#E08A4C;">quarterback.velorallc.workers.dev</a>.';
+    if (fb) fb.innerHTML = 'This copy of the page can’t take sign-ups. Please use the form on <a href="https://quarterbackdev.com/#beta" style="color:#E08A4C;">quarterbackdev.com</a>.';
   }
   if (betaForm && signupBase !== null) {
     betaForm.addEventListener('submit', async (e) => {
@@ -410,18 +424,23 @@
   /* ── Hero coil (owner decision 2026-11-10): an original generative drawing, no background. A stack of
      halftone-dotted discs (mint rim, blue body, violet base) rides a slow travelling wave, so the discs bunch
      and spread like a coil. Each disc is pre-rendered once; a frame is only drawImage calls. Runs only while
-     the hero is on screen and the tab is visible; under reduced motion one still frame is drawn. ── */
+     the hero is on screen and the tab is visible; under reduced motion one still frame is drawn.
+     KAN-120 (ruling 10989): below 768px the coil is a compact still poster: one frame is drawn and no animation
+     loop starts. A "Play animation" button starts it on request; it pauses off screen and on hidden tabs. Under
+     reduced motion, at any width, there is no button and only the still frame. ── */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil && coil.getContext) {
     const ctx = coil.getContext('2d');
     const N = 14;
-    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0;
+    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0, userPlay = false;
+    const playBtn = hero && hero.querySelector('[data-qbh-coil-play]');
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
     const MINT = [226, 250, 236], SKY = [70, 170, 255], BLUE = [64, 72, 255], VIOLET = [72, 18, 230], DEEP = [40, 12, 150];
     const build = () => {
       const r = coil.getBoundingClientRect();
       if (!r.width) return false;
+      builtW = r.width;
       dpr = Math.min(2, window.devicePixelRatio || 1);
       cw = Math.round(r.width * dpr); ch = Math.round(r.height * dpr);
       coil.width = cw; coil.height = ch;
@@ -466,16 +485,27 @@
       }
     };
     const loop = (t) => { raf2 = 0; if (!t0) t0 = t; draw(t - t0 + 2600); if (running()) raf2 = requestAnimationFrame(loop); };
-    const running = () => onScreen && !document.hidden && !reduced();
+    const running = () => onScreen && !document.hidden && !reduced() && (!phone || userPlay);
+    const syncPlay = () => {
+      if (!playBtn) return;
+      playBtn.hidden = !phone || reduced();
+      if (playBtn.hidden) userPlay = false;
+      playBtn.textContent = userPlay ? 'Pause animation' : 'Play animation';
+    };
     const start = () => {
+      syncPlay();
       if (!sprites.length && !build()) return;
       if (running()) { if (!raf2) raf2 = requestAnimationFrame(loop); }
-      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(2600); }
+      // The still: the opening frame on desktop; on phones a frame where the discs spread over the whole poster
+      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(phone && !t0 ? 5100 : 2600); }
     };
     let rs = 0;
-    window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { sprites = []; start(); }, 150); }, { passive: true });
+    // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
+    window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (coil.getBoundingClientRect().width !== builtW) sprites = []; start(); }, 150); }, { passive: true });
     document.addEventListener('visibilitychange', start);
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', start);
+    onQuery(phoneQuery, start);
+    if (playBtn) playBtn.addEventListener('click', () => { userPlay = !userPlay; start(); });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
     start();
   }

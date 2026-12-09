@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D100F">
   <title>Quarterback — Evaluation: Exploratory Results and Limitations</title>
   <meta name="description" content="Exploratory evaluations of Claude Code alone versus Claude Code inside Quarterback have not demonstrated an advantage for Quarterback. Original runs, execution failures and reruns are reported separately, with links to the evidence.">
 
@@ -121,6 +122,8 @@
     @media (max-width: 480px) {
       [style*="repeat(4, 1fr)"] { grid-template-columns: 1fr !important; }
     }
+    /* KAN-120: no essential label under 12px on phones */
+    @media (max-width: 767px) { .tag { font-size: 12px; } }
   </style>
 </head>
 <body>
