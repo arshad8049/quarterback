@@ -15,7 +15,8 @@
  *   - long supporting evidence uses native <details>/<summary>; eligibility, limitations and the next
  *     step (the #beta form) stay outside any <details>;
  *   - each nav keeps an anchor to #beta outside the collapsible menu (visible on mobile without opening it);
- *   - the hero coil's animation is gated on a width media query and on prefers-reduced-motion;
+ *   - hero/run-story motion is gated on prefers-reduced-motion, stops offscreen and detects touch by hover/pointer
+ *     (KAN-67 10995 replaced the coil; KAN-120 10994 allows short reveals on phones);
  *   - the committed pages equal a fresh `node build.js`.
  * CSS and HTML are parsed (a small tokenizer below), media queries are evaluated at 320, 767 and
  * 1280 px, so the assertions hold for any equivalent implementation rather than one exact spelling.
@@ -336,7 +337,7 @@ test('home: the earlier-evidence history is collapsed in <details>/<summary>', (
 });
 
 test('eligibility, limitations and the next step (#beta form) stay outside <details>', () => {
-  const checks = [['src/beta-cta.html', 'beta'], ['src/supported.html', 'supported'], ['src/home-result.html', 'result']];
+  const checks = [['src/beta-cta.html', 'beta'], ['src/supported.html', 'supported'], ['src/home-story.html', 'run']];
   for (const [file, id] of checks) {
     const tree = parseHtml(read(file));
     const section = all(tree, (n) => n.attrs.id === id)[0];
@@ -367,71 +368,32 @@ for (const file of ['src/home-nav.html', 'src/nav.html']) {
   });
 }
 
-/* ───────────────────────── scripts: the hero coil ───────────────────────── */
-test('the hero coil animation is gated on a width media query and on prefers-reduced-motion', () => {
+/* ───────────────────────── scripts: hero and run-story motion ─────────────────────────
+   KAN-67 10995 replaced the coil with a workflow illustration and KAN-120 10994 superseded "mobile must have no
+   active elements": short reveals may run on phones. What stays: motion is gated on prefers-reduced-motion, it stops
+   offscreen, touch behaviour follows hover/pointer (not width alone, so >=768px landscape touch devices get it),
+   and nothing runs a continuous animation loop. */
+test('hero and run-story motion: gated on prefers-reduced-motion, offscreen-aware, touch by hover/pointer, no rAF loop', () => {
   const dir = path.join(SITE_DIR, 'src', 'scripts');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => ({ f, src: fs.readFileSync(path.join(dir, f), 'utf8') }));
-  const host = files.find((x) => /data-qbh-coil/.test(x.src));
-  assert.ok(host, 'a script draws [data-qbh-coil]');
+  assert.ok(!files.some((x) => /data-qbh-coil/.test(x.src)), 'the coil is gone (KAN-67 10995)');
+  const host = files.find((x) => /\[data-wf\]/.test(x.src));
+  assert.ok(host, 'a script drives the hero [data-wf] workflow illustration');
   const src = host.src;
   const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: true });
-  const nodes = [];
-  (function visit(n, parent) {
+  const strings = [];
+  const calls = [];
+  (function visit(n) {
     if (!n || typeof n.type !== 'string') return;
-    n.parentNode = parent; nodes.push(n);
-    for (const k of Object.keys(n)) {
-      if (k === 'parentNode') continue;
-      const v = n[k];
-      if (Array.isArray(v)) v.forEach((c) => visit(c, n)); else if (v && typeof v.type === 'string') visit(v, n);
-    }
-  })(ast, null);
-  const strArg = (call) => { const a = call.arguments && call.arguments[0]; return a && (a.type === 'Literal' ? String(a.value) : a.type === 'TemplateLiteral' ? a.quasis.map((q) => q.value.cooked).join('') : ''); };
-  const isMM = (n) => n.type === 'CallExpression' && ((n.callee.type === 'MemberExpression' && n.callee.property.name === 'matchMedia') || (n.callee.type === 'Identifier' && n.callee.name === 'matchMedia'));
-  const mmCalls = nodes.filter(isMM);
-  const widthQ = (q) => /\(\s*(max|min)-width\s*:|\(\s*width\s*[<>]/.test(q);
-  const motionQ = (q) => /prefers-reduced-motion\s*:\s*reduce/.test(q);
-  assert.ok(mmCalls.some((c) => motionQ(strArg(c))), "matchMedia('(prefers-reduced-motion: reduce)')");
-
-  // The coil block: the statement guarded by the variable that holds querySelector('[data-qbh-coil]')
-  const decl = nodes.find((n) => n.type === 'VariableDeclarator' && n.init && /data-qbh-coil/.test(src.slice(n.init.start, n.init.end)));
-  assert.ok(decl, 'the coil element is held in a variable');
-  const coilName = decl.id.name;
-  const usesCoil = (n) => nodes.some((x) => x.type === 'Identifier' && x.name === coilName && x.start >= n.start && x.end <= n.end);
-  const block = nodes.find((n) => n.type === 'IfStatement' && usesCoil(n.test) && n.start > decl.start) || decl.parentNode.parentNode;
-  assert.ok(block && block.type !== 'Program', 'found the coil block');
-  const inBlock = (x) => x.start >= block.start && x.end <= block.end;
-
-  // A variable declared from matchMedia(q) — directly or through a helper — is "a q query".
-  const holders = (pred) => {
-    const names = new Set();
-    for (const c of mmCalls.filter((c) => pred(strArg(c)))) {
-      let p = c.parentNode;
-      while (p && !(p.type === 'VariableDeclarator' || p.type === 'AssignmentExpression') && !/Statement|Declaration$/.test(p.type)) p = p.parentNode;
-      if (p && p.type === 'VariableDeclarator' && p.id.type === 'Identifier') names.add(p.id.name);
-      if (p && p.type === 'AssignmentExpression' && p.left.type === 'Identifier') names.add(p.left.name);
-    }
-    // one level of helpers: const reduced = () => motionReduced / motionQuery.matches
-    for (const n of nodes) {
-      if (n.type !== 'VariableDeclarator' || !n.init || !/Function/.test(n.init.type)) continue;
-      const body = n.init.body;
-      if (nodes.some((x) => x.type === 'Identifier' && names.has(x.name) && x.start >= body.start && x.end <= body.end)) names.add(n.id.name);
-    }
-    return names;
-  };
-  const referenced = (names) => nodes.some((x) => inBlock(x) && x.type === 'Identifier' && names.has(x.name));
-  const direct = (pred) => mmCalls.some((c) => inBlock(c) && pred(strArg(c)));
-
-  const motionNames = holders(motionQ);
-  for (const n of nodes) { // motionReduced = motionQuery.matches / e.matches inside a change listener on that query
-    if (n.type === 'VariableDeclarator' && n.init && n.id.type === 'Identifier' && nodes.some((x) => x.type === 'Identifier' && motionNames.has(x.name) && x.start >= n.init.start && x.end <= n.init.end)) motionNames.add(n.id.name);
-  }
-  for (const n of nodes) {
-    if (n.type !== 'VariableDeclarator' || !n.init || !/Function/.test(n.init.type)) continue;
-    const body = n.init.body;
-    if (nodes.some((x) => x.type === 'Identifier' && motionNames.has(x.name) && x.start >= body.start && x.end <= body.end)) motionNames.add(n.id.name);
-  }
-  assert.ok(direct(motionQ) || referenced(motionNames), 'the coil block does not consult prefers-reduced-motion');
-  assert.ok(direct(widthQ) || referenced(holders(widthQ)), 'the coil block does not consult a (max-width)/(min-width) media query, so the animation also runs on mobile');
+    if (n.type === 'Literal' && typeof n.value === 'string') strings.push(n.value);
+    if (n.type === 'CallExpression') calls.push(n);
+    for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v.type === 'string') visit(v); }
+  })(ast);
+  assert.ok(strings.some((s) => /prefers-reduced-motion\s*:\s*reduce/.test(s)), "matchMedia('(prefers-reduced-motion: reduce)')");
+  assert.ok(strings.some((s) => /\(hover:\s*none\)/.test(s) && /\(pointer:\s*coarse\)/.test(s)), 'touch is detected with (hover: none) / (pointer: coarse)');
+  assert.ok(/new\s+(win\.|window\.)?IntersectionObserver\b/.test(src), 'IntersectionObserver starts the reveal only on screen');
+  const rafCalls = calls.filter((c) => (c.callee.type === 'Identifier' && c.callee.name === 'requestAnimationFrame') || (c.callee.type === 'MemberExpression' && c.callee.property && c.callee.property.name === 'requestAnimationFrame'));
+  assert.ok(rafCalls.length <= 2, `at most a frame or two to start a CSS transition, no rAF loop (found ${rafCalls.length})`);
 });
 
 /* ───────────────────────── build ───────────────────────── */
