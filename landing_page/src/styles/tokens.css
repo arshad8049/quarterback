@@ -1,0 +1,75 @@
+/* KAN-67 visual system (senior brief 10995): the design tokens, in one place. Loaded first on both pages.
+   Warm white and charcoal surfaces, ONE blue-violet accent taken from the old hero coil (its blue #4048ff and
+   violet #4812e6), Inter for all text, IBM Plex Mono only inside code excerpts. Pass/fail colours carry meaning
+   only and always sit next to a text label. Motion values are starting points to tune after the owner preview. */
+
+/* Inter 5.3 variable, latin subset, self-hosted. SIL Open Font License 1.1: src/fonts/inter/OFL.txt */
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter/inter-latin-wght.woff2") format("woff2-variations"), url("../fonts/inter/inter-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* surfaces */
+  --qs-bg: #f7f6f2;          /* warm white page */
+  --qs-surface: #ffffff;     /* cards */
+  --qs-sunken: #efeee9;      /* quiet fills, code chips */
+  --qs-line: #e3e1da;        /* hairlines */
+  --qs-line-strong: #cbc8be; /* input borders */
+  --qs-ink: #15161a;         /* charcoal surface (code, terminal) */
+  --qs-ink-2: #1e2026;
+  --qs-ink-line: #2d3038;
+
+  /* text */
+  --qs-text: #15161a;
+  --qs-text-2: #3f4248;
+  --qs-muted: #5f626a;
+  --qs-on-ink: #f2f1ed;
+  --qs-on-ink-2: #b8bac2;
+
+  /* the one accent */
+  --qs-accent: #4636d8;
+  --qs-accent-hover: #3829bd;
+  --qs-accent-soft: #eeecfc;
+  --qs-accent-line: #cdc8f6;
+  --qs-accent-on-ink: #aea7ff;
+  --qs-ring: 0 0 0 3px rgba(70, 54, 216, 0.28);
+
+  /* meaning only, always with a text label */
+  --qs-pass: #1d7348;
+  --qs-pass-soft: #e7f3ec;
+  --qs-pass-on-ink: #8fd6ae;
+  --qs-fail: #b42318;
+
+  /* type */
+  --qs-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --qs-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* shape and space */
+  --qs-radius: 16px;
+  --qs-radius-sm: 12px;
+  --qs-radius-xs: 8px;
+  --qs-gutter: clamp(16px, 4vw, 40px);
+  --qs-max: 1200px;
+  --qs-section: clamp(72px, 10vw, 128px);
+  --qs-header: 72px;
+  --qs-shadow: 0 1px 2px rgba(21, 22, 26, 0.04), 0 10px 30px -12px rgba(21, 22, 26, 0.12);
+  --qs-shadow-lg: 0 1px 2px rgba(21, 22, 26, 0.04), 0 24px 60px -24px rgba(21, 22, 26, 0.22);
+
+  /* motion: brief 10995 starting values, tuned to the measured reference spec (scratchpad kan67/reference/motion-spec.md):
+     reveal 520 ms, 16 px rise, expo-out curve; trigger when the top reaches ~88% of the viewport; once; 75 ms
+     stagger, at most 6 items; UI ease for hover and panel swaps; hover lift 2 px over 240 ms; press scale .98 */
+  --qs-ease: cubic-bezier(0.16, 1, 0.3, 1);       /* reveals */
+  --qs-ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);    /* hover, panel swaps */
+  --qs-dur: 520ms;
+  --qs-dur-ui: 240ms;
+  --qs-swap-out: 450ms;  /* panel crossfade: outgoing opacity */
+  --qs-swap-in: 500ms;   /* incoming opacity (transform 650 ms), 100 ms delay */
+  --qs-stagger: 75ms;
+  --qs-rise: 16px;
+}
+@media (max-width: 767px) { :root { --qs-header: 64px; } }

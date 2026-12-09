@@ -411,7 +411,7 @@ describe('footer: wordmark and Back to top on both pages', () => {
       link.listeners.click.forEach((f) => f({ preventDefault() { prevented = true; } }));
       assert.equal(prevented, true);
       assert.equal(h.top.scrolled.behavior, reduced ? 'auto' : 'smooth');
-      assert.deepEqual(h.top.focused, { preventScroll: true });
+      assert.equal(h.top.focused && h.top.focused.preventScroll, true, "focus moves to #top without a second jump");
     });
   }
 });

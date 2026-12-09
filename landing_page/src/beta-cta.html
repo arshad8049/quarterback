@@ -1,10 +1,15 @@
-<!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js) -->
+<!-- REQUEST A DEMO (KAN-67 slice 1; copy: docs/website/kan67-copy.md section 6). The one signup form, on both pages.
+     The three compat rows keep the approved #56 scope sentences word for word (test/unit/site-scope-copy.test.js).
+     The pre-release limits stay here, next to the form, now that the hero pill is gone.
+     interactions.js owns the submit: idle "Send me the setup guide", pending spinner + "Sending…" (button disabled),
+     "Registered" with a check only after the server answers registered:true (not proof the email arrived), and
+     recoverable errors that keep what was typed. #form-feedback and #form-status (outside the form) announce it. -->
 <section id="beta" class="qbx-sec qbx-try" aria-labelledby="beta-h">
   <div class="qbx-wrap qbx-try-grid">
     <div class="qb-reveal">
-      <p class="qbx-eyebrow">Supervised demos</p>
-      <h2 id="beta-h" class="qbx-h2">Request a guided demo.</h2>
-      <p class="qbx-sub">Sign up and we email you the setup guide. Reply at any step and we’ll help you try it on a real task.</p>
+      <p class="qbx-eyebrow">Pre-release</p>
+      <h2 id="beta-h" class="qbx-h2">Request a demo.</h2>
+      <p class="qbx-sub">Sign up and we email you the setup guide. Reply at any step and we will help you try it on a real task.</p>
       <ul class="qbx-compat">
         <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key.</li>
         <li><span>Projects</span>Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Tests use node:test.</li>
@@ -19,7 +24,7 @@
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="qbx-input">
         <label for="stack" class="qbx-label">Which coding assistant do you use most?</label>
         <input id="stack" name="agent" type="text" placeholder="Claude Code" class="qbx-input">
-        <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block">Send me the setup guide</button>
+        <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block" data-state="idle"><span class="qbx-spin" aria-hidden="true"></span><svg class="qbx-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span data-label>Send me the setup guide</span></button>
         <p id="form-feedback" role="status" class="qbx-form-note">Quarterback runs on your machine. During a run, Claude Code sends your task and the code it reads to Anthropic under your account. <a href="./privacy.html">Data and privacy</a></p>
       </form>
       <p id="form-status" role="status" style="position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;"></p>

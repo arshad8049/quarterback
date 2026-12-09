@@ -1,23 +1,51 @@
-<!-- HOMEPAGE HERO: dark inset stage. Copy at left; an original generative "coil" (canvas, drawn by interactions.js)
-     at right (desktop) or below the copy (under 900px). Owner decision 2026-11-10: no background, magnifies as
-     the page scrolls (--pop). Static under reduced motion. Decoration only; carries no product claims. -->
-<section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
-  <div class="qbh-hero-copy">
-    <p class="qbh-label"><span class="qbh-dot" aria-hidden="true"></span>Supervised demos</p>
-    <h1 id="hero-h" class="qbh-h1">Review <span class="qbh-nowrap">AI-written</span> changes with evidence.</h1>
-    <p class="qbh-lead">Approve the requirements. Inspect the checks and patch. Decide what to apply.</p>
-    <div class="qbh-actions">
-      <a href="#beta" class="qbh-btn qbh-btn-light">Request a guided demo</a>
-      <a href="#open-run" class="qbh-btn qbh-btn-outline">See a real run</a>
+<!-- HOMEPAGE HERO (KAN-67 slice 1, senior brief 10995; copy: docs/website/kan67-copy.md section 1).
+     The "Supervised demos" pill is removed (owner); the pre-release limits stay beside the signup form (#beta).
+     The figure is a WORKFLOW ILLUSTRATION, not a run: its example (a fetchJSON timeout) is invented for the drawing
+     and is not taken from any Quarterback run, so it can show the intended order (approve the checklist first).
+     The final state is the markup default: without JavaScript, or under reduced motion, everything is visible.
+     story.js adds .wf-pre only when motion is allowed and the figure is about to enter the viewport, then plays the
+     reveal once (opacity + 16px rise, 75ms stagger), stopping offscreen. -->
+<section class="qs-hero" aria-labelledby="hero-h">
+  <div class="qs-hero-copy">
+    <h1 id="hero-h" class="qs-h1">Review <span class="qs-nowrap">AI-written</span> changes with evidence.</h1>
+    <p class="qs-lead">Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review.</p>
+    <div class="qs-actions">
+      <a href="#run" class="qs-btn qs-btn-primary">See a real run</a>
+      <a href="#beta" class="qs-btn qs-btn-quiet">Request a demo</a>
     </div>
   </div>
-  <div class="qbh-coil-wrap" aria-hidden="true">
-    <div class="qbh-coil-move" data-qbh-art-move>
-      <div class="qbh-coil-pop" data-qbh-pin-pop>
-        <canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>
+
+  <figure class="wf" data-wf aria-labelledby="wf-label wf-desc">
+    <figcaption class="wf-label"><span id="wf-label">Workflow illustration</span><span id="wf-desc" class="qs-sr"> An example request becomes a checklist you approve; Quarterback then returns a patch and the evidence for it, side by side, for you to review.</span></figcaption>
+    <div class="wf-board">
+      <div class="wf-card wf-req" style="--i:0">
+        <p class="wf-kicker"><span class="wf-step" aria-hidden="true">1</span>Request</p>
+        <p class="wf-req-text">Add a timeout option to <code>fetchJSON()</code>.</p>
+      </div>
+      <div class="wf-card wf-list" style="--i:1">
+        <p class="wf-kicker"><span class="wf-step" aria-hidden="true">2</span>Checklist <span class="wf-tag">You approve</span></p>
+        <ul>
+          <li style="--i:2"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span><code>fetchJSON</code> stays exported</span></li>
+          <li style="--i:3"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>A 500 ms timeout rejects after 500 ms</span></li>
+          <li style="--i:4"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Calls without a timeout are unchanged</span></li>
+        </ul>
+      </div>
+      <div class="wf-split">
+        <div class="wf-card wf-patch" style="--i:5">
+          <p class="wf-kicker"><span class="wf-step" aria-hidden="true">3</span>Patch</p>
+          <p class="wf-file"><code>src/fetch.js</code></p>
+          <div class="wf-diff" aria-hidden="true"><i class="ctx" style="--w:70%"></i><i class="del" style="--w:56%"></i><i class="add" style="--w:82%"></i><i class="add" style="--w:64%"></i><i class="ctx" style="--w:44%"></i></div>
+          <p class="wf-note">Not applied</p>
+        </div>
+        <div class="wf-card wf-evidence" style="--i:5">
+          <p class="wf-kicker"><span class="wf-step" aria-hidden="true">4</span>Evidence</p>
+          <ul class="wf-rows">
+            <li><span>Checklist</span><b class="wf-pass"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>Pass</b></li>
+            <li><span>Project tests</span><b class="wf-pass"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>Pass</b></li>
+            <li><span>Files changed</span><b>In scope</b></li>
+          </ul>
+        </div>
       </div>
     </div>
-  </div>
-  <!-- KAN-120: below 768px the coil is a still poster; motion only on request. Hidden without JavaScript, on desktop and under reduced motion. -->
-  <button class="qbh-coil-play" type="button" data-qbh-coil-play hidden>Play animation</button>
+  </figure>
 </section>

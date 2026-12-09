@@ -2,7 +2,8 @@
 // Assembles the section files in src/ into two pages:
 //   index.html      — the homepage, written for a non-technical visitor
 //   developers.html — the technical page (served at /developers)
-// {{ORBIT}} in a section is replaced by src/orbit.svg.html (the decorative hero orbit).
+// {{ORBIT}} in a section is replaced by src/orbit.svg.html (the decorative orbit; no section uses it since KAN-67 slice 1).
+// #top is the page wrapper: the footer's Back to top link targets it (focusable with tabindex=-1).
 const fs = require('fs');
 
 const SITE = 'https://quarterbackdev.com';
@@ -13,15 +14,17 @@ const PAGES = [
     file: 'index.html',
     path: '/',
     title: 'Quarterback: review AI-written code with evidence',
-    description: 'Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.',
-    sections: ['home-nav', 'home-hero', 'home-logos', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'],
-    // Homepage design (2026-11-09): warm-white shell, Inter, its own stylesheet
+    description: 'Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Pre-release.',
+    sections: ['home-nav', 'home-hero', 'home-logos', 'home-story', 'home-progress', 'beta-cta', 'footer'],
+    // KAN-67 slice 1: tokens.css (first) and system.css (last) are the shared visual system; home.css keeps the
+    // homepage sections that are not redesigned yet
     shell: 'class="qbh"',
-    themeColor: '#f5f5f2',
+    themeColor: '#f7f6f2',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css'],
-    // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
-    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js'],
+    styles: ['src/styles/tokens.css', 'src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/system.css'],
+    // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure;
+    // story.js (KAN-67): the hero workflow illustration and the real-run story
+    scripts: ['src/scripts/collapse.js', 'src/scripts/story.js'],
   },
   {
     file: 'developers.html',
@@ -30,9 +33,10 @@ const PAGES = [
     description: 'Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.',
     sections: ['nav', 'hero', 'example', 'steps', 'supported', 'progress', 'evidence', 'beta-cta', 'footer'],
     shell: `style="width: 100%; background: #0D100F; color: #F4F1EA; font-family: 'IBM Plex Sans', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased;"`,
-    themeColor: '#0D100F',
-    preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css'],
+    // KAN-67 slice 1: header, hero, signup and footer use the shared visual system; the sections between stay dark
+    themeColor: '#f7f6f2',
+    preloads: ['src/fonts/inter/inter-latin-wght.woff2', 'src/fonts/font-25.woff2', 'src/fonts/font-21.woff2'],
+    styles: ['src/styles/tokens.css', 'src/styles/fonts.css', 'src/styles/main.css', 'src/styles/system.css'],
     scripts: ['src/scripts/collapse.js'],
   },
 ];
@@ -99,7 +103,7 @@ ${page.styles.map((f) => `  <link rel="stylesheet" href="./${f}">`).join('\n')}
 </head>
 <body>
 <a class="qb-skip" href="#main">Skip to content</a>
-<div ${page.shell}>${body}
+<div id="top" tabindex="-1" ${page.shell}>${body}
 </div>
 
 <script src="./src/scripts/interactions.js" defer></script>
