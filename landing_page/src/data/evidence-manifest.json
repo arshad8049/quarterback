@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "manifest_version": "2026-12-08.1",
+  "as_of": "2026-12-08",
+  "purpose": "Single source for every number the redesigned Quarterback site shows (KAN-67 brief 10995). The site may only display values that appear here, with their denominator, date, revision, status and limitation. Jira is private: jira_ref records the internal source and is never rendered as a link.",
+  "status_values": {
+    "observed": "Measured once on a real run and accepted after review.",
+    "calibration": "A check of the grader itself (known-bad and known-good patches), not an agent task.",
+    "halted": "Work stopped before it produced results; there are no values.",
+    "not_started": "Planned and approved in principle, but nothing ran; there are no values.",
+    "planned_measurement": "A measurement we intend to take; nothing is recorded yet.",
+    "engineering_test": "Automated tests of the software at one exact commit; not product accuracy."
+  },
+  "display_rules": [
+    "A null value is shown as 'not measured', never as 0 and never as an empty bar.",
+    "Counts are shown with their denominator (for example '1 of 1'), never as a percentage or a success rate.",
+    "Limitations are shown next to the value, not only inside a tooltip or a collapsed block.",
+    "Do not interpolate, draw trend lines, combine units or animate a value from 0.",
+    "A not_started or halted item has no denominator, so no '0 of N' can be drawn."
+  ],
+  "sources_read": [
+    "KAN-114 10720 (2026-11-18 UTC, senior decision accepting the v8 engineering pair)",
+    "KAN-114 10738 (2026-11-18 UTC, research halted by the owner)",
+    "KAN-111 10625 (2026-11-15 UTC, axios-5892 qualification and grading calibration)",
+    "KAN-106 10984 (2026-12-08 UTC, owner declined the fresh-boot preflight; batch not started)",
+    "KAN-106 10988 (2026-12-08 UTC, senior acknowledgment: not started, zero evaluated items)",
+    "KAN-107 10985 (2026-12-08 UTC, closure evidence on final main 86ddb82)",
+    "KAN-107 10986 (2026-12-08 UTC, senior acceptance of KAN-107)",
+    "KAN-67 10995 (2026-12-09 UTC, senior redesign brief that summarises the above)"
+  ],
+  "out_of_scope": [
+    "Dataset funnel (imported tasks, environmentally qualified tasks, executed tasks, accepted comparisons): these are different sets and must be reconciled across KAN-110, KAN-111 and KAN-114 before any funnel is published. No funnel counts are recorded here and none may be guessed."
+  ],
+  "wording_notes": [
+    "10995 calls axios-5892 'previously seen'. KAN-111 10625 calls it 'fresh' in a narrower sense ('no live model outcome yet'; 'calibration staff have seen the gold patch'), and KAN-114 10720 refers to an earlier, invalid v6 attempt on the same task. Both are recorded; the site uses 'previously seen', which matches the existing public copy ('one task we had already worked on'). Not a numeric contradiction.",
+    "10995 says 'reference patches'; KAN-111 10625 says 'gold patch'. Same thing (the task's known-correct fix).",
+    "10995 says 'planned 12-item new evaluation'. KAN-106 10959/10984 show it is a 12-item diagnostic of a local drafting model (qwen2.5-coder:14b) on the owner's Mac, not a Claude Code vs Quarterback comparison. The site must not present it as a comparison.",
+    "10995 says 'units on 20/22/24'. KAN-107 10985 gives the counts: Node 20 1536 of 1548 passed (12 skipped), Node 22 and 24 1641 of 1643 passed (2 skipped), 0 failed on each."
+  ],
+  "contradictions": [],
+  "entries": [
+    {
+      "id": "axios-5892-claude-only",
+      "group": "axios-5892-pair",
+      "label": "Claude Code alone, one previously seen task (axios-5892): independently graded solved",
+      "value": 1,
+      "value_text": "1 of 1 solved",
+      "unit": "tasks independently graded solved",
+      "kind": "count",
+      "denominator": 1,
+      "denominator_unit": "attempts",
+      "date": "2026-11-18",
+      "sha": "20f176437ddc6d363fe588b060b0dd5ad6deb561",
+      "sha_meaning": "Workflow commit of the paired run (branch kan117-axios-mocha).",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/44211149405",
+      "more_sources": ["https://github.com/arshad8049/quarterback/commit/20f176437ddc6d363fe588b060b0dd5ad6deb561"],
+      "jira_ref": "KAN-114 10720",
+      "status": "observed",
+      "limitation": "One previously seen task, one attempt. L1 (automatic checklist drafting) was bypassed; the checklist was model-authored and AI-reviewed, not written or signed off by a person. Checklist preparation cost was unmeasured. Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.",
+      "grader": "Independent grader, RESOLVED_FULL with matching candidate hash (KAN-114 10720)."
+    },
+    {
+      "id": "axios-5892-claude-qb",
+      "group": "axios-5892-pair",
+      "label": "Claude Code with Quarterback, the same previously seen task (axios-5892): independently graded solved",
+      "value": 1,
+      "value_text": "1 of 1 solved",
+      "unit": "tasks independently graded solved",
+      "kind": "count",
+      "denominator": 1,
+      "denominator_unit": "attempts",
+      "date": "2026-11-18",
+      "sha": "20f176437ddc6d363fe588b060b0dd5ad6deb561",
+      "sha_meaning": "Workflow commit of the paired run (branch kan117-axios-mocha).",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/44211149405",
+      "more_sources": ["https://github.com/arshad8049/quarterback/commit/20f176437ddc6d363fe588b060b0dd5ad6deb561"],
+      "jira_ref": "KAN-114 10720",
+      "status": "observed",
+      "limitation": "One previously seen task, one attempt. L1 (automatic checklist drafting) was bypassed; the checklist was model-authored and AI-reviewed, not written or signed off by a person. Checklist preparation cost was unmeasured. Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.",
+      "grader": "Independent grader, RESOLVED_FULL with matching candidate hash (KAN-114 10720)."
+    },
+    {
+      "id": "axios-5892-calibration-empty-rejected",
+      "group": "axios-5892-calibration",
+      "label": "Grader calibration on axios-5892: empty patches rejected",
+      "value": 3,
+      "value_text": "3 of 3 rejected",
+      "unit": "empty patches rejected (RESOLVED_NO)",
+      "kind": "count",
+      "denominator": 3,
+      "denominator_unit": "empty patches submitted",
+      "date": "2026-11-15",
+      "sha": "128d19510f507c185e2536c54c68cf566054b3c9",
+      "sha_meaning": "Setup and calibration run commit (branch kan117-axios-mocha); no model.",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/43750792626",
+      "more_sources": ["https://github.com/arshad8049/quarterback/commit/128d19510f507c185e2536c54c68cf566054b3c9"],
+      "jira_ref": "KAN-111 10625",
+      "status": "calibration",
+      "limitation": "These are grader checks, not agent tasks and not customer results: the grader was given patches with a known answer to confirm it rejects a patch that changes nothing. No model ran."
+    },
+    {
+      "id": "axios-5892-calibration-reference-accepted",
+      "group": "axios-5892-calibration",
+      "label": "Grader calibration on axios-5892: reference patches accepted",
+      "value": 3,
+      "value_text": "3 of 3 accepted",
+      "unit": "reference patches accepted (RESOLVED_FULL)",
+      "kind": "count",
+      "denominator": 3,
+      "denominator_unit": "reference patches submitted",
+      "date": "2026-11-15",
+      "sha": "128d19510f507c185e2536c54c68cf566054b3c9",
+      "sha_meaning": "Setup and calibration run commit (branch kan117-axios-mocha); no model.",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/43750792626",
+      "more_sources": ["https://github.com/arshad8049/quarterback/commit/128d19510f507c185e2536c54c68cf566054b3c9"],
+      "jira_ref": "KAN-111 10625",
+      "status": "calibration",
+      "limitation": "These are grader checks, not agent tasks and not customer results: the grader was given the task's known-correct (reference) fix to confirm it accepts it. Calibration staff have seen the reference patch. No model ran."
+    },
+    {
+      "id": "six-task-expansion",
+      "label": "Comparison on six fresh tasks",
+      "value": null,
+      "value_text": "not measured (halted before any task ran)",
+      "unit": "paired comparisons",
+      "kind": "count",
+      "denominator": null,
+      "date": "2026-11-18",
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-114 10720 10738",
+      "status": "halted",
+      "limitation": "The owner halted this research to focus on the beta. No task was qualified, no checklist was written and no trial ran, so there are no results to show and no six-task chart may be drawn."
+    },
+    {
+      "id": "l1-12-item-evaluation",
+      "label": "Planned 12-item diagnostic of the local checklist-drafting model",
+      "value": null,
+      "value_text": "not measured (not started)",
+      "unit": "evaluated items",
+      "kind": "count",
+      "denominator": null,
+      "planned_items": 12,
+      "date": "2026-12-08",
+      "sha": "bbd3ae45d7f634b6999d2cfcc3d570356cd9b951",
+      "sha_meaning": "Frozen plan revision 15 for the batch that never started.",
+      "public_source": "https://github.com/arshad8049/quarterback/blob/bbd3ae45d7f634b6999d2cfcc3d570356cd9b951/docs/research/kan106/eval-plan-v2.md",
+      "jira_ref": "KAN-106 10984 10988",
+      "status": "not_started",
+      "limitation": "Nothing ran: the host memory check was not completed and the owner declined the fresh-boot procedure, so no item was evaluated. This is not a failure of the model and must never be shown as zero results. It is a diagnostic of the local drafting model, not a Claude Code vs Quarterback comparison."
+    },
+    {
+      "id": "kan107-final-main-integration",
+      "label": "Integration tests on the main commit that added the approval safeguards (86ddb82)",
+      "value": 91,
+      "value_text": "91 of 91 passed",
+      "unit": "integration tests passed (real Docker)",
+      "kind": "count",
+      "denominator": 91,
+      "failed": 0,
+      "date": "2026-12-08",
+      "sha": "86ddb82fdbeecab06d5ef1170b070eff128da5e0",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/48158962075",
+      "more_sources": ["https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0", "https://github.com/arshad8049/quarterback/pull/37"],
+      "jira_ref": "KAN-107 10985 10986",
+      "status": "engineering_test",
+      "limitation": "Engineering tests of the software at that exact commit only. They are not product accuracy, not a count for the current main, and not private-beta readiness."
+    },
+    {
+      "id": "kan107-final-main-unit-node20",
+      "label": "Unit tests on Node 20 at 86ddb82",
+      "value": 1536,
+      "value_text": "1536 of 1548 passed, 0 failed, 12 skipped",
+      "unit": "unit tests passed",
+      "kind": "count",
+      "denominator": 1548,
+      "failed": 0,
+      "skipped": 12,
+      "date": "2026-12-08",
+      "sha": "86ddb82fdbeecab06d5ef1170b070eff128da5e0",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/48158962075",
+      "jira_ref": "KAN-107 10985 10986",
+      "status": "engineering_test",
+      "limitation": "Engineering tests of the software at that exact commit only. They are not product accuracy, not a count for the current main, and not private-beta readiness. Skipped tests did not run."
+    },
+    {
+      "id": "kan107-final-main-unit-node22",
+      "label": "Unit tests on Node 22 at 86ddb82",
+      "value": 1641,
+      "value_text": "1641 of 1643 passed, 0 failed, 2 skipped",
+      "unit": "unit tests passed",
+      "kind": "count",
+      "denominator": 1643,
+      "failed": 0,
+      "skipped": 2,
+      "date": "2026-12-08",
+      "sha": "86ddb82fdbeecab06d5ef1170b070eff128da5e0",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/48158962075",
+      "jira_ref": "KAN-107 10985 10986",
+      "status": "engineering_test",
+      "limitation": "Engineering tests of the software at that exact commit only. They are not product accuracy, not a count for the current main, and not private-beta readiness. Skipped tests did not run."
+    },
+    {
+      "id": "kan107-final-main-unit-node24",
+      "label": "Unit tests on Node 24 at 86ddb82",
+      "value": 1641,
+      "value_text": "1641 of 1643 passed, 0 failed, 2 skipped",
+      "unit": "unit tests passed",
+      "kind": "count",
+      "denominator": 1643,
+      "failed": 0,
+      "skipped": 2,
+      "date": "2026-12-08",
+      "sha": "86ddb82fdbeecab06d5ef1170b070eff128da5e0",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/48158962075",
+      "jira_ref": "KAN-107 10985 10986",
+      "status": "engineering_test",
+      "limitation": "Engineering tests of the software at that exact commit only. They are not product accuracy, not a count for the current main, and not private-beta readiness. Skipped tests did not run."
+    },
+    {
+      "id": "planned-independently-solved-tasks",
+      "label": "Fresh tasks independently graded solved, Claude Code alone vs with Quarterback",
+      "value": null,
+      "value_text": "not measured",
+      "unit": "tasks independently graded solved",
+      "kind": "count",
+      "denominator": null,
+      "date": null,
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-67 10995",
+      "status": "planned_measurement",
+      "limitation": "Planned measurement. Nothing has been recorded, so no bar, number or comparison may be shown."
+    },
+    {
+      "id": "planned-false-approvals",
+      "label": "False approvals (a patch Quarterback passed that the independent grader rejected)",
+      "value": null,
+      "value_text": "not measured",
+      "unit": "false approvals",
+      "kind": "count",
+      "denominator": null,
+      "date": null,
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-67 10995",
+      "status": "planned_measurement",
+      "limitation": "Planned measurement. Nothing has been recorded, so no bar, number or comparison may be shown."
+    },
+    {
+      "id": "planned-human-interventions",
+      "label": "Human interventions during a run",
+      "value": null,
+      "value_text": "not measured",
+      "unit": "interventions",
+      "kind": "count",
+      "denominator": null,
+      "date": null,
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-67 10995",
+      "status": "planned_measurement",
+      "limitation": "Planned measurement. Nothing has been recorded, so no bar, number or comparison may be shown."
+    },
+    {
+      "id": "planned-active-review-minutes",
+      "label": "Active review time per task",
+      "value": null,
+      "value_text": "not measured",
+      "unit": "minutes",
+      "kind": "minutes",
+      "denominator": null,
+      "date": null,
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-67 10995",
+      "status": "planned_measurement",
+      "limitation": "Planned measurement. Nothing has been recorded, so no bar, number or comparison may be shown."
+    },
+    {
+      "id": "planned-total-elapsed-including-checklist-prep",
+      "label": "Total elapsed time per task, including checklist preparation",
+      "value": null,
+      "value_text": "not measured",
+      "unit": "minutes",
+      "kind": "minutes",
+      "denominator": null,
+      "date": null,
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-67 10995",
+      "status": "planned_measurement",
+      "limitation": "Planned measurement. Nothing has been recorded, so no bar, number or comparison may be shown. Checklist preparation must be counted, not left out."
+    },
+    {
+      "id": "planned-recorded-usage-cost",
+      "label": "Recorded model usage and cost per task",
+      "value": null,
+      "value_text": "not measured",
+      "unit": "recorded usage (tokens) and cost",
+      "kind": "usage",
+      "denominator": null,
+      "date": null,
+      "sha": null,
+      "public_source": null,
+      "jira_ref": "KAN-67 10995",
+      "status": "planned_measurement",
+      "limitation": "Planned measurement. Nothing has been recorded. No dollar savings may be derived from subscription tokens without actual comparable cost evidence."
+    }
+  ],
+  "engineering_progress": [
+    {
+      "id": "approval-safeguards",
+      "label": "Approval safeguards",
+      "summary": "Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against.",
+      "merged_on": "2026-12-08",
+      "merges": [
+        { "pr": 36, "sha": "344218d7552d6b25c05f480ed840ff719c98ec10", "merged_at": "2026-12-08T20:23:21Z" },
+        { "pr": 37, "sha": "86ddb82fdbeecab06d5ef1170b070eff128da5e0", "merged_at": "2026-12-08T20:53:39Z" }
+      ],
+      "merge_shas": ["344218d7552d6b25c05f480ed840ff719c98ec10", "86ddb82fdbeecab06d5ef1170b070eff128da5e0"],
+      "public_sources": [
+        "https://github.com/arshad8049/quarterback/pull/36",
+        "https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10",
+        "https://github.com/arshad8049/quarterback/pull/37",
+        "https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0",
+        "https://github.com/arshad8049/quarterback/actions/runs/48158962075"
+      ],
+      "jira_ref": "KAN-107 10985 10986",
+      "status_text": "Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness."
+    },
+    {
+      "id": "cleanup",
+      "label": "Cleanup",
+      "summary": "A run is recorded as finished only after Docker confirms nothing is still running; if Docker cannot confirm, the record says so.",
+      "merged_on": "2026-11-28",
+      "merges": [
+        { "pr": 35, "sha": "bb56ff6db870c8e2195e73f740796212c807611c", "merged_at": "2026-11-28T03:45:56Z" }
+      ],
+      "merge_shas": ["bb56ff6db870c8e2195e73f740796212c807611c"],
+      "public_sources": [
+        "https://github.com/arshad8049/quarterback/pull/35",
+        "https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c"
+      ],
+      "jira_ref": "KAN-118",
+      "status_text": "Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness."
+    },
+    {
+      "id": "memory-detection",
+      "label": "Memory failure detection",
+      "summary": "When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container.",
+      "merged_on": "2026-11-28",
+      "merges": [
+        { "pr": 40, "sha": "824d41fd306af969006a53ab296e9c4d65efed9d", "merged_at": "2026-11-28T17:02:44Z" }
+      ],
+      "merge_shas": ["824d41fd306af969006a53ab296e9c4d65efed9d"],
+      "public_sources": [
+        "https://github.com/arshad8049/quarterback/pull/40",
+        "https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d"
+      ],
+      "jira_ref": "KAN-96",
+      "status_text": "Merged into main and accepted after review. The November diagnostic sample (4 of 50 iterations) is not a customer failure rate."
+    },
+    {
+      "id": "diagnostics",
+      "label": "Failure diagnostics",
+      "summary": "When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason.",
+      "merged_on": "2026-12-08",
+      "merges": [
+        { "pr": 46, "sha": "be2f07efeca1db9a0815e40dbb6034afeaa7b1d2", "merged_at": "2026-12-08T19:58:32Z" }
+      ],
+      "merge_shas": ["be2f07efeca1db9a0815e40dbb6034afeaa7b1d2"],
+      "public_sources": [
+        "https://github.com/arshad8049/quarterback/pull/46",
+        "https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2"
+      ],
+      "jira_ref": "KAN-119",
+      "status_text": "Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness."
+    },
+    {
+      "id": "safety",
+      "label": "Beta safety controls",
+      "summary": "A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass.",
+      "merged_on": "2026-11-28",
+      "merges": [
+        { "pr": 38, "sha": "3e31f2f35afa6a3805f9d855135c5ffcde6d75c5", "merged_at": "2026-11-28T15:44:41Z" }
+      ],
+      "merge_shas": ["3e31f2f35afa6a3805f9d855135c5ffcde6d75c5"],
+      "public_sources": [
+        "https://github.com/arshad8049/quarterback/pull/38",
+        "https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5"
+      ],
+      "jira_ref": "KAN-44",
+      "status_text": "Merged into main. Private-beta qualification is still in progress; merged safety controls are not private-beta qualification, and the credential scan is not proof a patch contains no secrets."
+    }
+  ]
+}

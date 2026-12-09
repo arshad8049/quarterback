@@ -180,7 +180,7 @@ describe('KAN-67 evidence manifest: the 10995 summaries, number for number', () 
     assert.equal(e.status, 'halted');
     assert.equal(e.value, null);
     assert.equal(e.denominator, null);
-    assert.match(e.jira_ref, /KAN-114 10738/);
+    assert.match(e.jira_ref, /KAN-114( \d+)* 10738\b/);
     assert.ok(!load().entries.some((x) => x.status !== 'halted' && /six/i.test(x.label) && x.value !== null), 'no six-comparison values');
   });
 
