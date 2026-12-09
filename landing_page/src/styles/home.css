@@ -216,6 +216,28 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-result-list dt { font-size: 15px; font-weight: 600; color: var(--on-ink); }
 .qbh-result-list dd { margin: 0; font-size: 16px; color: var(--on-ink-2); }
 .qbh-result-list .qbh-flag dt { color: #f0a77a; }
+/* "What we have tested" (KAN-67): the same dark card, stacked: the pair, the calibration strip, what is not measured */
+.qbh-result-stack { display: grid; gap: 20px; min-width: 0; }
+h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
+.qbh-result-list dd strong { font-weight: 600; color: var(--on-ink); }
+.qbh-marks { display: inline-flex; vertical-align: -2px; margin-right: 10px; }
+.qbh-marks svg { display: block; height: 16px; width: auto; }
+.qbh-sec-ink .qbh-result-more { border-top: 1px solid var(--ink-line); color: var(--on-ink-2); }
+.qbh-sec-ink .qbh-result-alt { border: 1px solid var(--ink-line); }
+.qbh-sec-ink .qbh-result-more summary { color: var(--on-ink); }
+.qbh-result-stack .qbh-result-list > div { grid-template-columns: 164px minmax(0, 1fr); }
+@media (min-width: 900px) { .qbh-result > .qbh-head { position: sticky; top: calc(var(--header) + 40px); } }
+.qbh-result-more .qbh-result-list > div { padding: 12px 0; }
+.qbh-result-alt { padding: 0 28px; border: 1px solid var(--ink-line); border-radius: 14px; background: var(--ink-2); }
+.qbh-table-scroll { overflow-x: auto; }
+.qbh-result-table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
+.qbh-result-table caption { padding: 18px 0 8px; text-align: left; font-size: 15px; font-weight: 600; color: var(--on-ink); }
+.qbh-result-table th, .qbh-result-table td { padding: 10px 16px 10px 0; border-top: 1px solid #222826; text-align: left; vertical-align: top; }
+.qbh-result-table th:last-child, .qbh-result-table td:last-child { padding-right: 0; }
+.qbh-result-table thead th { font-size: 14px; font-weight: 500; color: var(--on-ink-muted); }
+.qbh-result-table tbody th { font-weight: 500; color: var(--on-ink); }
+.qbh-result-table td { color: var(--on-ink-2); }
+.qbh-result-note { margin: 0 0 18px; font-size: 14px; color: var(--on-ink-muted); }
 
 /* ── Progress: light cards ── */
 .qbh-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
@@ -300,6 +322,9 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh-card { padding: 22px; }
   .qbh-result-card { padding: 4px 18px 8px; }
   .qbh-result-list > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .qbh-result-alt { padding: 0 18px; }
+  .qbh-result-stack .qbh-result-list > div { grid-template-columns: minmax(0, 1fr); }
+  .qbh-result-stack { gap: 16px; }
   .qbh-rows li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .qbh .qbx-form-card { padding: 24px 20px; }
   .qbh .qbx-compat li { grid-template-columns: minmax(0, 1fr); gap: 2px; }

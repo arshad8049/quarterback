@@ -1,53 +1,58 @@
-<!-- PROGRESS, dated 2026-11-24. Three current cards, then earlier evidence. Copy approved for KAN-67; every public link is pinned.
-     1 Checklist safeguards: branch kan107-consistency-design @ 2150ab6 (not merged; nothing about its CI is claimed here).
-     2 Memory failures: run 45503431684 (b661872), annotations copied at 277de65. One batch of 50; 4 (iterations 6, 20, 30, 38) not reported within the 5 s observed.
-       A diagnostic sample, not a customer failure rate and not a shipped fix. Never "Docker could not report it".
-     3 Beta safety: docs/security/agent-sandbox.md @ e7a6a69 (branch kan44-sandbox-status, not merged). The credential scan and the live-restore check do not exist.
-     Earlier evidence: pair run 44211149405 (2026-11-18 00:50 UTC, Nov 17 America/Chicago); rehearsal run 0e9eede7; diagnostic c5399f25 (333.8 s, the OLD whole-checklist method, KAN-67 10757; no public record).
+<!-- PROGRESS, dated 2026-12-08 (UTC merge dates). Every item is in src/data/evidence-manifest.json engineering_progress
+     (approval-safeguards #36 344218d + #37 86ddb82; memory-detection #40 824d41f; diagnostics #46 be2f07e; safety #38 3e31f2f;
+     cleanup #35 bb56ff6) and the 4-of-50 figure is the manifest entry oom-diagnostic-unreported (run 45503431684, b661872).
+     "Merged" = merged into main: not a packaged release and not private-beta qualification (the beta safety work is still in progress).
+     Cleanup is bounded to the run's own managed containers (KAN-67 11002 item 4).
+     Earlier evidence: pair run 44211149405 (2026-11-18 00:50 UTC); rehearsal run 0e9eede7; diagnostic c5399f25 (333.8 s, the OLD
+     whole-checklist method, KAN-67 10757; no public record).
      Not mentioned on purpose: PR #27 (merged as 7f938da, not a user-visible release), any success rate, any newer single-run time. -->
 <section id="progress" class="qbh-sec qbh-sec-light" aria-labelledby="progress-h">
   <div class="qbh-wrap">
     <header class="qbh-head qb-reveal">
-      <p class="qbh-eyebrow">Progress · November 24, 2026</p>
+      <p class="qbh-eyebrow">Progress · December 8, 2026</p>
       <h2 id="progress-h" class="qbh-h2">Where Quarterback stands.</h2>
-      <p class="qbh-sub">Nothing on these three cards has shipped. Each links to the public record it describes.</p>
+      <p class="qbh-sub">Each card links to the public record it describes. Merged work is on the main branch; it is not a packaged release, and the beta is not yet qualified.</p>
     </header>
 
     <div class="qbh-cards">
       <article class="qbh-card qb-reveal" style="--d:0" aria-labelledby="pg-1">
-        <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#a8501a" stroke-width="1.5"/><path d="M6 1.75a4.25 4.25 0 0 1 0 8.5z" fill="#a8501a"/></svg><span>Status: <strong>In review</strong></span></p>
-        <h3 class="qbh-h3" id="pg-1">Checklist safeguards</h3>
-        <p class="qbh-card-text">We added checks for mismatched examples and unclear targets. Integration testing continues. Automatic checklist drafting is not reliable enough for self-service use.</p>
+        <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#2f5f7d"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
+        <h3 class="qbh-h3" id="pg-1">Approval safeguards</h3>
+        <p class="qbh-card-text">Quarterback now rejects a checklist whose checks contradict a call example written in the request. Automatic checklist drafting is still not reliable enough for self-service use.</p>
         <dl class="qbh-facts">
-          <div><dt>Date</dt><dd><time datetime="2026-11-24">November 24, 2026</time></dd></div>
-          <div><dt>Scope</dt><dd>On a review branch. Not merged into main.</dd></div>
-          <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/commit/2150ab6690c4444c7cc5b9ba45e375d00d5e36a3">Commit 2150ab6</a>, <a href="https://github.com/arshad8049/quarterback/compare/main...kan107-consistency-design">branch changes</a></dd></div>
+          <div><dt>Date</dt><dd><time datetime="2026-12-08">December 8, 2026</time></dd></div>
+          <div><dt>Scope</dt><dd>These consistency checks only. Not general understanding of requests or beta readiness.</dd></div>
+          <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/36">PR #36</a> (<a href="https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10">344218d</a>), <a href="https://github.com/arshad8049/quarterback/pull/37">PR #37</a> (<a href="https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0">86ddb82</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/48158962075">test run</a></dd></div>
         </dl>
+        <details class="qbh-more-info">
+          <summary>What the tests covered</summary>
+          <p>On commit 86ddb82: 91 of 91 integration tests passed, and unit tests passed on Node 20, 22 and 24 with 0 failures. These are engineering tests of that exact version, not product accuracy.</p>
+        </details>
       </article>
 
       <article class="qbh-card qb-reveal" style="--d:1" aria-labelledby="pg-2">
-        <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#2f5f7d"/></svg><span>Status: <strong>Diagnosed</strong></span></p>
+        <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#2f5f7d"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
         <h3 class="qbh-h3" id="pg-2">Memory failures</h3>
-        <p class="qbh-card-text">We reproduced a case where Docker misses a memory-killed process. A more direct check is being tested.</p>
+        <p class="qbh-card-text">We reproduced a case where Docker misses a memory-killed process. Quarterback now detects it from evidence tied to that container. Setup and infrastructure failures also record a category, exit code and signal.</p>
         <dl class="qbh-facts">
-          <div><dt>Date</dt><dd><time datetime="2026-11-24">November 24, 2026</time></dd></div>
-          <div><dt>Scope</dt><dd>A diagnostic, not a shipped fix and not a customer failure rate.</dd></div>
-          <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">Diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd></div>
+          <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time>; diagnostics <time datetime="2026-12-08">December 8, 2026</time></dd></div>
+          <div><dt>Scope</dt><dd>The diagnostic sample below is not a customer failure rate.</dd></div>
+          <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/40">PR #40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d">824d41f</a>), <a href="https://github.com/arshad8049/quarterback/pull/46">PR #46</a> (<a href="https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2">be2f07e</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd></div>
         </dl>
         <details class="qbh-more-info">
           <summary>What the diagnostic measured</summary>
-          <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4. In 4 of them, Docker had not reported the kill within the five seconds we observed. It says nothing about how often this happens in real use.</p>
+          <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4, November 24, 2026. In 4 of 50 iterations, Docker had not reported the kill within the five seconds we observed. It is a diagnostic sample, not a customer failure rate, and says nothing about how often this happens in real use.</p>
         </details>
       </article>
 
       <article class="qbh-card qb-reveal" style="--d:2" aria-labelledby="pg-3">
-        <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#4a504d" stroke-width="1.5" stroke-dasharray="2 2"/></svg><span>Status: <strong>In preparation</strong></span></p>
+        <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#a8501a" stroke-width="1.5"/><path d="M6 1.75a4.25 4.25 0 0 1 0 8.5z" fill="#a8501a"/></svg><span>Status: <strong>Merged; beta qualification still in progress</strong></span></p>
         <h3 class="qbh-h3" id="pg-3">Beta safety</h3>
-        <p class="qbh-card-text">We documented current sandbox limits and identified remaining credential-output and cleanup checks. Private-code beta qualification is still open.</p>
+        <p class="qbh-card-text">Runs are blocked when Docker's live-restore setting is on or unreadable. A limited scan for copied credentials can hold a patch, and a held patch is never reported as a pass. A run is recorded as finished only after Docker confirms the run's own managed containers are gone. Private-code use is not qualified.</p>
         <dl class="qbh-facts">
-          <div><dt>Date</dt><dd><time datetime="2026-11-24">November 24, 2026</time></dd></div>
-          <div><dt>Scope</dt><dd>Documentation on a review branch. The remaining checks are not in Quarterback yet.</dd></div>
-          <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/blob/e7a6a69c90617d56621e84d6480df4b69ae442ad/docs/security/agent-sandbox.md#current-status">Sandbox status</a>, <a href="https://github.com/arshad8049/quarterback/blob/e7a6a69c90617d56621e84d6480df4b69ae442ad/docs/security/agent-sandbox.md#open-before-a-customer-uses-private-code">open items</a></dd></div>
+          <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time></dd></div>
+          <div><dt>Scope</dt><dd>Merged safety controls are not private-beta qualification. The scan is not proof a patch contains no secrets.</dd></div>
+          <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/38">PR #38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5">3e31f2f</a>), cleanup <a href="https://github.com/arshad8049/quarterback/pull/35">PR #35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c">bb56ff6</a>)</dd></div>
         </dl>
       </article>
     </div>
@@ -60,8 +65,8 @@
           <p>On a Mac, with a hand-written checklist: verified on the first attempt in 136 seconds. Setup was assisted and the sandbox was already installed. The owner signed off the checklist after the run. One run, not a reliability rate. <a href="https://github.com/arshad8049/quarterback/tree/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal">Redacted evidence</a></p>
         </li>
         <li>
-          <p class="qbh-history-what"><time datetime="2026-11-17">November 17, 2026</time><strong>One side-by-side comparison</strong></p>
-          <p>On one task we had already worked on, Claude Code alone and Claude Code with Quarterback both passed an independent grader. This does not show an advantage for Quarterback. The checklist was written by a model and reviewed by an AI reviewer. Research on new tasks is paused. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run</a>, <a href="./research.html">evaluation notes</a></p>
+          <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One side-by-side comparison</strong></p>
+          <p>On one task we had already worked on, Claude Code alone and Claude Code with Quarterback both passed an independent grader. This does not show an advantage for Quarterback. The checklist was written by a model and reviewed by an AI reviewer. Research on new tasks is paused; no new-task results exist. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run</a>, <a href="./research.html">evaluation notes</a></p>
         </li>
         <li>
           <p class="qbh-history-what"><time datetime="2026-11">November 2026</time><strong>An older drafting method</strong></p>
