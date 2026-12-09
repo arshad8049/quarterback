@@ -126,11 +126,11 @@ describe('site scope copy (KAN-44 accepted scope, ruling 10970 F2)', () => {
     }
   });
 
-  test('the homepage logo strip makes no "supported" claim, no qualification jargon, and names the validated profile', () => {
+  test('the homepage logo strip makes no "supported" claim, no qualification jargon, and names the historically tested profile (senior ruling 2026-12-09)', () => {
     const strip = read('landing_page/src/home-logos.html').replace(/<!--[\s\S]*?-->/g, '');
     assert.doesNotMatch(strip, /supported/i, 'no "supported" in visible text, alt text or aria labels');
     assert.doesNotMatch(strip, new RegExp(JARGON.source, 'i'), 'no "unqualified" / "(not qualified)" in visible text, alt text or aria labels');
-    assert.match(strip, />Validated profile</);
+    assert.match(strip, />Historically tested profile</);
     assert.match(strip, /Ubuntu 24\.04/);
   });
 
