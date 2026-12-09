@@ -1,0 +1,67 @@
+/* KAN-67 signup (src/beta-cta.html), loaded last on both pages (build.js).
+   Same section and layout as before; colours and states only, in each page's own palette:
+     /developers  dark card on the dark page (--qbx-* tokens, main.css); mint primary button, mint focus ring
+     homepage     light card on the warm-white page (.qbh tokens, home.css); ink button, --orange-text focus ring
+   The global button:hover / input:focus rules in main.css paint orange with a glow (!important) and the homepage
+   pointer draws a copper light; both are neutralised inside #beta here, so the form has no hover wash.
+   Button states come from interactions.js (data-state): idle, pending (spinner), success (check), error. */
+
+#beta {
+  --su-card: var(--qbx-surface); --su-card-line: #2A3531;
+  --su-label: var(--qbx-body); --su-note: var(--qbx-muted); --su-strong: var(--qbx-text);
+  --su-input: var(--qbx-bg); --su-input-line: #5B6763; --su-input-text: var(--qbx-text); --su-placeholder: #7D8883;
+  --su-btn: var(--qbx-mint); --su-btn-hover: #86D0B2; --su-btn-text: #08110D;
+  --su-ring: var(--qbx-mint);
+}
+.qbh #beta {
+  --su-card: var(--card); --su-card-line: var(--line);
+  --su-label: var(--text); --su-note: var(--muted); --su-strong: var(--text);
+  --su-input: var(--card); --su-input-line: #8C918E; --su-input-text: var(--text); --su-placeholder: var(--muted);
+  --su-btn: var(--ink); --su-btn-hover: #262b29; --su-btn-text: var(--on-ink);
+  --su-ring: var(--orange-text);
+  /* Opaque paper, the page's own colour: the page-wide pointer light (z-index -1) does not show through here */
+  background: var(--paper);
+}
+
+/* ── Card, labels, fields: match the surrounding surface, subtle border ── */
+#beta .qbx-form-card { background: var(--su-card); border: 1px solid var(--su-card-line); color: var(--su-strong); box-shadow: none; }
+.qbh #beta .qbx-form-card { border-radius: 14px; }
+#beta .qbh-glow-clip { display: none; }
+#beta .qbx-label { color: var(--su-label); }
+.qbh #beta .qbx-label { font: 500 15px var(--sans); }
+#beta .qbx-input { background: var(--su-input); border: 1px solid var(--su-input-line); color: var(--su-input-text); }
+.qbh #beta .qbx-input { height: 48px; font-family: var(--sans); }
+#beta .qbx-input::placeholder { color: var(--su-placeholder); opacity: 1; }
+#beta .qbx-input[readonly] { cursor: default; }
+#beta .qbx-form-note { color: var(--su-note); }
+#beta .qbx-form-note[data-tone="error"], #beta .qbx-form-note[data-tone="done"] { color: var(--su-strong); font-weight: 500; }
+.qbh #beta .qbx-form-card a { color: var(--orange-text); }
+
+/* main.css paints every focused input orange (border + glow, !important): one ring in the page's accent instead */
+#beta-form input:focus { border-color: var(--su-input-line) !important; box-shadow: none !important; }
+#beta .qbx-input:focus-visible, #beta .qbx-btn:focus-visible, #beta a:focus-visible { outline: 2px solid var(--qbx-mint); outline-offset: 2px; }
+.qbh #beta .qbx-input:focus-visible, .qbh #beta .qbx-btn:focus-visible, .qbh #beta a:focus-visible { outline: 2px solid var(--orange-text); outline-offset: 2px; }
+#beta .qbx-input:focus-visible { border-radius: 10px; }
+
+/* ── Button: idle, hover (a plain shade, no glow, no lift), pressed .98, pending, success ── */
+#beta-form button[type="submit"] { gap: 10px; background: var(--su-btn); color: var(--su-btn-text); box-shadow: none; transition: background-color 140ms ease, transform 100ms ease; }
+.qbh #beta-form button[type="submit"] { height: 48px; border-radius: 10px; font: 500 15px var(--sans); }
+#beta-form button:hover { background: var(--su-btn-hover) !important; color: var(--su-btn-text); box-shadow: none !important; transform: none !important; }
+#beta-form button:active { transform: scale(.98) !important; }
+#beta-form button:disabled, #beta-form button:disabled:hover, #beta-form button:disabled:active { background: var(--su-btn) !important; color: var(--su-btn-text); box-shadow: none !important; transform: none !important; opacity: 1; }
+#beta-form button[data-state="pending"] { cursor: progress; }
+#beta-form button[data-state="success"] { cursor: default; }
+#beta .qbx-spin, #beta .qbx-check { display: none; flex: none; }
+#beta .qbx-spin { width: 16px; height: 16px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: qbx-su-spin 800ms linear infinite; }
+#beta .qbx-check { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#beta-form button[data-state="pending"] .qbx-spin { display: inline-block; }
+#beta-form button[data-state="success"] .qbx-check { display: inline-block; }
+@keyframes qbx-su-spin { to { transform: rotate(360deg); } }
+
+/* ── Reduced motion (OS setting at load, or toggled mid-session): states change without animation ── */
+@media (prefers-reduced-motion: reduce) {
+  #beta .qbx-spin { animation: none; }
+  #beta-form button[type="submit"], #beta-form button { transition: none !important; }
+}
+.qb-motion-off #beta .qbx-spin { animation: none; }
+.qb-motion-off #beta-form button { transition: none !important; }

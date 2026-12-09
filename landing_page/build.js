@@ -3,6 +3,7 @@
 //   index.html      — the homepage, written for a non-technical visitor
 //   developers.html — the technical page (served at /developers)
 // {{ORBIT}} in a section is replaced by src/orbit.svg.html (the decorative hero orbit).
+// src/styles/signup.css (KAN-67) is loaded last on both pages: the signup form's colours and states.
 // #top is the page wrapper: the footer's Back to top link targets it (focusable with tabindex=-1; src/scripts/top.js).
 const fs = require('fs');
 
@@ -20,7 +21,7 @@ const PAGES = [
     shell: 'class="qbh"',
     themeColor: '#f5f5f2',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css'],
+    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
     // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
     scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js'],
   },
@@ -34,7 +35,7 @@ const PAGES = [
     themeColor: '#0D100F',
     // KAN-67 v2: the footer (wordmark + Back to top) is set in Inter, as on the homepage
     preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2', 'src/fonts/inter/inter-latin-wght.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/footer.css'],
+    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/footer.css', 'src/styles/signup.css'],
     scripts: ['src/scripts/collapse.js', 'src/scripts/top.js'],
   },
 ];

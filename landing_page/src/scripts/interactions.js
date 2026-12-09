@@ -350,7 +350,13 @@
     document.addEventListener('click', (e) => { if (navEl.classList.contains('qb-nav-open') && !navEl.contains(e.target)) setOpen(false); });
   }
 
-  /* ── Beta form submission ── */
+  /* ── Beta form submission (KAN-67 signup states; colours live in src/styles/signup.css) ──
+       idle     "Send me the setup guide"
+       pending  spinner + "Sending…"; only the button is disabled and a second submit is ignored
+       success  check + "Registered", ONLY when the server answers registered:true. Registered is not proof that the
+                email arrived: the note below says what happened to the welcome email (unchanged QB-35 wording).
+       error    back to the idle label and enabled; what was typed is kept; the message says what to do.
+     #form-feedback (role=status, in the form) and #form-status (outside it) are the existing live regions. ── */
   const betaForm = document.getElementById('beta-form');
   // Where sign-ups go, by the host serving this page. Unknown hosts fail closed: the form is
   // disabled, never silently pointed at production. The preview (GitHub Pages) uses staging,
@@ -368,20 +374,35 @@
   if (betaForm && signupBase === null) {
     betaForm.querySelectorAll('input, button').forEach((el) => { el.disabled = true; });
     const fb = document.getElementById('form-feedback');
-    if (fb) fb.innerHTML = 'This copy of the page can’t take sign-ups. Please use the form on <a href="https://quarterbackdev.com/#beta" style="color:#E08A4C;">quarterbackdev.com</a>.';
+    if (fb) fb.innerHTML = 'This copy of the page can’t take sign-ups. Please use the form on <a href="https://quarterbackdev.com/#beta">quarterbackdev.com</a>.';
   }
   if (betaForm && signupBase !== null) {
+    const btn = betaForm.querySelector('button[type="submit"]');
+    const label = (btn && btn.querySelector('[data-label]')) || btn;
+    const originalText = label.textContent;
+    // The privacy note under the button; a retry puts it back in place of the previous error message
+    const note0 = document.getElementById('form-feedback');
+    const noteHTML = note0 ? note0.innerHTML : '';
+    const announce = (msg) => { const status = document.getElementById('form-status'); if (status) status.textContent = msg; };
+    const setState = (state, text) => {
+      btn.dataset.state = state;
+      label.textContent = text;
+      if (state === 'pending') btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+      btn.disabled = state === 'pending' || state === 'success';
+    };
+    let pending = false;
     betaForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const btn = betaForm.querySelector('button[type="submit"]');
+      if (pending || btn.dataset.state === 'success') return;   // no duplicate submission
+      pending = true;
       const emailVal = betaForm.querySelector('[name="email"]').value.trim();
       const agentVal = (betaForm.querySelector('[name="agent"]') || {}).value || '';
-      const originalText = btn.textContent;
-      btn.textContent = 'Sending…';
-      btn.disabled = true;
+      setState('pending', 'Sending…');
+      if (note0) { note0.innerHTML = noteHTML; note0.removeAttribute('data-tone'); }
+      announce('Sending…');
 
       // QB-35: the server says what actually happened (registered; welcome email sent or
-      // pending retry; invalid input; rate limited) — show exactly that.
+      // pending retry; invalid input; rate limited): show exactly that.
       let res = null, data = null;
       try {
         res = await fetch(signupBase + '/api/beta-access', {
@@ -391,6 +412,7 @@
         });
         try { data = await res.json(); } catch (_) {}
       } catch (_) {}
+      pending = false;
 
       if (res && res.ok && data && data.registered) {
         const NOTES = {
@@ -400,22 +422,28 @@
         };
         const note = data.duplicate ? 'you were already on the list'
           : NOTES[data.welcome_email] || 'you are registered; the confirmation email is delayed and will be retried';
-        betaForm.innerHTML =
-          '<div style="text-align:center;padding:48px 0;font-family:\'IBM Plex Mono\',monospace;font-size:15px;color:#6FBF9F;letter-spacing:0.06em;">✓ request received<br><span style="font-size:13px;color:#8A948F;letter-spacing:0.04em;display:block;margin-top:12px;">' + note + '</span></div>';
-        // KAN-67: announce the outcome; #form-status is outside the form, so it survives the replacement
+        setState('success', 'Registered');
+        betaForm.querySelectorAll('input').forEach((el) => { el.readOnly = true; });
+        const fb = document.getElementById('form-feedback');
+        // The note is shown here; #form-status announces it once, so this copy is not a second live region
+        if (fb) { fb.removeAttribute('role'); fb.setAttribute('data-tone', 'done'); fb.textContent = 'Request received: ' + note + '.'; }
+        // KAN-67: announce the outcome; #form-status is outside the form, so it survives any change to the form
         const status = document.getElementById('form-status');
         if (status) status.textContent = 'Request received: ' + note + '.';
         return;
       }
 
-      btn.textContent = originalText;
-      btn.disabled = false;
+      // Recoverable: idle label back, button usable, the typed input untouched. #form-feedback (role=status)
+      // announces the message, so #form-status is cleared rather than read twice.
+      setState('error', originalText);
+      announce('');
       const fb = document.getElementById('form-feedback');
+      if (fb) fb.setAttribute('data-tone', 'error');
       if (fb && res && res.status === 400) { fb.textContent = 'Please check the email address (and keep the agent field under 80 characters).'; return; }
       if (fb && res && res.status === 429) { fb.textContent = 'Too many attempts from this network. Please try again in an hour.'; return; }
-      // Fallback: show inline message with direct email link — no OS dialog
+      // Fallback: show inline message with direct email link, no OS dialog
       if (fb) {
-        fb.innerHTML = 'Something went wrong on our end. Email us directly at <a href="mailto:ashaik8.us@gmail.com?subject=QB%20Beta%20Access&body=Email%3A%20' + encodeURIComponent(emailVal) + '" style="color:#6FBF9F;">ashaik8.us@gmail.com</a> and we\'ll get you in.';
+        fb.innerHTML = 'Something went wrong on our end. Email us directly at <a href="mailto:ashaik8.us@gmail.com?subject=QB%20Beta%20Access&body=Email%3A%20' + encodeURIComponent(emailVal) + '">ashaik8.us@gmail.com</a> and we\'ll get you in.';
       }
     });
   }
