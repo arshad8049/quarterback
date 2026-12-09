@@ -1,7 +1,7 @@
 /* KAN-67 signup (src/beta-cta.html), loaded last on both pages (build.js).
    Same section and layout as before; colours and states only, in each page's own palette:
      /developers  dark card on the dark page (--qbx-* tokens, main.css); mint primary button, mint focus ring
-     homepage     light card on the warm-white page (.qbh tokens, home.css); ink button, --orange-text focus ring
+     homepage     the same dark card on the warm-white page (owner 2026-12-09); mint button, mint focus ring
    The global button:hover / input:focus rules in main.css paint orange with a glow (!important) and the homepage
    pointer draws a copper light; both are neutralised inside #beta here, so the form has no hover wash.
    Button states come from interactions.js (data-state): idle, pending (spinner), success (check), error. */
@@ -14,12 +14,8 @@
   --su-ring: var(--qbx-mint);
 }
 .qbh #beta {
-  --su-card: var(--card); --su-card-line: var(--line);
-  --su-label: var(--text); --su-note: var(--muted); --su-strong: var(--text);
-  --su-input: var(--card); --su-input-line: #8C918E; --su-input-text: var(--text); --su-placeholder: var(--muted);
-  --su-btn: var(--ink); --su-btn-hover: #262b29; --su-btn-text: var(--on-ink);
-  --su-ring: var(--orange-text);
-  /* Opaque paper, the page's own colour: the page-wide pointer light (z-index -1) does not show through here */
+  /* Owner 2026-12-09: the card is dark on the homepage too (the #beta tokens above), on the page's own paper.
+     Opaque paper: the page-wide pointer light (z-index -1) does not show through the section */
   background: var(--paper);
 }
 
@@ -35,12 +31,10 @@
 #beta .qbx-input[readonly] { cursor: default; }
 #beta .qbx-form-note { color: var(--su-note); }
 #beta .qbx-form-note[data-tone="error"], #beta .qbx-form-note[data-tone="done"] { color: var(--su-strong); font-weight: 500; }
-.qbh #beta .qbx-form-card a { color: var(--orange-text); }
 
 /* main.css paints every focused input orange (border + glow, !important): one ring in the page's accent instead */
 #beta-form input:focus { border-color: var(--su-input-line) !important; box-shadow: none !important; }
 #beta .qbx-input:focus-visible, #beta .qbx-btn:focus-visible, #beta a:focus-visible { outline: 2px solid var(--qbx-mint); outline-offset: 2px; }
-.qbh #beta .qbx-input:focus-visible, .qbh #beta .qbx-btn:focus-visible, .qbh #beta a:focus-visible { outline: 2px solid var(--orange-text); outline-offset: 2px; }
 #beta .qbx-input:focus-visible { border-radius: 10px; }
 
 /* ── Button: idle, hover (a plain shade, no glow, no lift), pressed .98, pending, success ── */

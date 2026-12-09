@@ -273,7 +273,7 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
 .qbh .qbx-compat li { border-bottom-color: var(--line); font-size: 16px; color: var(--text-2); }
 .qbh .qbx-compat li span { font: 500 14px var(--sans); color: var(--text); }
 .qbh .qbx-try a:not(.qbx-btn) { color: var(--orange-text); text-decoration-color: currentColor; }
-/* The form card, fields, button and its states: src/styles/signup.css (KAN-67; light card on this page) */
+/* The form card, fields, button and its states: src/styles/signup.css (KAN-67; dark card, owner 2026-12-09) */
 
 /* ── Responsive ── */
 @media (max-width: 1080px) {
