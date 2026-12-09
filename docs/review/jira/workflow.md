@@ -44,7 +44,7 @@ Jira is authoritative; [`../issue-register.md`](../issue-register.md) keeps the 
 |---|---|
 | Accepted | QB-01, 02, 03, 04, 05, 06, 07, 08, 26, 38 |
 | In Review | QB-16 (`549cc17`), QB-22 (`a4641b5`, 3rd submission) |
-| Pending | QB-36 (repo fix done; the retired Netlify site is left running by owner decision) |
+| Pending | QB-36 (repo fix done; the retired Netlify site was left running by owner decision, then deleted on 2026-10-04) |
 | To Do | everything else |
 
 ## Status at migration (2026-10-02)

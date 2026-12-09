@@ -4,7 +4,10 @@
  *   - built index.html and developers.html: canonical, og:url, og:image, twitter:image and the
  *     JSON-LD "url" use https://quarterbackdev.com, and none of those tags mention velorallc.workers.dev;
  *   - robots.txt and sitemap.xml point at the domain;
- *   - the committed pages equal a fresh `node build.js` (src/ + build.js are the source of truth).
+ *   - the committed pages equal a fresh `node build.js` (src/ + build.js are the source of truth);
+ *   - KAN-37 (disclosed in #52): every page's canonical is a URL the sitemap lists, with no .html
+ *     suffix (Cloudflare 307-redirects /page.html to /page). Pre-fix: privacy.html's canonical was
+ *     /privacy.html while the sitemap listed /privacy.
  * Out of scope here (kept on purpose): SIGNUP_API's workers.dev entry, staging/preview URLs and
  * _worker.js DEFAULT_SITE (production sets SITE_URL).
  */
@@ -55,6 +58,21 @@ test('robots.txt and sitemap.xml point at the domain', () => {
   assert.ok(locs.length > 0);
   for (const l of locs) assert.ok(l.startsWith(`${DOMAIN}/`), l);
   assert.doesNotMatch(sitemap, /velorallc\.workers\.dev/);
+});
+
+test('every page canonical is listed in the sitemap and is not a redirecting .html URL', () => {
+  const locs = new Set([...read('sitemap.xml').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]));
+  const pages = ['index.html', 'developers.html', 'research.html', 'engineering.html', 'privacy.html'];
+  let checked = 0;
+  for (const file of pages) {
+    const canonical = (read(file).match(/<link rel="canonical" href="([^"]*)">/) || [])[1];
+    if (!canonical) continue;
+    checked++;
+    assert.doesNotMatch(canonical, /\.html$/, `${file}: canonical ${canonical} redirects (307) on Cloudflare`);
+    assert.ok(locs.has(canonical), `${file}: canonical ${canonical} is not in sitemap.xml`);
+  }
+  assert.equal(read('privacy.html').match(/<link rel="canonical" href="([^"]*)">/)[1], `${DOMAIN}/privacy`);
+  assert.ok(checked >= 4, `only ${checked} canonicals found`);
 });
 
 test('the committed pages equal a fresh build', () => {

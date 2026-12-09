@@ -1,0 +1,7 @@
+{
+  "schema": "qb-candidate-npm-advisory-dispositions/1",
+  "version": 1,
+  "ticket": "KAN-44 10969 correction 3",
+  "rule": "A high or critical npm advisory blocks acceptance unless it has an explicit disposition here: package, advisory id or URL, severity, and a reason (with the approver). Lower-severity findings are recorded, not blocking. Empty: no high/critical advisory is accepted.",
+  "dispositions": []
+}

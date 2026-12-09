@@ -136,6 +136,62 @@ const Approval = z.object({
   note: z.string().optional(),
 }).strict();
 
+// KAN-44 10876: the predeclared analysis plan, recorded in every manifest created from now on. The operational result
+// over the planned (assigned) denominator is the PRIMARY endpoint; the completed-pairs (complete-case) result is the
+// corroborating check. A manifest without it was frozen before this decision and is reported as qb-report/1, unchanged.
+const ANALYSIS_PLAN = Object.freeze({
+  version: 'qb-analysis/2',
+  primary_endpoint: 'operational_planned_denominator',
+  corroborating_endpoint: 'complete_case_completed_pairs',
+  decided_by: 'KAN-44 10876 (senior decision, 2026-11-28)',
+});
+/**
+ * KAN-44 10894: the machine-checkable coverage a sample plan may require. `required_task_ids`: every one must have a
+ * completed pair; `min_distinct_repositories`: at least this many distinct KNOWN repositories among the tasks with a
+ * completed pair. At least one is required. Deliberately nothing else (no generic statistical framework).
+ */
+const TaskRepositoryCoverage = z.object({
+  required_task_ids: z.array(z.string().min(1)).min(1).refine((a) => new Set(a).size === a.length, 'duplicate task ids').optional(),
+  min_distinct_repositories: z.number().int().min(1).optional(),
+}).strict().refine((c) => c.required_task_ids !== undefined || c.min_distinct_repositories !== undefined, 'at least one coverage requirement');
+
+/**
+ * KAN-44 10894: a reviewer's sign-off that the ACTUAL coverage meets the frozen sample plan, tied to the sha256 (canonical
+ * JSON) of that exact sample plan and of that exact analysis (bench/stats.js `analysisHash`). Stored, when there is one,
+ * as `coverage-signoff.json` in the experiment directory. Hashes are not signatures: the review itself and its
+ * independence remain human assertions.
+ */
+const CoverageSignoff = z.object({
+  schema: z.literal('qb-coverage-signoff/1'),
+  experiment_id: z.string().min(1),
+  sample_plan_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  analysis_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  attests: z.literal('actual_coverage_meets_frozen_sample_plan'),
+  reviewed_by: z.string().min(1),
+  review_ref: z.string().min(1),
+  signed_at: Iso,
+}).strict();
+
+const ExperimentAnalysisPlan = z.object({
+  version: z.literal(ANALYSIS_PLAN.version),
+  primary_endpoint: z.literal(ANALYSIS_PLAN.primary_endpoint),
+  corroborating_endpoint: z.literal(ANALYSIS_PLAN.corroborating_endpoint),
+  decided_by: z.literal(ANALYSIS_PLAN.decided_by),
+  // KAN-44 10885: an independently reviewed, prospectively frozen sample plan. Without one (every manifest so far),
+  // broad_claim_allowed stays false with sample_plan_not_approved. The default plan never carries one.
+  sample_plan: z.object({
+    frozen: z.literal(true),
+    frozen_at: Iso,                                   // no later than the manifest's created_at (checked in bench/stats.js)
+    independent_review: z.literal(true),
+    reviewed_by: z.string().min(1),
+    review_ref: z.string().min(1),                    // where the review is recorded (e.g. a Jira comment id)
+    // KAN-44 10894: prose (not machine-checkable: coverage then needs a reviewer sign-off, qb-coverage-signoff/1) or the
+    // machine-checkable shape, checked exactly against the completed pairs in bench/stats.js `coverageStatus`.
+    task_repository_coverage: z.union([z.string().min(1), TaskRepositoryCoverage]),
+    sample_size_justification: z.string().min(1),
+  }).strict().optional(),
+}).strict();
+
 const Experiment = z.object({
   schema: z.literal('qb-experiment/1'),
   experiment_id: Id,
@@ -163,6 +219,7 @@ const Experiment = z.object({
     stratum: z.object({ type: z.enum(TASK_TYPES), repository: z.string().min(1) }).strict().optional() }).strict()).min(1),
   arms: z.array(ArmDefinition).min(1),
   primary_comparison: z.tuple([z.enum(ARM_IDS), z.enum(ARM_IDS)]),
+  analysis_plan: ExperimentAnalysisPlan.optional(),   // KAN-44 10876; absent = frozen before it (qb-report/1)
   budget: z.object({
     agent_time_ms:          z.number().int().positive(),   // the SAME total agent wall-clock for every arm
     trial_deadline_ms:      z.number().int().positive(),   // overall deadline per arm-trial (all stages)
@@ -256,7 +313,7 @@ function holdoutSetHash(tasks) {
 }
 
 module.exports = {
-  TaskSpec, SpecLock, Experiment, ArmDefinition, Approval, TrialResult, Grade, Adjudication,
+  TaskSpec, SpecLock, Experiment, ExperimentAnalysisPlan, ANALYSIS_PLAN, TaskRepositoryCoverage, CoverageSignoff, ArmDefinition, Approval, TrialResult, Grade, Adjudication,
   TASK_TYPES, ARM_IDS, GRADE_OUTCOMES, SCORED_OUTCOMES, TRIAL_STATUSES,
   sha256, hashOf, sha256File, fileHashes, treeHash, holdoutSetHash, specHash,
 };
