@@ -1,6 +1,6 @@
 /* KAN-67 visual experiment (preview only): "Open the run" and "Inspect the evidence". Homepage only.
    Neutral paper, near-black text, one accent token. Motion uses transform and opacity only. */
-.qbh { --accent: #6eb696; --accent-ink: #1f6146; }
+.qbh { --accent: #8a8a8a; --accent-ink: #141414; } /* owner 2026-12-09: white and charcoal */
 .qbh .qbo, .qbh .qbi { scroll-margin-top: calc(var(--header) + 8px); }
 .qbo [id^="or-"] { scroll-margin-top: calc(var(--header) + 24px); }
 .qbh main .qbo-rail a { color: var(--text-2) !important; text-decoration: none !important; }
@@ -26,7 +26,7 @@
 .qbo-frame .qbo-bar span { color: var(--on-ink-muted); }
 .qbo-term { flex: 1; min-height: 0; margin: 0; padding: 14px 18px; overflow: auto; font-size: 13px; line-height: 1.6; white-space: pre; }
 .qbo-frame .qbo-term { color: #d9dfdc; }
-.qbo-diff ins { display: inline-block; text-decoration: none; background: rgba(110, 182, 150, 0.24); color: var(--accent-ink); font-weight: 600; }
+.qbo-diff ins { display: inline-block; text-decoration: none; background: rgba(20, 20, 20, 0.08); color: var(--accent-ink); font-weight: 600; }
 .qbo-rows { flex: 1; margin: 0; padding: 4px 18px; list-style: none; }
 .qbo-rows li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-bottom: 1px solid #ecece6; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .qbo-rows li:last-child { border-bottom: 0; }
@@ -58,7 +58,7 @@
 .qbo.is-live .qbo-final { opacity: var(--f, 1); }
 .qbo.is-live .qbo-links { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 .qbo-links path { stroke: var(--accent-ink); stroke-width: 2; opacity: var(--v, 0); }
-.qbo-diff del { text-decoration: none; color: #8a3f10; }
+.qbo-diff del { text-decoration: line-through; color: #6b6b6b; }
 /* Short laptop windows: tighter rows so the stage still pins */
 @media (max-height: 720px) {
   .qbo.is-live .qbo-pin { padding: 12px 0; }
@@ -79,7 +79,7 @@
 .qbi-words > span { grid-area: 1 / 1; opacity: 0; transition: opacity 220ms linear; padding-bottom: 2px; border-bottom: 4px solid var(--accent); }
 .qbi-words > span.is-on { opacity: 1; }
 .qbi-blueprint { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto 24px; }
-.qbi-blueprint ellipse { fill: none; stroke: #b9b9b1; stroke-width: 1.5; stroke-dasharray: 4 5; }
+.qbi-blueprint ellipse { fill: none; stroke: #b9b9b9; stroke-width: 1.5; stroke-dasharray: 4 5; }
 .qbi-blueprint circle { fill: var(--accent); stroke: var(--ink); stroke-width: 1.5; }
 .qbi-blueprint text { font: 500 15px var(--sans); fill: var(--text); text-anchor: middle; }
 .qbi-note { margin: 0 0 20px; max-width: 70ch; font-size: 15px; line-height: 1.5; color: var(--text-2); }
@@ -92,11 +92,11 @@
 .qbi-card h4 { order: -1; margin: 0 0 2px; font-size: 17px; font-weight: 600; line-height: 1.25; }
 .qbi-kind { margin: 0 0 8px; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
 .qbi-card[data-cat="run"] .qbi-kind::before, .qbi-card[data-cat="progress"] .qbi-kind::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
-.qbi-card[data-cat="run"] .qbi-kind::before { background: var(--orange); }
-.qbi-card[data-cat="progress"] .qbi-kind::before { background: var(--mint); }
+.qbi-card[data-cat="run"] .qbi-kind::before { background: #141414; } /* run record: filled */
+.qbi-card[data-cat="progress"] .qbi-kind::before { background: transparent; box-shadow: inset 0 0 0 1.5px #141414; } /* merged after: outlined */
 .qbi-file { margin: 0 0 10px; font: 12px/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .qbi-crop { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--paper-2); font: 13px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere; }
-.qbi-crop ins { text-decoration: none; background: rgba(110, 182, 150, 0.24); color: var(--accent-ink); font-weight: 600; }
+.qbi-crop ins { text-decoration: none; background: rgba(20, 20, 20, 0.08); color: var(--accent-ink); font-weight: 600; }
 /* merged changes: the excerpt line repeats the summary, so the grid shows the detail only */
 .qbi-card[data-cat="progress"] .qbi-crop { display: none; }
 .qbi-detail { margin-top: 12px; font-size: 15px; color: var(--text-2); }
@@ -124,7 +124,7 @@
 .qbi.is-orbit .qbi-body { display: none; }
 .qbi.is-orbit .qbi-note { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .qbi.is-orbit .qbi-stage { position: relative; overflow: clip; overflow-clip-margin: 24px; touch-action: pan-y; height: clamp(440px, calc(100vh - var(--header) - 145px), 860px); height: clamp(440px, calc(100svh - var(--header) - 145px), 860px); }
-.qbi.is-orbit .qbi-stage::before { content: ""; position: absolute; left: 50%; top: 50%; width: 70%; height: 80%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(224, 133, 71, 0.07), rgba(224, 133, 71, 0.03) 55%, rgba(224, 133, 71, 0) 100%); pointer-events: none; }
+.qbi.is-orbit .qbi-stage::before { content: ""; position: absolute; left: 50%; top: 50%; width: 70%; height: 80%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.3) 55%, rgba(255, 255, 255, 0) 100%); pointer-events: none; }
 .qbi.is-orbit .qbi-cards { --qbi-tilt: -12deg; display: block; position: absolute; inset: 0; transform: rotateZ(var(--qbi-tilt)); perspective: 1400px; }
 /* the rotated list box reaches past the stage corners: only the cards take the pointer, so the controls stay clickable */
 .qbi.is-orbit .qbi-cards { pointer-events: none; }
@@ -133,7 +133,7 @@
 .qbi.is-orbit .qbi-card { --qbi-d: 1; box-shadow: 0 calc(4px + 12px * var(--qbi-d)) calc(10px + 24px * var(--qbi-d)) rgba(12, 14, 14, calc(0.05 + 0.08 * var(--qbi-d))); }
 .qbi.is-orbit .qbi-pic { margin: 0; border-radius: 0; }
 .qbi.is-orbit .qbi-card.is-front { border-color: #5c5c59; }
-.qbi-card.is-front { background: radial-gradient(120% 90% at 50% 0%, rgba(224, 133, 71, 0.10), rgba(224, 133, 71, 0) 65%), var(--card); border-color: #cfc6ba; }
+.qbi-card.is-front { background: radial-gradient(120% 90% at 50% 0%, rgba(20, 20, 20, 0.05), rgba(20, 20, 20, 0) 65%), var(--card); border-color: #c8c8c8; }
 .qbi.is-orbit .qbi-card:has(.qbi-open:hover), .qbi.is-orbit .qbi-card:has(.qbi-open:focus-visible) { border-color: var(--ink); }
 .qbi.is-orbit .qbi-controls { z-index: 4; margin-top: 12px; }
 /* Wide ring: the changing word sits in the middle; the heading's static name is small above it */

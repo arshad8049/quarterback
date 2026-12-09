@@ -100,8 +100,9 @@ describe('tilted orbit, upright faces, depth', () => {
     const m = CSS.match(/\.qbi\.is-orbit \.qbi-card\s*\{[^}]*border-radius:\s*(\d+)px/);
     assert.ok(m && +m[1] >= 14 && +m[1] <= 16, m && m[1]);
   });
-  test('the highlight is warm (the site\'s own orange glow), not blue', () => {
-    assert.match(CSS, /\.qbi-card\.is-front[^{]*\{[^}]*radial-gradient\([^)]*rgba\(224, 133, 71/);
+  test('the front-card highlight is a neutral charcoal glow (owner 2026-12-09: white and charcoal), not orange or blue', () => {
+    assert.match(CSS, /\.qbi-card\.is-front[^{]*\{[^}]*radial-gradient\([^)]*rgba\(20, 20, 20/);
+    assert.doesNotMatch(CSS, /rgba\(224, 133, 71/);
   });
   test('the period stays about one turn in 58 seconds', () => {
     const m = JS.match(/TURN = (\d+)/);
