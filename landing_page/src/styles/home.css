@@ -29,7 +29,7 @@ body:has(> .qbh) { background: #f5f5f2; }
 body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans-serif; font-weight: 500; }
 .qbh code, .qbh pre { font-family: var(--mono); }
 .qbh :focus-visible { outline: 2px solid var(--orange-text); outline-offset: 3px; border-radius: 6px; }
-.qbh-hero :focus-visible, .qbh-sec-ink :focus-visible, .qbh-panel :focus-visible, .qbh .qbx-form-card :focus-visible { outline-color: var(--mint); }
+.qbh-hero :focus-visible, .qbh-sec-ink :focus-visible, .qbh-panel :focus-visible { outline-color: var(--mint); }
 .qbh #run, .qbh #result, .qbh #progress, .qbh #progress-history, .qbh #beta, .qbh .qbh-step { scroll-margin-top: calc(var(--header) + 24px); }
 
 /* ── Type ── */
@@ -251,13 +251,7 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh .qbx-compat li { border-bottom-color: var(--line); font-size: 16px; color: var(--text-2); }
 .qbh .qbx-compat li span { font: 500 14px var(--sans); color: var(--text); }
 .qbh .qbx-try a:not(.qbx-btn) { color: var(--orange-text); text-decoration-color: currentColor; }
-.qbh .qbx-form-card { background: var(--ink); border-color: var(--ink-line); border-radius: 14px; color: var(--on-ink); }
-.qbh .qbx-form-card a { color: var(--mint-text) !important; }
-.qbh .qbx-label { font: 500 15px var(--sans); color: var(--on-ink-2); }
-.qbh .qbx-input { height: 48px; background: #050606; border-color: #3a4240; font-family: var(--sans); }
-.qbh .qbx-btn-primary { height: 48px; border-radius: 10px; background: var(--on-ink); color: var(--ink); font: 500 15px var(--sans); transition: background-color 140ms ease, transform 140ms ease; }
-.qbh .qbx-btn-primary:hover { background: #ffffff; color: var(--ink); }
-.qbh .qbx-form-note { color: var(--on-ink-muted); }
+/* The form card, fields, button and its states: src/styles/signup.css (KAN-67; light card on this page) */
 
 /* ── Responsive ── */
 @media (max-width: 1080px) {
