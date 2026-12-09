@@ -44,9 +44,10 @@
   <link rel="preload" href="./src/fonts/font-25.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./src/fonts/font-21.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./src/fonts/inter/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./src/styles/fonts.css?v=ca8b478">
-  <link rel="stylesheet" href="./src/styles/main.css?v=ca8b478">
-  <link rel="stylesheet" href="./src/styles/footer.css?v=ca8b478">
+  <link rel="stylesheet" href="./src/styles/fonts.css?v=6ba2514">
+  <link rel="stylesheet" href="./src/styles/main.css?v=6ba2514">
+  <link rel="stylesheet" href="./src/styles/footer.css?v=6ba2514">
+  <link rel="stylesheet" href="./src/styles/signup.css?v=6ba2514">
 </head>
 <body>
 <a class="qb-skip" href="#main">Skip to content</a>
@@ -216,7 +217,7 @@
           <h1 class="qb-h1" style="font-size: 52px;">Check AI-written code against requirements you approve.</h1>
           <p class="qb-lead" style="font-size: 19px;">Quarterback runs Claude Code in an isolated workspace, runs your tests and the contract’s executable checks on the captured change, and hands back the evidence and a patch. You decide whether to apply it.</p>
           <div class="qb-status" role="note">
-            <strong>Where it stands, November 7, 2026.</strong> In supervised evaluation; not yet ready for self-service installation. Automatic contract drafting is not yet reliable, so evaluations start from a contract a person has written or reviewed. A benefit over Claude Code alone is not established.
+            <strong>Where it stands, December 8, 2026.</strong> Pre-release, in supervised evaluation; not yet ready for self-service installation. Automatic contract drafting is not yet reliable, so evaluations start from a contract a person has written or reviewed. A benefit over Claude Code alone is not established.
           </div>
           <div class="qb-hero-cta" style="display: flex; align-items: center; gap: 14px 24px; margin-top: 28px; flex-wrap: wrap;">
             <a href="#beta" class="qb-btn-primary" style="display: inline-flex; align-items: center; height: 50px; padding: 0 26px; background: #E08A4C; border-radius: 4px; font-size: 16px; font-weight: 600; color: #0D100F; text-decoration: none;">Request a supervised evaluation</a>
@@ -344,26 +345,29 @@
   <!-- ============================================================ -->
   <!-- SECTION: PROGRESS → edit: src/progress.html -->
   <!-- ============================================================ -->
-  <!-- PROGRESS UPDATE: dated; separates merged, in-review and planned work -->
+  <!-- PROGRESS UPDATE: dated 2026-12-08 (UTC merge dates, from src/data/evidence-manifest.json engineering_progress); separates merged and planned work.
+       #24 f5e5140 and #25 609ef88 merged 2026-11-08. "Merged" is not a packaged release and not private-beta qualification. -->
   <section id="progress" class="qb-sec" aria-labelledby="progress-h">
     <div class="qb-wrap">
-      <div class="qb-eyebrow">Progress update · November 7, 2026</div>
+      <div class="qb-eyebrow">Progress update · December 8, 2026</div>
       <h2 id="progress-h" class="qb-h2">What changed, what remains, what’s next.</h2>
       <p class="qb-body">“Merged” means merged into Quarterback’s main branch. It does not mean released or deployed: there is no packaged release, and merged changes reach an evaluator only when they install a main commit.</p>
       <div class="qb-cols qb-cols-progress">
         <div>
           <h3 class="qb-h3">Changed</h3>
-          <details class="qb-collapse" data-qb-collapse open><summary>Show the five changes</summary>
+          <details class="qb-collapse" data-qb-collapse open><summary>Show the ten changes</summary>
           <p class="qb-tag">Merged into main, not a packaged release</p>
           <ul class="qb-list">
+            <li><strong>Approval safeguards.</strong> A contract whose checks contradict a call example written in the request is rejected. These consistency checks only; automatic drafting is still not reliable. <a href="https://github.com/arshad8049/quarterback/pull/36" target="_blank" rel="noopener">#36</a> (<a href="https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10" target="_blank" rel="noopener">344218d</a>), <a href="https://github.com/arshad8049/quarterback/pull/37" target="_blank" rel="noopener">#37</a> (<a href="https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0" target="_blank" rel="noopener">86ddb82</a>), December 8.</li>
+            <li><strong>Failure diagnostics.</strong> Setup and infrastructure failures now record a category, exit code and signal instead of an empty reason. <a href="https://github.com/arshad8049/quarterback/pull/46" target="_blank" rel="noopener">#46</a> (<a href="https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2" target="_blank" rel="noopener">be2f07e</a>), December 8.</li>
+            <li><strong>Memory failure detection.</strong> When Docker does not flag an out-of-memory kill, Quarterback can classify it from memory evidence bound to that container. <a href="https://github.com/arshad8049/quarterback/pull/40" target="_blank" rel="noopener">#40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d" target="_blank" rel="noopener">824d41f</a>), November 28.</li>
+            <li><strong>Beta safety controls.</strong> Runs are blocked when Docker’s live-restore setting is on or unreadable, and a limited credential scan can hold a patch. Merged; beta qualification is still in progress. <a href="https://github.com/arshad8049/quarterback/pull/38" target="_blank" rel="noopener">#38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5" target="_blank" rel="noopener">3e31f2f</a>), November 28.</li>
+            <li><strong>Cleanup.</strong> A run is recorded as finished only after Docker confirms the run’s own managed containers are gone; if it cannot confirm, the record says so. <a href="https://github.com/arshad8049/quarterback/pull/35" target="_blank" rel="noopener">#35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c" target="_blank" rel="noopener">bb56ff6</a>), November 28.</li>
+            <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It had been run end to end once on macOS, which is not the validated profile. <a href="https://github.com/arshad8049/quarterback/pull/24" target="_blank" rel="noopener">#24</a> (<a href="https://github.com/arshad8049/quarterback/commit/f5e51409876bd5f119adae8adab6db902a0224cf" target="_blank" rel="noopener">f5e5140</a>), November 8.</li>
+            <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment. <a href="https://github.com/arshad8049/quarterback/pull/25" target="_blank" rel="noopener">#25</a> (<a href="https://github.com/arshad8049/quarterback/commit/609ef88ba0194553d4e7dd47326025f7d821a21f" target="_blank" rel="noopener">609ef88</a>), November 8.</li>
             <li><strong>Bounded draft recovery.</strong> When a drafted contract fails validation, or the model’s reply isn’t valid JSON, Quarterback makes one correction attempt and then stops with a clear message instead of retrying. <a href="https://github.com/arshad8049/quarterback/pull/19" target="_blank" rel="noopener">#19</a>, <a href="https://github.com/arshad8049/quarterback/pull/20" target="_blank" rel="noopener">#20</a>, <a href="https://github.com/arshad8049/quarterback/pull/21" target="_blank" rel="noopener">#21</a>, November 4.</li>
             <li><strong>Impossible-scope guard.</strong> A draft whose only allowed change is a protected file is rejected before any agent runs. <a href="https://github.com/arshad8049/quarterback/pull/23" target="_blank" rel="noopener">#23</a>, November 5.</li>
             <li><strong>Reproducible drafting evaluation.</strong> A harness that measures how often each local model produces a valid contract, with recorded model digests and settings. <a href="https://github.com/arshad8049/quarterback/pull/22" target="_blank" rel="noopener">#22</a>, November 5.</li>
-          </ul>
-          <p class="qb-tag">In review, not merged</p>
-          <ul class="qb-list">
-            <li><strong>Clearer installation documentation:</strong> a shorter README and one linear setup guide. It has been run end to end once on macOS, which is not the validated profile.</li>
-            <li><strong>Signup reliability:</strong> email configuration errors stop instead of retrying, and a saved signup is never reported as an error. Tested on a separate staging environment.</li>
           </ul>
           </details>
         </div>
@@ -371,7 +375,7 @@
           <h3 class="qb-h3">Remains</h3>
           <ul class="qb-list">
             <li><strong>Automatic drafting is unreliable.</strong> Most local drafts still fail validation (see <a href="#evidence">evidence</a>).</li>
-            <li><strong>Contradictions can get through.</strong> A draft can pass validation while contradicting the request, and validation doesn’t reliably catch that yet.</li>
+            <li><strong>Some contradictions can still get through.</strong> Quarterback now rejects checks that contradict a call example in the request, but other contradictions are not reliably caught.</li>
             <li><strong>The current version isn’t qualified for onboarding.</strong> The only passing fresh-machine walkthrough is from October 12, at an older commit.</li>
             <li><strong>Customer benefit is unproven.</strong> We have not shown that Quarterback reduces review time or raises accepted task completion.</li>
           </ul>
@@ -448,7 +452,10 @@
   <!-- ============================================================ -->
   <!-- SECTION: BETA-CTA → edit: src/beta-cta.html -->
   <!-- ============================================================ -->
-  <!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js) -->
+  <!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js).
+       KAN-67 signup: interactions.js sets the button's data-state (idle / pending / success / error); the spinner and
+       check are shown by src/styles/signup.css. Colours match each page's own surface (light card on the homepage,
+       dark card on /developers). -->
   <section id="beta" class="qbx-sec qbx-try" aria-labelledby="beta-h">
     <div class="qbx-wrap qbx-try-grid">
       <div class="qb-reveal">
@@ -469,7 +476,7 @@
           <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="qbx-input">
           <label for="stack" class="qbx-label">Which coding assistant do you use most?</label>
           <input id="stack" name="agent" type="text" placeholder="Claude Code" class="qbx-input">
-          <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block">Send me the setup guide</button>
+          <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block" data-state="idle"><span class="qbx-spin" aria-hidden="true"></span><svg class="qbx-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span data-label>Send me the setup guide</span></button>
           <p id="form-feedback" role="status" class="qbx-form-note">Quarterback runs on your machine. During a run, Claude Code sends your task and the code it reads to Anthropic under your account. <a href="./privacy.html">Data and privacy</a></p>
         </form>
         <p id="form-status" role="status" style="position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;"></p>
@@ -512,8 +519,8 @@
 
 </div>
 
-<script src="./src/scripts/interactions.js?v=ca8b478" defer></script>
-<script src="./src/scripts/collapse.js?v=ca8b478" defer></script>
-<script src="./src/scripts/top.js?v=ca8b478" defer></script>
+<script src="./src/scripts/interactions.js?v=6ba2514" defer></script>
+<script src="./src/scripts/collapse.js?v=6ba2514" defer></script>
+<script src="./src/scripts/top.js?v=6ba2514" defer></script>
 </body>
 </html>

@@ -1,23 +1,85 @@
-<!-- WHAT THE RESULT TELLS YOU. An earlier run (e01b3273), not the one in #open-run. Its evidence links come from the old "A real run" walkthrough (src/home-run.html, no longer built here). -->
+<!-- WHAT WE HAVE TESTED (KAN-67 10995, corrections 11002). Every number is copied from src/data/evidence-manifest.json
+     (manifest 2026-12-08.1); test/unit/kan67-results.test.js checks each one against it.
+     Pair: axios-5892-claude-only, axios-5892-claude-qb (1 of 1 tasks evaluated, one attempt per setup, run 44211149405).
+     Calibration: axios-5892-calibration-empty-rejected / -reference-accepted (the same patch repeated 3 times; grader checks, run 43750792626).
+     Not measured: six-task-expansion (halted), l1-12-item-evaluation (not started), the six planned_measurement entries.
+     History: the October 15 run e01b3273 (3fc08fd) is archived, not the headline. Its record: landing_page/evidence/2026-10-15-hero-run. -->
 <section id="result" class="qbh-sec qbh-sec-ink" aria-labelledby="result-h">
   <div class="qbh-wrap qbh-result">
     <header class="qbh-head qb-reveal">
-      <p class="qbh-eyebrow">Reading the result</p>
-      <h2 id="result-h" class="qbh-h2">What it tells you, and what it doesn’t.</h2>
-      <p class="qbh-sub">A different, earlier run: October 15, 2026, at Quarterback commit 3fc08fd. A pass covers the checks that ran, nothing more.</p>
+      <p class="qbh-eyebrow">Results so far</p>
+      <h2 id="result-h" class="qbh-h2">What we have tested.</h2>
+      <p class="qbh-sub"><strong>Observed:</strong> both setups solved one previously seen task; the independent grader accepted both patches.</p>
+      <p class="qbh-sub"><strong>Still unknown:</strong> whether Quarterback improves success, reduces review work or saves money on fresh tasks.</p>
       <p class="qbh-more"><a href="./developers#example">How checks and outcomes work</a></p>
-      <p class="qbh-sub">An earlier attempt that day stopped as <strong>blocked</strong> because another run held the lock, so nothing was checked.</p>
-      <p class="qbh-more"><a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Full record of that run</a></p>
+      <p class="qbh-more qbh-dim">History: <a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Earlier sample run, October 15, 2026</a></p>
     </header>
 
-    <div class="qbh-result-card qb-reveal">
-      <p class="qbh-result-head"><span class="qbh-verdict">Verified</span><span class="qbh-dim">Run e01b3273 · October 15, 2026</span></p>
-      <dl class="qbh-result-list">
-        <div><dt>Checked</dt><dd>The project’s tests and the two approved checks. Nothing else was tested.</dd></div>
-        <div><dt>Outcome</dt><dd>3 passed, 0 failed. A failure would name the check and what the code returned.</dd></div>
-        <div class="qbh-flag"><dt>Not checked</dt><dd>The 0 ms edge case had no check. Review anything without one yourself.</dd></div>
-        <div><dt>Patch</dt><dd><code>src/duration.js</code>, +2 −1, inside the allowed scope. Not applied.</dd></div>
-      </dl>
+    <div class="qbh-result-stack">
+      <div class="qbh-result-card qb-reveal" style="--d:0">
+        <h3 class="qbh-result-head"><span class="qbh-verdict">Both solved</span><span class="qbh-dim">One previously seen task · November 18, 2026</span></h3>
+        <dl class="qbh-result-list">
+          <div><dt>Claude Code alone</dt><dd><span class="qbh-marks" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="3" fill="#6eb696"/><path d="M4.5 8.2l2.2 2.2 4.8-4.8" fill="none" stroke="#0c0e0e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>1 of 1 tasks evaluated</strong> solved, one attempt.</dd></div>
+          <div><dt>Claude Code with Quarterback</dt><dd><span class="qbh-marks" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="3" fill="#6eb696"/><path d="M4.5 8.2l2.2 2.2 4.8-4.8" fill="none" stroke="#0c0e0e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>1 of 1 tasks evaluated</strong> solved, one attempt.</dd></div>
+          <div class="qbh-flag"><dt>Limits</dt><dd>One previously seen task, one attempt each. Automatic checklist drafting was skipped; the checklist was model-written and AI-reviewed, not written by a person. Preparation time and cost not measured. Both setups solved it, so no advantage is shown.</dd></div>
+        </dl>
+        <details class="qbh-more-info qbh-result-more">
+          <summary>Task, outcome and evidence</summary>
+          <dl class="qbh-result-list">
+            <div><dt>Task</dt><dd>axios-5892, an open-source JavaScript task we had already worked on.</dd></div>
+            <div><dt>Outcome</dt><dd>The independent grader accepted the patch from each setup. November 18, 2026.</dd></div>
+            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run record on GitHub</a></dd></div>
+          </dl>
+        </details>
+      </div>
+
+      <div class="qbh-result-card qbh-calib qb-reveal" style="--d:1">
+        <h3 class="qbh-result-head"><span class="qbh-dim">Grader checks on the same task · November 15, 2026</span></h3>
+        <dl class="qbh-result-list">
+          <div><dt>Empty patch</dt><dd><span class="qbh-marks" aria-hidden="true"><svg viewBox="0 0 52 16"><g fill="none" stroke="#c4cac7" stroke-width="1.5" stroke-linecap="round"><rect x="1" y="1" width="14" height="14" rx="3"/><rect x="19" y="1" width="14" height="14" rx="3"/><rect x="37" y="1" width="14" height="14" rx="3"/><path d="M5.5 5.5l5 5m0-5l-5 5M23.5 5.5l5 5m0-5l-5 5M41.5 5.5l5 5m0-5l-5 5"/></g></svg></span><strong>3 of 3 rejected</strong>. The same empty patch, submitted 3 times.</dd></div>
+          <div><dt>Reference patch</dt><dd><span class="qbh-marks" aria-hidden="true"><svg viewBox="0 0 52 16"><g fill="#6eb696"><rect x="1" y="1" width="14" height="14" rx="3"/><rect x="19" y="1" width="14" height="14" rx="3"/><rect x="37" y="1" width="14" height="14" rx="3"/></g><path d="M4.5 8.2l2.2 2.2 4.8-4.8M22.5 8.2l2.2 2.2 4.8-4.8M40.5 8.2l2.2 2.2 4.8-4.8" fill="none" stroke="#0c0e0e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>3 of 3 accepted</strong>. The same reference patch, submitted 3 times.</dd></div>
+          <div class="qbh-flag"><dt>Limits</dt><dd>These are grader checks, not agent tasks or customer results. No model ran. <a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626">Calibration run on GitHub</a></dd></div>
+        </dl>
+      </div>
+
+      <div class="qbh-result-card qb-reveal" style="--d:2">
+        <h3 class="qbh-result-head"><span class="qbh-dim">Not measured yet</span></h3>
+        <dl class="qbh-result-list">
+          <div><dt>Six fresh tasks</dt><dd>Paused, not run. The comparison stopped before any task ran, so there are no results.</dd></div>
+          <div><dt>Drafting check</dt><dd>Not started. A planned 12-item check of the local drafting model; nothing ran, so there are no results. This is not a failure.</dd></div>
+        </dl>
+        <table class="qbh-result-table">
+          <caption>Planned measurements</caption>
+          <thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Fresh tasks independently graded solved</th><td>not measured</td></tr>
+            <tr><th scope="row">False approvals (Quarterback passed, independent grader rejected)</th><td>not measured</td></tr>
+            <tr><th scope="row">Human interventions during a run</th><td>not measured</td></tr>
+            <tr><th scope="row">Active review time</th><td>not measured</td></tr>
+            <tr><th scope="row">Total time, including checklist preparation</th><td>not measured</td></tr>
+            <tr><th scope="row">Recorded usage and cost</th><td>not measured</td></tr>
+          </tbody>
+        </table>
+        <p class="qbh-result-note">Nothing has been recorded yet. We will not convert subscription usage into dollar savings without comparable cost records.</p>
+      </div>
+
+      <details class="qbh-more-info qbh-result-more qbh-result-alt qb-reveal" style="--d:3">
+        <summary>All results as a table</summary>
+        <div class="qbh-table-scroll">
+          <table class="qbh-result-table">
+            <caption>What we have tested, as text</caption>
+            <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Claude Code alone</th><td>1 of 1 tasks evaluated solved</td><td>One previously seen task, one attempt. November 18, 2026.</td></tr>
+              <tr><th scope="row">Claude Code with Quarterback</th><td>1 of 1 tasks evaluated solved</td><td>Same task, same grader, one attempt. No advantage shown.</td></tr>
+              <tr><th scope="row">Grader check: empty patch</th><td>3 of 3 rejected</td><td>The same empty patch 3 times. Not an agent task. November 15, 2026.</td></tr>
+              <tr><th scope="row">Grader check: reference patch</th><td>3 of 3 accepted</td><td>The same reference patch 3 times. Not an agent task. November 15, 2026.</td></tr>
+              <tr><th scope="row">Six fresh tasks</th><td>not measured</td><td>Paused, not run.</td></tr>
+              <tr><th scope="row">Drafting check</th><td>not measured</td><td>Not started.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   </div>
 </section>
