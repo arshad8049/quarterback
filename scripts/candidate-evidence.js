@@ -16,7 +16,10 @@
  *                                                  digest of every tracked file, git archive sha256, lockfile sha256;
  *                                                  exit 1 on a mismatch or a dirty tree (after writing out.json)
  *   workflow <qual-root> <out.json>                the workflow commit this job judged with (recorded separately)
- *   host <rawdir> <out.json> [--require]           C2 decision from scripts/candidate-host-facts.sh output (fail closed)
+ *   host <rawdir> <out.json> [--require] [--initial <host-before.json>]
+ *                                                  C2 decision from scripts/candidate-host-facts.sh output (fail closed);
+ *                                                  --initial (the end-of-job re-check): the probe is "not rerun" and the
+ *                                                  initial probe's verdict and evidence are kept (missing: fail)
  *   cleanup <rawdir> <out.json>                    QB run resources, the exact OOM probe, test auth volumes (unresolved
  *                                                  if a listing is missing)
  *   tree <root> <out.json> [--allow <allow.json>] [--require]
@@ -141,9 +144,68 @@ function parseOsRelease(text) {
   return { id: kv.ID || null, version_id: kv.VERSION_ID || null, pretty_name: kv.PRETTY_NAME || null };
 }
 
-/** C2: every check must hold; a missing fact fails its check. */
-function hostDecision(f) {
+// ── KAN-44 senior ruling, decision A: the OOM probe ─────────────────────────────────────────────────────────────
+
+// The KAN-96 rule product code uses for "is this OOM evidenced" (states.js oomEvidenced): Docker's own flag, or
+// positive oom_kill evidence from the probe container's own memory cgroup (armed observer, that container's cgroup,
+// baseline 0 before the workload, a larger value later). Loaded from the workflow's own checkout (qual/lib).
+const { oomEvidenced } = require('../lib/sandbox/states');
+
+const short = (id) => (typeof id === 'string' ? id.slice(0, 12) : String(id));
+
+/**
+ * The oom_evidence verdict over one probe record (factsFromRaw `oom_probe`). Pass on Docker's OOMKilled flag, or on
+ * cgroup evidence tied to the probe: the stage record is for the probe's name, the container id is Docker's for that
+ * name, and oomEvidenced accepts the observer's record for that id. Exit 137 alone, another container's or the
+ * host's counters, a counter that was not 0 before the workload, or one that did not grow, never pass.
+ * @returns {{ ok: boolean, value: string, evidence: object }}
+ */
+function oomProbeDecision(p) {
+  if (!p || typeof p !== 'object') return { ok: false, value: 'no probe', evidence: { basis: null } };
+  const cg = p.cgroup && typeof p.cgroup === 'object' ? p.cgroup : null;
+  const flag = p.oom_killed === true;
+  const sameProbe = !!p.name && p.stage_name === p.name;
+  const cgroupOk = !!cg && sameProbe && oomEvidenced({ oom_killed: false, oom_signal: p.oom_signal, oom_evidence: cg }, p.container_id);
+  const b = cg ? cg.baseline : null;
+  const l = cg ? cg.last : null;
+  const counted = Number.isSafeInteger(b) && Number.isSafeInteger(l);
+  const evidence = {
+    basis: flag ? 'docker_flag' : cgroupOk ? 'cgroup' : null,
+    oom_killed: flag, exit_code: p.exit_code === undefined ? null : p.exit_code, status: p.status || null,
+    name: p.name || null, container_id: p.container_id || null, oom_signal: p.oom_signal || null,
+    observer: cg ? cg.observer || null : null, observed_container: cg ? cg.container || null : null,
+    cgroup_path: cg ? cg.cgroup_path || null : null, baseline: counted ? b : null, post: counted ? l : null,
+    increase: counted ? l - b : null, final: cg ? cg.final === true : null, why: cg ? cg.why || null : null,
+  };
+  let value = `OOMKilled=${p.oom_killed} exit=${p.exit_code}`;
+  if (cg && counted) value += `; cgroup oom_kill ${b}→${l} (+${l - b}) in ${evidence.cgroup_path} for container ${short(evidence.observed_container)} (probe ${short(p.container_id)})`;
+  else if (cg) value += `; cgroup evidence unavailable${evidence.why ? ` (${evidence.why})` : ''}`;
+  if (!flag && !cgroupOk && cg && counted) value += ': not positive evidence for this probe container';
+  return { ok: flag || cgroupOk, value, evidence };
+}
+
+/**
+ * The end-of-job re-check does not rerun the probe: "not rerun", with the INITIAL probe's verdict and evidence
+ * (recomputed from host-before.json's facts, and its recorded check must agree). A missing initial probe fails.
+ */
+function oomRecheck(initial) {
+  const rec = initial && Array.isArray(initial.checks) ? initial.checks.find((c) => c && c.id === 'oom_evidence') : null;
+  const ip = initial && initial.facts ? initial.facts.oom_probe : null;
+  if (!rec || !ip) return { ok: false, value: 'not rerun; the required initial probe is missing', evidence: { rerun: false, initial: null } };
+  const d = oomProbeDecision(ip);
+  const ok = d.ok && rec.ok === true;
+  return { ok, value: `not rerun; initial probe ${ok ? 'passed' : 'FAILED'}: ${d.value}`,
+    evidence: { rerun: false, initial: { ok, recorded_ok: rec.ok === true, value: d.value, evidence: d.evidence } } };
+}
+
+/**
+ * C2: every check must hold; a missing fact fails its check.
+ * `opts.initial` (present only for the end-of-job re-check): the parsed host-before.json, or null when it is missing;
+ * a re-check without its own probe then reports the initial probe's verdict as "not rerun".
+ */
+function hostDecision(f, opts = {}) {
   f = f || {};
+  const oom = !f.oom_probe && opts && Object.prototype.hasOwnProperty.call(opts, 'initial') ? oomRecheck(opts.initial) : oomProbeDecision(f.oom_probe);
   const major = /^v(\d+)\./.exec(f.node_version || '');
   const a = f.admission;
   const ram = ramReading(f.physical_ram_bytes);
@@ -153,7 +215,7 @@ function hostDecision(f) {
     ['docker_engine', !!f.docker_server_version && !!f.docker_operating_system && !/docker desktop/i.test(f.docker_operating_system),
       `${f.docker_server_version} on ${f.docker_operating_system}`, 'Docker Engine (not Docker Desktop)'],
     ['cgroup_v2', f.cgroup_fs === 'cgroup2fs' && String(f.docker_cgroup_version) === '2', `${f.cgroup_fs}; docker cgroup ${f.docker_cgroup_version}`, 'cgroup2fs; docker cgroup 2'],
-    ['oom_evidence', !!f.oom_probe && f.oom_probe.oom_killed === true, f.oom_probe ? `OOMKilled=${f.oom_probe.oom_killed} exit=${f.oom_probe.exit_code}` : 'no probe', 'a memory-limited container is OOM-killed and Docker reports it'],
+    ['oom_evidence', oom.ok, oom.value, 'a memory-limited probe container is OOM-killed: Docker reports OOMKilled, or the probe container\'s own cgroup counts an oom_kill during its lifetime (KAN-96); exit 137 alone is not enough', oom.evidence],
     ['live_restore_off', f.live_restore === 'false' && f.qb_live_restore === 'disabled', `docker ${JSON.stringify(f.live_restore)}; qb ${f.qb_live_restore}`, 'docker false; qb disabled'],
     ['node', !!major && TESTED_NODE_MAJORS.includes(Number(major[1])), f.node_version, `Node ${TESTED_NODE_MAJORS.join('/')}`],
     ['git', !!f.git_version && /^git version /.test(f.git_version), f.git_version, 'git'],
@@ -165,7 +227,7 @@ function hostDecision(f) {
       'QB admission memoryCheck ok with a MemAvailable reading (the candidate\'s own gate, unchanged)'],
     ['no_model_credentials', Array.isArray(f.model_credentials_present) && f.model_credentials_present.length === 0,
       f.model_credentials_present, 'none of ' + MODEL_CREDENTIALS.join(', ')],
-  ].map(([id, ok, value, expected]) => ({ id, ok: !!ok, value: value === undefined ? null : value, expected }));
+  ].map(([id, ok, value, expected, evidence]) => ({ id, ok: !!ok, value: value === undefined ? null : value, expected, ...(evidence ? { evidence } : {}) }));
   return { ok: checks.every((c) => c.ok), checks };
 }
 
@@ -831,6 +893,23 @@ function renderMarkdown(r) {
 
 const tryJson = (s) => { try { return JSON.parse(s); } catch { return null; } };
 
+/** Decision A: Docker's State of the probe, plus the producer's stage record (scripts/candidate-oom-probe.js). */
+function probeFacts(state, stage, name) {
+  if (!state && !stage) return null;
+  const st = state || {};
+  const p = { oom_killed: st.OOMKilled === true, exit_code: st.ExitCode === undefined ? null : st.ExitCode, status: st.Status || null, name: name || null };
+  if (!state && stage) { p.oom_killed = stage.oom_killed === true; p.exit_code = stage.exit_code === undefined ? null : stage.exit_code; }
+  if (stage && typeof stage === 'object') {
+    const e = stage.oom_evidence && typeof stage.oom_evidence === 'object' ? stage.oom_evidence : null;
+    Object.assign(p, {
+      stage_name: stage.name || null, container_id: stage.container_id || null, oom_signal: stage.oom_signal || null,
+      cgroup: e ? { observer: e.observer || null, gate: e.gate || null, container: e.container || null, cgroup_path: e.cgroup_path || null,
+        baseline: e.baseline ?? null, last: e.last ?? null, final: e.final === true, why: e.why || null } : null,
+    });
+  }
+  return p;
+}
+
 /** raw: { filename: content } as written by candidate-host-facts.sh. */
 function factsFromRaw(raw) {
   raw = raw || {};
@@ -858,7 +937,7 @@ function factsFromRaw(raw) {
     live_restore: r('docker-live-restore.txt'), qb_live_restore: r('qb-live-restore.txt'),
     node_version: r('node-version.txt'), npm_version: r('npm-version.txt'), git_version: r('git-version.txt'),
     docker_version: tryJson(r('docker-version.json')),
-    admission: adm, oom_probe: state ? { oom_killed: state.OOMKilled === true, exit_code: state.ExitCode, status: state.Status } : null,
+    admission: adm, oom_probe: probeFacts(state, tryJson(r('oom-probe-stage.json')), r('oom-probe-name.txt')),
     oom_probe_name: r('oom-probe-name.txt'),
     model_credentials_present: raw['model-credentials.txt'] == null ? null : r('model-credentials.txt').split('\n').filter(Boolean),
   };
@@ -929,9 +1008,11 @@ function readDir(dir) {
   return raw;
 }
 
-function cmdHost(rawdir, out, require) {
+function cmdHost(rawdir, out, require, initialFile) {
   const { facts, security } = factsFromRaw(readDir(rawdir));
-  const d = hostDecision(facts);
+  const opts = {};
+  if (initialFile !== undefined) { try { opts.initial = JSON.parse(fs.readFileSync(initialFile, 'utf8')); } catch { opts.initial = null; } }
+  const d = hostDecision(facts, opts);
   fs.writeFileSync(out, JSON.stringify({ ok: d.ok, checks: d.checks, facts, security }, null, 2));
   for (const c of d.checks) console.log(`host ${c.ok ? 'ok  ' : 'FAIL'} ${c.id}: ${JSON.stringify(c.value)} (expected ${c.expected})`);
   const missing = [...SECURITY_SCHEMA.required, ...SECURITY_SCHEMA.optional].filter((k) => !security.readings[k] || security.readings[k].status === 'error');
@@ -1078,7 +1159,7 @@ function main(argv) {
     case 'check-sha': { const r = checkSha(a[0]); if (!r.ok) { console.error(r.reason); process.exit(1); } console.log('ok'); return; }
     case 'checkout': { const files = flag('--files'), list = flag('--list'); return cmdCheckout(a[0], a[1], a[2], { files, list }); }
     case 'workflow': return cmdWorkflow(a[0], a[1]);
-    case 'host': return cmdHost(a[0], a[1], a.includes('--require'));
+    case 'host': { const init = a.includes('--initial') ? (flag('--initial') || '') : undefined; return cmdHost(a[0], a[1], a.includes('--require'), init); }
     case 'cleanup': {
       const r = cleanupFromRaw(readDir(a[0]));
       fs.writeFileSync(a[1], JSON.stringify(r, null, 2));
@@ -1155,7 +1236,7 @@ function main(argv) {
 }
 
 module.exports = {
-  checkSha, parseTap, parseMeminfo, parseLsmem, ramReading, parseOsRelease, hostDecision, SECURITY_SCHEMA, parseSecurityTsv,
+  checkSha, parseTap, parseMeminfo, parseLsmem, ramReading, parseOsRelease, hostDecision, oomProbeDecision, oomRecheck, SECURITY_SCHEMA, parseSecurityTsv,
   securityUnchanged, snapshotDigest, parseOfflineManifest, parseOfflineProbe, redact, auditSummary, auditDecision, validateDispositions,
   cleanupState, cleanupFromRaw, stepResult, validateSkipAllowlist, skipPolicy, summarizeEvents, regressionCoverage, contextsFor,
   dockerfileBase, imageIdentity, parsePorcelainZ, treeState, benchPre, benchPost, actionPins, assembleReport, renderMarkdown,

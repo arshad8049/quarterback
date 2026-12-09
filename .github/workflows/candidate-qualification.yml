@@ -112,7 +112,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" || rc=1
@@ -179,7 +179,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" || rc=1
@@ -259,7 +259,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" || rc=1
@@ -357,7 +357,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" || rc=1
@@ -449,7 +449,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" --allow qual/scripts/candidate-allowlists/bench-drafts.v1.json || rc=1
@@ -511,7 +511,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" || rc=1
@@ -572,7 +572,7 @@ jobs:
         run: |
           set +e; rc=0
           bash qual/scripts/candidate-host-facts.sh facts "$EV/raw-after" cand || rc=1
-          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" || rc=1
+          node qual/scripts/candidate-evidence.js host "$EV/raw-after" "$EV/host-after.json" --initial "$EV/host-before.json" || rc=1
           bash qual/scripts/candidate-host-facts.sh cleanup "$EV/raw-cleanup" "$EV/raw-before/oom-probe-name.txt" || rc=1
           node qual/scripts/candidate-evidence.js cleanup "$EV/raw-cleanup" "$EV/cleanup.json" || rc=1
           node qual/scripts/candidate-evidence.js tree cand "$EV/tree-final.json" || rc=1

@@ -14,6 +14,7 @@
  *                         SIGKILL / exits 137 silently and the container is gone, so inspect fails) | no-start-silent
  *                         (the container exits 1 before the start gate, no stderr)
  *   FAKE_LEAK_HOME        create-leaky: the home directory written into its stderr
+ *   FAKE_DOCKER_IMAGE     the image named in the create arguments (default fake/image:1)
  */
 'use strict';
 const fs = require('fs');
@@ -22,7 +23,7 @@ const crypto = require('crypto');
 
 const DIR = process.env.FAKE_DOCKER_DIR;
 const SCEN = process.env.FAKE_DOCKER_SCENARIO || 'healthy';
-const IMAGE = 'fake/image:1';
+const IMAGE = process.env.FAKE_DOCKER_IMAGE || 'fake/image:1';   // the image the stage args name (KAN-44 A probe: busybox)
 const PID = 4242;
 const argv = process.argv.slice(2);
 fs.appendFileSync(path.join(DIR, 'calls.jsonl'), `${JSON.stringify(argv)}\n`);

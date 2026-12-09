@@ -10,8 +10,10 @@
 #           not exist on this kernel, or "error <why>" when it exists but cannot be read), the NAMES of any model credential
 #           variables present (never values), images present.
 #           --oom-probe: one throwaway container (label qb.qualification=oom-probe, --network none, 64 MiB, no swap)
-#           that exhausts its memory; Docker must report OOMKilled. Its exact name is written to oom-probe-name.txt and
-#           the container is removed by that name; cleanup later checks that name is gone.
+#           that exhausts its memory, run by scripts/candidate-oom-probe.js through the KAN-96 producer. Evidence:
+#           Docker reports OOMKilled, or the container's own cgroup counts an oom_kill during its lifetime (KAN-44
+#           decision A; exit 137 alone is not enough). Its exact name is written to oom-probe-name.txt and the
+#           container is removed by that name; cleanup later checks that name is gone.
 #   cleanup <outdir> [<probe-name-file>...]           docker ps -a / volume ls / network ls as JSON lines (read only),
 #           plus probe-names.txt (the OOM probe names to check, from the facts run)
 #
@@ -85,11 +87,14 @@ done
 if [ "$oom" = --oom-probe ]; then
   name="qb-qual-oom-probe-${GITHUB_RUN_ID:-local}-${GITHUB_JOB:-job}-$$"
   echo "$name" > "$out/oom-probe-name.txt"
-  timeout 180 docker run --name "$name" --label qb.qualification=oom-probe --network none --memory 64m --memory-swap 64m busybox:1.36.1 \
-    sh -c 'echo "memory.max=$(cat /sys/fs/cgroup/memory.max)"; echo "cgroup=$(cat /proc/self/cgroup)"; x=a; while :; do x="$x$x"; done' \
-    > "$out/oom-probe.log" 2>&1
+  # The probe image must be present: the KAN-96 producer reads its configuration before it gates the container.
+  timeout 180 docker pull -q busybox:1.36.1 > /dev/null 2>> "$err" || echo "candidate-host-facts: docker pull busybox:1.36.1 failed" >> "$err"
+  # Decision A: the probe runs through the KAN-96 producer (trusted start gate + an observer of this container's own
+  # memory cgroup), from the workflow's own checkout. It writes oom-probe.json (Docker's State) and
+  # oom-probe-stage.json (container id from Docker + the cgroup evidence); a missing file fails closed in the parser.
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  timeout 240 node "$script_dir/candidate-oom-probe.js" "$out" "$name" > "$out/oom-probe.log" 2>&1
   echo "exit=$?" >> "$out/oom-probe.log"
-  timeout 60 docker inspect --format '{{json .State}}' "$name" > "$out/oom-probe.json" 2>> "$err" || { echo "candidate-host-facts: docker inspect $name failed" >> "$err"; mv -f "$out/oom-probe.json" "$out/oom-probe.json.failed"; }
   timeout 60 docker rm -f "$name" > /dev/null 2>> "$err" || echo "candidate-host-facts: docker rm $name failed (cleanup will report it)" >> "$err"
 fi
 exit 0

@@ -143,6 +143,7 @@ describe('decision A: through the producer (scripts/candidate-oom-probe.js → l
     process.env.FAKE_DOCKER_DIR = dir;
     process.env.FAKE_CGROUP_ROOT = path.join(dir, 'cg');
     process.env.FAKE_PROC_ROOT = path.join(dir, 'proc');
+    process.env.FAKE_DOCKER_IMAGE = P.IMAGE;
   });
   const roots = () => ({ force: true, cgroupRoot: path.join(dir, 'cg'), procRoot: path.join(dir, 'proc') });
   const run = async (scenario, name) => {
