@@ -18,7 +18,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const argv = process.argv.slice(2);
 const args = {};
@@ -32,7 +32,7 @@ if (!args.lh || !args.out || (!args.root && !args.url) || !CHROME) {
   console.error('usage: CHROME_PATH=<chrome> node scripts/kan120-lighthouse.mjs --lh <path to lighthouse package> (--root landing_page | --url https://host) --out <dir> [--pages /,/developers] [--runs 3]');
   process.exit(2);
 }
-const redact = (s) => String(s).replace(/\/(Users|home)\/[^/\s"']+/g, '~').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>');
+const redact = (s) => String(s).replace(/(^|[\s"'(=:]|file:\/\/)\/(Users|home)\/[^/\s"']+/g, '$1~').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>');
 const LH = path.resolve(args.lh);
 const LH_CLI = path.join(LH, JSON.parse(fs.readFileSync(path.join(LH, 'package.json'), 'utf8')).bin.lighthouse);
 const LH_VERSION = JSON.parse(fs.readFileSync(path.join(LH, 'package.json'), 'utf8')).version;
@@ -62,11 +62,17 @@ function serve(rootDir) {
 const median = (xs) => { const v = xs.filter((x) => typeof x === 'number').sort((a, b) => a - b); if (!v.length) return null; const m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 const git = (a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
-function runOnce(url, file) {
+// async spawn: the static server lives in this process, so the event loop must stay free
+async function runOnce(url, file) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kan120-lh-'));
   try {
-    const r = spawnSync(process.execPath, [LH_CLI, url, '--output=json', `--output-path=${file}`, `--only-categories=${CATEGORIES.join(',')}`, '--quiet',
-      `--chrome-flags=--headless=new --no-first-run --no-default-browser-check --user-data-dir=${profile}`], { env: { ...process.env, CHROME_PATH: CHROME }, encoding: 'utf8', timeout: 240000 });
+    const r = await new Promise((resolve) => {
+      const ch = spawn(process.execPath, [LH_CLI, url, '--output=json', `--output-path=${file}`, `--only-categories=${CATEGORIES.join(',')}`, '--quiet',
+        `--chrome-flags=--headless=new --no-first-run --no-default-browser-check --user-data-dir=${profile}`], { env: { ...process.env, CHROME_PATH: CHROME } });
+      let stderr = ''; ch.stderr.on('data', (d) => { stderr += d; });
+      const timer = setTimeout(() => ch.kill('SIGTERM'), 240000);
+      ch.on('close', (status) => { clearTimeout(timer); resolve({ status, stderr }); });
+    });
     if (r.status !== 0) throw new Error(`lighthouse exited ${r.status}: ${redact((r.stderr || '').slice(-800))}`);
   } finally { fs.rmSync(profile, { recursive: true, force: true }); }
   const lhr = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -101,7 +107,7 @@ async function main() {
       for (let i = 1; i <= RUNS; i++) {
         const file = path.join(OUT, slug, `run-${i}.json`);
         process.stderr.write(`  ${p} run ${i}/${RUNS}\n`);
-        runs.push(runOnce(base + p, file));
+        runs.push(await runOnce(base + p, file));
       }
       const med = {
         scores: Object.fromEntries(CATEGORIES.map((c) => [c, median(runs.map((r) => r.scores[c]))])),

@@ -57,7 +57,7 @@ const OUT = path.resolve(args.out);
 const ENGINES = String(args.engines || 'chromium,webkit').split(',');
 const PAGES = String(args.pages || '/,/developers').split(',');
 const DIFF_TOL = parseFloat(args['diff-tolerance'] || '0.05');
-const redact = (s) => String(s).replace(/\/(Users|home)\/[^/\s"']+/g, '~').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>');
+const redact = (s) => String(s).replace(/(^|[\s"'(=:]|file:\/\/)\/(Users|home)\/[^/\s"']+/g, '$1~').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>');
 
 /* ───────────── cases ───────────── */
 const VIEWPORTS = [
