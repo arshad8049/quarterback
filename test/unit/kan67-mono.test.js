@@ -75,7 +75,7 @@ const stripComments = (src, ext) => {
 function colourLiterals(src, ext) {
   const s = stripComments(src, ext), out = [];
   const lineOf = (i) => s.slice(0, i).split('\n').length;
-  for (const m of s.matchAll(/(?<![\w&/-])#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi)) {
+  for (const m of s.matchAll(/(?<![\w&/(-])#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi)) {
     // "PR #100" style references in prose are not colours
     if (/(?:PR|issue|pull)\s*$/i.test(s.slice(Math.max(0, m.index - 8), m.index))) continue;
     out.push({ line: lineOf(m.index), lit: m[0], rgb: hexRgb(m[1]) });
@@ -108,13 +108,9 @@ const ALLOW = [
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
-  { file: 'src/home-inspect.html', why: 'orbit section: branch kan67-orbit2 is redoing it in neutral glass' },
-  { file: 'src/scripts/evidence.js', why: 'orbit section script: owned by branch kan67-orbit2' },
-  { file: 'src/styles/evidence.css', why: 'orbit section stylesheet (home-inspect): owned by branch kan67-orbit2; its coloured rules are handed over' },
-  { dir: 'media/orbit/', why: 'orbit illustrations: owned by branch kan67-orbit2' },
 ];
 // In the built homepage the strip and the orbit section are cut out by their SECTION markers before the scan
-const BUILT_CUT = ['home-logos', 'home-inspect'];
+const BUILT_CUT = ['home-logos']; // the orbit section is neutral now (glass objects, owner 2026-12-09)
 const cutSections = (html) => BUILT_CUT.reduce((h, s) => {
   const re = new RegExp(`(<!-- SECTION: ${s.toUpperCase()} → edit: src/${s}\\.html -->)[\\s\\S]*?(?=\\n\\s*<!-- =+ -->\\n\\s*<!-- SECTION: )`);
   return h.replace(re, (m) => m.replace(/[^\n]/g, ' '));
@@ -178,12 +174,13 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     assert.match(js, /const MINT = \[226, 250, 236\], SKY = \[70, 170, 255\], BLUE = \[64, 72, 255\], VIOLET = \[72, 18, 230\], DEEP = \[40, 12, 150\];/);
   });
 
-  test('the built homepage cuts exactly the strip and the orbit section, nothing else', () => {
+  test('the built homepage cuts exactly the strip, nothing else (the orbit is scanned too)', () => {
     const html = read('index.html');
     for (const s of BUILT_CUT) assert.match(html, new RegExp(`<!-- SECTION: ${s.toUpperCase()} → edit: src/${s}\\.html -->`));
     const cut = cutSections(html);
-    for (const s of ['HOME-HERO', 'HOME-BLUEPRINT', 'HOME-RESULT', 'HOME-PROGRESS', 'BETA-CTA', 'FOOTER']) assert.match(cut, new RegExp(`SECTION: ${s} `));
-    assert.doesNotMatch(cut, /qbh-logo-list|qbi-stage/);
+    for (const s of ['HOME-HERO', 'HOME-BLUEPRINT', 'HOME-INSPECT', 'HOME-RESULT', 'HOME-PROGRESS', 'BETA-CTA', 'FOOTER']) assert.match(cut, new RegExp(`SECTION: ${s} `));
+    assert.doesNotMatch(cut, /qbh-logo-list/);
+    assert.match(cut, /qbi-stage/);
   });
 });
 
@@ -221,7 +218,7 @@ describe('tokens: charcoal, near-black surfaces, neutral greys, white, a neutral
     assert.match(b, /themeColor: '#0B0B0B'/i);
     assert.match(b, /shell: `style="width: 100%; background: #0B0B0B; color: #F5F5F5;/i);
   });
-  test('no mint or orange token is read outside the orbit section (evidence.css)', () => {
+  test('no mint or orange token is read anywhere (the orbit included)', () => {
     const files = SCANNED.filter((f) => /\.(css|html|js)$/.test(f) && exists(f) && !allowed(f, '') && !['index.html', 'developers.html'].includes(f));
     const hits = files.flatMap((f) => [...stripComments(read(f), path.extname(f)).matchAll(/var\(--(orange|orange-text|mint|mint-text|mint-deep|qbx-mint|qbx-orange)\)/g)].map((m) => `${f}: ${m[0]}`));
     assert.deepEqual(hits, []);
