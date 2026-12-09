@@ -9,7 +9,8 @@
     "halted": "Work stopped before it produced results; there are no values.",
     "not_started": "Planned and approved in principle, but nothing ran; there are no values.",
     "planned_measurement": "A measurement we intend to take; nothing is recorded yet.",
-    "engineering_test": "Automated tests of the software at one exact commit; not product accuracy."
+    "engineering_test": "Automated tests of the software at one exact commit; not product accuracy.",
+    "diagnostic": "A deliberate reproduction of one failure mode in a lab setup; not a customer failure rate."
   },
   "display_rules": [
     "A null value is shown as 'not measured', never as 0 and never as an empty bar.",
@@ -48,7 +49,8 @@
       "unit": "tasks independently graded solved",
       "kind": "count",
       "denominator": 1,
-      "denominator_unit": "attempts",
+      "denominator_unit": "tasks evaluated",
+      "attempts_per_arm": 1,
       "date": "2026-11-18",
       "sha": "20f176437ddc6d363fe588b060b0dd5ad6deb561",
       "sha_meaning": "Workflow commit of the paired run (branch kan117-axios-mocha).",
@@ -68,7 +70,8 @@
       "unit": "tasks independently graded solved",
       "kind": "count",
       "denominator": 1,
-      "denominator_unit": "attempts",
+      "denominator_unit": "tasks evaluated",
+      "attempts_per_arm": 1,
       "date": "2026-11-18",
       "sha": "20f176437ddc6d363fe588b060b0dd5ad6deb561",
       "sha_meaning": "Workflow commit of the paired run (branch kan117-axios-mocha).",
@@ -218,6 +221,24 @@
       "limitation": "Engineering tests of the software at that exact commit only. They are not product accuracy, not a count for the current main, and not private-beta readiness. Skipped tests did not run."
     },
     {
+      "id": "oom-diagnostic-unreported",
+      "label": "Memory-failure diagnostic: memory-killed processes Docker had not reported within the five seconds observed",
+      "value": 4,
+      "value_text": "4 of 50 iterations",
+      "unit": "iterations in which Docker had not reported the memory kill within the five seconds observed",
+      "kind": "count",
+      "denominator": 50,
+      "denominator_unit": "iterations in one diagnostic batch",
+      "date": "2026-11-24",
+      "sha": "b6618720f9fac86831acf017770d5a99c18f52f8",
+      "sha_meaning": "Diagnostic branch commit (kan96-oom-diagnostic, never merged); ubuntu-24.04 x86_64, Docker 28.0.4.",
+      "public_source": "https://github.com/arshad8049/quarterback/actions/runs/45503431684",
+      "more_sources": ["https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json"],
+      "jira_ref": "KAN-96 10809 10813",
+      "status": "diagnostic",
+      "limitation": "One batch of 50 iterations of a near-worst-case lab fixture on one runner image. It is a diagnostic sample, not a customer failure rate, and it does not show Docker could never report the kill later."
+    },
+    {
       "id": "planned-independently-solved-tasks",
       "label": "Fresh tasks independently graded solved, Claude Code alone vs with Quarterback",
       "value": null,
@@ -332,7 +353,7 @@
     {
       "id": "cleanup",
       "label": "Cleanup",
-      "summary": "A run is recorded as finished only after Docker confirms nothing is still running; if Docker cannot confirm, the record says so.",
+      "summary": "A run is recorded as finished only after Docker confirms the run's own managed containers and resources are gone; if Docker cannot confirm, the record says so.",
       "merged_on": "2026-11-28",
       "merges": [
         { "pr": 35, "sha": "bb56ff6db870c8e2195e73f740796212c807611c", "merged_at": "2026-11-28T03:45:56Z" }

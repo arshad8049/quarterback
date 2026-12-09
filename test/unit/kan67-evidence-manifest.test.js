@@ -6,7 +6,7 @@
  * This test validates its schema (version 1) and the honesty rules from the brief:
  *   - every entry has id, label, value, value_text, unit, denominator, date, sha, public_source, jira_ref, status,
  *     limitation; ids are unique;
- *   - status is one of observed | calibration | halted | not_started | planned_measurement | engineering_test;
+ *   - status is one of observed | calibration | halted | not_started | planned_measurement | engineering_test | diagnostic;
  *   - value null is allowed only for not_started / planned_measurement / halted, and a null value always reads
  *     "not measured" (never 0); a not_started or halted entry never carries a denominator, so no "0/12" can be drawn;
  *   - a count value is an integer with an integer denominator >= value;
@@ -25,7 +25,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const FILE = path.join(ROOT, 'landing_page', 'src', 'data', 'evidence-manifest.json');
 
-const STATUSES = ['observed', 'calibration', 'halted', 'not_started', 'planned_measurement', 'engineering_test'];
+const STATUSES = ['observed', 'calibration', 'halted', 'not_started', 'planned_measurement', 'engineering_test', 'diagnostic'];
 const NULL_OK = ['not_started', 'planned_measurement', 'halted'];
 const REQUIRED = ['id', 'label', 'value', 'value_text', 'unit', 'kind', 'denominator', 'date', 'sha', 'public_source', 'jira_ref', 'status', 'limitation'];
 const KINDS = ['count', 'minutes', 'seconds', 'usage', 'state'];
@@ -153,6 +153,10 @@ describe('KAN-67 evidence manifest: the 10995 summaries, number for number', () 
       assert.equal(e.kind, 'count');
       assert.match(e.jira_ref, /KAN-114 10720/);
       assert.equal(e.public_source, 'https://github.com/arshad8049/quarterback/actions/runs/44211149405');
+      // 11002 item 1: the 1-of-1 denominator counts tasks evaluated; the one attempt per arm is recorded separately
+      assert.equal(e.denominator_unit, 'tasks evaluated', `${id}: denominator_unit`);
+      assert.equal(e.attempts_per_arm, 1, `${id}: attempts_per_arm`);
+      assert.match(e.unit, /tasks/, `${id}: unit counts tasks`);
       for (const must of [/previously seen/i, /one attempt/i, /L1 .*bypassed/i, /model-authored/i, /AI-reviewed/i, /preparation cost .*(unmeasured|not measured)/i, /not a reliability/i, /no .*advantage/i]) {
         assert.match(e.limitation, must, `${id}: limitation must say ${must}`);
       }
@@ -220,6 +224,17 @@ describe('KAN-67 evidence manifest: the 10995 summaries, number for number', () 
     }
   });
 
+  test('11002 item 5: the 4-of-50 memory diagnostic is a structured diagnostic entry with its source and denominator', () => {
+    const e = byId()['oom-diagnostic-unreported'];
+    assert.ok(e);
+    assert.equal(e.status, 'diagnostic');
+    assert.equal(e.value, 4);
+    assert.equal(e.denominator, 50);
+    assert.equal(e.public_source, 'https://github.com/arshad8049/quarterback/actions/runs/45503431684');
+    assert.match(e.limitation, /not a customer failure rate/i);
+    assert.match(e.jira_ref, /KAN-96 10809/);
+  });
+
   test('planned measurements are listed with value null and "planned measurement" status', () => {
     const E = byId();
     for (const id of ['planned-independently-solved-tasks', 'planned-false-approvals', 'planned-human-interventions',
@@ -257,6 +272,10 @@ describe('KAN-67 evidence manifest: engineering-progress strip', () => {
       assert.doesNotMatch(`${p.label} ${p.status_text}`, /(?<!not )(?<!not private-beta )qualified|ready for/i, `${p.id}: must not claim qualification`);
       assert.doesNotMatch(`${p.label} ${p.status_text}`, /KAN-\d+/, `${p.id}: no internal ticket labels in visible copy`);
     }
+    // 11002 item 4: cleanup is bounded to the run's own managed containers/resources, not all of Docker
+    const cleanup = P.find((p) => p.id === 'cleanup');
+    assert.doesNotMatch(cleanup.summary, /nothing is still running/i);
+    assert.match(cleanup.summary, /run's own managed containers/i);
     const safety = P.find((p) => p.id === 'safety');
     assert.match(safety.status_text, /not .*private-beta qualif|beta qualification .*(open|in progress)/i);
   });

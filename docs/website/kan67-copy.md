@@ -39,6 +39,8 @@ Stages, in order: Request, Reviewed checklist, Isolated run, Checks, Patch.
 
 ### Paired result cards (interactive; tap or focus reveals details)
 
+**Note (11002 item 1):** the denominator is tasks evaluated (1 of 1 tasks evaluated); one attempt per setup is stated separately.
+
 | Card | Visible result | Visible limit (not in a tooltip) |
 | --- | --- | --- |
 | Claude Code alone | 1 of 1 solved | One previously seen task, one attempt each. |
@@ -89,7 +91,7 @@ On the main commit that added the approval safeguards (86ddb82, December 8, 2026
 | Item | Date | Status (visible) | One line | Public sources |
 | --- | --- | --- | --- | --- |
 | Approval safeguards | December 8, 2026 | Merged, accepted after review | Rejects a checklist whose checks contradict a call example in your request. | [PR #36](https://github.com/arshad8049/quarterback/pull/36) ([344218d](https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10)), [PR #37](https://github.com/arshad8049/quarterback/pull/37) ([86ddb82](https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0)) |
-| Cleanup | November 28, 2026 | Merged, accepted after review | A run is recorded as finished only after Docker confirms nothing is still running. | [PR #35](https://github.com/arshad8049/quarterback/pull/35) ([bb56ff6](https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c)) |
+| Cleanup | November 28, 2026 | Merged, accepted after review | A run is recorded as finished only after Docker confirms the run's own managed containers are gone. | [PR #35](https://github.com/arshad8049/quarterback/pull/35) ([bb56ff6](https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c)) |
 | Memory failure detection | November 28, 2026 | Merged, accepted after review | Detects an out-of-memory failure even when Docker does not flag it. | [PR #40](https://github.com/arshad8049/quarterback/pull/40) ([824d41f](https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d)) |
 | Failure diagnostics | December 8, 2026 | Merged, accepted after review | Setup and infrastructure failures now record a category, exit code and signal. | [PR #46](https://github.com/arshad8049/quarterback/pull/46) ([be2f07e](https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2)) |
 | Beta safety controls | November 28, 2026 | Merged; beta qualification still in progress | Blocks runs when Docker's live-restore setting is on; a limited credential scan can hold a patch. | [PR #38](https://github.com/arshad8049/quarterback/pull/38) ([3e31f2f](https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5)) |
@@ -153,6 +155,10 @@ Proposed signup block (home page):
 - **Note:** a registered signup is not proof the email arrived. The success text must not claim delivery; keep the existing registered vs email-status distinction in `interactions.js`.
 
 ## 7. "Research collaborations" strip audit
+
+> **Superseded (KAN-67 senior 11002, item 6):** the removal proposal below is superseded by the owner's recorded
+> decision to keep the strip as it is (10996). That decision is not verification of institutional endorsement
+> (10999). The audit is kept as a record; nothing in this section is to be implemented.
 
 **What the site claims today** (`landing_page/src/home-logos.html`, built into `landing_page/index.html` lines 138 to 139):
 
