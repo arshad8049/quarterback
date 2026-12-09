@@ -148,16 +148,24 @@
 
   /* ── Inspect the evidence ── */
   if (insp) {
-    const list = insp.querySelector('[data-qbi-cards]');
-    const cards = Array.from(list.children);
+    // Two categories, shown one at a time in the orbit or the row: "Run artifacts" and "Engineering progress"
+    const groups = Array.from(insp.querySelectorAll('[data-qbi-group]')).map((g) => {
+      const list = g.querySelector('[data-qbi-cards]');
+      return { el: g, name: g.dataset.qbiGroup, list, cards: Array.from(list.children) };
+    });
+    const allCards = groups.reduce((a, g) => a.concat(g.cards), []);
     const live = insp.querySelector('.qbi-live');
     const stage = insp.querySelector('.qbi-stage');
     const head = insp.querySelector('.qbi-h');
     const words = Array.from(insp.querySelectorAll('[data-w]'));
     const ctl = insp.querySelector('[data-qbi-controls]');
     const [prev, next, play] = ['prev', 'next', 'play'].map((n) => ctl.querySelector('[data-qbi-' + n + ']'));
+    const catBtns = Array.from(ctl.querySelectorAll('[data-qbi-cat]'));
+    const eyebrows = Array.from(insp.querySelectorAll('[data-cat-show]'));
     const TURN = 58000, STOP_MS = 250;               // one revolution; ease to rest and back
-    let mode = '', phase = 0, speed = 1, hover = -1, focus = -1, userPaused = false, visible = false, rx = 0, ry = 0, word = -1;
+    let mode = '', phase = 0, speed = 1, hover = -1, focus = -1, userPaused = false, visible = false, rx = 0, ry = 0, word = -1, front = -1, tilt = 0;
+    let cat = 0;
+    let list = groups[0].list, cards = groups[0].cards;
 
     // Details open in one modal dialog: focus moves in, Escape or Close returns it to the card
     const dlg = document.createElement('dialog');
@@ -171,34 +179,50 @@
     close.addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener('close', () => { if (opener) opener.focus({ preventScroll: true }); kick(); });
-    const buttons = cards.map((c) => {
+    const buttons = allCards.map((c) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'qbi-open'; b.setAttribute('aria-haspopup', 'dialog');
-      const s = document.createElement('span'); s.textContent = 'Open details: ' + c.querySelector('h3').textContent; b.appendChild(s);
+      const s = document.createElement('span'); s.textContent = 'Open details: ' + c.querySelector('h4').textContent; b.appendChild(s);
       b.addEventListener('click', () => {
         opener = b; body.textContent = '';
-        ['h3', '.qbi-crop', '.qbi-detail'].forEach((q) => body.appendChild(c.querySelector(q).cloneNode(true)));
-        body.querySelector('h3').id = 'qbi-dialog-h';
+        ['h4', '.qbi-file', '.qbi-crop', '.qbi-detail'].forEach((q) => { if (!(q === '.qbi-crop' && c.closest('[data-qbi-group="progress"]'))) body.appendChild(c.querySelector(q).cloneNode(true)); });
+        body.querySelector('h4').id = 'qbi-dialog-h';
         dlg.showModal();
       });
       return b;
     });
 
     const setWord = (i) => { if (i === word) return; word = i; words.forEach((w, n) => w.classList.toggle('is-on', n === i)); };
+    const wordOf = (i) => +cards[i].dataset.word;
+    // The track is tilted by --qbi-tilt (CSS) and each card is turned back by the same angle, so faces stay upright.
+    // Depth d (0 back, 1 front): scale 0.90 to 1.0, opacity 0.75 to 1.0, shadow, and the front card is on top.
     const place = () => {
-      let front = 0, best = -2;
+      let best = -2, f = 0;
       cards.forEach((c, i) => {
         const a = phase + (i / cards.length) * Math.PI * 2 - Math.PI / 2;
-        const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
-        if (Math.sin(a) > best) { best = Math.sin(a); front = i; }
-        c.style.transform = 'translate(-50%, -50%) translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0) scale(' + (0.96 + 0.04 * Math.sin(a)).toFixed(4) + ')';
+        const x = Math.cos(a) * rx, y = Math.sin(a) * ry, d = (Math.sin(a) + 1) / 2;
+        if (Math.sin(a) > best) { best = Math.sin(a); f = i; }
+        const read = i === hover || i === focus;   // a card being read is never dimmed
+        c.style.transform = 'translate(-50%, -50%) translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,' + ((d - 0.5) * 40).toFixed(2) + 'px) rotateZ(' + (-tilt) + 'deg) scale(' + (0.9 + 0.1 * d).toFixed(4) + ')';
+        c.style.opacity = read ? '1' : (0.75 + 0.25 * d).toFixed(3);
+        c.style.zIndex = read ? '200' : String(Math.round(d * 100));
+        c.style.setProperty('--qbi-d', d.toFixed(3));
       });
-      setWord(hover >= 0 ? hover : focus >= 0 ? focus : front);
+      if (f !== front) { front = f; cards.forEach((c, i) => c.classList.toggle('is-front', i === f)); }
+      setWord(wordOf(hover >= 0 ? hover : focus >= 0 ? focus : front));
     };
+    // Radii that keep the tilted ellipse (and the upright tiles) inside the stage
     const size = () => {
       const tile = cards[0];
-      rx = Math.max(0, (stage.clientWidth - tile.offsetWidth) / 2 - 4);
-      ry = Math.max(0, (stage.clientHeight - tile.offsetHeight) / 2 - 4);
+      tilt = parseFloat(getComputedStyle(list).getPropertyValue('--qbi-tilt')) || 0;
+      const t = Math.abs(tilt) * Math.PI / 180, s = Math.sin(t), c = Math.cos(t);
+      const W = Math.max(0, (stage.clientWidth - tile.offsetWidth) / 2 - 8);
+      const H = Math.max(0, (stage.clientHeight - tile.offsetHeight) / 2 - 8);
+      let b = H * 0.85;
+      let a = Math.sqrt(Math.max(0, W * W - b * b * s * s)) / c;
+      const yExt = Math.sqrt(a * a * s * s + b * b * c * c);
+      if (yExt > H && yExt > 0) { a *= H / yExt; b *= H / yExt; }
+      rx = a; ry = b;
     };
     const held = () => userPaused || hover >= 0 || focus >= 0 || dlg.open;
     // One continuous phase: pausing only eases the speed to 0, resuming eases it back, so a card never jumps
@@ -210,12 +234,12 @@
       place();
       return speed > 0 || goal > 0;
     });
-    cards.forEach((c, i) => {
-      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hover = i; kick(); } });
-      c.addEventListener('pointerleave', () => { if (hover === i) { hover = -1; kick(); } });
-      c.addEventListener('focusin', () => { focus = i; kick(); });
-      c.addEventListener('focusout', () => { if (focus === i) { focus = -1; kick(); } });
-    });
+    groups.forEach((g) => g.cards.forEach((c, i) => {
+      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && g.list === list) { hover = i; kick(); } });
+      c.addEventListener('pointerleave', () => { if (hover === i && g.list === list) { hover = -1; kick(); } });
+      c.addEventListener('focusin', () => { if (g.list === list) { focus = i; kick(); } });
+      c.addEventListener('focusout', () => { if (focus === i && g.list === list) { focus = -1; kick(); } });
+    }));
     play.addEventListener('click', () => {
       userPaused = !userPaused;
       play.textContent = userPaused ? 'Play' : 'Pause';
@@ -233,7 +257,27 @@
     prev.addEventListener('click', () => move(-1));
     next.addEventListener('click', () => move(1));
     let et = 0;
-    list.addEventListener('scroll', () => { clearTimeout(et); et = setTimeout(ends, 80); }, { passive: true });
+    groups.forEach((g) => g.list.addEventListener('scroll', () => { if (g.list === list) { clearTimeout(et); et = setTimeout(ends, 80); } }, { passive: true }));
+
+    // Show one category (orbit and row) or both (grid). The phase carries on, so switching never jumps the motion.
+    const showCat = () => {
+      const one = mode !== 'grid';
+      groups.forEach((g, n) => {
+        g.el.hidden = one && n !== cat;
+        g.list.tabIndex = mode === 'row' && n === cat ? 0 : -1;
+        if (mode === 'row') { g.list.setAttribute('role', 'list'); g.list.setAttribute('aria-label', g.el.querySelector('.qbi-group-h').textContent); }
+        else { g.list.removeAttribute('role'); g.list.removeAttribute('aria-label'); }
+      });
+      catBtns.forEach((b, n) => b.setAttribute('aria-pressed', String(n === cat)));
+      eyebrows.forEach((e) => { e.hidden = one ? e.dataset.catShow !== groups[cat].name : e.dataset.catShow !== 'run'; });
+      list = groups[cat].list; cards = groups[cat].cards;
+      hover = focus = -1; front = -1; word = -1;
+      allCards.forEach((c) => { c.removeAttribute('style'); c.classList.remove('is-front'); });
+      if (mode === 'orbit') { size(); place(); kick(); }
+      if (mode === 'row') list.scrollLeft = 0;
+      ends();
+    };
+    catBtns.forEach((b, n) => b.addEventListener('click', () => { if (n !== cat) { cat = n; showCat(); } }));
 
     const decide = () => {
       const want = reduced ? 'grid' : wide.matches && fine.matches ? 'orbit' : 'row';
@@ -241,13 +285,12 @@
         mode = want;
         insp.classList.toggle('is-orbit', mode === 'orbit');
         insp.classList.toggle('is-row', mode === 'row');
-        cards.forEach((c, i) => { c.removeAttribute('style'); if (mode === 'grid') buttons[i].remove(); else c.appendChild(buttons[i]); });
+        allCards.forEach((c, i) => { if (mode === 'grid') buttons[i].remove(); else c.appendChild(buttons[i]); });
         if (mode === 'grid' && dlg.open) dlg.close();
         (mode === 'orbit' ? stage : head).appendChild(live);   // the changing word sits in the middle of the orbit
         ctl.hidden = mode === 'grid'; prev.hidden = next.hidden = mode !== 'row'; play.hidden = mode !== 'orbit';
-        list.tabIndex = mode === 'row' ? 0 : -1;
-        if (mode === 'row') { list.setAttribute('role', 'list'); list.setAttribute('aria-label', 'Evidence files'); }
-        hover = focus = -1;
+        showCat();
+        return;
       }
       if (mode === 'orbit') { size(); place(); kick(); }
       ends();
@@ -260,7 +303,7 @@
     // has laid out the stage, and a radius measured then (stage still at its unstyled height) would stay wrong until a
     // window resize (live site, 2026-11-28: tiles ~1600px off-screen). Also re-measure once the page has loaded.
     const remeasure = () => { if (mode === 'orbit') { size(); place(); } };
-    if ('ResizeObserver' in window) { const ro = new ResizeObserver(remeasure); ro.observe(stage); ro.observe(cards[0]); }
+    if ('ResizeObserver' in window) { const ro = new ResizeObserver(remeasure); ro.observe(stage); groups.forEach((g) => ro.observe(g.cards[0])); }
     window.addEventListener('load', remeasure);
     [wide, fine].forEach((q) => on(q, decide));
     on(motionQ, (e) => { reduced = e.matches; decide(); });

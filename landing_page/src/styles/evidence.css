@@ -84,7 +84,13 @@
 .qbi-blueprint text { font: 500 15px var(--sans); fill: var(--text); text-anchor: middle; }
 .qbi-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .qbi-card { position: relative; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
-.qbi-card h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
+.qbi-card h4 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
+.qbi-file { margin: -4px 0 10px; font: 12px/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.qbi-crop ins { text-decoration: none; background: rgba(110, 182, 150, 0.24); color: var(--accent-ink); font-weight: 600; }
+.qbi-group + .qbi-group { margin-top: 40px; }
+.qbi-group-h { margin: 0 0 6px; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; }
+.qbi-group-note { margin: 0 0 16px; max-width: 62ch; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.qbi-group[hidden], .qbh-eyebrow [hidden] { display: none; }
 .qbi-crop { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--paper-2); font: 13px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere; }
 .qbi-detail { margin-top: 12px; font-size: 15px; color: var(--text-2); }
 .qbi-detail p { margin: 0 0 8px; }
@@ -110,15 +116,14 @@
 .qbi.is-orbit .qbi-words { display: grid; justify-items: center; color: var(--accent-ink); }
 /* The selected card's name keeps its green underline (base .qbi-words > span rule); owner request 2026-11-28. */
 .qbi.is-orbit .qbi-cards { display: block; position: absolute; inset: 0; }
-.qbi.is-orbit .qbi-card { position: absolute; left: 50%; top: 50%; width: clamp(112px, 13vw, 208px); aspect-ratio: 1; height: auto; margin: 0; padding: 0; border: 0; border-radius: 14px; background: transparent; will-change: transform; }
-.qbi.is-orbit .qbi-card h3 { margin-bottom: 6px; font-size: 15px; }
+.qbi.is-orbit .qbi-card { position: absolute; left: 50%; top: 50%; width: clamp(150px, 13vw, 208px); aspect-ratio: 1; height: auto; margin: 0; border-radius: 16px; will-change: transform, opacity; transition: border-color 180ms ease; }
 /* Row */
 .qbi.is-row .qbi-cards { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; padding: 4px 4px 12px; }
-.qbi.is-row .qbi-card { flex: 0 0 min(64%, 240px); padding: 0; border: 0; background: transparent; scroll-snap-align: start; scroll-margin-left: 4px; }
+.qbi.is-row .qbi-card { flex: 0 0 min(64%, 240px); aspect-ratio: 1; border-radius: 16px; scroll-snap-align: start; scroll-margin-left: 4px; }
 /* Detail dialog */
 .qbi-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); max-height: calc(100svh - 48px); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-family: var(--sans); }
 .qbi-dialog::backdrop { background: rgba(12, 14, 14, 0.5); }
-.qbi-dialog h3 { margin: 0 0 12px; font-size: 24px; font-weight: 500; }
+.qbi-dialog h4 { margin: 0 0 12px; font-size: 24px; font-weight: 500; }
 .qbi-dialog .qbi-detail { font-size: 16px; }
 .qbi-dialog .qbh-btn { margin-top: 8px; border: 0; cursor: pointer; font-family: var(--sans); }
 @media (prefers-reduced-motion: reduce) { .qbi-words > span { transition: none; } }
@@ -130,11 +135,32 @@
 .qbi { overflow-x: clip; }
 .qbi-dialog .qbh-btn:hover, .qbi-dialog .qbh-btn:focus-visible { background: var(--ink) !important; }
 
-/* Photo tiles (illustrative stock, media/evidence/SOURCES.md), from the gh-pages preview (d94f8c3). Orbit and row: square
-   photo-only tiles; names stay on the buttons, in the live word and in the evidence dialog. Grid (no JS): text cards, no photo. */
-.qbi-photo { display: none; }
-.qbi.is-orbit .qbi-photo, .qbi.is-row .qbi-photo { display: block; width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: inherit; }
-.qbi.is-orbit .qbi-card > h3, .qbi.is-orbit .qbi-card > .qbi-crop,
-.qbi.is-row .qbi-card > h3, .qbi.is-row .qbi-card > .qbi-crop { display: none; }
-.qbi-note { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
-.qbi.is-orbit .qbi-note { position: absolute; left: 0; bottom: -4px; margin: 0; z-index: 3; }
+/* Planetary orbit (KAN-67 senior note 10995, owner overrides): a left-tilted elliptical track with a modest perspective;
+   evidence.js counter-rotates each card by the same angle so its text stays upright, and sets --qbi-d (0 back, 1 front)
+   for the depth shadow. Card faces are text excerpts from the files, not photos. The front card gets a soft warm
+   highlight in the hero glow's colour (no blue). */
+.qbi.is-orbit .qbi-group, .qbi.is-row .qbi-group { margin: 0; }
+.qbi.is-orbit .qbi-group-h, .qbi.is-row .qbi-group-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.qbi.is-orbit .qbi-group { position: absolute; inset: 0; z-index: 2; }
+.qbi.is-orbit .qbi-cards { --qbi-tilt: -12deg; transform: rotateZ(var(--qbi-tilt)); perspective: 1400px; }
+/* the rotated list box reaches past the stage corners: only the cards take the pointer, so the controls stay clickable */
+.qbi.is-orbit .qbi-group, .qbi.is-orbit .qbi-cards { pointer-events: none; }
+.qbi.is-orbit .qbi-card, .qbi.is-orbit .qbi-group-note { pointer-events: auto; }
+.qbi.is-orbit .qbi-controls { z-index: 4; }
+.qbi.is-orbit .qbi-stage::before { content: ""; position: absolute; left: 50%; top: 50%; width: 70%; height: 80%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(224, 133, 71, 0.07), rgba(224, 133, 71, 0.03) 55%, rgba(224, 133, 71, 0) 100%); pointer-events: none; }
+.qbi.is-orbit .qbi-card, .qbi.is-row .qbi-card { display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--line); background: var(--card); overflow: hidden; }
+.qbi.is-orbit .qbi-card { --qbi-d: 1; box-shadow: 0 calc(4px + 12px * var(--qbi-d)) calc(10px + 24px * var(--qbi-d)) rgba(12, 14, 14, calc(0.05 + 0.08 * var(--qbi-d))); }
+.qbi.is-orbit .qbi-card h4, .qbi.is-row .qbi-card h4 { margin: 0 0 4px; font-size: 15px; line-height: 1.25; }
+.qbi.is-orbit .qbi-file, .qbi.is-row .qbi-file { margin: 0 0 8px; font-size: 12px; }
+.qbi.is-orbit .qbi-crop, .qbi.is-row .qbi-crop { flex: 1; min-height: 0; overflow: hidden; padding: 8px 10px; font-size: 12px; line-height: 1.5; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.qbi.is-orbit [data-qbi-group="progress"] .qbi-crop, .qbi.is-row [data-qbi-group="progress"] .qbi-crop { font: 13px/1.45 var(--sans); color: var(--text-2); background: transparent; padding: 0; -webkit-mask-image: none; mask-image: none; }
+.qbi-card.is-front { background: radial-gradient(120% 90% at 50% 0%, rgba(224, 133, 71, 0.10), rgba(224, 133, 71, 0) 65%), var(--card); border-color: #cfc6ba; }
+.qbi.is-orbit .qbi-group-note { position: absolute; left: 0; top: 0; margin: 0; z-index: 3; max-width: 38ch; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.qbi.is-row .qbi-group-note { font-size: 14px; color: var(--muted); }
+.qbi.is-orbit .qbi-cats, .qbi.is-row .qbi-cats { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.qbi-cats .qbh-marquee-btn[aria-pressed="true"] { border-color: var(--ink); color: var(--text); }
+.qbi-controls { flex-wrap: wrap; }
+.qbi.is-orbit .qbi-card:has(.qbi-open:hover), .qbi.is-orbit .qbi-card:has(.qbi-open:focus-visible), .qbi.is-row .qbi-card:has(.qbi-open:focus-visible) { border-color: var(--ink); }
+/* progress cards: the face line repeats the summary, so it shows only on the orbit and row tiles */
+.qbi:not(.is-orbit):not(.is-row) [data-qbi-group="progress"] .qbi-crop { display: none; }
+@media (max-width: 640px) { .qbi-detail, .qbi-group-note { font-size: 16px; } }
