@@ -34,7 +34,8 @@ function hue(hex) {
   const l = (mx + mn) / 2;
   return { h: x, s: d / (1 - Math.abs(2 * l - 1)) };
 }
-// blue-violet: hue 215 to 300 with real saturation (the existing #2f5f7d steel accent sits at 203 and stays)
+// blue-violet: hue 215 to 300 with real saturation. Since owner 2026-12-09 the site is white and charcoal
+// (test/unit/kan67-mono.test.js checks every hue); this check stays as the narrower slice 1 guard.
 const isBlueViolet = (hex) => { const { h, s } = hue(hex); return h >= 215 && h <= 300 && s > 0.3; };
 function blueIn(src) {
   const out = [];
@@ -65,6 +66,9 @@ describe('no blue, indigo or violet', () => {
   test('the colour check itself catches the slice 1 accent and its family', () => {
     assert.deepEqual(blueIn('a{color:#4636d8;background:#4338CA;border-color:#5753C9} b{color:#6366F1;fill:#7C3AED;box-shadow:0 0 0 3px rgba(70, 54, 216, 0.28)}').length, 6);
     assert.deepEqual(blueIn('a{color:#2f5f7d;background:#e08547;color:#0c0e0e}'), []);
+  });
+  test('owner 2026-12-09: the old #2f5f7d steel accent is gone from the progress cards (white and charcoal only)', () => {
+    assert.doesNotMatch(read('src/home-progress.html'), /#2f5f7d|#a8501a/i);
   });
   test('the slice 1 palette (tokens.css) is not loaded and not shipped', () => {
     for (const html of Object.values(PAGES)) assert.doesNotMatch(html, /tokens\.css|system\.css/);

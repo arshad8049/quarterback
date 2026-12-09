@@ -11,8 +11,8 @@
  *       status is announced through the existing #form-status live region;
  *   - persistent visible labels (no placeholder-only fields), the approved #56 scope sentences verbatim;
  *   - no orange/green hover wash on the signup form: the global button:hover / input:focus paint and the copper
- *     pointer glow are neutralised inside #beta; no orange/green paint on the signup surfaces; focus ring in the
- *     site's existing accent (home: --orange-text on the light card; developers: mint on the dark card);
+ *     pointer glow are neutralised inside #beta; no orange/green paint on the signup surfaces; focus ring white on
+ *     the charcoal card on both pages (owner 2026-12-09: the whole site is white and charcoal, see kan67-mono.test.js);
  *   - pressed scale(.98); under reduced motion the spinner does not spin and the button does not animate.
  */
 const { test, describe } = require('node:test');
@@ -254,6 +254,11 @@ describe('colours: no wash, no blue, accent focus ring', () => {
     assert.deepEqual(bad.map((r) => r.sel), []);
     const home = rulesOf(read('src/styles/home.css')).filter((r) => /qbx-form-card|qbx-input|qbx-label|qbx-btn-primary|qbx-form-note/.test(r.sel) && ORANGE_GREEN.test(r.body));
     assert.deepEqual(home.map((r) => r.sel), [], 'home.css no longer paints the form mint/orange');
+  });
+  test('owner 2026-12-09 (3): the whole site is white and charcoal, so no page token the form could inherit is orange or mint', () => {
+    const home = read('src/styles/home.css');
+    assert.doesNotMatch(home, /--orange-text|--mint-text|--mint-deep/, 'the homepage accent tokens are neutral names now');
+    assert.doesNotMatch(read('src/styles/main.css'), /--qbx-mint|--qbx-orange/, '/developers accent tokens are neutral names now');
   });
   test('the copper pointer glow is not drawn on the signup section', () => {
     const rules = rulesOf(SIGNUP_CSS);

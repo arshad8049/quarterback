@@ -216,6 +216,10 @@ for (const file of ['index.html', 'developers.html']) {
     assert.ok(tc.length >= 1, 'no <meta name="theme-color">');
     for (const t of tc) assert.match(t.attrs.content || '', /^(#[0-9a-f]{3,8}|rgb|hsl|[a-z]+)/i);
   });
+  test(`${file}: theme-color is neutral (owner 2026-12-09: white and charcoal)`, () => {
+    const tc = metas.filter((n) => (n.attrs.name || '').toLowerCase() === 'theme-color');
+    for (const t of tc) assert.match(t.attrs.content || '', file === 'index.html' ? /^#(f7f7f7|fafafa)$/i : /^#0b0b0b$/i);
+  });
 }
 
 /* ───────────────────────── CSS ───────────────────────── */

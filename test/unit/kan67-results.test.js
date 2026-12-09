@@ -276,6 +276,17 @@ describe('results.css: hover, focus and tap animation; reduced motion; mobile', 
 
 const PROG = read('src/home-progress.html');
 const PT = text(PROG);
+describe('results.css: owner 2026-12-09, white and charcoal', () => {
+  test('the tiles read no mint or orange token and carry no warm or green literal', () => {
+    assert.doesNotMatch(RCSS_NC, /var\(--(mint|mint-text|orange|orange-text)\)/);
+    assert.doesNotMatch(RCSS_NC, /rgba\(\s*(224|110|111)\s*,|#f0a77a|#6b7470|#3a4340|#333b38|#f5f5f2/i);
+  });
+  test('the art is drawn in white on near-black, and the limits figure is told apart by italics, not hue', () => {
+    assert.match(RCSS_NC, /\.qbh-art-ring \{ stroke: var\(--hi\);/);
+    assert.match(RCSS_NC, /\.qbh-tile\[data-tile="limits"\] \.qbh-tile-fig dd strong \{[^}]*font-style: italic/);
+  });
+});
+
 describe('home: progress section, current and dated', () => {
   test('dated December 8, 2026; the stale November 24 status and "nothing shipped" text are gone', () => {
     assert.match(PT, /Progress · December 8, 2026/);
