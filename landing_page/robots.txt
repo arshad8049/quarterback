@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /website_audit/
 
-Sitemap: https://quarterback.velorallc.workers.dev/sitemap.xml
+Sitemap: https://quarterbackdev.com/sitemap.xml
