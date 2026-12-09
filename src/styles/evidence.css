@@ -87,8 +87,8 @@
 /* Cards: a drawn picture (no text in it), then the title, the kind, the file, the excerpt and the detail */
 .qbi-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .qbi-card { position: relative; display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); transition: box-shadow 180ms ease, border-color 180ms ease; }
-.qbi-pic { order: -2; display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; margin: 0 0 12px; border-radius: 10px; background: radial-gradient(120% 100% at 30% 0%, #3a3a38, #1f1f1e 55%, #141414); }
-/* the glass objects read on a charcoal tile; on the orbit the tile is the whole card */
+.qbi-pic { order: -2; display: block; width: min(100%, 132px); height: auto; aspect-ratio: 1 / 1; margin: 0 0 12px; }
+/* a white puck with its pictogram, floating on the page (owner 2026-12-09: no tile behind it); on the orbit the puck is the whole card */
 .qbi-card h4 { order: -1; margin: 0 0 2px; font-size: 17px; font-weight: 600; line-height: 1.25; }
 .qbi-kind { margin: 0 0 8px; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
 .qbi-card[data-cat="run"] .qbi-kind::before, .qbi-card[data-cat="progress"] .qbi-kind::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
@@ -123,18 +123,22 @@
 /* the card face is the picture only: no title, label or evidence on it (owner ruling); they open in the detail view */
 .qbi.is-orbit .qbi-body { display: none; }
 .qbi.is-orbit .qbi-note { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.45; color: var(--muted); }
-.qbi.is-orbit .qbi-stage { position: relative; overflow: clip; overflow-clip-margin: 24px; touch-action: pan-y; height: clamp(440px, calc(100vh - var(--header) - 145px), 860px); height: clamp(440px, calc(100svh - var(--header) - 145px), 860px); }
+.qbi.is-orbit .qbi-stage { position: relative; overflow: clip; overflow-clip-margin: 24px; touch-action: pan-y; height: clamp(580px, calc(100vh - var(--header) - 40px), 1000px); height: clamp(580px, calc(100svh - var(--header) - 40px), 1000px); }
 .qbi.is-orbit .qbi-stage::before { content: ""; position: absolute; left: 50%; top: 50%; width: 70%; height: 80%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.3) 55%, rgba(255, 255, 255, 0) 100%); pointer-events: none; }
 .qbi.is-orbit .qbi-cards { --qbi-tilt: -12deg; display: block; position: absolute; inset: 0; transform: rotateZ(var(--qbi-tilt)); perspective: 1400px; }
 /* the rotated list box reaches past the stage corners: only the cards take the pointer, so the controls stay clickable */
 .qbi.is-orbit .qbi-cards { pointer-events: none; }
-.qbi.is-orbit .qbi-card { pointer-events: auto; }
-.qbi.is-orbit .qbi-card { position: absolute; left: 50%; top: 50%; width: clamp(150px, min(13vw, 25vh), 220px); height: auto; margin: 0; padding: 0; border: 1px solid #2c2c2a; border-radius: 16px; overflow: hidden; will-change: transform, opacity; transition: border-color 180ms ease; }
-.qbi.is-orbit .qbi-card { --qbi-d: 1; box-shadow: 0 calc(4px + 12px * var(--qbi-d)) calc(10px + 24px * var(--qbi-d)) rgba(12, 14, 14, calc(0.05 + 0.08 * var(--qbi-d))); }
-.qbi.is-orbit .qbi-pic { margin: 0; border-radius: 0; }
-.qbi.is-orbit .qbi-card.is-front { border-color: #5c5c59; }
+.qbi.is-orbit .qbi-card { pointer-events: auto; position: absolute; left: 50%; top: 50%; width: clamp(124px, min(11vw, 21vh), 196px); height: auto; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 50%; box-shadow: none; overflow: visible; will-change: transform, opacity; --qbi-d: 1; }
+.qbi.is-orbit .qbi-pic { width: 100%; margin: 0; transform-origin: 50% 48%; }
+/* hover / keyboard focus: the puck turns in 3D like a coin and a glare sweeps across its face (owner 2026-12-09) */
+.qbi.is-orbit .qbi-card::after { content: ""; position: absolute; left: 8%; top: 6%; width: 84%; height: 84%; border-radius: 50%; pointer-events: none; opacity: 0; background: linear-gradient(115deg, rgba(255, 255, 255, 0) 28%, rgba(20, 20, 20, 0.14) 41%, rgba(255, 255, 255, 1) 48%, rgba(255, 255, 255, 1) 52%, rgba(20, 20, 20, 0.14) 59%, rgba(255, 255, 255, 0) 72%) no-repeat; background-size: 260% 100%; background-position: 130% 0; }
+.qbi.is-orbit .qbi-card:has(.qbi-open:hover) .qbi-pic, .qbi.is-orbit .qbi-card:has(.qbi-open:focus-visible) .qbi-pic { animation: qbi-turn 1100ms cubic-bezier(0.3, 0.7, 0.2, 1) both; filter: drop-shadow(0 10px 14px rgba(12, 14, 14, 0.18)); }
+.qbi.is-orbit .qbi-card:has(.qbi-open:hover)::after, .qbi.is-orbit .qbi-card:has(.qbi-open:focus-visible)::after { animation: qbi-glare 1100ms cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+@keyframes qbi-turn { 0% { transform: perspective(520px) rotateY(0deg) rotateX(0deg) scale(1); } 45% { transform: perspective(520px) rotateY(-28deg) rotateX(10deg) scale(1.06); } 75% { transform: perspective(520px) rotateY(10deg) rotateX(-4deg) scale(1.07); } 100% { transform: perspective(520px) rotateY(0deg) rotateX(0deg) scale(1.06); } }
+@keyframes qbi-glare { 0% { opacity: 0; background-position: 130% 0; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; background-position: -30% 0; } }
+.qbi.is-orbit .qbi-open:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 .qbi-card.is-front { background: radial-gradient(120% 90% at 50% 0%, rgba(20, 20, 20, 0.05), rgba(20, 20, 20, 0) 65%), var(--card); border-color: #c8c8c8; }
-.qbi.is-orbit .qbi-card:has(.qbi-open:hover), .qbi.is-orbit .qbi-card:has(.qbi-open:focus-visible) { border-color: var(--ink); }
+.qbi.is-orbit .qbi-card.is-front, .qbi.is-orbit .qbi-card:has(.qbi-open:hover), .qbi.is-orbit .qbi-card:has(.qbi-open:focus-visible) { background: transparent; border: 0; box-shadow: none; }
 .qbi.is-orbit .qbi-controls { z-index: 4; margin-top: 12px; }
 /* Wide ring: the changing word sits in the middle; the heading's static name is small above it */
 .qbi.is-orbit:not(.is-compact) .qbi-static { font-size: 22px; letter-spacing: -0.01em; }
@@ -151,8 +155,8 @@
    (the neighbours reach the stage edge); the rest of the ring fades right back. */
 .qbi.is-compact { --qbi-cw: clamp(112px, 34vw, 160px); padding-top: 56px; padding-bottom: 40px; }
 .qbi.is-compact .qbi-cards { --qbi-tilt: -6deg; perspective: 900px; }
-.qbi.is-compact .qbi-card { width: clamp(112px, 34vw, 160px); border-radius: 14px; }
-.qbi.is-compact .qbi-stage { height: calc(var(--qbi-cw) * 1.45 + 64px); margin-top: 12px; overflow-clip-margin: 0px; /* cards passing the stage edge fade out instead of being cut off square */
+.qbi.is-compact .qbi-card { width: clamp(112px, 34vw, 160px); }
+.qbi.is-compact .qbi-stage { height: calc(var(--qbi-cw) * 1.7 + 64px); margin-top: 12px; overflow-clip-margin: 0px; /* cards passing the stage edge fade out instead of being cut off square */
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .qbi.is-compact .qbi-controls { justify-content: center; margin-top: 8px; }
 .qbi.is-compact .qbi-note { margin-top: 20px; }
@@ -160,7 +164,7 @@
 /* Detail dialog */
 .qbi-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); max-height: calc(100svh - 48px); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-family: var(--sans); }
 .qbi-dialog::backdrop { background: rgba(12, 14, 14, 0.5); }
-.qbi-dialog .qbi-pic { width: min(100%, 300px); margin: 0 0 14px; }
+.qbi-dialog .qbi-pic { width: min(100%, 160px); margin: 0 0 14px; }
 .qbi-dialog h4 { margin: 0 0 4px; font-size: 24px; font-weight: 500; }
 .qbi-dialog .qbi-kind { margin-bottom: 12px; }
 .qbi-dialog .qbi-crop { margin-bottom: 4px; }
@@ -168,6 +172,7 @@
 .qbi-dialog .qbh-btn { margin-top: 8px; border: 0; cursor: pointer; font-family: var(--sans); }
 .qbi-dialog .qbh-btn:hover, .qbi-dialog .qbh-btn:focus-visible { background: var(--ink) !important; }
 @media (prefers-reduced-motion: reduce) { .qbi-words > span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .qbi-card .qbi-pic, .qbi-card::after { animation: none !important; } }
 @media (max-width: 640px) { .qbo-term { font-size: 12px; padding: 12px 14px; } }
 @media (max-width: 640px) { .qbi-detail, .qbi-note { font-size: 16px; } }
 
