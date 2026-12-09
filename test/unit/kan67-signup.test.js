@@ -260,20 +260,25 @@ describe('colours: no wash, no blue, accent focus ring', () => {
     assert.ok(rules.some((r) => /#beta[^{]*\.qbh-glow-clip/.test(r.sel) && /display:\s*none/.test(r.body)), 'glow clip hidden in #beta');
     assert.ok(rules.some((r) => /\.qbh #beta\b/.test(r.sel) && /background:\s*var\(--paper\)/.test(r.body)), 'the section is opaque paper, so the page glow does not wash it');
   });
-  test('owner 2026-12-09: the signup card is DARK on both pages (home uses the dark --qbx tokens, not the light card)', () => {
+  test('owner 2026-12-09 (2): the signup form is white and charcoal only, the same on both pages: no green, no orange', () => {
+    const css = SIGNUP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(css, /mint|orange|#6FBF9F|#86D0B2|#E08A4C|#EF9A5E|rgba\(\s*(111|224)\s*,/i, 'no mint/orange tokens or literals in signup.css');
     const rules = rulesOf(SIGNUP_CSS);
-    const home = rules.filter((r) => /^\.qbh #beta$/.test(r.sel)).map((r) => r.body).join(';');
-    assert.ok(home, '.qbh #beta rule exists (section background)');
-    assert.doesNotMatch(home, /--su-card:\s*var\(--card\)/, 'home card must not use the light --card token');
-    assert.doesNotMatch(home, /--su-btn:\s*var\(--ink\)/, 'home button must not be the ink-on-light button');
     const base = rules.find((r) => /^#beta$/.test(r.sel)).body;
-    assert.match(base, /--su-card:\s*var\(--qbx-surface\)/);
-    assert.match(base, /--su-btn:\s*var\(--qbx-mint\)/);
+    assert.match(base, /--su-card:\s*#141414/i, 'charcoal card');
+    assert.match(base, /--su-btn:\s*#FFFFFF/i, 'white button');
+    assert.match(base, /--su-btn-text:\s*#141414/i, 'charcoal button text');
+    assert.ok(!rules.some((r) => /^\.qbh #beta /.test(r.sel) && /--su-(card|btn|ring)/.test(r.body)), 'no per-page colour override: identical on both pages');
+    // every colour literal in signup.css is a neutral (r≈g≈b)
+    for (const m of css.matchAll(/#([0-9a-f]{6})\b/gi)) {
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+      assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 6, `#${m[1]} is not a neutral white/grey/charcoal`);
+    }
   });
-  test('focus ring: mint on the dark card on both pages; one ring only', () => {
+  test('focus ring: white on the charcoal card on both pages; links inside #beta are white/charcoal, not orange', () => {
     const rules = rulesOf(SIGNUP_CSS);
-    assert.ok(rules.some((r) => /^#beta[^{]*:focus-visible/.test(r.sel) && /outline:[^;]*var\(--qbx-mint\)/.test(r.body)));
-    assert.ok(!rules.some((r) => /\.qbh #beta[^{]*:focus-visible/.test(r.sel) && /--orange-text/.test(r.body)), 'no orange ring override on home');
+    assert.ok(rules.some((r) => /^#beta[^{]*:focus-visible/.test(r.sel) && /outline:[^;]*var\(--su-ring\)/.test(r.body)));
+    assert.ok(rules.some((r) => /#beta[^{]*\ba\b/.test(r.sel) && /color:\s*(#FFFFFF|#141414|var\(--su-)/i.test(r.body)), 'a link colour rule in #beta');
   });
   test('no blue/indigo/violet in signup.css or beta-cta.html', () => {
     const hexes = [...(SIGNUP_CSS + CTA).matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => m[1]);
