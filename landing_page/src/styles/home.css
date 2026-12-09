@@ -341,7 +341,9 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 @media (max-width: 767px) {
   .qbh { --header: 60px; }
   /* Header: brand, a direct link to the signup section, and the menu button */
-  .qbh-nav { gap: 8px; padding: 0 12px 0 16px; }
+  /* The header grows instead of overflowing when text is enlarged (200% text: the items wrap) */
+  .qbh-header { height: auto; min-height: calc(var(--header) + env(safe-area-inset-top, 0px)); }
+  .qbh-nav { flex-wrap: wrap; gap: 0 8px; height: auto; min-height: var(--header); padding: 8px 12px 8px 16px; }
   .qbh-brand { margin-right: auto; gap: 8px; font-size: 16px; }
   .qbh-brand img { width: 34px; height: auto; }
   .qbh-nav-cta { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
@@ -353,6 +355,8 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh-hero-copy { padding: 26px 20px 0; }
   .qbh-label { margin-bottom: 18px; font-size: 14px; }
   .qbh-h1 { font-size: clamp(32px, 9.4vw, 40px); line-height: 1.06; }
+  /* "AI-written" stays on one line while it fits and may wrap at its hyphen only when it alone is too wide (enlarged text) */
+  .qbh-nowrap { display: inline-block; max-width: 100%; white-space: normal; }
   .qbh-lead { margin-top: 14px; }
   .qbh-actions { flex-direction: column; gap: 10px; max-width: 520px; margin-top: 22px; }
   .qbh-actions .qbh-btn { width: 100%; min-height: 48px; font-size: 16px; }
@@ -374,6 +378,12 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh-logo { min-height: 44px; }
   .qbh-logo-plan { font-size: 12px; }
   .qbh-marquee-btn { min-height: 44px; }
+  .qbh-logos .qbh-marquee-track { animation: none; }
+  /* 200% text: buttons and labels wrap instead of pushing the page sideways */
+  .qbh-btn, .qbh-nav-cta, .qbh-logo-label, .qbh-logo-text { white-space: normal; text-align: center; }
+  /* Standalone links in the result section: full-height tap rows */
+  .qbh-more a { display: inline-flex; align-items: center; min-height: 44px; }
+  .qbh-more { margin-top: 12px; }
 
   /* Sections: tighter rhythm, the same content */
   .qbh-sec, .qbh .qbx-sec.qbx-try { padding-top: 56px; padding-bottom: 56px; }
@@ -386,12 +396,20 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh .qbx-links { gap: 0 20px; }
   .qbh .qbx-links a { display: inline-flex; align-items: center; min-height: 44px; }
   .qbi-crop { font-size: 14px; }
+  .qbh code { overflow-wrap: anywhere; }
+  /* Enlarged text: a long word breaks rather than widening the page */
+  .qbh h1, .qbh h2, .qbh h3, .qbh p, .qbh dd, .qbh li { overflow-wrap: break-word; }
+  .qbh .bp-node code { max-width: 100%; }
+  .bp:not(.is-live) .bp-nodes { grid-template-columns: minmax(0, 1fr); }
+  .qbi-detail p > a { display: inline-flex; align-items: center; min-height: 44px; }
 
   /* Collapsible evidence on the light page */
   .qbh .qb-collapse > summary { border-color: var(--line); background: var(--card); color: var(--text); }
   .qbh .qb-collapse > summary::after { border-color: var(--orange-text); }
   .qbh .qb-collapse > summary:focus-visible { outline-color: var(--orange-text); }
-  .qbh .qbh-history .qb-collapse > summary { margin-top: 12px; }
+  .qbh .qbh-history .qb-collapse > summary { margin-top: 0; padding: 12px 16px; }
+  .qbh .qbh-history summary .qbh-h3 { font-size: 19px; }
+  .qbh .qbh-history .qb-collapse[open] > summary { margin-bottom: 4px; }
   /* "Run details" (closed at every width) gets the same full-width disclosure row; .qbh outranks blueprint.css */
   .qbh .bp-details { padding: 4px var(--gutter) 8px; }
   .qbh .bp-details > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 16px; font-weight: 500; }
@@ -401,6 +419,13 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh .bp-details[open] > summary { margin-bottom: 8px; }
   .bp-rec-more { margin: 20px 0 24px; }
   .bp-rec-more .bp-rec { margin: 0; }
+}
+/* Touch screens at any width: the logo strip's Pause button is a 44px target */
+@media (pointer: coarse) {
+  .qbh-marquee-btn { min-height: 44px; }
+  .qbh-more a { display: inline-flex; align-items: center; min-height: 44px; }
+  .qbh-history .qb-collapse-head > summary { display: flex; align-items: center; min-height: 44px; }
+  .qbh-logo-plan { font-size: 12px; }
 }
 @media (max-width: 359px) {
   /* 320px: the word mark stays, the arrow mark steps aside so the header link and menu still fit */

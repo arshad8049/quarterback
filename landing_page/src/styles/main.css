@@ -16,10 +16,13 @@ a { color: #E08A4C; }
 a:hover { color: #F0A369; }
 
 /* ── Custom scrollbar ── */
-::-webkit-scrollbar { width: 5px; }
-::-webkit-scrollbar-track { background: #0A0D0C; }
-::-webkit-scrollbar-thumb { background: #2A3D37; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #3E6F5E; }
+/* Mouse-driven screens only (KAN-120): on touch devices the system overlay scrollbar takes no width */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: #0A0D0C; }
+  ::-webkit-scrollbar-thumb { background: #2A3D37; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3E6F5E; }
+}
 
 /* ── Sticky nav ── */
 .qb-nav {
@@ -893,7 +896,7 @@ button, a { min-height: 44px; }
 /* Desktop with motion: panels move into a sticky stage and change as each step enters view */
 .qbx-run.is-staged { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 72px; }
 .qbx-run-stage { display: none; }
-.qbx-run.is-staged .qbx-run-stage { display: grid; align-items: center; position: sticky; top: 96px; height: calc(100vh - 128px); max-height: 760px; perspective: 1400px; }
+.qbx-run.is-staged .qbx-run-stage { display: grid; align-items: center; position: sticky; top: 96px; height: calc(100vh - 128px); height: calc(100svh - 128px); max-height: 760px; perspective: 1400px; }
 .qbx-run.is-staged .qbx-run-steps { order: 2; gap: 0; }
 .qbx-run.is-staged .qbx-run-step { display: block; min-height: 72vh; padding: 18vh 0; }
 .qbx-run.is-staged .qbx-run-step:first-child { padding-top: 4vh; }
@@ -994,14 +997,20 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 .qb-foot { padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px)) !important; }
 @media (max-width: 768px) { .qb-foot { padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px)) !important; } }
 @media (max-width: 640px) { .qb-foot { padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)) !important; } }
-/* vh fallback first, small-viewport unit second (100vh alone jumps with the mobile URL bar) */
-.qbx-run.is-staged .qbx-run-stage { height: calc(100vh - 128px); height: calc(100svh - 128px); }
+/* Reduced motion (at any width): every CSS animation off. SMIL orbits are paused by interactions.js. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
+}
 
 /* Long supporting evidence: <details data-qb-collapse open>. From 768px up the summary is hidden and the block
    stays open (collapse.js), so desktop looks as before; below 768px it is a full-width disclosure row. */
 .qb-collapse > summary { list-style: none; cursor: pointer; }
 .qb-collapse > summary::-webkit-details-marker { display: none; }
-@media (min-width: 768px) { .qb-collapse > summary { display: none; } }
+@media (min-width: 768px) {
+  .qb-collapse > summary { display: none; }
+  /* A heading used as the summary stays visible on desktop (collapse.js keeps it from toggling there) */
+  .qb-collapse.qb-collapse-head > summary { display: block; cursor: auto; }
+}
 .qb-cols-progress .qb-h3 + .qb-collapse > summary + .qb-tag { margin-top: 0; }
 
 /* Phone-only header link to the signup section (both built pages) */
@@ -1015,7 +1024,9 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .qb-collapse > summary:focus-visible { outline: 2px solid #E08A4C; outline-offset: 3px; }
 
   /* Developers header: brand, a direct "Request demo" link and the menu button, all ≥ 44px */
-  .qb-nav { gap: 8px; padding-left: 16px !important; padding-right: 12px !important; }
+  .qb-nav { flex-wrap: wrap; gap: 0 8px; padding-left: 16px !important; padding-right: 12px !important; }
+  .qb-sec code { overflow-wrap: anywhere; }
+  .qb-sec h1, .qb-sec h2, .qb-sec h3, .qb-sec p, .qb-sec li, .qb-sec td, .qb-sec th { overflow-wrap: break-word; }
   .qb-nav-mcta { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; padding: 0 14px; border: 1px solid rgba(224, 138, 76, 0.7); border-radius: 8px; color: #E08A4C; font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
   .qb-nav-mcta:hover { color: #F0A369; }
 
@@ -1025,15 +1036,28 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .qb-backdrop .qb-eyebrow { margin-bottom: 14px; line-height: 1.5; }
   .qb-backdrop .qb-h1 { font-size: 32px !important; line-height: 1.1; }
   .qb-backdrop .qb-lead { margin-top: 14px; font-size: 17px !important; line-height: 1.55; }
-  .qb-backdrop .qb-hero-cta { order: 1; flex-direction: row !important; flex-wrap: wrap; align-items: center !important; gap: 4px 24px !important; margin-top: 20px !important; }
-  .qb-backdrop .qb-hero-cta .qb-btn-primary { flex: 1 1 100%; justify-content: center; }
+  /* Equal, full-width stacked actions: the primary one, then the setup guide and GitHub */
+  .qb-backdrop .qb-hero-cta { order: 1; flex-direction: column !important; align-items: stretch !important; gap: 10px !important; margin-top: 20px !important; }
+  .qb-backdrop .qb-hero-cta .qb-btn-primary { justify-content: center; text-align: center; white-space: normal; }
+  .qb-backdrop .qb-hero-cta .qb-link { justify-content: center; min-height: 48px !important; border: 1px solid #3A4743; border-radius: 10px; text-align: center; text-decoration: none !important; }
   .qb-hero-cols { gap: 20px; }
-  .qb-backdrop .qb-hero-cta .qb-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .qb-backdrop .qb-hero-cta .qb-link { display: inline-flex; align-items: center; }
   .qb-backdrop .qb-status { order: 2; margin-top: 16px; padding: 14px 16px; font-size: 15px; }
   .qb-term pre { font-size: 13px; }
   .qb-term-cap { font-size: 14px; }
   .qb-diff { font-size: 13px; }
-  .qb-caption { font-size: 15px; }
+  /* Body text >= 16px on phones */
+  .qb-caption, .qb-small, .qb-list, .qb-table, .qb-table-ev, .qb-defs div, .qb-cols .qb-body { font-size: 16px; }
+  /* Standalone links: full-height tap rows (inline prose links stay inline) */
+  #supported .qb-small > a, .qb-caption > a[href*="evidence/"] { display: inline-flex; align-items: center; min-height: 44px; }
+  .qb-velora-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  /* Long evidence rows: a compact "Method and sources" disclosure inside each stacked row */
+  .qb-table .qb-collapse > summary { min-height: 44px; margin: 4px 0 0; padding: 8px 14px; font-size: 15px; }
+  .qb-table .qb-collapse[open] > summary { margin-bottom: 8px; }
+  /* Stacked evidence rows keep the column's name on the limits, so they read as limits without the hidden header */
+  .qb-table-ev tbody td:last-child::before { content: "Limits"; display: block; margin: 6px 0 2px; font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #A7B0AB; }
+  /* 200% text: buttons and labels wrap instead of pushing the page sideways */
+  .qb-btn-primary, .qb-nav-mcta, .qb-cta-btn { white-space: normal !important; }
   .qb-cols-progress .qb-collapse > summary { margin-top: 4px; }
 
   /* Footer links (both built pages): ≥ 14px and a full-height tap row */
@@ -1046,4 +1070,11 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .qb-nav .qb-logo-link img { display: none !important; }
   .qb-nav-mcta { padding: 0 12px; }
   .qb-backdrop .qb-hero-cta .qb-btn-primary { padding: 0 14px !important; font-size: 15px !important; text-align: center; }
+}
+
+/* Touch screens at any width (tablets, phones in landscape at 768px and up): standalone links reach 44px and no
+   label stays under 12px. Mouse-driven desktops do not match, so their layout is unchanged. */
+@media (pointer: coarse) {
+  #supported .qb-small > a, .qb-velora-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .qb-term-cap code { font-size: 12px; }
 }
