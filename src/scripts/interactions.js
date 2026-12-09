@@ -464,6 +464,8 @@
     const playBtn = hero && hero.querySelector('[data-qbh-coil-play]');
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
+    // owner 2026-12-09: coil stays as is. The coil's colours (these five and the rgba(236,255,240) highlight below)
+    // are the one hue left on the site; test/unit/kan67-mono.test.js allowlists exactly these lines.
     const MINT = [226, 250, 236], SKY = [70, 170, 255], BLUE = [64, 72, 255], VIOLET = [72, 18, 230], DEEP = [40, 12, 150];
     const build = () => {
       const r = coil.getBoundingClientRect();

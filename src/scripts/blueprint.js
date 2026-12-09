@@ -69,7 +69,7 @@
     [['x', ex], ['y', f.y - 2], ['width', Math.max(0, X - ex + 2)], ['height', f.height + 4]].forEach(([a, v]) => wipe.setAttribute(a, v.toFixed(2)));
     const by = (f.y + 46).toFixed(2);
     bar.setAttribute('d', `M${f.x.toFixed(2)} ${by}H${ex.toFixed(2)}`);   // the poster's caption bar becomes the workspace's title bar
-    bar.style.stroke = '#1f6146';
+    bar.style.stroke = '#141414';   // owner 2026-12-09: charcoal, no hue
     edge.setAttribute('d', `M${ex.toFixed(2)} ${f.y.toFixed(2)}V${Y.toFixed(2)}`); edge.style.opacity = w > 0.001 && w < 0.999 ? '1' : '0';
     frame.style.strokeOpacity = ease(p, 0.16, 0.3).toFixed(3);
     mesh.style.opacity = w > 0 ? '1' : '0';
