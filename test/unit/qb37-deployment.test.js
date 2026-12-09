@@ -1,7 +1,11 @@
 /**
  * QB-37: one canonical deployment, smoke-checked; public claims match the implementation.
- *   - Cloudflare Workers (wrangler.toml) is the only deployment path: no netlify.toml, no
- *     Pages functions, and server-only files are not served as assets;
+ *   - Cloudflare Workers (wrangler.toml) is the only deployment path: no netlify.toml (at the repo
+ *     root or anywhere in landing_page/; the Netlify site was deleted on 2026-10-04), no Pages
+ *     functions, and server-only files are not served as assets;
+ *   - KAN-37 item 4: production's wrangler.toml routes email through Resend from quarterbackdev.com
+ *     and the real worker, given exactly those vars plus a dummy key (fetch faked by the harness),
+ *     takes the Resend path; staging stays EMAIL_MODE=test and sends nothing;
  *   - scripts/smoke.js passes against a local staging of the real worker (real SQLite D1,
  *     mocked mail, static assets served with the same .assetsignore rules as Workers);
  * (Public-claim corrections are pending the site owner's decision and are not part of this change.)
@@ -54,12 +58,66 @@ async function staging() {
 describe('QB-37: one canonical deployment', () => {
   test('Cloudflare Workers is the only deployment path (pre-fix: netlify.toml and Pages functions coexisted)', () => {
     assert.ok(fs.existsSync(path.join(ROOT, 'wrangler.toml')));
-    assert.ok(!fs.existsSync(path.join(ROOT, 'netlify.toml')), 'netlify.toml still present');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'netlify.toml')), 'netlify.toml still present at the repo root');
+    assert.ok(!fs.existsSync(path.join(LP, 'netlify.toml')), 'landing_page/netlify.toml still present (the Netlify site was deleted on 2026-10-04)');
     assert.ok(!fs.existsSync(path.join(LP, 'functions')), 'Pages functions still present');
     const w = fs.readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8');
     assert.match(w, /main\s*=\s*"landing_page\/_worker\.js"/);
     const ignore = fs.readFileSync(path.join(LP, '.assetsignore'), 'utf8');
     for (const f of ['_worker.js', 'wrangler.toml', 'schema.sql', 'migrations']) assert.match(ignore, new RegExp(`^${f.replace('.', '\\.')}$`, 'm'), f);
+  });
+});
+
+/** wrangler.toml as { section: { KEY: "value" } } for flat KEY = "string" lines ('' is the top level). */
+function wranglerVars() {
+  const out = {};
+  let section = '';
+  for (const line of fs.readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8').split('\n')) {
+    const t = line.replace(/#.*$/, '').trim();
+    const h = t.match(/^\[\[?([^\]]+)\]\]?$/);
+    if (h) { section = h[1].trim(); continue; }
+    const kv = t.match(/^([A-Z_]+)\s*=\s*"([^"]*)"$/);
+    if (kv) (out[section] ||= {})[kv[1]] = kv[2];
+  }
+  return out;
+}
+
+describe('KAN-37: deployment routing for email (wrangler.toml production vs staging)', () => {
+  const vars = wranglerVars();
+  const prod = vars.vars || {};
+  const stagingVars = vars['env.staging.vars'] || {};
+  test('production [vars]: EMAIL_PROVIDER="resend", EMAIL_FROM on quarterbackdev.com, SITE_URL https://quarterbackdev.com, live mode', () => {
+    assert.equal(prod.EMAIL_PROVIDER, 'resend');
+    assert.match(prod.EMAIL_FROM || '', /^[^<>\r\n]+ <[a-z0-9._-]+@quarterbackdev\.com>$/);
+    assert.equal(prod.SITE_URL, 'https://quarterbackdev.com');
+    assert.equal(prod.EMAIL_MODE, undefined, 'production must not set EMAIL_MODE (default live)');
+    assert.equal(prod.RESEND_API_KEY, undefined, 'the API key is a secret, never a plain var');
+  });
+  test('staging [env.staging.vars]: EMAIL_MODE="test" on its own SITE_URL, never the production domain', () => {
+    assert.equal(stagingVars.EMAIL_MODE, 'test');
+    assert.ok(stagingVars.SITE_URL && stagingVars.SITE_URL !== prod.SITE_URL, stagingVars.SITE_URL);
+    assert.doesNotMatch(stagingVars.SITE_URL, /quarterbackdev\.com/);
+  });
+  test('the real worker with production vars takes the Resend path (fetch faked, dummy key; Gmail secrets present but unused)', { skip: SKIP }, async () => {
+    const w = await workerEnv({ env: { ...prod, RESEND_API_KEY: 're_dummy_kan37', GMAIL_CLIENT_ID: 'dummy', GMAIL_CLIENT_SECRET: 'dummy', GMAIL_REFRESH_TOKEN: 'dummy' } });
+    const r = await w.call('POST', '/api/beta-access', { body: { email: 'route@example.com', agent: 'Claude Code' }, headers: { 'CF-Connecting-IP': '203.0.113.37' } });
+    assert.deepEqual([r.status, r.json.registered, r.json.welcome_email], [200, true, 'sent']);
+    assert.equal(w.emails.length, 2, 'welcome + owner notice');
+    for (const e of w.emails) {
+      assert.equal(e.url, 'https://api.resend.com/emails');
+      assert.equal(e.headers.Authorization, 'Bearer re_dummy_kan37');
+      assert.equal(e.body.from, prod.EMAIL_FROM);
+    }
+    assert.equal(w.control.tokenCalls, 0, 'the Gmail OAuth route was not touched');
+    const welcome = w.emails.find((e) => e.body.to === 'route@example.com');
+    assert.match(welcome.body.html, /https:\/\/quarterbackdev\.com/, 'links use the production SITE_URL');
+  });
+  test('the real worker with staging vars sends nothing (simulated), even with a key present', { skip: SKIP }, async () => {
+    const w = await workerEnv({ env: { ...stagingVars, RESEND_API_KEY: 're_dummy_kan37' } });
+    const r = await w.call('POST', '/api/beta-access', { body: { email: 'stage-route@example.com', agent: 'Claude Code' }, headers: { 'CF-Connecting-IP': '203.0.113.38' } });
+    assert.deepEqual([r.status, r.json.registered, r.json.welcome_email], [200, true, 'simulated']);
+    assert.equal(w.emails.length, 0, 'staging sent an email');
+    assert.equal(w.control.tokenCalls, 0);
   });
 });
 

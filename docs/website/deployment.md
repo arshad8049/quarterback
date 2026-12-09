@@ -6,7 +6,7 @@
 - The site deploys from `main` through Cloudflare's Git integration.
 
 **Removed:**
-- `netlify.toml` (the Netlify site was deleted on 2026-10-04);
+- `netlify.toml` (the Netlify site was deleted on 2026-10-04). The root file went first; the leftover `landing_page/netlify.toml` (a 3-line build config) was removed in KAN-37, and `test/unit/qb37-deployment.test.js` asserts neither comes back. Netlify is not a deployment path;
 - the legacy Pages functions in `landing_page/functions/api/*`, removed in QB-33, QB-34 and QB-35 together with their security flaws.
 
 **Never served** (`.assetsignore`): `_worker.js`, `wrangler.toml`, `schema.sql`, `migrations/`.
