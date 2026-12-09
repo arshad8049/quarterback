@@ -27,36 +27,62 @@ const CARDS = BODY.match(/<li class="qbi-card"[\s\S]*?<\/li>/g) || [];
 const ORBIT_DIR = path.join(LP, 'media/orbit');
 const SVGS = fs.existsSync(ORBIT_DIR) ? fs.readdirSync(ORBIT_DIR).filter((f) => f.endsWith('.svg')) : [];
 
-describe('a picture on every card', () => {
-  test('ten cards, each with one picture from media/orbit/ and a title outside it', () => {
+describe('a glass object on every card, and nothing else on its face', () => {
+  test('ten cards, each with its own picture from media/orbit/ (decorative: the open button names the card)', () => {
     assert.equal(CARDS.length, 10);
     const srcs = [];
     for (const c of CARDS) {
-      const img = c.match(/<img class="qbi-pic" src="\.\/media\/orbit\/([a-z-]+\.svg)" alt="([^"]+)" width="240" height="160"[^>]*>/);
+      const img = c.match(/<img class="qbi-pic" src="\.\/media\/orbit\/([a-z-]+\.svg)" alt="" width="240" height="160"[^>]*>/);
       assert.ok(img, `picture missing: ${c.slice(0, 80)}`);
       assert.ok(fs.existsSync(path.join(ORBIT_DIR, img[1])), img[1]);
       srcs.push(img[1]);
-      assert.match(c.slice(c.indexOf(img[0]) + img[0].length), /<h4>[^<]{3,40}<\/h4>/, 'a short title after the picture');
     }
     assert.equal(new Set(srcs).size, 10, 'every card has its own picture');
   });
-  test('the pictures are drawn SVG: no text, no fonts, no embedded or linked images, no scripts', () => {
+  test('the card face is the picture only: title, kind, file, excerpt and detail sit in .qbi-body, which the orbit never shows', () => {
+    for (const c of CARDS) {
+      const inner = c.replace(/^<li[^>]*>/, '').replace(/<\/li>$/, '').trim();
+      assert.match(inner, /^<img class="qbi-pic"[^>]*>\s*<div class="qbi-body">[\s\S]*<\/div>$/, 'img, then one .qbi-body');
+      assert.match(inner, /<div class="qbi-body">\s*<h4>[^<]{3,40}<\/h4>/, 'the title is kept for the detail view and the grid');
+    }
+    assert.match(CSS, /\.qbi\.is-orbit \.qbi-body\s*\{\s*display:\s*none;?\s*\}/);
+    assert.doesNotMatch(CSS, /\.qbi\.is-orbit \.qbi-card h4|\.qbi\.is-orbit \.qbi-kind|\.qbi\.is-compact \.qbi-card h4/, 'no orbit styling for face text');
+  });
+  test('each card stays a button whose accessible name says what it is and which kind', () => {
+    assert.match(JS, /b\.setAttribute\('aria-label', 'Open details: ' \+ c\.querySelector\('h4'\)\.textContent \+ ' \\u2014 ' \+ \(c\.dataset\.cat === 'run' \? 'run 0e9eede7 record' : 'merged after the run'\)\)/);
+  });
+  test('the pictures are hand-authored SVG: no text, no fonts, no embedded or linked images, no scripts', () => {
     assert.ok(SVGS.length >= 10);
     for (const f of SVGS) {
       const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
       assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 240 160"/, f);
       assert.doesNotMatch(s, /<(text|tspan|textPath|title|desc|image|foreignObject|script|style|use|a)\b/i, f);
-      assert.doesNotMatch(s, /href|font|url\(|data:/i, f);
-      assert.ok(fs.statSync(path.join(ORBIT_DIR, f)).size < 12000, `${f} stays small`);
+      assert.doesNotMatch(s, /href|font|url\((?!#)|data:/i, f);
+      assert.ok(fs.statSync(path.join(ORBIT_DIR, f)).size < 16000, `${f} stays small`);
     }
   });
-  test('the pictures use only the warm palette (no blue, indigo, violet or purple, by hex or by name)', () => {
-    const ok = new Set(['#141414', '#fbf8f3', '#efe4d4', '#e2c4a0', '#f4ece1', '#e08547', '#f5d6bd', '#6eb696', '#d3eadf', '#1f6146', '#b8b0a4']);
+  test('glass, not clipart: every picture is built from gradients and transparency', () => {
     for (const f of SVGS) {
       const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      for (const m of s.matchAll(/#[0-9a-f]{3,8}\b/gi)) assert.ok(ok.has(m[0].toLowerCase()), `${f}: ${m[0]}`);
-      assert.doesNotMatch(s, /\b(blue|navy|indigo|violet|purple|magenta|cyan|teal|lavender)\b|rgb|hsl/i, f);
+      assert.match(s, /<linearGradient\b/, f);
+      assert.match(s, /stop-opacity="0?\.\d+"/, f);
+      assert.match(s, /feGaussianBlur/, f);
     }
+  });
+  test('monochrome: white, greys and charcoal only (no green, orange, blue, violet or any other hue)', () => {
+    const sat = (r, g, b) => { const mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, l = (mx + mn) / 2; return mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1)); };
+    for (const f of SVGS) {
+      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
+      for (const m of s.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
+        let h = m[1]; if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+        const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+        assert.ok(sat(r, g, b) < 0.08, `${f}: ${m[0]} has a hue`);
+      }
+      assert.doesNotMatch(s, /\b(green|orange|blue|navy|indigo|violet|purple|magenta|cyan|teal|lavender|red|yellow|lime|mint)\b|rgb|hsl/i, f);
+    }
+  });
+  test('the orbit tile behind the glass is charcoal, so the glass reads', () => {
+    assert.match(CSS, /\.qbi-pic\s*\{[^}]*background:\s*radial-gradient\([^;]*#141414/);
   });
   test('home-inspect still has no stock photos', () => {
     assert.doesNotMatch(BODY, /unsplash|stock|\.(?:jpe?g|webp|png)\b/i);
@@ -126,17 +152,11 @@ describe('phones keep the orbit turning', () => {
 });
 
 describe('polish: a phone ring that fits, a laptop ring that fits', () => {
-  test('phone ring: only the front card shows its title and label (below its picture); every other card is picture only', () => {
-    assert.match(CSS, /\.qbi\.is-compact \.qbi-card:not\(\.is-front\) h4,\s*\.qbi\.is-compact \.qbi-card:not\(\.is-front\) \.qbi-kind\s*\{[^}]*visibility:\s*hidden/);
-    assert.match(CSS, /\.qbi\.is-compact \.qbi-card h4\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100% \+/);
-    assert.doesNotMatch(CSS, /opacity:\s*calc\(\(var\(--qbi-d\)/, 'no half-faded text fragments');
-  });
   test('phone ring: the front card and its two neighbours are prominent; the rest of the ring fades right back', () => {
     assert.match(JS, /compact \? 0\.06 \+ 0\.94 \* clamp01\(\(d - 0\.6\) \/ 0\.3\)/);
   });
-  test('phone ring: the radius puts the neighbours at the stage edge (full width inside the gutters), with room for the caption', () => {
+  test('phone ring: the radius puts the neighbours at the stage edge (full width inside the gutters)', () => {
     assert.match(JS, /const NEAR = Math\.abs\(Math\.cos\(Math\.PI \/ 2 \+ TAU \/ N\)\)/);
-    assert.match(JS, /capH/);
   });
   test('phone: the note moves under the ring and its buttons, so the ring sits right under the heading', () => {
     assert.match(JS, /ctl\.after\(note\)/);
