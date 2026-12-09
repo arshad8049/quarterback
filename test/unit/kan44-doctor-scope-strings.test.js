@@ -127,3 +127,11 @@ describe('KAN-44: doctor fix text matches the accepted scope', () => {
     assert.doesNotMatch(failOut, /not beta-readiness/);
   });
 });
+
+// The onboarding guide must describe the summary line doctor actually prints (10980 item 3 changed "Ready.").
+const { test: docTest } = require('node:test');
+docTest('onboarding describes the real doctor summary line ("Prerequisites met"), never "Ready"', () => {
+  const doc = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'docs', 'onboarding.md'), 'utf8');
+  assert.doesNotMatch(doc, /last line that starts with `Ready`/);
+  assert.match(doc, /Prerequisites met/);
+});
