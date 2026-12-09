@@ -30,18 +30,18 @@ const noComments = (h) => h.replace(/<!--[\s\S]*?-->/g, '');
 const text = (h) => noComments(h).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#10;/g, ' ').replace(/\s+/g, ' ').trim();
 const withoutDetails = (h) => { let s = noComments(h), prev; do { prev = s; s = s.replace(/<details\b[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/g, ''); } while (s !== prev); return s; };
 
-// blue-violet check, same rule as kan67-v2.test.js (hue 215 to 300 with real saturation)
+// blue-violet check, same rule as kan67-v2.test.js (hue 180 to 300 with real saturation and chroma; review of 6ba2514)
 function hue(hex) {
   let h = hex.slice(1); if (h.length === 3) h = h.split('').map((c) => c + c).join('');
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  if (!d) return { h: 0, s: 0 };
+  if (!d) return { h: 0, s: 0, c: 0 };
   let x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   x = (x * 60 + 360) % 360;
   const l = (mx + mn) / 2;
-  return { h: x, s: d / (1 - Math.abs(2 * l - 1)) };
+  return { h: x, s: d / (1 - Math.abs(2 * l - 1)), c: d };
 }
-const isBlueViolet = (hex) => { const { h, s } = hue(hex); return h >= 215 && h <= 300 && s > 0.3; };
+const isBlueViolet = (hex) => { const { h, s, c } = hue(hex); return h >= 180 && h <= 300 && s > 0.2 && c > 0.06; };
 function blueIn(src) {
   const out = [];
   for (const m of src.matchAll(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi)) if (isBlueViolet(m[0].toLowerCase())) out.push(m[0]);

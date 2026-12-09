@@ -103,10 +103,10 @@ describe('no blue, indigo or violet', () => {
     assert.deepEqual(blueIn(ok), []);
     assert.deepEqual(blueIn('const A = [0, 2, 4], B = [226, 250, 236];', 'src/scripts/x.js'), []);
   });
-  test('progress: an accepted status dot uses the site mint, not blue', () => {
+  test('progress: an accepted status dot is neutral charcoal, not blue (owner 2026-12-09: white and charcoal only)', () => {
     const p = read('src/home-progress.html');
     assert.doesNotMatch(p, /#2f5f7d/i);
-    assert.equal((p.match(/<circle cx="6" cy="6" r="5" fill="#2f7d5c"\/>/g) || []).length, 2);
+    assert.equal((p.match(/<circle cx="6" cy="6" r="5" fill="#141414"\/>/g) || []).length, 2);
   });
   test('the slice 1 palette (tokens.css) is not loaded and not shipped', () => {
     for (const html of Object.values(PAGES)) assert.doesNotMatch(html, /tokens\.css|system\.css/);
