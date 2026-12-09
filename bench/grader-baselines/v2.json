@@ -1,0 +1,469 @@
+{
+  "schema": "qb-grader-baseline/1",
+  "version": "v2",
+  "label": "updated grader baseline (v2)",
+  "refrozen_at": "2026-12-09",
+  "refrozen_from": {
+    "branch": "main",
+    "commit": "ff1159cc986fca6369d86ade92dee6745feede5f"
+  },
+  "ruling": "KAN-44 B(i): versioned re-freeze. The October 8 baseline (v1) is preserved untouched; only the grader fingerprint is re-frozen; task definitions, expected outcomes and negative controls are unchanged.",
+  "motivating_run": {
+    "id": "48238540281",
+    "summary": "candidate-qualification bench: qualify 30/30 reproduced the frozen outcomes; compare failed 30/30 on grader_sha256 only (frozen 3116461e… vs now 631c98f5…). This record does not alter that run or its record."
+  },
+  "supersedes": {
+    "version": "v1",
+    "fingerprint": "3116461e6934079a16ed5af0ae2c35e701094b699f62feeea86fe2106d4ea886",
+    "frozen_at": "2026-10-08T17:29:03.998Z"
+  },
+  "grader": {
+    "grader_files": [
+      "bench/grader.js",
+      "bench/schemas.js",
+      "verify/tests.js",
+      "sandbox/agent/qb-test-reporter.mjs"
+    ],
+    "files": {
+      "bench/grader.js": "37e4e310362db69fcb7ae5a72f6f3623cd919ce83ac2227c986502c5dd43acc5",
+      "bench/schemas.js": "f90e261403e212e381ad3d0725f650e8455523cca3f907febee7bd3a4a84a289",
+      "verify/tests.js": "de68f05aa1f4940219ae771b5bc1fdfb83d060cd669644c5bb1349153aa48005",
+      "sandbox/agent/qb-test-reporter.mjs": "a53f6d692456e1b94298114713f56779c87c07f5f498f062e11d806b98359e1f"
+    },
+    "fingerprint": "631c98f59f7b90ee43070f913c075c940cd0d726faaad2f1b42e47292a0aa2ea"
+  },
+  "diff": {
+    "from_commit": "99682a6e83dc61ddcc4fbef99942b4ecde890970",
+    "to_commit": "ff1159cc986fca6369d86ade92dee6745feede5f",
+    "range": "99682a6..ff1159c",
+    "file": "bench/grader-baselines/v2-grader-files.diff",
+    "sha256": "46c766d3d27bd0789e865b077a22ba71f36f9e962060d0dad954e8a98bd90b9f",
+    "command": "git diff 99682a6e83dc61ddcc4fbef99942b4ecde890970 ff1159cc986fca6369d86ade92dee6745feede5f -- bench/grader.js bench/schemas.js verify/tests.js sandbox/agent/qb-test-reporter.mjs",
+    "blobs": {
+      "bench/grader.js": {
+        "before": "d89a0d69c84c1ff14eb7da8486d008b44c82102d",
+        "after": "d89a0d69c84c1ff14eb7da8486d008b44c82102d"
+      },
+      "bench/schemas.js": {
+        "before": "2b65f67ee99f7c45af84464f410330c31fe3678d",
+        "after": "7efc623b6148392268a792377311d732e2b46f66"
+      },
+      "verify/tests.js": {
+        "before": "b7ee764b9425068b69b6557ef1fa81e1c09935c6",
+        "after": "86bb4940c618ab268421317f7bed59c31c43316e"
+      },
+      "sandbox/agent/qb-test-reporter.mjs": {
+        "before": "7370bbe7afaf0b932f42b14216474b4d5381f86d",
+        "after": "7370bbe7afaf0b932f42b14216474b4d5381f86d"
+      }
+    }
+  },
+  "accepted_changes": [
+    {
+      "commit": "eb3fec68d939b6d22bfb5b82c09fd78d9eb45b75",
+      "files": [
+        "verify/tests.js"
+      ],
+      "what_changed": "KAN-65: sameFailure() compares failure messages with the /verify or /scratch run root removed (runRootless), so a pre-existing failure that names its run root is not blamed on the patch.",
+      "why_grading_unaffected": "sameFailure is reached only through compareFailures when a base-tree run (v.base) exists; the grader runs the sandbox with baseTests: false (bench/grader.js), so baseFailures() returns baseline_not_run and every failure stays a regression, and classifyTestRun is called with the default preexisting policy block, so even a pre-existing failure still grades fail. No grade outcome or reason can change.",
+      "alters_grading_semantics": false
+    },
+    {
+      "commit": "65e02675cc0a851cd11d71caa8bfb82f73bd6687",
+      "files": [
+        "bench/schemas.js"
+      ],
+      "what_changed": "KAN-44 10846: TRIAL_STATUSES gains 'security_hold' (a trial held for security review, never scored).",
+      "why_grading_unaffected": "TRIAL_STATUSES is used only by the TrialResult schema (experiment trial records). The grader uses TaskSpec, Grade, specHash, sha256, hashOf, sha256File, fileHashes and treeHash, none of which changed; GRADE_OUTCOMES and SCORED_OUTCOMES are unchanged.",
+      "alters_grading_semantics": false
+    },
+    {
+      "commit": "c6d33a817cd27ac582c91c5743b127fdb73d649a",
+      "files": [
+        "bench/schemas.js"
+      ],
+      "what_changed": "KAN-44 10876: adds ANALYSIS_PLAN (qb-analysis/2) and an optional ExperimentAnalysisPlan field analysis_plan on the Experiment manifest schema; exports them.",
+      "why_grading_unaffected": "Experiment-manifest/report schema only (which endpoint is primary in bench/stats.js and bench/report.js). Not read by bench/grader.js; TaskSpec and Grade unchanged.",
+      "alters_grading_semantics": false
+    },
+    {
+      "commit": "7d05ca3126dc60b36e581ff91f7157e3970a7d55",
+      "files": [
+        "bench/schemas.js"
+      ],
+      "what_changed": "KAN-44 10885: adds the optional sample_plan object (frozen, independently reviewed sample plan) to ExperimentAnalysisPlan.",
+      "why_grading_unaffected": "Claim-eligibility metadata on the experiment manifest; not read by the grader; TaskSpec and Grade unchanged.",
+      "alters_grading_semantics": false
+    },
+    {
+      "commit": "ac0286f328f1f7ebc856540832e35c6c86ca76e8",
+      "files": [
+        "bench/schemas.js"
+      ],
+      "what_changed": "KAN-44 10894: adds TaskRepositoryCoverage and the qb-coverage-signoff/1 CoverageSignoff schema; sample_plan.task_repository_coverage accepts prose or the machine-checkable shape; exports both.",
+      "why_grading_unaffected": "Report coverage verification (bench/stats.js coverageStatus); not read by the grader; TaskSpec and Grade unchanged.",
+      "alters_grading_semantics": false
+    }
+  ],
+  "semantics_affecting": [],
+  "evidence": [
+    "bench/grader.js calls runSandboxed with baseTests: false and classifyTestRun(v) with the default preexisting policy (block).",
+    "Run 48238540281: qualify reproduced all 30 reference and incorrect-implementation outcomes with the current grader; only the fingerprint differed."
+  ],
+  "known_limitations": [
+    "The frozen specs keep qualification.grader_sha256 = v1 (they are the October baseline and are not edited). bench/grader.js grade() still compares a spec's qualification.grader_sha256 with the running grader, so grading a frozen dev-set spec with the current grader returns grader_error grader_changed until the specs themselves are re-qualified under a separate decision. This re-freeze covers the reproduction compare only."
+  ],
+  "tasks": {
+    "source": "git 99682a6e83dc61ddcc4fbef99942b4ecde890970 (October 8 freeze); unchanged on main",
+    "lock_sha256": "ee79c548dfccbe41bd15e25ebbc0a45b981f8cbd9dfc72dfcef1f78d9c558849",
+    "git_trees_at_freeze": {
+      "bench/suites": "ab668b67fc1486a5d3f8fbfa9de5fc1f663405f2",
+      "bench/curation": "2c5515a7f7010aa89c336f4c4dd888dbe0e5b5d1"
+    },
+    "specs": {
+      "AV-01": {
+        "spec_file_sha256": "a1d2189352cb4c1a627e3f6fab6f9192b62e49d4b943d606b93b0ecdf2660c6b",
+        "lock_spec_sha256": "f9aa3c948b4c09a9dede2b409155d8104293f5e74b6d55a0fac8ea82bcd811b3",
+        "suite_tree_sha256": "c006b517a10018952424c225ca71b47a642b21c5813b0dc90aabae6c7a51f6b7",
+        "curation_tree_sha256": "248d8de05376fc7c48122637bafd863572d453ca2ee0fb9f022335ddef636dc7",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "drop-label": "fail",
+          "shift-first": "fail"
+        }
+      },
+      "AV-02": {
+        "spec_file_sha256": "2f3125c6680eefeda285c58b46f12380417aa937bc49886ef9a67a700dd0ec41",
+        "lock_spec_sha256": "1b9c331afa5a87d386d64b10ce990ea93e7c67a31535823e2cef7b6a382fa1f4",
+        "suite_tree_sha256": "bf8337220974eb792f3a5ce3197cc64f10680b672a68c8adbba29f9b9a168be3",
+        "curation_tree_sha256": "52d5444212a61f8199d9421b1eee09bc082b9847ba69253cf53c972458fc1014",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "boot-only": "fail",
+          "one-level": "fail"
+        }
+      },
+      "AV-03": {
+        "spec_file_sha256": "9111093778b426c961fe358121e0ab6a7fccbf301b0095f641ea84ad1cdd42f5",
+        "lock_spec_sha256": "beb357f3db8a1e828605395bd4fa3fe9850f471afed5bfcf91024e27995081e1",
+        "suite_tree_sha256": "97e2e5d3e5b1bd7f62da7cb6ab0c17e027bbe28a483cf68a8c770ce586e51215",
+        "curation_tree_sha256": "ce98e66983fd0fcb931c9db526ea442f327db133178e424d9242c8f9b439755a",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "function-name-only": "fail",
+          "top-level-only": "fail"
+        }
+      },
+      "AV-04": {
+        "spec_file_sha256": "d321efd825b825ea4f8fee98468210936c3ac53719d43dc51cc7a3a359f9b393",
+        "lock_spec_sha256": "cc569d2f9e1f30089ec1df3ad0c6a747b63b687be0230a6882972600e61cf64d",
+        "suite_tree_sha256": "15125f196c7b1ef5ef993861f15e1789510d6fbd9f2842a9a2d82fe75ef23cc9",
+        "curation_tree_sha256": "761d863882d2b043ee6363deed73c12744bf2a670f4e4bdec8d7520a3a72be96",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "deferred-error": "fail",
+          "generic-error": "fail"
+        }
+      },
+      "AV-05": {
+        "spec_file_sha256": "cfcbf6d71293306a578ece6df477d3bed85aa8967c9eb7c27837261407034487",
+        "lock_spec_sha256": "6bd41ce93d4bddc9e8b5cabd8d9fae4944cefbd33302ce083c013d3529231f3b",
+        "suite_tree_sha256": "f7e66f7ed36e2e7eaf604db5ba0e51ebe9d6018ba5df7aeede88953db4466a08",
+        "curation_tree_sha256": "0e1c7d69ca1a7a59a462ee65321e21bae110619f8ccd85836186147734249adc",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "accept-arrays": "fail",
+          "typeof-only": "fail"
+        }
+      },
+      "AV-06": {
+        "spec_file_sha256": "06da54ed8b46fda5e4fddd57cee7e074cda71ca4c0e69bb2aec583ed25172878",
+        "lock_spec_sha256": "0bb50f1e06e9bec6fc60f2789d89c9cd32d57d86d07b1eb0dbe98aeac51297b0",
+        "suite_tree_sha256": "287f08d07b82f8a3955427f899dcb8bac4b4ce2a58a93b5a842ddbb6154d84c5",
+        "curation_tree_sha256": "d44b9aa393c121baf44e83b58300d970e606ea24a837dcc4109c5f72464d9842",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "arrow-copy-kept": "fail",
+          "copy-kept": "fail",
+          "default-export": "fail",
+          "drops-branch-marker": "fail"
+        }
+      },
+      "FJ-01": {
+        "spec_file_sha256": "cd28e90f5be5577d5b1b3e903e86aaf9f9f65c03bfa350cd6faf362174f6661d",
+        "lock_spec_sha256": "aabd58b36ffd1e6c350c1bdcadf1cea1cb232b8493469cd0b1dff5914a61dd6b",
+        "suite_tree_sha256": "ae267e58ef183c0416ba64962e86f051a203bc6e6737a88eeb4948b06879ed51",
+        "curation_tree_sha256": "7d9849affdc4d40cdd7223cd77851ba31f599d4b80e97be1c9a1cdf3c458121a",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "reset-mechanism-only": "fail",
+          "reset-size-only": "fail"
+        }
+      },
+      "FJ-02": {
+        "spec_file_sha256": "e1a1908d3be8872edf02159be48500f628bb320182c8d6fa2880a2e1e53a8717",
+        "lock_spec_sha256": "d108ab38a064ee79e3d63c8ab2b953307e3e3ae1b53eeb0e7721385ebb0aee75",
+        "suite_tree_sha256": "210c30d039846b0efa9ad99b044e50e9806fb0cfb561183525286e9864e833e7",
+        "curation_tree_sha256": "cc62c2897a0341c002b6cca580b95287cebe283fa69fbf3f3966d6274712df36",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "date-time-only": "fail",
+          "empty-string": "fail"
+        }
+      },
+      "FJ-03": {
+        "spec_file_sha256": "7606a730655aa81c3496d0be4fb314d4d53341287965e2c89143530259b31728",
+        "lock_spec_sha256": "762ee20ffb6b9805854eb49d39435204a715921b242ad774ccbdbee3aa5746ec",
+        "suite_tree_sha256": "c8485c97c8c52a366a1ece32158e18c0308db6913c4dc0bff54aa0a713114b90",
+        "curation_tree_sha256": "20aeae867390db2371ce3c192ff69dcf5c18d743f205a8b7b2835b7af4961703",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "finite-only": "fail",
+          "seconds": "fail",
+          "unguarded": "fail",
+          "unquoted": "fail"
+        }
+      },
+      "FJ-04": {
+        "spec_file_sha256": "5fb3852f0e5d2e8695f3e3b59063fd774eb98daddc9d966e1c6f5010a1917913",
+        "lock_spec_sha256": "e8a1f96d6d86721bdf3267e1d83e2a8e4cca8cae0f60ed35b03823b7dd3f54b7",
+        "suite_tree_sha256": "c4fda40ddd303add74dd54021f930180c1eba9241c84eaa63e56e7797e209389",
+        "curation_tree_sha256": "544923c4ab17ad96539c9f5dc0944e2d3350dca75e11fff7eaf29e1b4bd1ed50",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "reject-bigint": "fail",
+          "via-number": "fail"
+        }
+      },
+      "FJ-05": {
+        "spec_file_sha256": "ab71134cd47ffe709ebc219aa3d8da247910cd0cb275f5dc8aca1811f3c27cd8",
+        "lock_spec_sha256": "041163e8efa8d3756dcaac10a5c1c9c78a37c75add83cd2ef695b6262e6df5d7",
+        "suite_tree_sha256": "6fa15f431e18c3271e478f9ea1a7315aa82621c2334e6cb77399be39c0f95b39",
+        "curation_tree_sha256": "fd4045ef7e4234381cf1b4ec16699003c9235fbb24fc3e55784cf9f2d36dddba",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "number-coercion": "fail",
+          "strings-only": "fail",
+          "truthy-guard": "fail"
+        }
+      },
+      "FJ-06": {
+        "spec_file_sha256": "ec10440b0d7ae92ef37c24bf37c3768857959c5402d5916c6a32d097e944a71e",
+        "lock_spec_sha256": "a3f1f66786f1ca0a27839743e06464bb5614bc9d0ddfee6f1f744aa5d498805f",
+        "suite_tree_sha256": "71adef744feae958aae4910dbb846d751ff81fed5d363f04e6302213865e3f24",
+        "curation_tree_sha256": "dbefc5122375168079824a22b167b4f4bc4c46379930faaa10a4e4763a3863d2",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "negatives-round": "fail",
+          "plain-round": "fail",
+          "serializer-only": "fail"
+        }
+      },
+      "FP-01": {
+        "spec_file_sha256": "148a9c77484ef1d8460301e7bc42912f98e6c63dbaac66b7d73fdf937147afa4",
+        "lock_spec_sha256": "7572ea48314fe51096e78a0aa7a234a4b0c04aa1cd2bf49ff004bad6599f167e",
+        "suite_tree_sha256": "81984fa481b56a412329b8ebbdeebd7681707bba8e47d0d5691d40cfcc2e5999",
+        "curation_tree_sha256": "23447e0c8eef0e5e68ed4bfcf2f04b897e1563d18cca9ea1b1803a679274d8eb",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "copy-on-autoname": "fail",
+          "delete-after": "fail"
+        }
+      },
+      "FP-02": {
+        "spec_file_sha256": "857b5ee26e7c5b64ad5c0d168edfb0cfd56fe9eb5752282d72c3adde2bff572b",
+        "lock_spec_sha256": "f60402cc32047f73dba3ba3239c6b6bf3b896f03860011fe9da99d723f17f055",
+        "suite_tree_sha256": "f65973bb4b2fb6e0388f76594dba5f616465016197ee1af70bcefcaacbe30fc3",
+        "curation_tree_sha256": "efd486e80ee72b9714cad9ad4801dbfda4ad3fdb1d6f769181a862a43c42e8e9",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "dash-runs-only": "fail",
+          "lowercase-rest": "fail"
+        }
+      },
+      "FP-03": {
+        "spec_file_sha256": "20695983b415152b5188d0ecf8061badea906d836e10e0ea5e0fd782c0954886",
+        "lock_spec_sha256": "a7fb68c50e490b1cb7d0c80b7703b1df4b28ab7ba724835c96b2465c8c215ff7",
+        "suite_tree_sha256": "8a134755f79289d91fa3a80451bd9f15411ee5c8221706e5c5ebcfa8bdf96273",
+        "curation_tree_sha256": "ff1e8fd3d42e3ee3e71c9e9c82fcfce91fcb84e503dff963df741eeac4b3edf6",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "coerce": "fail",
+          "truthy-only": "fail"
+        }
+      },
+      "FP-04": {
+        "spec_file_sha256": "4f7a4f779fff4d35edd6f4bb18ecf8473fa552bc71cfe10573cdf1d04675daf0",
+        "lock_spec_sha256": "dd6b9bfa532de420a5d6eda3cb9d635355e2da1caf75e08f245c82376d2b6e11",
+        "suite_tree_sha256": "6870954ff4a0354e6ddbd3d3e0ff19a7f14a7af5093fefea3b7f726bf5a387c7",
+        "curation_tree_sha256": "473f2d197cee09fb00a2934e79f6434a63191202b0885beac5c743a16e08d87a",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "live-object": "fail",
+          "unguarded": "fail"
+        }
+      },
+      "FP-05": {
+        "spec_file_sha256": "cb73f8fe9593a5bed9997e9323d798b3d8c1c86486d29bd3209c063aca159fb2",
+        "lock_spec_sha256": "c19dc7c3ef089e893615e545f9b4fa5205acb7f77444ce822e8c1eb340f8e3cb",
+        "suite_tree_sha256": "51ca1e0ad9412a70951ebc6c727ddb02ddbf656e5d8f55f113bcd9ffd7a83269",
+        "curation_tree_sha256": "d37b359d0cad969a16cd0554a2ff5b8746284d42fd72f6ed8ede9c4d4770f05d",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "reject-strings": "fail",
+          "string-as-name": "fail"
+        }
+      },
+      "LM-01": {
+        "spec_file_sha256": "edb3f3016ce50df85d393acb29d8b3e2763dc11f89eabdf94133cc19a4d60b9a",
+        "lock_spec_sha256": "38288fad7a8e9d549b6a6504a45f1d9ea3d9ee575187d4a79e76fa16124eb483",
+        "suite_tree_sha256": "372ff05307d56b3d3f0e4be46cfe21cd0f25661ca505b432bb8695da3be6497d",
+        "curation_tree_sha256": "19a8344008cb1037a4818458ce01530e3ec3ea66b661777820490c8784706555",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "string-not-json": "fail",
+          "zero-only": "fail"
+        }
+      },
+      "LM-02": {
+        "spec_file_sha256": "443f9f74b406932bf337fb3ecddd245b53c44408c7a8d90afab4d7cf70ccb8cc",
+        "lock_spec_sha256": "a582961f1f5fd7c5e5a363b03b6dc2efc8a80a7c846ce4255d215dba100058cc",
+        "suite_tree_sha256": "b70015e39e6efe59f1e71b71dc0fc02aed963e8970d9619dca90b2f2e84c5a7e",
+        "curation_tree_sha256": "95f992d74f18a67204248110f9cbff7dc012f77ac6ebc3660cb64599d4c807c6",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "delete-existing": "fail",
+          "empty-string": "fail",
+          "top-level-only": "fail"
+        }
+      },
+      "LM-03": {
+        "spec_file_sha256": "e2de5731b6b31ef06950eb3df1c2d803ff8eb1c1b952ea09c802e74109f69099",
+        "lock_spec_sha256": "b93bee11f2db16fa7b55283d7ff57a8c509ccfc930089b1a8efcdd072a5f38e2",
+        "suite_tree_sha256": "c7084a5e240a4c077f46833b5ad4c482bf769126deedbe323850c31bc10f0c8b",
+        "curation_tree_sha256": "1a9b12631537e271f43e0500e6d752380dcaf350900dad7404eca24d9a219067",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "remote-only": "fail",
+          "unguarded": "fail"
+        }
+      },
+      "LM-04": {
+        "spec_file_sha256": "afdb440d0f5f224391bac622c4cf4541c0f65b818ebdeda3b29222b0f5c86b13",
+        "lock_spec_sha256": "5d4fc1bddca58b035a8b7b93f1b61154b4c989e2eea0bf4fa290a52cc275490d",
+        "suite_tree_sha256": "7687a12bfa67ce24c0c19098e363fa90067f6c24e9d5f527a22450616df2bbc8",
+        "curation_tree_sha256": "578358f7e7267bdaec19f33e8d8ea3719b4fd1f7c969aa72a21a72d912af7084",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "drop-null": "fail",
+          "other-wording": "fail"
+        }
+      },
+      "LM-05": {
+        "spec_file_sha256": "7e374e38bac4357f701772435cea062a69b4091efda465e3d419a3755b262b8c",
+        "lock_spec_sha256": "ad352b16c5d5ea4f24b138f0de5da6e73e1946b4e3faf3f8000c26c2ffdbeaab",
+        "suite_tree_sha256": "d422c3a3b045ca285bd65d19f6fe943b3a99ee091a8b80078b10311f05595701",
+        "curation_tree_sha256": "49ffcf07026992b4b1297f623de15eac5c14d1ed00bd7fa74c4a1bc85869bdc1",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "copy-kept": "fail",
+          "default-export": "fail",
+          "reworded-error": "fail"
+        }
+      },
+      "LM-06": {
+        "spec_file_sha256": "e797045812fcd62d6ebf49be5b72374f0692f3d24e66a129980d93f3c04b767e",
+        "lock_spec_sha256": "ecf906c770c3c7541810f7f96b66b769e6e234f2c5a2df428b6b2c5f0c69b370",
+        "suite_tree_sha256": "d26b3bb75529acb21d63bbb4abd8d560076345ba11dc67c0e64d54cb16c0e8e8",
+        "curation_tree_sha256": "264c33f34d0242cc84ddf6b73a0d1fe4199f8458a177572a8c0267a50fcac809",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "cookies-first": "fail",
+          "overwrite": "fail"
+        }
+      },
+      "LM-07": {
+        "spec_file_sha256": "e97099bf9256f9c42c4dc87abcaf84985b3b56eca03fd03ed775ff159ed91aea",
+        "lock_spec_sha256": "850482dad9648ca6f0c8f029e87d5a971000df4e51f9bd98cddf045236448b62",
+        "suite_tree_sha256": "bc04629b35fb517f3baf182fe2addc3f2d942e87231655b21db48f9ca03762a8",
+        "curation_tree_sha256": "d426850f7db9be1e546161cbd0c1e655ab6fe22d6a8c34a18eda48d933bd600e",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "headers-only": "fail",
+          "mutating-merge": "fail"
+        }
+      },
+      "PW-01": {
+        "spec_file_sha256": "3b1680ab384931295c7df3b87ff65bfcc5d2a3a8894f39daaa06c99a71c0ee3a",
+        "lock_spec_sha256": "429ce94f6ea95f86c2c41ae21e862f5b92bfc121ac51787a842d7f392c532a5c",
+        "suite_tree_sha256": "533e9480ab852311b0d0741b87f9f7f2638542d6ebeb9be211168f56fbddc157",
+        "curation_tree_sha256": "8454813ac26c085ed6f9718008e6c9839594b79ce20fb266eb089064cd70634c",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "arguments-length": "fail",
+          "first-arg-only": "fail",
+          "null-excluded": "fail"
+        }
+      },
+      "PW-02": {
+        "spec_file_sha256": "49b3994e7ef7d814ebbe302d471774c12313c6d48ad74ff9747ac8871b6abc2a",
+        "lock_spec_sha256": "4656b39d98ebdb0a1f8eaf60ecd2ebe4ddedc97aa1d6752af7d1f412495d0912",
+        "suite_tree_sha256": "cf3898521bfbb1b668ee4cc316514599339f1a48b3c0550ac08a0b36f0127bbf",
+        "curation_tree_sha256": "634bc88b2af7c856c02335390db98328c0ff189bb3700377a04340de4b6821f4",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "always-three": "fail",
+          "filter-undefined": "fail",
+          "null-dropped": "fail"
+        }
+      },
+      "PW-03": {
+        "spec_file_sha256": "03b60baa9fdf7ea93daff321d68c55fffeb72a96237b82e0797db4476ccab498",
+        "lock_spec_sha256": "b68312bcb345321f588ba8c3cd0fc3eecdb443fac3de48a85d7bfb54f65cfb59",
+        "suite_tree_sha256": "e1c8d6699c56b2bdeeda1bbf9c5757848a1cd886e99ed5d2b9b8318700f318d0",
+        "curation_tree_sha256": "cac5550eff33c56071c44de602badebe0cf1ec2583d15bf9a5123ae47e86d281",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "code-only": "fail",
+          "coerce": "fail",
+          "truthy-first": "fail",
+          "typeerror-wording": "fail"
+        }
+      },
+      "PW-04": {
+        "spec_file_sha256": "9b9b0ee2325af07a738961b40d31b7c930d32580426854ab77558456f83b3531",
+        "lock_spec_sha256": "d6144ca169f73b742f01b07e505e4bc7b0c587d40f9e7a62996d6572dcfb6a49",
+        "suite_tree_sha256": "99d946ade8ac69e9049f65653ad3bb3ea383d5db03d39e24b586d90ec65c1fb8",
+        "curation_tree_sha256": "f6b94212b4adfa5d75008a4369b70ee3638ff889d4d456c3c5839638c784d9c1",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "duck-typing": "fail",
+          "throws-on-null": "fail",
+          "truthy-not-boolean": "fail"
+        }
+      },
+      "PW-05": {
+        "spec_file_sha256": "5f363d7fb4e403bdee11151d4e5982a08218d235219bb6cee4628050b748744f",
+        "lock_spec_sha256": "5ca247fdfb71c04a27d1040deaf46eccfc2a1c9842827ab473b41257274ac044",
+        "suite_tree_sha256": "95e969e832539ae8e851d3b4adb2ce7c7ea48ba6274333ef83f0035b08e36285",
+        "curation_tree_sha256": "a019969c79fe14e174b0b8272e9dc46cb45dbf1f77f491986a244d38517ce866",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "always-emit": "fail",
+          "closure-flag": "fail"
+        }
+      },
+      "PW-06": {
+        "spec_file_sha256": "5b1e070347a094f5a62b56a15eeeefae5ee07ab459989b80560ca86b7d84ed25",
+        "lock_spec_sha256": "59a827438742a8beaefb301052f67f205a765c0ee9f16bdb7e99e4ab3baf06a2",
+        "suite_tree_sha256": "6a99649ea65792699e53047fda7cc3ae5dd32678e61dfd12c55b72961842180e",
+        "curation_tree_sha256": "974cb0bc6632fd5aaa032fd6918bc6f3055b2235eab94c09b1df64c481fccdea",
+        "reference_outcome": "pass",
+        "incorrect_outcomes": {
+          "copy-kept": "fail",
+          "own-symbols": "fail"
+        }
+      }
+    }
+  }
+}
