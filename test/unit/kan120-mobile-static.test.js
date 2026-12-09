@@ -310,6 +310,23 @@ test('developers: the long evidence table is collapsed in <details>/<summary>', 
   }
 });
 
+test('developers: every evidence row keeps its claim, result and Limits outside <details> (ruling 10989: limitations stay visible)', () => {
+  const tree = parseHtml(read('src/evidence.html'));
+  const section = all(tree, (n) => n.attrs.id === 'evidence')[0];
+  const rows = all(section, (n) => n.tag === 'tr').filter((r) => all(r, (c) => c.tag === 'td').length > 0);
+  assert.ok(rows.length > 0, 'evidence rows');
+  const insideDetails = (root, target) => {
+    const walk = (n, inD) => { if (n === target) return inD; for (const c of n.children || []) { const r = walk(c, inD || n.tag === 'details'); if (r !== undefined) return r; } return undefined; };
+    return walk(root, false);
+  };
+  for (const r of rows) {
+    const cells = all(r, (c) => c.tag === 'td' || c.tag === 'th'); // the claim may be a row header <th>
+    for (const cell of [cells[0], cells[1], cells[cells.length - 1]]) {
+      assert.equal(insideDetails(section, cell), false, `a claim/result/Limits cell is inside <details>: ${textOf(cell).slice(0, 60)}`);
+      assert.equal(all(cell, (c) => c.tag === 'details').length, 0, `a claim/result/Limits cell contains <details>: ${textOf(cell).slice(0, 60)}`);
+    }
+  }
+});
 test('home: the earlier-evidence history is collapsed in <details>/<summary>', () => {
   const tree = parseHtml(read('src/home-progress.html'));
   const label = all(tree, (n) => /^earlier evidence$/i.test(textOf(n)) && n.children.every((c) => c.tag === '#text'))[0];

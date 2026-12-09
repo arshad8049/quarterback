@@ -234,8 +234,13 @@ function MEASURE({ w, h, pagePath }) {
   } else {
     const ev = document.getElementById('evidence');
     const d = ev ? [...ev.querySelectorAll('details')] : [];
-    const table = ev && ev.querySelector('table');
-    out.details.evidence = { target: '#evidence', inDetails: !!(table && table.closest('details')), closedByDefault: !!(table && table.closest('details') && !table.closest('details').open), detailsInSection: d.length };
+    // Owner/junior decision under senior ruling 10989 ("keep eligibility/limitations visible"): the
+    // evidence table is NOT collapsed whole, because its Limits column is a limitation. Long supporting
+    // detail inside it (method and sources) collapses; every row's claim, result and Limits stay visible.
+    const rows = ev ? [...ev.querySelectorAll('tbody tr')] : [];
+    const limitsHidden = rows.filter((r) => { const c = r.cells[r.cells.length - 1]; return !c || inClosedDetails(c) || !c.getClientRects().length; }).length;
+    out.details.evidence = { target: '#evidence', inDetails: d.length > 0, closedByDefault: d.some((x) => !x.open), detailsInSection: d.length, rows: rows.length, limitsHidden };
+    if (limitsHidden) out.details.evidence.inDetails = false; // a hidden limitation fails the rule
   }
   const beta = document.getElementById('beta');
   const form = beta && beta.querySelector('form');
