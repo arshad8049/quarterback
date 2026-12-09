@@ -55,7 +55,12 @@ describe('no blue, indigo or violet', () => {
     ...fs.readdirSync(path.join(LP, 'src/styles')).filter((f) => f.endsWith('.css')).map((f) => `src/styles/${f}`),
     ...fs.readdirSync(path.join(LP, 'src')).filter((f) => f.endsWith('.html')).map((f) => `src/${f}`),
     'index.html', 'developers.html',
+    // the orbit illustrations (owner's second pass on the orbit): every drawn picture is checked too
+    ...(fs.existsSync(path.join(LP, 'media/orbit')) ? fs.readdirSync(path.join(LP, 'media/orbit')).filter((f) => f.endsWith('.svg')).map((f) => `media/orbit/${f}`) : []),
   ];
+  test('the orbit illustrations are covered by this check (ten drawn SVGs)', () => {
+    assert.ok(files.filter((f) => f.startsWith('media/orbit/')).length >= 10);
+  });
   for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(read(f)), []));
   test('the colour check itself catches the slice 1 accent and its family', () => {
     assert.deepEqual(blueIn('a{color:#4636d8;background:#4338CA;border-color:#5753C9} b{color:#6366F1;fill:#7C3AED;box-shadow:0 0 0 3px rgba(70, 54, 216, 0.28)}').length, 6);

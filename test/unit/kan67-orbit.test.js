@@ -7,10 +7,11 @@
  *   - 14-16px card corners; a warm, not blue, highlight from the site's own palette;
  *   - pauses on hover, keyboard focus, an open detail and the explicit Pause; the speed eases so nothing jumps;
  *     reduced motion (and no JS) is static;
- *   - two categories, "Run artifacts" (the pinned rehearsal) and "Engineering progress" (merged pull requests with
- *     dates), never mixed; at most six cards in the orbit at once; the central phrase follows the category while the
- *     heading keeps one stable accessible name;
- *   - no stock photos presented as evidence: the cards are text excerpts copied from the pinned files.
+ *   - two kinds of card, records of the pinned rehearsal and merged pull requests with dates, never confused; since
+ *     the owner's second pass (kan67-orbit2.test.js) they share ONE orbit, each card labelled with its kind; the
+ *     central phrase follows the front card while the heading keeps one stable accessible name;
+ *   - no stock photos presented as evidence: the card excerpts are copied from the pinned files, and the only
+ *     pictures are the site's own drawn illustrations (media/orbit/).
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,24 +27,21 @@ const CSS = read('src/styles/evidence.css');
 const JS = read('src/scripts/evidence.js');
 const INDEX = read('index.html');
 
-// The two groups, by their data attribute
-function group(name) {
-  const m = BODY.match(new RegExp(`<div class="qbi-group"[^>]*data-qbi-group="${name}"[\\s\\S]*?</ul>\\s*</div>`));
-  assert.ok(m, `group ${name} is present`);
-  return m[0];
+// The two kinds of card, by their data attribute (one orbit since the owner's second pass)
+function group(kind) {
+  const cards = (BODY.match(/<li class="qbi-card"[\s\S]*?<\/li>/g) || []).filter((c) => c.includes(`data-cat="${kind}"`));
+  assert.ok(cards.length, `cards of kind ${kind} are present`);
+  return cards.join('\n');
 }
 const cardsIn = (g) => (g.match(/<li class="qbi-card"/g) || []).length;
 
-describe('two categories, never mixed', () => {
-  test('a "Run artifacts" group and an "Engineering progress" group, each with its own heading', () => {
-    assert.match(group('run'), /<h3[^>]*class="qbi-group-h"[^>]*>Run artifacts<\/h3>/);
-    assert.match(group('progress'), /<h3[^>]*class="qbi-group-h"[^>]*>Engineering progress<\/h3>/);
+describe('two kinds of card, never confused, in one orbit', () => {
+  test('each kind is labelled on the card: "Run 0e9eede7" or "Merged after the run"', () => {
+    assert.equal((group('run').match(/<p class="qbi-kind">Run 0e9eede7<\/p>/g) || []).length, 5);
+    assert.equal((group('progress').match(/<p class="qbi-kind">Merged after the run<\/p>/g) || []).length, 5);
   });
-  test('at most six cards in each group (the orbit shows one group at a time)', () => {
-    for (const g of ['run', 'progress']) {
-      const n = cardsIn(group(g));
-      assert.ok(n >= 5 && n <= 6, `${g}: ${n} cards`);
-    }
+  test('five cards of each kind, ten in the one orbit', () => {
+    for (const g of ['run', 'progress']) assert.equal(cardsIn(group(g)), 5, g);
   });
   test('run artifacts are the five records of the pinned rehearsal, each linking to its file at d30deb8', () => {
     const g = group('run');
@@ -55,7 +53,7 @@ describe('two categories, never mixed', () => {
     const g = group('progress');
     for (const pr of [35, 36, 37, 38, 40, 46]) assert.match(g, new RegExp(`https://github\\.com/arshad8049/quarterback/pull/${pr}"`));
     for (const d of ['28 Nov 2026', '8 Dec 2026']) assert.match(g, new RegExp(d));
-    assert.match(g, /after (?:that|the) rehearsal/i);
+    assert.match(BODY, /after (?:that|the) rehearsal/i);
     assert.doesNotMatch(g, /d30deb8|blob\//, 'no run file inside the progress group');
   });
   test('public wording: no internal ticket labels, no 4-of-50 diagnostic number, cleanup bounded to the run', () => {
@@ -66,8 +64,8 @@ describe('two categories, never mixed', () => {
 });
 
 describe('no stock photos presented as evidence', () => {
-  test('home-inspect has no images and no Unsplash or stock reference', () => {
-    assert.doesNotMatch(HTML, /<img\b/);
+  test('home-inspect has no photos and no Unsplash or stock reference; its only images are the drawn media/orbit/ SVGs', () => {
+    for (const m of HTML.matchAll(/<img\b[^>]*>/g)) assert.match(m[0], /src="\.\/media\/orbit\/[a-z-]+\.svg"/);
     assert.doesNotMatch(HTML, /unsplash|stock/i);
     assert.doesNotMatch(HTML, /media\/evidence\//);
   });
@@ -117,8 +115,8 @@ describe('pause and reduced motion', () => {
     assert.match(BODY, /data-qbi-play>Pause</);
     assert.match(JS, /STOP_MS/);
   });
-  test('touch gets a swipe row with explicit buttons, not the orbit', () => {
-    assert.match(JS, /wide\.matches && fine\.matches \? 'orbit' : 'row'/);
+  test('touch keeps the orbit (compact below 900px), with explicit Previous and Next buttons', () => {
+    assert.match(JS, /const want = reduced \? 'grid' : 'orbit'/);
     assert.match(BODY, /data-qbi-prev>Previous</);
     assert.match(BODY, /data-qbi-next>Next</);
   });
@@ -128,21 +126,20 @@ describe('pause and reduced motion', () => {
   });
 });
 
-describe('category switch and central phrase', () => {
-  test('two category buttons with aria-pressed', () => {
-    assert.match(BODY, /<button type="button" class="qbh-marquee-btn" data-qbi-cat="run" aria-pressed="true">Run artifacts<\/button>/);
-    assert.match(BODY, /<button type="button" class="qbh-marquee-btn" data-qbi-cat="progress" aria-pressed="false">Engineering progress<\/button>/);
+describe('one orbit and central phrase', () => {
+  test('no category buttons (the owner merged the two tabs into one orbit)', () => {
+    assert.doesNotMatch(BODY, /data-qbi-cat\b|aria-pressed/);
   });
-  test('the central phrase has words for both categories; the heading keeps one stable accessible name', () => {
+  test('the central phrase has a word for every card; the heading keeps one stable accessible name', () => {
     assert.match(BODY, /<span class="qbi-static">Inspect the evidence\.<\/span><span class="qbi-live" aria-hidden="true">/);
-    assert.match(BODY, /data-w="0" data-cat="run">request</);
-    assert.match(BODY, /data-cat="progress">/);
+    assert.match(BODY, /data-w="0">request</);
+    assert.match(BODY, /data-w="9">approvals</);
   });
 });
 
 describe('built page', () => {
   test('index.html carries the new orbit', () => {
-    assert.match(INDEX, /data-qbi-group="progress"/);
+    assert.match(INDEX, /data-cat="progress"/);
     assert.doesNotMatch(INDEX, /media\/evidence\/[a-z]+\.webp/);
   });
 });
