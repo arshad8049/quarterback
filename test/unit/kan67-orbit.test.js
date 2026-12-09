@@ -96,9 +96,8 @@ describe('tilted orbit, upright faces, depth', () => {
     assert.match(JS, /zIndex/);
     assert.match(CSS, /--qbi-d/);
   });
-  test('orbit cards have 14 to 16px corners', () => {
-    const m = CSS.match(/\.qbi\.is-orbit \.qbi-card\s*\{[^}]*border-radius:\s*(\d+)px/);
-    assert.ok(m && +m[1] >= 14 && +m[1] <= 16, m && m[1]);
+  test('orbit cards are round pucks (owner 2026-12-09: no tile behind the puck)', () => {
+    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*border-radius:\s*50%/);
   });
   test('the front-card highlight is a neutral charcoal glow (owner 2026-12-09: white and charcoal), not orange or blue', () => {
     assert.match(CSS, /\.qbi-card\.is-front[^{]*\{[^}]*radial-gradient\([^)]*rgba\(20, 20, 20/);

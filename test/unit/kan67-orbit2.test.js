@@ -28,20 +28,30 @@ const ORBIT_DIR = path.join(LP, 'media/orbit');
 const SVGS = fs.existsSync(ORBIT_DIR) ? fs.readdirSync(ORBIT_DIR).filter((f) => f.endsWith('.svg')) : [];
 
 describe('a glass object on every card, and nothing else on its face', () => {
-  test('owner 2026-12-09 reference: each picture is one glossy white puck with a soft grey debossed pictogram on charcoal', () => {
+  test('owner 2026-12-09 (second pass): each picture is a shiny white puck on a transparent background, no tile behind it', () => {
     for (const f of SVGS) {
       const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
+      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 200"/, f);
+      assert.doesNotMatch(s, /<rect width="200" height="200"|id="bg"/, `${f}: no background tile`);
       assert.match(s, /<radialGradient id="puck"/, f);
-      assert.match(s, /<circle cx="120" cy="80" r="66" fill="url\(#puck\)"\/>/, f);
-      assert.equal((s.match(/stroke-linecap="round" stroke-linejoin="round"/g) || []).length, 3, `${f}: glyph drawn as highlight, shadow and face`);
-      assert.match(s, /stroke="#c9c9c9" stroke-opacity="1"/, `${f}: light grey glyph face`);
+      assert.match(s, /<circle cx="100" cy="96" r="84" fill="url\(#puck\)"\/>/, f);
+      for (const id of ['gloss', 'hot', 'rim', 'lip', 'bounce']) assert.match(s, new RegExp(`id="${id}"`), `${f}: shine layer ${id}`);
+    }
+  });
+  test('owner 2026-12-09: detailed pictograms, not generic icons: a main shape plus a fine detail layer, both debossed', () => {
+    for (const f of SVGS) {
+      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
+      const detail = s.match(/<g data-layer="detail"[^>]*>([\s\S]*?)<\/g>/g) || [];
+      assert.equal(detail.length, 3, `${f}: detail drawn as highlight, shadow and face`);
+      assert.ok((detail[2].match(/<(path|circle|rect|ellipse|line)\b/g) || []).length >= 4, `${f}: at least four detail shapes`);
+      assert.equal((s.match(/<g data-layer="main"/g) || []).length, 3, `${f}: main shape drawn as highlight, shadow and face`);
     }
   });
   test('ten cards, each with its own picture from media/orbit/ (decorative: the open button names the card)', () => {
     assert.equal(CARDS.length, 10);
     const srcs = [];
     for (const c of CARDS) {
-      const img = c.match(/<img class="qbi-pic" src="\.\/media\/orbit\/([a-z-]+\.svg)" alt="" width="240" height="160"[^>]*>/);
+      const img = c.match(/<img class="qbi-pic" src="\.\/media\/orbit\/([a-z-]+\.svg)" alt="" width="200" height="200"[^>]*>/);
       assert.ok(img, `picture missing: ${c.slice(0, 80)}`);
       assert.ok(fs.existsSync(path.join(ORBIT_DIR, img[1])), img[1]);
       srcs.push(img[1]);
@@ -64,7 +74,7 @@ describe('a glass object on every card, and nothing else on its face', () => {
     assert.ok(SVGS.length >= 10);
     for (const f of SVGS) {
       const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 240 160"/, f);
+      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 200"/, f);
       assert.doesNotMatch(s, /<(text|tspan|textPath|title|desc|image|foreignObject|script|style|use|a)\b/i, f);
       assert.doesNotMatch(s, /href|font|url\((?!#)|data:/i, f);
       assert.ok(fs.statSync(path.join(ORBIT_DIR, f)).size < 16000, `${f} stays small`);
@@ -90,8 +100,8 @@ describe('a glass object on every card, and nothing else on its face', () => {
       assert.doesNotMatch(s, /\b(green|orange|blue|navy|indigo|violet|purple|magenta|cyan|teal|lavender|red|yellow|lime|mint)\b|rgb|hsl/i, f);
     }
   });
-  test('the orbit tile behind the glass is charcoal, so the glass reads', () => {
-    assert.match(CSS, /\.qbi-pic\s*\{[^}]*background:\s*radial-gradient\([^;]*#141414/);
+  test('no tile behind the puck (owner 2026-12-09: the puck floats on the page)', () => {
+    assert.doesNotMatch(CSS, /\.qbi-pic\s*\{[^}]*background:\s*radial-gradient/, 'no tile behind the puck');
   });
   test('home-inspect still has no stock photos', () => {
     assert.doesNotMatch(BODY, /unsplash|stock|\.(?:jpe?g|webp|png)\b/i);
@@ -179,5 +189,30 @@ describe('built page', () => {
   test('index.html carries the single orbit with its pictures', () => {
     assert.match(INDEX, /src="\.\/media\/orbit\/request\.svg"/);
     assert.doesNotMatch(INDEX, /data-qbi-cat\b/);
+  });
+});
+
+describe('owner 2026-12-09: pucks float on the page, shine and turn on hover, and the ring is taller', () => {
+  test('on the orbit a card is the puck alone: transparent, no border, no box shadow, round', () => {
+    const m = CSS.match(/\.qbi\.is-orbit \.qbi-card\s*\{[^}]*\}/);
+    assert.ok(m);
+    assert.match(m[0], /background:\s*transparent/);
+    assert.match(m[0], /border:\s*0/);
+    assert.match(m[0], /border-radius:\s*50%/);
+    assert.match(m[0], /overflow:\s*visible/);
+    assert.doesNotMatch(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*box-shadow:\s*0 calc/);
+  });
+  test('hover and keyboard focus turn the puck in 3D and sweep a glare across it', () => {
+    assert.match(CSS, /@keyframes qbi-turn\s*\{[^@]*rotateY\(/);
+    assert.match(CSS, /@keyframes qbi-glare\s*\{/);
+    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:hover\) \.qbi-pic,\s*\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:focus-visible\) \.qbi-pic\s*\{[^}]*animation:\s*qbi-turn/);
+    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card::after\s*\{[^}]*border-radius:\s*50%/);
+    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:hover\)::after,\s*\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:focus-visible\)::after\s*\{[^}]*animation:\s*qbi-glare/);
+    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.qbi-card[^{]*\{\s*animation:\s*none/);
+  });
+  test('the wide ring is taller: a taller stage and the full height used for the vertical radius', () => {
+    const m = CSS.match(/\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*height:\s*clamp\((\d+)px/);
+    assert.ok(m && +m[1] >= 560, m && m[1]);
+    assert.match(JS, /let b = H;/);
   });
 });
