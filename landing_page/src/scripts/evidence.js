@@ -157,7 +157,7 @@
     const stage = insp.querySelector('.qbi-stage');
     const head = insp.querySelector('.qbi-h'), headBox = insp.querySelector('.qbi-head');
     const words = Array.from(insp.querySelectorAll('[data-w]'));
-    const ctl = insp.querySelector('[data-qbi-controls]');
+    const ctl = insp.querySelector('[data-qbi-controls]'), note = insp.querySelector('.qbi-note');
     const [prev, next, play] = ['prev', 'next', 'play'].map((n) => ctl.querySelector('[data-qbi-' + n + ']'));
     const TURN = 58000, STOP_MS = 250, RESUME_MS = 2500, SEEK_MS = 600;   // one revolution; ease to rest and back
     const TAU = Math.PI * 2;
@@ -180,7 +180,8 @@
     const buttons = cards.map((c) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'qbi-open'; b.setAttribute('aria-haspopup', 'dialog');
-      const s = document.createElement('span'); s.textContent = 'Open details: ' + c.querySelector('h4').textContent; b.appendChild(s);
+      // the card face is a picture only, so the button carries the card's name and kind
+      b.setAttribute('aria-label', 'Open details: ' + c.querySelector('h4').textContent + ' \u2014 ' + (c.dataset.cat === 'run' ? 'run 0e9eede7 record' : 'merged after the run'));
       b.addEventListener('click', () => {
         opener = b; body.textContent = '';
         ['.qbi-pic', 'h4', '.qbi-kind', '.qbi-file', '.qbi-crop', '.qbi-detail'].forEach((q) => {
@@ -226,7 +227,7 @@
         if (Math.sin(a) > best) { best = Math.sin(a); f = i; }
         const read = i === hover || i === focus;   // a card being read is never dimmed
         const sc = compact ? 0.62 + 0.38 * d : 0.9 + 0.1 * d;
-        const op = compact ? 0.3 + 0.7 * d : 0.75 + 0.25 * d;
+        const op = compact ? 0.06 + 0.94 * clamp01((d - 0.6) / 0.3) : 0.75 + 0.25 * d;
         c.style.transform = 'translate(-50%, -50%) translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,' + ((d - 0.5) * 40).toFixed(2) + 'px) rotateZ(' + (-tilt) + 'deg) scale(' + sc.toFixed(4) + ')';
         c.style.opacity = read ? '1' : op.toFixed(3);
         c.style.zIndex = read ? '200' : String(Math.round(d * 100));
@@ -241,9 +242,11 @@
       tilt = parseFloat(getComputedStyle(list).getPropertyValue('--qbi-tilt')) || 0;
       const t = Math.abs(tilt) * Math.PI / 180, s = Math.sin(t), c = Math.cos(t);
       if (compact) {
-        // Side cards (about 0.8 scale) end at the stage edge; the back row sits above the front card
-        rx = Math.max(0, (stage.clientWidth - tile.offsetWidth * 0.8) / 2 - 6);
-        ry = Math.max(0, (stage.clientHeight - tile.offsetHeight) / 2 - 2);
+        // Phone ring: the front card's two neighbours end at the stage edge (the full width inside the gutters); cards
+        // further round sit past it, faded right back and clipped by the stage
+        const NEAR = Math.abs(Math.cos(Math.PI / 2 + TAU / N)), sN = 0.62 + 0.38 * (Math.sin(Math.PI / 2 + TAU / N) + 1) / 2;
+        rx = Math.max(0, (stage.clientWidth / 2 - (tile.offsetWidth * sN) / 2 - 2) / NEAR);
+        ry = Math.max(0, (stage.clientHeight - tile.offsetHeight) / 2 - 18);   // room for the front card's shadow
         arcTable = null;
         return;
       }
@@ -345,7 +348,7 @@
         cards.forEach((c, i) => { if (mode === 'grid') buttons[i].remove(); else c.appendChild(buttons[i]); });
         if (mode === 'grid' && dlg.open) dlg.close();
         (mode === 'orbit' && !compact ? stage : head).appendChild(live);   // the changing word sits in the middle of the wide ring
-        if (compact) stage.after(ctl); else headBox.after(ctl);              // on a phone the buttons sit under the ring
+        if (compact) { stage.after(ctl); ctl.after(note); } else { headBox.after(ctl); stage.before(note); }   // on a phone the buttons and the note sit under the ring
         ctl.hidden = mode === 'grid';
         hover = focus = -1; front = -1; word = -1; seek = null;
         cards.forEach((c) => { c.removeAttribute('style'); c.classList.remove('is-front'); });
