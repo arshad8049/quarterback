@@ -19,7 +19,7 @@ const PAGES = [
     sections: ['home-nav', 'home-hero', 'home-logos', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'],
     // Homepage design (2026-11-09): warm-white shell, Inter, its own stylesheet
     shell: 'class="qbh"',
-    themeColor: '#f5f5f2',
+    themeColor: '#f7f7f7',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/results.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
     // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
@@ -31,8 +31,8 @@ const PAGES = [
     title: 'Quarterback for developers: check AI-written code against requirements you approve',
     description: 'Claude Code in an isolated sandbox, your tests and executable contract checks on the captured change, evidence and a reviewable patch. Stated scope, a real run, dated progress and evidence with its limits.',
     sections: ['nav', 'hero', 'example', 'steps', 'supported', 'progress', 'evidence', 'beta-cta', 'footer'],
-    shell: `style="width: 100%; background: #0D100F; color: #F4F1EA; font-family: 'IBM Plex Sans', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased;"`,
-    themeColor: '#0D100F',
+    shell: `style="width: 100%; background: #0B0B0B; color: #F5F5F5; font-family: 'IBM Plex Sans', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased;"`,
+    themeColor: '#0B0B0B',
     // KAN-67 v2: the footer (wordmark + Back to top) is set in Inter, as on the homepage
     preloads: ['src/fonts/font-25.woff2', 'src/fonts/font-21.woff2', 'src/fonts/inter/inter-latin-wght.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/footer.css', 'src/styles/signup.css'],
