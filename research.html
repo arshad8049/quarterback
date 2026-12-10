@@ -18,9 +18,9 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <!-- Fonts -->
-  <link rel="stylesheet" href="./src/styles/fonts.css?v=cbad8d7">
+  <link rel="stylesheet" href="./src/styles/fonts.css?v=e3e18fd">
   <!-- Styles -->
-  <link rel="stylesheet" href="./src/styles/main.css?v=cbad8d7">
+  <link rel="stylesheet" href="./src/styles/main.css?v=e3e18fd">
 
   <style>
     .metric-card {
@@ -147,9 +147,10 @@
   <div style="padding: 96px 80px 56px;">
     <div style="max-width: 1180px; margin: 0 auto;">
       <div style="font-family:'IBM Plex Mono',monospace; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: #FFFFFF; margin-bottom: 20px;">Evaluation · October 2026</div>
+      <p style="margin: 0 0 18px 0; max-width: 860px; font-size: 15px; line-height: 1.6; color: #A3A3A3;">Status, December 2026: research is paused since 18 November 2026 to focus on a supervised beta. This page records the October 2026 evaluation and plan; the “Next” items below were not started.</p>
       <h1 style="margin: 0 0 32px 0; font-family: 'Instrument Serif', Georgia, serif; font-size: 72px; line-height: 1.05; font-weight: 400; letter-spacing: -0.02em; color: #F5F5F5;">Exploratory results and current limitations</h1>
       <p style="margin: 0 0 18px 0; max-width: 860px; font-size: 19px; line-height: 1.65; color: #CDCDCD;">We have built an evaluation harness and run development experiments comparing Claude Code alone with Claude Code inside Quarterback. These experiments have not demonstrated an advantage for Quarterback.</p>
-      <p style="margin: 0 0 18px 0; max-width: 860px; font-size: 19px; line-height: 1.65; color: #CDCDCD;">In a screen of 14 Fastify tasks with two repetitions per task, both approaches passed all 28 task-specific checks after rerunning failed agent executions. The original experiment included eight agent execution failures; the combined totals include their replacement runs and are not first-run success rates.</p>
+      <p style="margin: 0 0 18px 0; max-width: 860px; font-size: 19px; line-height: 1.65; color: #CDCDCD;">In a screen of 14 Fastify tasks with two repetitions per task, both approaches passed 28 of 28 trials per arm after rerunning failed agent executions. The original experiment included eight agent execution failures; the combined totals include their replacement runs and are not first-run success rates.</p>
       <p style="margin: 0 0 18px 0; max-width: 860px; font-size: 19px; line-height: 1.65; color: #CDCDCD;">The screen also exposed disagreements between Quarterback’s verifier and the external task checks. One regression-classification bug has been fixed. Test-update policy and task qualification remain under review.</p>
       <p style="margin: 0 0 18px 0; max-width: 860px; font-size: 19px; line-height: 1.65; color: #CDCDCD; margin-bottom: 0;">We retain the original runs and report reruns separately. An independently authored holdout evaluation remains pending.</p>
     </div>
@@ -221,7 +222,7 @@
       <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
         <div style="padding: 26px 28px; border: 1px solid #2C2C2C; border-radius: 5px;">
           <div style="font-size:16px; font-weight:600; color:#F5F5F5; margin-bottom:8px;">Existing tests that a fix must change</div>
-          <div style="font-size:15px; line-height:1.65; color:#BCBCBC;">When a fix that passes the task’s hidden checks changes behaviour that an existing test asserts, the verifier reports that test as a regression and asks for a repair. A policy for approved test updates is under review.</div>
+          <div style="font-size:15px; line-height:1.65; color:#BCBCBC;">When a fix that passes the task’s hidden checks changes behaviour that an existing test asserts, the verifier reports that test as a regression and asks for a repair. The owner decided on 14 October 2026 which screen tasks to keep (10 included, 4 excluded), after seeing the results.</div>
         </div>
         <div style="padding: 26px 28px; border: 1px solid #2C2C2C; border-radius: 5px;">
           <div style="font-size:16px; font-weight:600; color:#F5F5F5; margin-bottom:8px;">Visible tests miss some wrong patches</div>
@@ -229,7 +230,7 @@
         </div>
         <div style="padding: 26px 28px; border: 1px solid #2C2C2C; border-radius: 5px;">
           <div style="font-size:16px; font-weight:600; color:#F5F5F5; margin-bottom:8px;">Narrow support</div>
-          <div style="font-size:15px; line-height:1.65; color:#BCBCBC;">Claude Code only, on JavaScript projects, with Linux and Docker. A sandboxed run needs about 11 GiB of free memory.</div>
+          <div style="font-size:15px; line-height:1.65; color:#BCBCBC;">Claude Code only, on JavaScript projects. The historically tested profile (Ubuntu 24.04 x86_64 with Docker Engine) is the only environment tested; the current version is not yet qualified. A sandboxed run needs about 11 GiB of free memory.</div>
         </div>
         <div style="padding: 26px 28px; border: 1px solid #2C2C2C; border-radius: 5px;">
           <div style="font-size:16px; font-weight:600; color:#F5F5F5; margin-bottom:8px;">Small local judge</div>
