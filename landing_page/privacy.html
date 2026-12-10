@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0B0B">
   <title>Privacy Policy — Quarterback</title>
   <meta name="description" content="Privacy policy for the Quarterback AI coding runtime and quarterbackdev.com.">
   <link rel="canonical" href="https://quarterbackdev.com/privacy">
@@ -14,22 +15,22 @@
     html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      background: #0D100F;
-      color: #C6CFCB;
+      background: #0B0B0B;
+      color: #CDCDCD;
       font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
       -webkit-font-smoothing: antialiased;
       line-height: 1.7;
       overflow-x: hidden;
     }
-    a { color: #E08A4C; }
-    a:hover { color: #F0A369; }
+    a { color: #FFFFFF; }
+    a:hover { color: #D4D4D4; }
     nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 18px 60px;
-      border-bottom: 1px solid #1A2420;
-      background: rgba(13,16,15,0.9);
+      border-bottom: 1px solid #222222;
+      background: rgba(15,15,15,0.9);
       position: sticky;
       top: 0;
       z-index: 100;
@@ -40,7 +41,7 @@
       align-items: center;
       gap: 10px;
       text-decoration: none;
-      color: #F4F1EA;
+      color: #F5F5F5;
       font-family: "IBM Plex Mono", monospace;
       font-size: 15px;
       font-weight: 600;
@@ -56,7 +57,7 @@
       font-size: 12px;
       letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: #6FBF9F;
+      color: #E8E8E8;
       margin-bottom: 20px;
     }
     h1 {
@@ -65,57 +66,64 @@
       font-size: 48px;
       font-weight: 400;
       line-height: 1.12;
-      color: #F4F1EA;
+      color: #F5F5F5;
     }
     .updated {
       font-size: 14px;
-      color: #4A5652;
+      color: #535353;
       margin-bottom: 56px;
       font-family: "IBM Plex Mono", monospace;
     }
     h2 {
       font-size: 18px;
       font-weight: 600;
-      color: #E8E3D6;
+      color: #E3E3E3;
       margin: 44px 0 12px;
       letter-spacing: 0.01em;
     }
-    p { margin: 0 0 16px; font-size: 16px; color: #9AA5A0; }
+    p { margin: 0 0 16px; font-size: 16px; color: #A3A3A3; }
     ul { margin: 0 0 16px; padding-left: 24px; }
-    li { margin-bottom: 8px; font-size: 16px; color: #9AA5A0; }
-    .divider { border: none; border-top: 1px solid #1A2420; margin: 48px 0; }
+    li { margin-bottom: 8px; font-size: 16px; color: #A3A3A3; }
+    .divider { border: none; border-top: 1px solid #222222; margin: 48px 0; }
     footer {
       padding: 32px 60px;
-      border-top: 1px solid #1A2420;
+      border-top: 1px solid #222222;
       text-align: center;
       font-size: 13px;
-      color: #4A5652;
+      color: #535353;
       font-family: "IBM Plex Mono", monospace;
     }
-    footer a { color: #6E7A76; text-decoration: none; }
-    footer a:hover { color: #8A948F; }
+    footer a { color: #777777; text-decoration: none; }
+    footer a:hover { color: #929292; }
     @media (max-width: 640px) {
       nav { padding: 16px 20px; }
       main { padding: 48px 20px 80px; }
       h1 { font-size: 36px; }
       footer { padding: 24px 20px; }
     }
+    /* KAN-120: safe areas (viewport-fit=cover; every inset is 0 on desktops) and 44px tap targets on phones */
+    body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+    footer { padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
+    @media (max-width: 767px) {
+      nav a { display: inline-flex; align-items: center; min-height: 44px; }
+    }
+    @media (max-width: 640px) { footer { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); } }
   </style>
 </head>
 <body>
 
 <nav>
   <a href="/" class="nav-logo">
-    <img src="./favicon.png" alt="Quarterback" width="28" height="28">
+    <img src="./logo.png" alt="Quarterback" width="28" height="28">
     Quarterback
   </a>
-  <a href="/" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#8A948F; text-decoration:none;">← Back to home</a>
+  <a href="/" style="font-family:'IBM Plex Mono',monospace; font-size:13px; color:#929292; text-decoration:none;">← Back to home</a>
 </nav>
 
 <main>
   <div class="overline">Legal</div>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: October 8, 2026</p>
+  <p class="updated">Last updated: December 10, 2026</p>
 
   <p>This policy describes how Velora ("we", "us", "our") handles information in connection with the Quarterback website at <a href="https://quarterbackdev.com/">quarterbackdev.com</a> and the Quarterback software. It describes what actually happens; where something leaves your machine, it says so.</p>
 
@@ -160,7 +168,6 @@
     <li><strong>Cloudflare</strong> — hosting (Workers) and data storage (D1). <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare privacy policy</a></li>
     <li><strong>Resend</strong> — transactional email (signup confirmation, telemetry links). <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Resend privacy policy</a></li>
     <li><strong>Anthropic</strong> — only when you run the Claude Code agent, under your own account. <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer">Anthropic privacy policy</a></li>
-    <li><strong>GitHub API</strong> — the star count shown in the nav is fetched client-side from <code>api.github.com</code>. No personal data is sent; this is a public, unauthenticated read.</li>
   </ul>
 
   <h2>Changes to this policy</h2>

@@ -589,7 +589,8 @@ async function handleSubmissions(request, env) {
 // clients inverts light designs cleanly; it mangles dark ones), a hidden preheader, and a
 // plain-text version sent alongside the HTML.
 
-const BRAND = { ink: '#14201C', body: '#3B4A44', muted: '#6B7A74', line: '#E3E8E5', accent: '#2F7D62', warm: '#B8642B', bg: '#F4F6F5' };
+// Owner 2026-12-10: the emails use the site's white and charcoal (no green or orange)
+const BRAND = { ink: '#141414', body: '#3A3A3A', muted: '#6B6B6B', line: '#E4E4E4', accent: '#141414', warm: '#141414', bg: '#F7F7F7' };
 
 function emailLayout({ preheader, heading, bodyHtml, footerHtml, site }) {
   const b = BRAND;
@@ -631,6 +632,7 @@ ${html}
       </td></tr></table>`;
 
 const SETUP_GUIDE = 'https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md';
+const SUPPORT_MATRIX = 'https://github.com/arshad8049/quarterback/blob/main/docs/support.md';
 
 function welcomeEmail(env) {
   const SITE = siteUrl(env);
@@ -648,7 +650,7 @@ function welcomeEmail(env) {
     panel('How to get started', `        <ol style="margin:0;padding-left:20px;font-size:15px;line-height:1.6;color:${BRAND.body};">
 ${steps.map((s) => `          <li style="margin:0 0 8px 0;">${stepHtml(s)}</li>`).join('\n')}
         </ol>`),
-    P(`<strong style="color:${BRAND.ink};">Supported today:</strong> Claude Code on JavaScript or Node.js projects tested with node:test. The validated setup is Ubuntu 24.04 with Docker and 16 GB of RAM. macOS: limited successful runs; not a validated supported environment. You also need a Claude subscription or an API key.`),
+    P(`<strong style="color:${BRAND.ink};">Scope today:</strong> Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Quarterback runs Claude Code, with your Claude subscription or an API key, on projects tested with node:test. The intended environment is Ubuntu 24.04 (x86_64) with Docker Engine and 16 GB of RAM. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. macOS is unvalidated. <a href="${escHtml(SUPPORT_MATRIX)}" style="color:${BRAND.accent};">Support matrix</a>.`),
     P(`Quarterback is pre-release, and <strong style="color:${BRAND.ink};">main</strong> changes as we fix things. If a step doesn\u2019t match what you see, reply with the step number and the output and we\u2019ll help. <a href="${escHtml(SITE)}" style="color:${BRAND.accent};">See how Quarterback works</a>.`),
     P(`<span style="font-size:13px;color:${BRAND.muted};">Privacy: during a Claude Code run, your task and the code the agent reads go to Anthropic under your own Claude account. Quarterback\u2019s own model calls run locally by default. Telemetry is off unless you turn it on. Details: <a href="${escHtml(SITE)}/privacy.html" style="color:${BRAND.accent};">privacy</a>.</span>`),
     `      <p style="margin:0;">Arshad<br><span style="color:${BRAND.muted};">Velora</span></p>`,
@@ -670,7 +672,8 @@ ${steps.map((s) => `          <li style="margin:0 0 8px 0;">${stepHtml(s)}</li>`
     'How to get started',
     ...steps.map((s, i) => `${i + 1}. ${stepText(s)}`),
     '',
-    'Supported today: Claude Code on JavaScript or Node.js projects tested with node:test. The validated setup is Ubuntu 24.04 with Docker and 16 GB of RAM. macOS: limited successful runs; not a validated supported environment. You also need a Claude subscription or an API key.',
+    'Scope today: Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Quarterback runs Claude Code, with your Claude subscription or an API key, on projects tested with node:test. The intended environment is Ubuntu 24.04 (x86_64) with Docker Engine and 16 GB of RAM. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. macOS is unvalidated.',
+    `Support matrix: ${SUPPORT_MATRIX}`,
     '',
     'Quarterback is pre-release, and main changes as we fix things. If a step doesn\u2019t match what you see, reply with the step number and the output and we\u2019ll help.',
     '',

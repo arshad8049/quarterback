@@ -12,11 +12,16 @@
 }
 
 .qbh {
-  --ink: #0c0e0e; --ink-2: #151918; --ink-line: #2a302e;
-  --paper: #f5f5f2; --paper-2: #ebebe6; --card: #ffffff; --line: #dcdcd5;
-  --text: #0c0e0e; --text-2: #3f4542; --muted: #555b58;
-  --on-ink: #f5f5f2; --on-ink-2: #c4cac7; --on-ink-muted: #a3aaa6;
-  --orange: #e08547; --orange-text: #a8501a; --mint: #6eb696; --mint-text: #8fd0b3; --mint-deep: #2f7d5c;
+  /* Owner 2026-12-09: the whole site is white and charcoal. Every colour is a neutral grey (r = g = b).
+     Charcoal ink, near-black surfaces, greys for muted text and lines, white, and a neutral off-white page. */
+  --ink: #0b0b0b; --ink-2: #141414; --ink-line: #2a2a2a;
+  --paper: #f7f7f7; --paper-2: #ededed; --card: #ffffff; --line: #dedede;
+  --text: #141414; --text-2: #404040; --muted: #5c5c5c;
+  --on-ink: #f7f7f7; --on-ink-2: #c8c8c8; --on-ink-muted: #a3a3a3;
+  /* Accents: charcoal on the light page, white on the dark stage */
+  --accent-text: #141414; --hi: #ffffff; --hi-text: #e8e8e8; --hi-wash: rgba(255, 255, 255, 0.1);
+  /* Legacy names, neutral, read only by evidence.css (the orbit section, owned by branch kan67-orbit2) */
+  --orange: #141414; --mint: #8a8a8a;
   --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --header: 72px; --gutter: 24px; --radius: 16px;
@@ -25,11 +30,11 @@
   font-family: var(--sans); font-size: 18px; line-height: 1.6;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
-body:has(> .qbh) { background: #f5f5f2; }
+body:has(> .qbh) { background: #f7f7f7; }
 body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans-serif; font-weight: 500; }
 .qbh code, .qbh pre { font-family: var(--mono); }
-.qbh :focus-visible { outline: 2px solid var(--orange-text); outline-offset: 3px; border-radius: 6px; }
-.qbh-hero :focus-visible, .qbh-sec-ink :focus-visible, .qbh-panel :focus-visible, .qbh .qbx-form-card :focus-visible { outline-color: var(--mint); }
+.qbh :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; border-radius: 6px; }
+.qbh-hero :focus-visible, .qbh-sec-ink :focus-visible, .qbh-panel :focus-visible { outline-color: var(--hi); }
 .qbh #run, .qbh #result, .qbh #progress, .qbh #progress-history, .qbh #beta, .qbh .qbh-step { scroll-margin-top: calc(var(--header) + 24px); }
 
 /* ── Type ── */
@@ -40,21 +45,21 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-eyebrow { margin: 0 0 16px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .qbh-sub { margin: 20px 0 0; max-width: 58ch; color: var(--text-2); }
 .qbh-dim { color: var(--muted); }
-.qbh main a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: var(--orange-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.qbh main a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: var(--accent-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .qbh :not(pre) > code { font-size: 0.86em; padding: 1px 5px; border-radius: 4px; background: var(--paper-2); }
 
 /* ── Buttons ── */
 .qbh-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 1px solid transparent; font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease; }
 .qbh-btn:hover { transform: translateY(-1px); }
 .qbh-btn-dark { background: var(--ink); color: var(--on-ink); }
-.qbh-btn-dark:hover { background: #262b29; color: var(--on-ink); }
+.qbh-btn-dark:hover { background: #2a2a2a; color: var(--on-ink); }
 .qbh-btn-light { background: var(--on-ink); color: var(--ink); }
 .qbh-btn-light:hover { background: #ffffff; color: var(--ink); }
-.qbh-btn-outline { color: var(--on-ink); border-color: rgba(245, 245, 242, 0.32); }
+.qbh-btn-outline { color: var(--on-ink); border-color: rgba(245, 245, 245, 0.32); }
 .qbh-btn-outline:hover { border-color: var(--on-ink); color: var(--on-ink); }
 
 /* ── Header ── */
-.qbh-header { position: sticky; top: 0; z-index: 50; height: var(--header); background: rgba(245, 245, 242, 0.94); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid transparent; transition: border-color 140ms ease; }
+.qbh-header { position: sticky; top: 0; z-index: 50; height: var(--header); background: rgba(247, 247, 247, 0.94); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid transparent; transition: border-color 140ms ease; }
 .qbh-header.is-scrolled { border-bottom-color: var(--line); }
 .qbh-nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 100%; margin: 0; padding: 0 calc(var(--gutter) + 8px); }
 .qbh-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); text-decoration: none; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
@@ -69,10 +74,10 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-nav.is-open .qbh-nav-toggle span:last-child { transform: translateY(-3.75px) rotate(-45deg); }
 
 /* ── Hero: dark inset stage ── */
-.qbh-hero { position: relative; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: center; min-height: min(760px, calc(100svh - var(--header) - 24px), 66vw); margin: 0 var(--gutter); border-radius: var(--radius); background: #030303; color: var(--on-ink); overflow: hidden; isolation: isolate; }
+.qbh-hero { position: relative; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: center; min-height: min(760px, calc(100vh - var(--header) - 24px), 66vw); min-height: min(760px, calc(100svh - var(--header) - 24px), 66vw); margin: 0 var(--gutter); border-radius: var(--radius); background: #030303; color: var(--on-ink); overflow: hidden; isolation: isolate; }
 .qbh-hero-copy { position: relative; z-index: 2; padding: clamp(48px, 7vw, 112px) clamp(28px, 6vw, 96px); }
-.qbh-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 28px; padding: 6px 12px; border: 1px solid rgba(245, 245, 242, 0.18); border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--on-ink-2); }
-.qbh-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); }
+.qbh-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 28px; padding: 6px 12px; border: 1px solid rgba(245, 245, 245, 0.18); border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--on-ink-2); }
+.qbh-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hi); }
 .qbh-lead { margin: 28px 0 0; max-width: 46ch; font-size: 18px; line-height: 1.6; color: var(--on-ink-2); }
 .qbh-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
 .qbh-hero-copy > * { animation: qbh-settle 350ms var(--ease) both; }
@@ -103,14 +108,15 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 
 /* ── Page-wide pointer light (revision 4, owner decision 2026-11-10). interactions.js adds 640px discs on
    the homepage only and moves them with transform. They sit UNDER text, never over it, so only backgrounds
-   change: one fixed disc lights the warm-white page (6% copper, barely visible), and each dark surface gets
-   its own clipped disc (14% copper). Decorative: aria-hidden, ignores input, hidden until a fine pointer
-   moves, hidden under reduced motion. Worst-case text contrast with the light: 4.77:1 (see the design notes). */
+   change: one fixed disc lights the off-white page (a soft white, barely visible), and each dark surface gets
+   its own clipped disc (8% white). Owner 2026-12-09: the copper glow is now neutral white, no hue.
+   Decorative: aria-hidden, ignores input, hidden until a fine pointer moves, hidden under reduced motion.
+   Text on the dark stage stays light on near-black under the 8% white light (worst case above 10:1). */
 .qbh-glow { position: absolute; top: 0; left: 0; width: 640px; height: 640px; margin: -320px 0 0 -320px; border-radius: 50%; pointer-events: none; opacity: 0; will-change: transform, opacity; }
-.qbh-glow-light { position: fixed; z-index: -1; background: radial-gradient(circle closest-side, rgba(224, 133, 71, 0.06), rgba(224, 133, 71, 0.052) 20%, rgba(224, 133, 71, 0.036) 40%, rgba(224, 133, 71, 0.018) 60%, rgba(224, 133, 71, 0.006) 80%, rgba(224, 133, 71, 0) 100%); }
+.qbh-glow-light { position: fixed; z-index: -1; background: radial-gradient(circle closest-side, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.6) 20%, rgba(255, 255, 255, 0.42) 40%, rgba(255, 255, 255, 0.21) 60%, rgba(255, 255, 255, 0.07) 80%, rgba(255, 255, 255, 0) 100%); }
 .qbh-glow-clip { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .qbh-hero > .qbh-glow-clip { z-index: 1; }
-.qbh-glow-dark { background: radial-gradient(circle closest-side, rgba(224, 133, 71, 0.14), rgba(224, 133, 71, 0.115) 20%, rgba(224, 133, 71, 0.07) 40%, rgba(224, 133, 71, 0.032) 60%, rgba(224, 133, 71, 0.01) 80%, rgba(224, 133, 71, 0) 100%); }
+.qbh-glow-dark { background: radial-gradient(circle closest-side, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.065) 20%, rgba(255, 255, 255, 0.04) 40%, rgba(255, 255, 255, 0.018) 60%, rgba(255, 255, 255, 0.006) 80%, rgba(255, 255, 255, 0) 100%); }
 .qbh-sec-ink, .qbh-panel, .qbh-result-card, .qbh .qbx-form-card { position: relative; isolation: isolate; }
 
 /* ── Logo strip (revision 5). Static and wrapped by default (no JavaScript, reduced motion); interactions.js
@@ -142,8 +148,8 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-sec-ink { margin: 0 var(--gutter); padding-left: clamp(24px, 5vw, 72px); padding-right: clamp(24px, 5vw, 72px); border-radius: var(--radius); background: var(--ink); color: var(--on-ink); }
 .qbh-sec-ink .qbh-eyebrow, .qbh-sec-ink .qbh-dim { color: var(--on-ink-muted); }
 .qbh-sec-ink .qbh-sub { color: var(--on-ink-2); }
-.qbh-sec-ink a:not(.qbh-btn) { color: var(--mint-text) !important; }
-.qbh-sec-ink :not(pre) > code { background: #1d2321; color: #e2e7e4; }
+.qbh-sec-ink a:not(.qbh-btn) { color: var(--hi) !important; }
+.qbh-sec-ink :not(pre) > code { background: #222222; color: #e8e8e8; }
 .qbh-sec-light { background: transparent; } /* the page's own paper shows, so the light can reach it */
 
 /* ── Reveal: 16px, 450ms, once; content is visible without JavaScript ── */
@@ -154,42 +160,42 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 /* ── One real run: steps with evidence panels ── */
 .qbh-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 72px; }
 .qbh-step { display: grid; gap: 24px; }
-.qbh-step-num { margin: 0 0 10px; font-size: 14px; font-weight: 500; color: var(--orange-text); }
+.qbh-step-num { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--accent-text); }
 .qbh-step-text p:last-child { margin: 12px 0 0; max-width: 46ch; color: var(--text-2); }
 .qbh-panel { margin: 0; border-radius: 14px; background: var(--ink); color: var(--on-ink); border: 1px solid var(--ink-line); overflow: hidden; }
 .qbh-panel-bar { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--ink-line); font-size: 14px; font-weight: 500; color: var(--on-ink-2); }
-.qbh-tag { padding: 3px 9px; border-radius: 999px; background: rgba(110, 182, 150, 0.14); color: var(--mint-text); font-size: 12px; font-weight: 600; }
+.qbh-tag { padding: 3px 9px; border-radius: 999px; background: var(--hi-wash); color: var(--hi-text); font-size: 12px; font-weight: 600; }
 .qbh-panel-body { padding: 24px 20px; font-size: 16px; line-height: 1.55; }
 .qbh-panel-src { margin: 0; padding: 12px 20px; border-top: 1px solid var(--ink-line); font-size: 13px; color: var(--on-ink-muted); }
-.qbh-panel a { color: var(--mint-text) !important; }
-.qbh-panel :not(pre) > code { background: #1d2321; color: #e2e7e4; }
+.qbh-panel a { color: var(--hi) !important; }
+.qbh-panel :not(pre) > code { background: #222222; color: #e8e8e8; }
 .qbh-quote { margin: 0 0 20px; color: var(--on-ink); }
-.qbh-code { margin: 0; padding: 14px 16px; border-radius: 10px; background: #050606; font-size: 13.5px; line-height: 1.7; color: #d9dfdc; white-space: pre; overflow-x: auto; }
+.qbh-code { margin: 0; padding: 14px 16px; border-radius: 10px; background: #060606; font-size: 13.5px; line-height: 1.7; color: #dedede; white-space: pre; overflow-x: auto; }
 .qbh-panel .qbh-dim { color: var(--on-ink-muted); }
-.qbh-add { color: #8fd0b3; } .qbh-del { color: #f0a77a; }
+.qbh-add { color: #ffffff; font-weight: 600; } .qbh-del { color: #a3a3a3; text-decoration: line-through; text-decoration-color: rgba(163, 163, 163, 0.6); }
 .qbh-rows { list-style: none; margin: 0; padding: 0; }
-.qbh-rows li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; padding: 10px 0; border-bottom: 1px solid #1f2523; }
+.qbh-rows li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; padding: 10px 0; border-bottom: 1px solid #242424; }
 .qbh-rows li:last-child { border-bottom: 0; }
 .qbh-key { font-family: var(--mono); font-size: 13px; color: var(--on-ink-muted); padding-top: 2px; }
-.qbh-pass { font-size: 13px; font-weight: 600; color: var(--mint-text); padding-top: 2px; }
+.qbh-pass { font-size: 13px; font-weight: 600; color: var(--hi-text); padding-top: 2px; }
 .qbh-row-muted span:last-child { color: var(--on-ink-2); }
 .qbh-outcome { margin: 18px 0 0; color: var(--on-ink-2); }
-.qbh-outcome strong { color: var(--mint-text); font-weight: 600; }
+.qbh-outcome strong { color: var(--hi); font-weight: 600; }
 .qbh-note { margin: 56px 0 0; max-width: 70ch; font-size: 16px; color: var(--text-2); }
 
 /* Sticky story (added by interactions.js only at 900px and up, with motion allowed and a panel that fits) */
 .qbh-stage[hidden] { display: none; }
 /* Pinned (owner, 2026-11-19): the story is a tall scroll track; the step list and the stage both stay pinned,
    vertically centred below the header, and scrolling through the track moves the active step. */
-.qbh-story.is-staged { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: start; height: calc(var(--qbh-n, 4) * 75svh); }
-.qbh-story.is-staged .qbh-steps, .qbh-story.is-staged .qbh-stage { position: sticky; top: var(--header); height: calc(100svh - var(--header)); display: flex; flex-direction: column; justify-content: center; }
+.qbh-story.is-staged { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: start; height: calc(var(--qbh-n, 4) * 75vh); height: calc(var(--qbh-n, 4) * 75svh); }
+.qbh-story.is-staged .qbh-steps, .qbh-story.is-staged .qbh-stage { position: sticky; top: var(--header); height: calc(100vh - var(--header)); height: calc(100svh - var(--header)); display: flex; flex-direction: column; justify-content: center; }
 .qbh-story.is-staged .qbh-steps { gap: 20px; }
 .qbh-story.is-staged .qbh-step { gap: 0; }
 .qbh-story.is-staged .qbh-step-num { margin-bottom: 4px; }
 .qbh-story.is-staged .qbh-step-text p:last-child { margin-top: 6px; }
 /* Short windows: only the active step keeps its description, so the pinned list fits. */
 .qbh-story.is-staged.is-compact .qbh-step:not(.is-active) .qbh-step-text p:last-child { display: none; }
-.qbh-story.is-staged .qbh-step-text, .qbh-story.is-staged .qbh-step-text p:last-child { color: #5c625f; transition: color 200ms ease; }
+.qbh-story.is-staged .qbh-step-text, .qbh-story.is-staged .qbh-step-text p:last-child { color: #616161; transition: color 200ms ease; }
 .qbh-story.is-staged .qbh-step.is-active .qbh-step-text { color: var(--text); }
 .qbh-story.is-staged .qbh-step.is-active .qbh-step-text p:last-child { color: var(--text-2); }
 .qbh-stage-panels { display: grid; }
@@ -209,28 +215,50 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-more { margin: 24px 0 0; font-size: 16px; }
 .qbh-result-card { padding: 8px 28px 12px; border-radius: 14px; background: var(--ink-2); border: 1px solid var(--ink-line); }
 .qbh-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 18px 0; border-bottom: 1px solid var(--ink-line); font-size: 14px; }
-.qbh-verdict { padding: 4px 10px; border-radius: 999px; background: rgba(110, 182, 150, 0.16); color: var(--mint-text); font-weight: 600; }
+.qbh-verdict { padding: 4px 10px; border-radius: 999px; background: var(--hi); color: var(--ink); font-weight: 600; }
 .qbh-result-list { margin: 0; }
-.qbh-result-list > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 20px; padding: 18px 0; border-bottom: 1px solid #222826; }
+.qbh-result-list > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 20px; padding: 18px 0; border-bottom: 1px solid #272727; }
 .qbh-result-list > div:last-child { border-bottom: 0; }
 .qbh-result-list dt { font-size: 15px; font-weight: 600; color: var(--on-ink); }
 .qbh-result-list dd { margin: 0; font-size: 16px; color: var(--on-ink-2); }
-.qbh-result-list .qbh-flag dt { color: #f0a77a; }
+.qbh-result-list .qbh-flag dt { color: var(--hi); font-style: italic; }
+/* "What we have tested" (KAN-67): the same dark card, stacked: the pair, the calibration strip, what is not measured */
+.qbh-result-stack { display: grid; gap: 20px; min-width: 0; }
+h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
+.qbh-result-list dd strong { font-weight: 600; color: var(--on-ink); }
+.qbh-marks { display: inline-flex; vertical-align: -2px; margin-right: 10px; }
+.qbh-marks svg { display: block; height: 16px; width: auto; }
+.qbh-sec-ink .qbh-result-more { border-top: 1px solid var(--ink-line); color: var(--on-ink-2); }
+.qbh-sec-ink .qbh-result-alt { border: 1px solid var(--ink-line); }
+.qbh-sec-ink .qbh-result-more summary { color: var(--on-ink); }
+.qbh-result-stack .qbh-result-list > div { grid-template-columns: 164px minmax(0, 1fr); }
+@media (min-width: 900px) { .qbh-result > .qbh-head { position: sticky; top: calc(var(--header) + 40px); } }
+.qbh-result-more .qbh-result-list > div { padding: 12px 0; }
+.qbh-result-alt { padding: 0 28px; border: 1px solid var(--ink-line); border-radius: 14px; background: var(--ink-2); }
+.qbh-table-scroll { overflow-x: auto; }
+.qbh-result-table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
+.qbh-result-table caption { padding: 18px 0 8px; text-align: left; font-size: 15px; font-weight: 600; color: var(--on-ink); }
+.qbh-result-table th, .qbh-result-table td { padding: 10px 16px 10px 0; border-top: 1px solid #272727; text-align: left; vertical-align: top; }
+.qbh-result-table th:last-child, .qbh-result-table td:last-child { padding-right: 0; }
+.qbh-result-table thead th { font-size: 14px; font-weight: 500; color: var(--on-ink-muted); }
+.qbh-result-table tbody th { font-weight: 500; color: var(--on-ink); }
+.qbh-result-table td { color: var(--on-ink-2); }
+.qbh-result-note { margin: 0 0 18px; font-size: 14px; color: var(--on-ink-muted); }
 
 /* ── Progress: light cards ── */
 .qbh-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .qbh-card { padding: 28px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
 .qbh-card-tag { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .qbh-card ul { margin: 16px 0 0; padding: 0; list-style: none; }
-.qbh-card li { padding: 12px 0; border-top: 1px solid #ecece6; font-size: 16px; color: var(--text-2); }
+.qbh-card li { padding: 12px 0; border-top: 1px solid #ececec; font-size: 16px; color: var(--text-2); }
 .qbh-card { display: flex; flex-direction: column; }
 .qbh-card-tag strong { font-weight: 600; color: var(--text); }
 .qbh-card-text { margin: 14px 0 20px; font-size: 16px; color: var(--text-2); }
 .qbh-facts { margin: auto 0 0; }
-.qbh-facts > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid #ecece6; font-size: 15px; }
+.qbh-facts > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid #ececec; font-size: 15px; }
 .qbh-facts dt { color: var(--muted); }
 .qbh-facts dd { margin: 0; color: var(--text-2); }
-.qbh-more-info { border-top: 1px solid #ecece6; font-size: 15px; color: var(--text-2); }
+.qbh-more-info { border-top: 1px solid #ececec; font-size: 15px; color: var(--text-2); }
 .qbh-more-info summary { min-height: 44px; display: list-item; padding: 10px 0; font-weight: 500; color: var(--text); cursor: pointer; }
 .qbh-more-info p { margin: 0 0 8px; }
 /* Earlier evidence: dated rows, quieter than the cards */
@@ -250,14 +278,8 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh .qbx-sub { max-width: 58ch; font-size: 18px; color: var(--text-2); }
 .qbh .qbx-compat li { border-bottom-color: var(--line); font-size: 16px; color: var(--text-2); }
 .qbh .qbx-compat li span { font: 500 14px var(--sans); color: var(--text); }
-.qbh .qbx-try a:not(.qbx-btn) { color: var(--orange-text); text-decoration-color: currentColor; }
-.qbh .qbx-form-card { background: var(--ink); border-color: var(--ink-line); border-radius: 14px; color: var(--on-ink); }
-.qbh .qbx-form-card a { color: var(--mint-text) !important; }
-.qbh .qbx-label { font: 500 15px var(--sans); color: var(--on-ink-2); }
-.qbh .qbx-input { height: 48px; background: #050606; border-color: #3a4240; font-family: var(--sans); }
-.qbh .qbx-btn-primary { height: 48px; border-radius: 10px; background: var(--on-ink); color: var(--ink); font: 500 15px var(--sans); transition: background-color 140ms ease, transform 140ms ease; }
-.qbh .qbx-btn-primary:hover { background: #ffffff; color: var(--ink); }
-.qbh .qbx-form-note { color: var(--on-ink-muted); }
+.qbh .qbx-try a:not(.qbx-btn) { color: var(--accent-text); text-decoration-color: currentColor; }
+/* The form card, fields, button and its states: src/styles/signup.css (KAN-67; dark card, owner 2026-12-09) */
 
 /* ── Responsive ── */
 @media (max-width: 1080px) {
@@ -300,6 +322,9 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
   .qbh-card { padding: 22px; }
   .qbh-result-card { padding: 4px 18px 8px; }
   .qbh-result-list > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .qbh-result-alt { padding: 0 18px; }
+  .qbh-result-stack .qbh-result-list > div { grid-template-columns: minmax(0, 1fr); }
+  .qbh-result-stack { gap: 16px; }
   .qbh-rows li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .qbh .qbx-form-card { padding: 24px 20px; }
   .qbh .qbx-compat li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -331,3 +356,98 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-lockup { display: inline-flex; align-items: center; gap: 8px; }
 .qbh-lockup-name { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 @media (max-width: 640px) { .qbh-lockup-name { font-size: 16px; } }
+
+/* ── KAN-120 (ruling 10989): safe areas. viewport-fit=cover lets the page reach under a notch: the body keeps
+   clear of the side insets (main.css) and the sticky header of the top one. Every inset is 0 on desktops. ── */
+.qbh-header { height: calc(var(--header) + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); }
+
+/* ── KAN-120 (ruling 10989): phones, below 768px. 768px and up keep the desktop and tablet layout. ── */
+.qbh-nav-cta { display: none; }
+@media (max-width: 767px) {
+  .qbh { --header: 60px; }
+  /* Header: brand, a direct link to the signup section, and the menu button */
+  /* The header grows instead of overflowing when text is enlarged (200% text: the items wrap) */
+  .qbh-header { height: auto; min-height: calc(var(--header) + env(safe-area-inset-top, 0px)); }
+  .qbh-nav { flex-wrap: wrap; gap: 0 8px; height: auto; min-height: var(--header); padding: 8px 12px 8px 16px; }
+  .qbh-brand { margin-right: auto; gap: 8px; font-size: 16px; }
+  .qbh-brand img { width: 34px; height: auto; }
+  .qbh-nav-cta { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .qbh-nav-cta:hover { background: #2a2a2a; color: var(--on-ink); }
+  .qbh-links { top: 100%; }
+
+  /* Hero: name, one-line promise, explanation and both actions in the first screen; the coil is a small still */
+  .qbh-hero { margin-top: 4px; }
+  .qbh-hero-copy { padding: 26px 20px 0; }
+  .qbh-label { margin-bottom: 18px; font-size: 14px; }
+  .qbh-h1 { font-size: clamp(32px, 9.4vw, 40px); line-height: 1.06; }
+  /* "AI-written" stays on one line while it fits and may wrap at its hyphen only when it alone is too wide (enlarged text) */
+  .qbh-nowrap { display: inline-block; max-width: 100%; white-space: normal; }
+  .qbh-lead { margin-top: 14px; }
+  .qbh-actions { flex-direction: column; gap: 10px; max-width: 520px; margin-top: 22px; }
+  .qbh-actions .qbh-btn { width: 100%; min-height: 48px; font-size: 16px; }
+  /* Owner 2026-12-10: the animated coil, large and centred under the actions (no Play button) */
+  .qbh-coil-wrap { justify-content: center; padding: 20px 16px 56px; }
+  .qbh-coil { width: min(260px, 66vw); }
+
+  /* Logos: a static grid (no marquee on phones), labels at 14px */
+  .qbh-logos { display: block; padding: 32px 0 0; }
+  .qbh-marquee-track, .qbh-marquee-set { flex-direction: column; align-items: center; gap: 22px; }
+  .qbh-logo-group { flex-direction: column; gap: 6px; }
+  .qbh-logo-label { font-size: 14px; }
+  .qbh-logo-list { gap: 2px 24px; }
+  .qbh-logo { min-height: 44px; }
+  .qbh-logo-plan { font-size: 12px; }
+  .qbh-marquee-btn { min-height: 44px; }
+  .qbh-logos .qbh-marquee-track { animation: none; }
+  /* 200% text: buttons and labels wrap instead of pushing the page sideways */
+  .qbh-btn, .qbh-nav-cta, .qbh-logo-label, .qbh-logo-text { white-space: normal; text-align: center; }
+  /* Standalone links in the result section: full-height tap rows */
+  .qbh-more a { display: inline-flex; align-items: center; min-height: 44px; }
+  .qbh-more { margin-top: 12px; }
+
+  /* Sections: tighter rhythm, the same content */
+  .qbh-sec, .qbh .qbx-sec.qbx-try { padding-top: 56px; padding-bottom: 56px; }
+  .qbh-head { margin-bottom: 32px; }
+  .qbh-card { padding: 20px; }
+  .qbh-card-text { margin: 10px 0 14px; }
+  .qbh-facts > div { grid-template-columns: 72px minmax(0, 1fr); padding: 8px 0; }
+  .qbh-history { margin-top: 32px; }
+  .qbh-history ul { margin-top: 0; }
+  .qbh .qbx-links { gap: 0 20px; }
+  .qbh .qbx-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .qbi-crop { font-size: 14px; }
+  .qbh code { overflow-wrap: anywhere; }
+  /* Enlarged text: a long word breaks rather than widening the page */
+  .qbh h1, .qbh h2, .qbh h3, .qbh p, .qbh dd, .qbh li { overflow-wrap: break-word; }
+  .qbh .bp-node code { max-width: 100%; }
+  .bp:not(.is-live) .bp-nodes { grid-template-columns: minmax(0, 1fr); }
+  .qbi-detail p > a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* Collapsible evidence on the light page */
+  .qbh .qb-collapse > summary { border-color: var(--line); background: var(--card); color: var(--text); }
+  .qbh .qb-collapse > summary::after { border-color: var(--accent-text); }
+  .qbh .qb-collapse > summary:focus-visible { outline-color: var(--accent-text); }
+  .qbh .qbh-history .qb-collapse > summary { margin-top: 0; padding: 12px 16px; }
+  .qbh .qbh-history summary .qbh-h3 { font-size: 19px; }
+  .qbh .qbh-history .qb-collapse[open] > summary { margin-bottom: 4px; }
+  /* "Run details" (closed at every width) gets the same full-width disclosure row; .qbh outranks blueprint.css */
+  .qbh .bp-details { padding: 4px var(--gutter) 8px; }
+  .qbh .bp-details > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 16px; font-weight: 500; }
+  .qbh .bp-details > summary::-webkit-details-marker { display: none; }
+  .qbh .bp-details > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px; border-right: 2px solid var(--accent-text); border-bottom: 2px solid var(--accent-text); transform: translateY(-2px) rotate(45deg); }
+  .qbh .bp-details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+  .qbh .bp-details[open] > summary { margin-bottom: 8px; }
+  .bp-rec-more { margin: 20px 0 24px; }
+  .bp-rec-more .bp-rec { margin: 0; }
+}
+/* Touch screens at any width: the logo strip's Pause button is a 44px target */
+@media (pointer: coarse) {
+  .qbh-marquee-btn { min-height: 44px; }
+  .qbh-more a { display: inline-flex; align-items: center; min-height: 44px; }
+  .qbh-history .qb-collapse-head > summary { display: flex; align-items: center; min-height: 44px; }
+  .qbh-logo-plan { font-size: 12px; }
+}
+@media (max-width: 359px) {
+  /* 320px: the word mark stays, the arrow mark steps aside so the header link and menu still fit */
+  .qbh-brand img { display: none; }
+}

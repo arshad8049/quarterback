@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
   <title>Quarterback: review AI-written code with evidence</title>
   <meta name="description" content="Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.">
   <link rel="canonical" href="https://quarterbackdev.com/">
 
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 
@@ -33,7 +35,7 @@
     "description": "Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.",
     "url": "https://quarterbackdev.com/",
     "applicationCategory": "DeveloperApplication",
-    "operatingSystem": "Linux",
+    "operatingSystem": "Ubuntu 24.04",
     "author": { "@type": "Organization", "name": "Velora", "url": "https://velorallc.netlify.app/" }
   }
   </script>
@@ -42,12 +44,15 @@
   <link rel="stylesheet" href="./src/styles/fonts.css">
   <link rel="stylesheet" href="./src/styles/main.css">
   <link rel="stylesheet" href="./src/styles/home.css">
+  <link rel="stylesheet" href="./src/styles/results.css">
   <link rel="stylesheet" href="./src/styles/evidence.css">
   <link rel="stylesheet" href="./src/styles/blueprint.css">
+  <link rel="stylesheet" href="./src/styles/footer.css">
+  <link rel="stylesheet" href="./src/styles/signup.css">
 </head>
 <body>
 <a class="qb-skip" href="#main">Skip to content</a>
-<div class="qbh">
+<div id="top" tabindex="-1" class="qbh">
 
   <!-- ============================================================ -->
   <!-- SECTION: HOME-NAV → edit: src/home-nav.html -->
@@ -55,7 +60,8 @@
   <!-- HOMEPAGE HEADER: warm-white shell, 72px. The toggle and links are wired in interactions.js. -->
   <header class="qbh-header">
     <nav class="qbh-nav" aria-label="Main">
-      <a href="./" class="qbh-brand"><img src="./logo-mark.svg" alt="" width="40" height="19"><span>Quarterback</span></a>
+      <a href="./" class="qbh-brand"><img src="./brand/mark-charcoal.svg" alt="" width="40" height="22"><span>Quarterback</span></a>
+      <a href="#beta" class="qbh-nav-cta">Request demo</a>
       <button class="qbh-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="qbh-links"><span></span><span></span></button>
       <div class="qbh-links" id="qbh-links">
         <a href="#open-run" class="qbh-link">Product</a>
@@ -74,10 +80,9 @@
   <main id="main" tabindex="-1">
   <!-- HOMEPAGE HERO: dark inset stage. Copy at left; an original generative "coil" (canvas, drawn by interactions.js)
        at right (desktop) or below the copy (under 900px). Owner decision 2026-11-10: no background, magnifies as
-       the page scrolls (--pop). Static under reduced motion. Decoration only; carries no product claims. -->
+       the page scrolls (--pop), on phones too (owner 2026-12-10: it always animates, no Play button). Static under reduced motion. Decoration only; carries no product claims. -->
   <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
     <div class="qbh-hero-copy">
-      <p class="qbh-label"><span class="qbh-dot" aria-hidden="true"></span>Supervised demos</p>
       <h1 id="hero-h" class="qbh-h1">Review <span class="qbh-nowrap">AI-written</span> changes with evidence.</h1>
       <p class="qbh-lead">Approve the requirements. Inspect the checks and patch. Decide what to apply.</p>
       <div class="qbh-actions">
@@ -98,32 +103,33 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-LOGOS → edit: src/home-logos.html -->
   <!-- ============================================================ -->
-  <!-- LOGO STRIP (revision 6, owner decision 2026-11-19). Coding agents: Claude Code is supported today; Cursor, Codex and
+  <!-- LOGO STRIP (revision 6, owner decision 2026-11-19). Coding agents: Claude Code is the agent QB runs (beta validation in progress, KAN-44); Cursor, Codex and
        Gemini are planned adapters, labelled "planned" and linked to docs/support.md#agents---agent. Cursor, Codex
        (OpenAI mark) and Gemini use logo files (see SOURCES.md). GitHub Copilot removed for now (owner, 2026-11-19).
-       "Currently supported" (owner, 2026-11-19) mirrors docs/support.md: Node.js 20+, Linux x86_64, Docker, node:test.
+       "Historically tested profile" (the 2026-11-19 owner heading; senior ruling 2026-12-09 replaced "Validated profile")
+       mirrors docs/support.md: Node.js 20+, Ubuntu 24.04 x86_64, Docker Engine, node:test. The scope section states that the current version is not yet qualified.
        Owner rule (2026-11-19): every item in this strip is a logo or a mark+name lockup; no plain text items. Not an endorsement; see media/logos/SOURCES.md. The group labels stay visible.
        Without JavaScript or under reduced motion it is a static, wrapped row. interactions.js adds the moving
-       copy (aria-hidden, inert) and the Pause button. -->
-  <section class="qbh-logos" data-qbh-marquee aria-label="Coding agents, currently supported platforms, and research collaborations">
+       copy (aria-hidden, inert); hover and keyboard focus hold it (owner 2026-12-10: no Pause button). -->
+  <section class="qbh-logos" data-qbh-marquee aria-label="Coding agents, the historically tested profile, and research collaborations">
     <div class="qbh-marquee">
       <div class="qbh-marquee-track">
         <div class="qbh-marquee-set">
           <div class="qbh-logo-group">
             <p class="qbh-logo-label" id="logos-works">Coding agents</p>
             <ul class="qbh-logo-list" aria-labelledby="logos-works">
-              <li class="qbh-logo"><img src="./media/logos/claude-code.svg" alt="Claude Code (supported)" width="160" height="22" style="--h: 22px" decoding="async"></li>
-              <li class="qbh-logo"><a class="qbh-logo-link" href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md#agents---agent" aria-label="Cursor: planned, see supported agents"><img src="./media/logos/cursor.svg" alt="Cursor" width="101" height="24" style="--h: 24px" decoding="async"><span class="qbh-logo-plan">planned</span></a></li>
-              <li class="qbh-logo"><a class="qbh-logo-link qbh-lockup" href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md#agents---agent" aria-label="OpenAI Codex: planned, see supported agents"><img src="./media/logos/openai.svg" alt="" width="22" height="22" style="--h: 22px" decoding="async"><span class="qbh-lockup-name">Codex</span><span class="qbh-logo-plan">planned</span></a></li>
-              <li class="qbh-logo"><a class="qbh-logo-link qbh-lockup" href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md#agents---agent" aria-label="Gemini: planned, see supported agents"><img src="./media/logos/gemini.png" alt="" width="22" height="22" style="--h: 22px" decoding="async"><span class="qbh-lockup-name">Gemini</span><span class="qbh-logo-plan">planned</span></a></li>
+              <li class="qbh-logo"><img src="./media/logos/claude-code.svg" alt="Claude Code" width="160" height="22" style="--h: 22px" decoding="async"></li>
+              <li class="qbh-logo"><a class="qbh-logo-link" href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md#agents---agent" aria-label="Cursor: planned, see agent scope"><img src="./media/logos/cursor.svg" alt="Cursor" width="101" height="24" style="--h: 24px" decoding="async"><span class="qbh-logo-plan">planned</span></a></li>
+              <li class="qbh-logo"><a class="qbh-logo-link qbh-lockup" href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md#agents---agent" aria-label="Codex planned: OpenAI Codex, see agent scope"><img src="./media/logos/openai.svg" alt="" width="22" height="22" style="--h: 22px" decoding="async"><span class="qbh-lockup-name">Codex</span> <span class="qbh-logo-plan">planned</span></a></li>
+              <li class="qbh-logo"><a class="qbh-logo-link qbh-lockup" href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md#agents---agent" aria-label="Gemini planned: see agent scope"><img src="./media/logos/gemini.png" alt="" width="22" height="22" style="--h: 22px" decoding="async"><span class="qbh-lockup-name">Gemini</span> <span class="qbh-logo-plan">planned</span></a></li>
             </ul>
           </div>
           <div class="qbh-logo-group">
-            <p class="qbh-logo-label" id="logos-supported">Currently supported</p>
-            <ul class="qbh-logo-list" aria-labelledby="logos-supported">
+            <p class="qbh-logo-label" id="logos-profile">Historically tested profile</p>
+            <ul class="qbh-logo-list" aria-labelledby="logos-profile">
               <li class="qbh-logo"><img src="./media/logos/nodejs.svg" alt="Node.js 20 or newer" width="107" height="32" style="--h: 32px" decoding="async"></li>
-              <li class="qbh-logo"><span class="qbh-lockup"><img src="./media/logos/linux-tux.svg" alt="" width="24" height="28" style="--h: 28px" decoding="async"><span class="qbh-lockup-name">Linux</span></span></li>
-              <li class="qbh-logo"><img src="./media/logos/docker.svg" alt="Docker" width="131" height="28" style="--h: 28px" decoding="async"></li>
+              <li class="qbh-logo"><span class="qbh-lockup"><img src="./media/logos/linux-tux.svg" alt="" width="24" height="28" style="--h: 28px" decoding="async"><span class="qbh-lockup-name">Ubuntu 24.04</span></span></li>
+              <li class="qbh-logo"><img src="./media/logos/docker.svg" alt="Docker Engine" width="131" height="28" style="--h: 28px" decoding="async"></li>
               <li class="qbh-logo"><span class="qbh-lockup"><img src="./media/logos/nodejs-icon.svg" alt="" width="22" height="25" style="--h: 25px" decoding="async"><span class="qbh-lockup-name">node:test</span></span></li>
             </ul>
           </div>
@@ -137,7 +143,6 @@
         </div>
       </div>
     </div>
-    <button class="qbh-marquee-btn" type="button" data-qbh-marquee-btn hidden aria-label="Pause the logo strip">Pause</button>
   </section>
 
 
@@ -166,10 +171,12 @@
           <g class="bp-dots" data-bp-dots></g><g class="bp-arrows" data-bp-arrows></g><circle class="bp-head-dot" data-bp-tracer r="5"/>
         </svg>
   
+        <details class="qb-collapse bp-rec-more" data-qb-collapse open><summary>Recorded terminal output</summary>
         <figure class="bp-rec" data-bp-rec>
           <figcaption>Interaction prototype; recording pending. Text poster of the recorded terminal.</figcaption>
           <pre tabindex="0" data-bp-log aria-label="Recorded terminal output, excerpt">QUARTERBACK&#10;Request: "Show durations under one minute as seconds only, for example&#10;30000 ms as "30s" instead of "0m 30s". Durations of one minute or more&#10;keep the current format, for example 90000 ms stays "1m 30s"."&#10;Agent:   claude-code  (sandboxed: …)&#10;&#10;[L1]   Contract ready  (7ms)&#10;[L1]   Oracle approved (contract-file)&#10;[L2]   Context ready  (30238ms)&#10;[L3]   Execution done  (105756ms)  status=completed&#10;[L4]   Verdict: ✓ PASS  (67ms)&#10;&#10;Attempts: 1 / 3&#10;Total time: 136.3s</pre>
         </figure>
+        </details>
   
         <ol class="bp-nodes">
           <li class="bp-node" data-bp-node="request"><h3>Request</h3><p>“Show durations under one minute as seconds only …”</p><code>30000 ms as "30s"</code></li>
@@ -204,20 +211,20 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-INSPECT → edit: src/home-inspect.html -->
   <!-- ============================================================ -->
-  <!-- INSPECT THE EVIDENCE (KAN-67). Card photos are illustrative Unsplash stock (media/evidence/SOURCES.md); the evidence itself is the text in each card. Same run and pinned evidence as #open-run. Crops are text copied
-       from the files; "…" marks a cut. Without JavaScript or with reduced motion: a blueprint and a grid with every detail visible.
-       evidence.js: orbit (wide, fine pointer), or a scroll-snap row with Previous/Next (small or coarse). -->
+  <!-- INSPECT THE EVIDENCE (KAN-67). One orbit, two kinds of card, each labelled: records of the pinned rehearsal (run
+       0e9eede7, evidence at d30deb8; same run as #open-run) and changes merged into main after that rehearsal. Card
+       excerpts are text copied from the files; "…" marks a cut. Each card face is a white puck pictogram only (media/orbit/, no text
+       on the face); the title and evidence open in the detail view. Without JavaScript or with reduced motion: a blueprint and one grid with every detail visible.
+       evidence.js: the tilted orbit on wide screens, a compact rotating ring below 900px; Previous/Next on both; no Pause button (owner 2026-12-10), hover, focus and touch hold it. -->
   <section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>
     <div class="qbh-wrap">
       <header class="qbi-head">
-        <p class="qbh-eyebrow">The same run, file by file</p>
-        <h2 id="inspect-h" class="qbi-h"><span class="qbi-static">Inspect the evidence.</span><span class="qbi-live" aria-hidden="true">Inspect the <span class="qbi-words"><span data-w="0">request</span><span data-w="1">checklist</span><span data-w="2">checks</span><span data-w="3">patch</span><span data-w="4">run</span></span></span></h2>
-        <p class="qbi-note">Photos are illustrative stock images (Unsplash). Open a card for the real file from the run.</p>
+        <p class="qbh-eyebrow">The same run, file by file, and what merged after it</p>
+        <h2 id="inspect-h" class="qbi-h"><span class="qbi-static">Inspect the evidence.</span><span class="qbi-live" aria-hidden="true">Inspect the <span class="qbi-words"><span data-w="0">request</span><span data-w="1">checklist</span><span data-w="2">checks</span><span data-w="3">patch</span><span data-w="4">run</span><span data-w="5">cleanup</span><span data-w="6">safety</span><span data-w="7">memory</span><span data-w="8">diagnostics</span><span data-w="9">approvals</span></span></span></h2>
       </header>
       <div class="qbi-controls" data-qbi-controls hidden>
         <button type="button" class="qbh-marquee-btn" data-qbi-prev>Previous</button>
         <button type="button" class="qbh-marquee-btn" data-qbi-next>Next</button>
-        <button type="button" class="qbh-marquee-btn" data-qbi-play>Pause</button>
       </div>
   
       <svg class="qbi-blueprint" viewBox="0 0 640 150" role="img" aria-label="Request, checklist, checks, patch and run are five records of one run.">
@@ -226,37 +233,109 @@
         <g><text x="320" y="15">Request</text><text x="577" y="40">Checklist</text><text x="479" y="126">Checks</text><text x="161" y="126">Patch</text><text x="63" y="40">Run</text><text x="320" y="73">Run 0e9eede7</text></g>
       </svg>
   
+      <p class="qbi-note">Five cards are records of run 0e9eede7, a supervised rehearsal on 18 Nov 2026, each copied from a file pinned at d30deb8. Five are changes merged into main after that rehearsal, 28 Nov to 8 Dec 2026; none was part of that run, and merged code is not private-beta qualification. Open a card for its evidence.</p>
+  
       <div class="qbi-stage">
         <ul class="qbi-cards" data-qbi-cards>
-          <li class="qbi-card" data-word="0">
-            <img class="qbi-photo" src="./media/evidence/request.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
-            <h3>Request</h3>
-            <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
-            <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
+          <li class="qbi-card" data-word="0" data-cat="run">
+            <img class="qbi-pic" src="./media/orbit/request.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Request</h4>
+              <p class="qbi-kind">Run 0e9eede7</p>
+              <p class="qbi-file">manifest.redacted.json</p>
+              <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
+              <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
+            </div>
           </li>
-          <li class="qbi-card" data-word="1">
-            <img class="qbi-photo" src="./media/evidence/checklist.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
-            <h3>Checklist</h3>
-            <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
-            <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
+          <li class="qbi-card" data-word="1" data-cat="run">
+            <img class="qbi-pic" src="./media/orbit/checklist.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Checklist</h4>
+              <p class="qbi-kind">Run 0e9eede7</p>
+              <p class="qbi-file">velora-duration-contract.json</p>
+              <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
+              <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
+            </div>
           </li>
-          <li class="qbi-card" data-word="2">
-            <img class="qbi-photo" src="./media/evidence/checks.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
-            <h3>Checks</h3>
-            <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK … outcome=VERIFIED  reproduced</p>
-            <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
+          <li class="qbi-card" data-word="2" data-cat="run">
+            <img class="qbi-pic" src="./media/orbit/checks.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Checks</h4>
+              <p class="qbi-kind">Run 0e9eede7</p>
+              <p class="qbi-file">replay.txt</p>
+              <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced</p>
+              <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
+            </div>
           </li>
-          <li class="qbi-card" data-word="3">
-            <img class="qbi-photo" src="./media/evidence/patch.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
-            <h3>Patch</h3>
-            <p class="qbi-crop">+  if (minutes === 0) return `${seconds}s`;</p>
-            <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
+          <li class="qbi-card" data-word="3" data-cat="run">
+            <img class="qbi-pic" src="./media/orbit/patch.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Patch</h4>
+              <p class="qbi-kind">Run 0e9eede7</p>
+              <p class="qbi-file">candidate.diff</p>
+              <p class="qbi-crop">  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;</p>
+              <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
+            </div>
           </li>
-          <li class="qbi-card" data-word="4">
-            <img class="qbi-photo" src="./media/evidence/run.webp" alt="" width="640" height="640" loading="lazy" decoding="async">
-            <h3>Run</h3>
-            <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
-            <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
+          <li class="qbi-card" data-word="4" data-cat="run">
+            <img class="qbi-pic" src="./media/orbit/run.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Run</h4>
+              <p class="qbi-kind">Run 0e9eede7</p>
+              <p class="qbi-file">README.md</p>
+              <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
+              <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
+            </div>
+          </li>
+          <li class="qbi-card" data-word="5" data-cat="progress">
+            <img class="qbi-pic" src="./media/orbit/cleanup.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Cleanup</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 28 Nov 2026 · #35</p>
+              <p class="qbi-crop">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
+              <div class="qbi-detail"><p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/35">Pull request #35</a></p></div>
+            </div>
+          </li>
+          <li class="qbi-card" data-word="6" data-cat="progress">
+            <img class="qbi-pic" src="./media/orbit/safety.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Beta safety controls</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 28 Nov 2026 · #38</p>
+              <p class="qbi-crop">A run is blocked when Docker's live-restore is on or cannot be read.</p>
+              <div class="qbi-detail"><p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href="https://github.com/arshad8049/quarterback/pull/38">Pull request #38</a></p></div>
+            </div>
+          </li>
+          <li class="qbi-card" data-word="7" data-cat="progress">
+            <img class="qbi-pic" src="./media/orbit/memory.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Memory failure detection</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 28 Nov 2026 · #40</p>
+              <p class="qbi-crop">Out-of-memory failures are classified even when Docker does not flag them.</p>
+              <div class="qbi-detail"><p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href="https://github.com/arshad8049/quarterback/pull/40">Pull request #40</a></p></div>
+            </div>
+          </li>
+          <li class="qbi-card" data-word="8" data-cat="progress">
+            <img class="qbi-pic" src="./media/orbit/diagnostics.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Failure diagnostics</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 8 Dec 2026 · #46</p>
+              <p class="qbi-crop">Setup failures now record the category, exit code and signal.</p>
+              <div class="qbi-detail"><p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/46">Pull request #46</a></p></div>
+            </div>
+          </li>
+          <li class="qbi-card" data-word="9" data-cat="progress">
+            <img class="qbi-pic" src="./media/orbit/approval.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+            <div class="qbi-body">
+              <h4>Approval safeguards</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 8 Dec 2026 · #36, #37</p>
+              <p class="qbi-crop">A checklist that contradicts a call example in the request is rejected.</p>
+              <div class="qbi-detail"><p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/36">Pull request #36</a> · <a href="https://github.com/arshad8049/quarterback/pull/37">Pull request #37</a></p></div>
+            </div>
           </li>
         </ul>
       </div>
@@ -267,26 +346,155 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-RESULT → edit: src/home-result.html -->
   <!-- ============================================================ -->
-  <!-- WHAT THE RESULT TELLS YOU. An earlier run (e01b3273), not the one in #open-run. Its evidence links come from the old "A real run" walkthrough (src/home-run.html, no longer built here). -->
+  <!-- WHAT WE HAVE TESTED (KAN-67 10995, corrections 11002; owner feedback 2026-12-09: short summary tiles with abstract art).
+       Every number is copied from src/data/evidence-manifest.json (manifest 2026-12-08.1); test/unit/kan67-results.test.js checks each one against it.
+       Pair: axios-5892-claude-only, axios-5892-claude-qb (1 of 1 tasks evaluated, one attempt per setup, run 44211149405).
+       Calibration: axios-5892-calibration-empty-rejected / -reference-accepted (the same patch repeated 3 times; grader checks, run 43750792626).
+       Not measured: six-task-expansion (halted), l1-12-item-evaluation (not started), the six planned_measurement entries.
+       History: the October 15 run e01b3273 (3fc08fd) is archived, not the headline. Its record: landing_page/evidence/2026-10-15-hero-run.
+       Each tile: headline (6 words or fewer), one summary line (15 words or fewer), the key figure, and decorative art
+       (aria-hidden, no text). The art animates on hover, keyboard focus and tap (src/styles/results.css); off under reduced motion. -->
   <section id="result" class="qbh-sec qbh-sec-ink" aria-labelledby="result-h">
     <div class="qbh-wrap qbh-result">
       <header class="qbh-head qb-reveal">
-        <p class="qbh-eyebrow">Reading the result</p>
-        <h2 id="result-h" class="qbh-h2">What it tells you, and what it doesn’t.</h2>
-        <p class="qbh-sub">A different, earlier run: October 15, 2026, at Quarterback commit 3fc08fd. A pass covers the checks that ran, nothing more.</p>
+        <p class="qbh-eyebrow">Results so far</p>
+        <h2 id="result-h" class="qbh-h2">What we have tested.</h2>
+        <p class="qbh-sub"><strong>Observed:</strong> both setups solved one previously seen task; the independent grader accepted both patches.</p>
+        <p class="qbh-sub"><strong>Still unknown:</strong> whether Quarterback improves success, reduces review work or saves money on fresh tasks.</p>
         <p class="qbh-more"><a href="./developers#example">How checks and outcomes work</a></p>
-        <p class="qbh-sub">An earlier attempt that day stopped as <strong>blocked</strong> because another run held the lock, so nothing was checked.</p>
-        <p class="qbh-more"><a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Full record of that run</a></p>
       </header>
   
-      <div class="qbh-result-card qb-reveal">
-        <p class="qbh-result-head"><span class="qbh-verdict">Verified</span><span class="qbh-dim">Run e01b3273 · October 15, 2026</span></p>
-        <dl class="qbh-result-list">
-          <div><dt>Checked</dt><dd>The project’s tests and the two approved checks. Nothing else was tested.</dd></div>
-          <div><dt>Outcome</dt><dd>3 passed, 0 failed. A failure would name the check and what the code returned.</dd></div>
-          <div class="qbh-flag"><dt>Not checked</dt><dd>The 0 ms edge case had no check. Review anything without one yourself.</dd></div>
-          <div><dt>Patch</dt><dd><code>src/duration.js</code>, +2 −1, inside the allowed scope. Not applied.</dd></div>
-        </dl>
+      <div class="qbh-result-stack">
+        <ul class="qbh-tiles" role="list">
+          <li class="qbh-result-card qbh-tile qbh-tile-wide qb-reveal" data-tile="pair" tabindex="-1" style="--d:0">
+            <svg class="qbh-tile-art qbh-art-pair" viewBox="0 0 560 112" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+              <circle class="qbh-art-orbit" cx="280" cy="56" r="50" fill="none" stroke-dasharray="2 7"/>
+              <path class="qbh-art-faint" d="M40 56H204M356 56H520" fill="none" stroke-dasharray="1 9"/>
+              <g class="qbh-art-a"><circle class="qbh-art-ring" cx="252" cy="56" r="32" fill="none"/><circle class="qbh-art-core" cx="252" cy="56" r="4"/></g>
+              <g class="qbh-art-b"><circle class="qbh-art-ring qbh-art-ring-2" cx="308" cy="56" r="32" fill="none"/><circle class="qbh-art-core" cx="308" cy="56" r="4"/></g>
+            </svg>
+            <h3 class="qbh-tile-h">Both setups solved it</h3>
+            <dl class="qbh-result-list qbh-tile-fig">
+              <div><dt>Claude Code alone</dt><dd><strong>1 of 1 tasks evaluated</strong></dd></div>
+              <div><dt>Claude Code with Quarterback</dt><dd><strong>1 of 1 tasks evaluated</strong></dd></div>
+            </dl>
+            <p class="qbh-tile-sum">One previously seen task, one attempt each. The grader accepted both patches.</p>
+            <details class="qbh-more-info qbh-result-more">
+              <summary>Task and evidence</summary>
+              <dl class="qbh-result-list">
+                <div><dt>Task</dt><dd>axios-5892, an open-source JavaScript task we had already worked on.</dd></div>
+                <div><dt>Outcome</dt><dd>The independent grader accepted the patch from each setup, one attempt each. November 18, 2026.</dd></div>
+                <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run record on GitHub</a></dd></div>
+              </dl>
+            </details>
+          </li>
+  
+          <li class="qbh-result-card qbh-tile qbh-calib qb-reveal" data-tile="grader" tabindex="-1" style="--d:1">
+            <svg class="qbh-tile-art qbh-art-grader" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+              <g class="qbh-art-faint" fill="none"><rect x="74" y="14" width="30" height="30" rx="7"/><rect x="125" y="14" width="30" height="30" rx="7"/><rect x="176" y="14" width="30" height="30" rx="7"/></g>
+              <path class="qbh-art-cross" d="M83 23l12 12m0-12l-12 12M134 23l12 12m0-12l-12 12M185 23l12 12m0-12l-12 12" fill="none"/>
+              <path class="qbh-art-tick" d="M80 82l8 8 15-15" fill="none"/>
+              <path class="qbh-art-tick" d="M131 82l8 8 15-15" fill="none"/>
+              <path class="qbh-art-tick" d="M182 82l8 8 15-15" fill="none"/>
+              <path class="qbh-art-scan" d="M52 8V104" fill="none"/>
+            </svg>
+            <h3 class="qbh-tile-h">The grader checks out</h3>
+            <dl class="qbh-result-list qbh-tile-fig">
+              <div><dt>Same empty patch</dt><dd><strong>3 of 3 rejected</strong></dd></div>
+              <div><dt>Same reference patch</dt><dd><strong>3 of 3 accepted</strong></dd></div>
+            </dl>
+            <p class="qbh-tile-sum">Grader checks on the same task, not agent tasks. No model ran.</p>
+            <details class="qbh-more-info qbh-result-more">
+              <summary>How it was checked</summary>
+              <p>Each patch was submitted 3 times, November 15, 2026. These are grader checks, not agent tasks or customer results.</p>
+              <p><a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626">Calibration run on GitHub</a></p>
+            </details>
+          </li>
+  
+          <li class="qbh-result-card qbh-tile qb-reveal" data-tile="limits" tabindex="-1" style="--d:2">
+            <svg class="qbh-tile-art qbh-art-limits" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+              <defs><pattern id="qbh-dots-limits" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.3" class="qbh-art-dotfill"/></pattern></defs>
+              <rect x="28" y="8" width="224" height="56" fill="url(#qbh-dots-limits)"/>
+              <circle class="qbh-art-one" cx="175" cy="35" r="5"/>
+              <path class="qbh-art-bar" d="M40 82H196" fill="none"/>
+              <path class="qbh-art-bar qbh-art-bar-2" d="M40 96H196" fill="none"/>
+              <path class="qbh-art-faint" d="M196 74V104" fill="none" stroke-dasharray="2 4"/>
+            </svg>
+            <h3 class="qbh-tile-h">What this does not show</h3>
+            <dl class="qbh-result-list qbh-tile-fig">
+              <div><dt>Advantage</dt><dd><strong>No advantage shown</strong></dd></div>
+              <div><dt>Effort</dt><dd><strong>Preparation time and cost not measured</strong></dd></div>
+            </dl>
+            <p class="qbh-tile-sum">Automatic checklist drafting skipped; the checklist was model-written and AI-reviewed.</p>
+            <details class="qbh-more-info qbh-result-more">
+              <summary>Full limits</summary>
+              <p>One previously seen task, one attempt each. The checklist was model-written and AI-reviewed, not written or signed off by a person. Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.</p>
+            </details>
+          </li>
+  
+          <li class="qbh-result-card qbh-tile qb-reveal" data-tile="unmeasured" tabindex="-1" style="--d:3">
+            <svg class="qbh-tile-art qbh-art-unmeasured" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+              <rect class="qbh-art-empty" x="64" y="12" width="152" height="88" rx="16" fill="none" stroke-dasharray="7 7"/>
+              <circle class="qbh-art-hole" cx="140" cy="56" r="20" fill="none" stroke-dasharray="3 6"/>
+            </svg>
+            <h3 class="qbh-tile-h">Not measured yet</h3>
+            <dl class="qbh-result-list qbh-tile-fig">
+              <div><dt>Six fresh tasks</dt><dd><strong>Paused, not run</strong></dd></div>
+              <div><dt>Drafting check</dt><dd><strong>Not started</strong></dd></div>
+            </dl>
+            <p class="qbh-tile-sum">Nothing recorded, so no numbers: each reads not measured, never zero.</p>
+            <details class="qbh-more-info qbh-result-more">
+              <summary>Planned measurements</summary>
+              <p>The six-task comparison stopped before any task ran. The 12-item check of the local drafting model never started; that is not a failure.</p>
+              <table class="qbh-result-table">
+                <caption>Planned measurements</caption>
+                <thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Fresh tasks independently graded solved</th><td>not measured</td></tr>
+                  <tr><th scope="row">False approvals (Quarterback passed, independent grader rejected)</th><td>not measured</td></tr>
+                  <tr><th scope="row">Human interventions during a run</th><td>not measured</td></tr>
+                  <tr><th scope="row">Active review time</th><td>not measured</td></tr>
+                  <tr><th scope="row">Total time, including checklist preparation</th><td>not measured</td></tr>
+                  <tr><th scope="row">Recorded usage and cost</th><td>not measured</td></tr>
+                </tbody>
+              </table>
+              <p class="qbh-result-note">We will not convert subscription usage into dollar savings without comparable cost records.</p>
+            </details>
+          </li>
+  
+          <li class="qbh-result-card qbh-tile qb-reveal" data-tile="history" tabindex="-1" style="--d:3">
+            <svg class="qbh-tile-art qbh-art-history" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+              <path class="qbh-art-arc" d="M40 88Q140 -4 240 88" fill="none"/>
+              <path class="qbh-art-faint" d="M24 96H256" fill="none" stroke-dasharray="1 6"/>
+              <circle class="qbh-art-then" cx="40" cy="88" r="6"/>
+              <circle class="qbh-art-step" cx="90" cy="52" r="2.5"/>
+              <circle class="qbh-art-step" cx="140" cy="42" r="2.5"/>
+              <circle class="qbh-art-step" cx="190" cy="52" r="2.5"/>
+              <g class="qbh-art-marker"><circle cx="240" cy="88" r="10" fill="none"/><circle cx="240" cy="88" r="3"/></g>
+            </svg>
+            <h3 class="qbh-tile-h">An earlier sample run</h3>
+            <p class="qbh-tile-sum">Archived for the record; it is not part of the current result.</p>
+            <p class="qbh-tile-hist">History: <a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Earlier sample run, October 15, 2026</a></p>
+          </li>
+        </ul>
+  
+        <details class="qbh-more-info qbh-result-more qbh-result-alt qb-reveal" style="--d:3">
+          <summary>All results as a table</summary>
+          <div class="qbh-table-scroll">
+            <table class="qbh-result-table">
+              <caption>What we have tested, as text</caption>
+              <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Claude Code alone</th><td>1 of 1 tasks evaluated solved</td><td>One previously seen task, one attempt. November 18, 2026.</td></tr>
+                <tr><th scope="row">Claude Code with Quarterback</th><td>1 of 1 tasks evaluated solved</td><td>Same task, same grader, one attempt. No advantage shown.</td></tr>
+                <tr><th scope="row">Grader check: empty patch</th><td>3 of 3 rejected</td><td>The same empty patch 3 times. Not an agent task. November 15, 2026.</td></tr>
+                <tr><th scope="row">Grader check: reference patch</th><td>3 of 3 accepted</td><td>The same reference patch 3 times. Not an agent task. November 15, 2026.</td></tr>
+                <tr><th scope="row">Six fresh tasks</th><td>not measured</td><td>Paused, not run.</td></tr>
+                <tr><th scope="row">Drafting check</th><td>not measured</td><td>Not started.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
       </div>
     </div>
   </section>
@@ -295,76 +503,84 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-PROGRESS → edit: src/home-progress.html -->
   <!-- ============================================================ -->
-  <!-- PROGRESS, dated 2026-11-24. Three current cards, then earlier evidence. Copy approved for KAN-67; every public link is pinned.
-       1 Checklist safeguards: branch kan107-consistency-design @ 2150ab6 (not merged; nothing about its CI is claimed here).
-       2 Memory failures: run 45503431684 (b661872), annotations copied at 277de65. One batch of 50; 4 (iterations 6, 20, 30, 38) not reported within the 5 s observed.
-         A diagnostic sample, not a customer failure rate and not a shipped fix. Never "Docker could not report it".
-       3 Beta safety: docs/security/agent-sandbox.md @ e7a6a69 (branch kan44-sandbox-status, not merged). The credential scan and the live-restore check do not exist.
-       Earlier evidence: pair run 44211149405 (2026-11-18 00:50 UTC, Nov 17 America/Chicago); rehearsal run 0e9eede7; diagnostic c5399f25 (333.8 s, the OLD whole-checklist method, KAN-67 10757; no public record).
+  <!-- PROGRESS, dated 2026-12-08 (UTC merge dates). Every item is in src/data/evidence-manifest.json engineering_progress
+       (approval-safeguards #36 344218d + #37 86ddb82; memory-detection #40 824d41f; diagnostics #46 be2f07e; safety #38 3e31f2f;
+       cleanup #35 bb56ff6) and the 4-of-50 figure is the manifest entry oom-diagnostic-unreported (run 45503431684, b661872).
+       "Merged" = merged into main: not a packaged release and not private-beta qualification (the beta safety work is still in progress).
+       Cleanup is bounded to the run's own managed containers (KAN-67 11002 item 4).
+       Earlier evidence: pair run 44211149405 (2026-11-18 00:50 UTC); rehearsal run 0e9eede7; diagnostic c5399f25 (333.8 s, the OLD
+       whole-checklist method, KAN-67 10757; no public record).
+       Status dots: a solid charcoal (#141414) dot = merged and accepted (owner 2026-12-09: neutral white and charcoal); the half-filled dot = merged,
+       still in progress (KAN-67 review of 6ba2514: the earlier steel-coloured dots broke the site colour rule).
        Not mentioned on purpose: PR #27 (merged as 7f938da, not a user-visible release), any success rate, any newer single-run time. -->
   <section id="progress" class="qbh-sec qbh-sec-light" aria-labelledby="progress-h">
     <div class="qbh-wrap">
       <header class="qbh-head qb-reveal">
-        <p class="qbh-eyebrow">Progress · November 24, 2026</p>
+        <p class="qbh-eyebrow">Progress · December 8, 2026</p>
         <h2 id="progress-h" class="qbh-h2">Where Quarterback stands.</h2>
-        <p class="qbh-sub">Nothing on these three cards has shipped. Each links to the public record it describes.</p>
+        <p class="qbh-sub">Each card links to the public record it describes. Merged work is on the main branch; it is not a packaged release, and the beta is not yet qualified.</p>
       </header>
   
       <div class="qbh-cards">
         <article class="qbh-card qb-reveal" style="--d:0" aria-labelledby="pg-1">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#a8501a" stroke-width="1.5"/><path d="M6 1.75a4.25 4.25 0 0 1 0 8.5z" fill="#a8501a"/></svg><span>Status: <strong>In review</strong></span></p>
-          <h3 class="qbh-h3" id="pg-1">Checklist safeguards</h3>
-          <p class="qbh-card-text">We added checks for mismatched examples and unclear targets. Integration testing continues. Automatic checklist drafting is not reliable enough for self-service use.</p>
+          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#141414"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
+          <h3 class="qbh-h3" id="pg-1">Approval safeguards</h3>
+          <p class="qbh-card-text">Quarterback now rejects a checklist whose checks contradict a call example written in the request. Automatic checklist drafting is still not reliable enough for self-service use.</p>
           <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-24">November 24, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>On a review branch. Not merged into main.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/commit/2150ab6690c4444c7cc5b9ba45e375d00d5e36a3">Commit 2150ab6</a>, <a href="https://github.com/arshad8049/quarterback/compare/main...kan107-consistency-design">branch changes</a></dd></div>
+            <div><dt>Date</dt><dd><time datetime="2026-12-08">December 8, 2026</time></dd></div>
+            <div><dt>Scope</dt><dd>These consistency checks only. Not general understanding of requests or beta readiness.</dd></div>
+            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/36">PR #36</a> (<a href="https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10">344218d</a>), <a href="https://github.com/arshad8049/quarterback/pull/37">PR #37</a> (<a href="https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0">86ddb82</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/48158962075">test run</a></dd></div>
           </dl>
+          <details class="qbh-more-info">
+            <summary>What the tests covered</summary>
+            <p>On commit 86ddb82: 91 of 91 integration tests passed, and unit tests passed on Node 20, 22 and 24 with 0 failures. These are engineering tests of that exact version, not product accuracy.</p>
+          </details>
         </article>
   
         <article class="qbh-card qb-reveal" style="--d:1" aria-labelledby="pg-2">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#2f5f7d"/></svg><span>Status: <strong>Diagnosed</strong></span></p>
+          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#141414"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
           <h3 class="qbh-h3" id="pg-2">Memory failures</h3>
-          <p class="qbh-card-text">We reproduced a case where Docker misses a memory-killed process. A more direct check is being tested.</p>
+          <p class="qbh-card-text">We reproduced a case where Docker misses a memory-killed process. Quarterback now detects it from evidence tied to that container. Setup and infrastructure failures also record a category, exit code and signal.</p>
           <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-24">November 24, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>A diagnostic, not a shipped fix and not a customer failure rate.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">Diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd></div>
+            <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time>; diagnostics <time datetime="2026-12-08">December 8, 2026</time></dd></div>
+            <div><dt>Scope</dt><dd>The diagnostic sample below is not a customer failure rate.</dd></div>
+            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/40">PR #40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d">824d41f</a>), <a href="https://github.com/arshad8049/quarterback/pull/46">PR #46</a> (<a href="https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2">be2f07e</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd></div>
           </dl>
           <details class="qbh-more-info">
             <summary>What the diagnostic measured</summary>
-            <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4. In 4 of them, Docker had not reported the kill within the five seconds we observed. It says nothing about how often this happens in real use.</p>
+            <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4, November 24, 2026. In 4 of 50 iterations, Docker had not reported the kill within the five seconds we observed. It is a diagnostic sample, not a customer failure rate, and says nothing about how often this happens in real use.</p>
           </details>
         </article>
   
         <article class="qbh-card qb-reveal" style="--d:2" aria-labelledby="pg-3">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#4a504d" stroke-width="1.5" stroke-dasharray="2 2"/></svg><span>Status: <strong>In preparation</strong></span></p>
+          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#141414" stroke-width="1.5"/><path d="M6 1.75a4.25 4.25 0 0 1 0 8.5z" fill="#141414"/></svg><span>Status: <strong>Merged; beta qualification still in progress</strong></span></p>
           <h3 class="qbh-h3" id="pg-3">Beta safety</h3>
-          <p class="qbh-card-text">We documented current sandbox limits and identified remaining credential-output and cleanup checks. Private-code beta qualification is still open.</p>
+          <p class="qbh-card-text">Runs are blocked when Docker's live-restore setting is on or unreadable. A limited scan for copied credentials can hold a patch, and a held patch is never reported as a pass. A run is recorded as finished only after Docker confirms the run's own managed containers are gone. Private-code use is not qualified.</p>
           <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-24">November 24, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>Documentation on a review branch. The remaining checks are not in Quarterback yet.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/blob/e7a6a69c90617d56621e84d6480df4b69ae442ad/docs/security/agent-sandbox.md#current-status">Sandbox status</a>, <a href="https://github.com/arshad8049/quarterback/blob/e7a6a69c90617d56621e84d6480df4b69ae442ad/docs/security/agent-sandbox.md#open-before-a-customer-uses-private-code">open items</a></dd></div>
+            <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time></dd></div>
+            <div><dt>Scope</dt><dd>Merged safety controls are not private-beta qualification. The scan is not proof a patch contains no secrets.</dd></div>
+            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/38">PR #38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5">3e31f2f</a>), cleanup <a href="https://github.com/arshad8049/quarterback/pull/35">PR #35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c">bb56ff6</a>)</dd></div>
           </dl>
         </article>
       </div>
   
       <div class="qbh-history qb-reveal" id="progress-history" role="group" aria-labelledby="history-h">
-        <h3 class="qbh-h3" id="history-h">Earlier evidence</h3>
+        <details class="qb-collapse qb-collapse-head" data-qb-collapse open><summary><h3 class="qbh-h3" id="history-h">Earlier evidence</h3></summary>
         <ul>
           <li>
             <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One supervised rehearsal</strong></p>
             <p>On a Mac, with a hand-written checklist: verified on the first attempt in 136 seconds. Setup was assisted and the sandbox was already installed. The owner signed off the checklist after the run. One run, not a reliability rate. <a href="https://github.com/arshad8049/quarterback/tree/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal">Redacted evidence</a></p>
           </li>
           <li>
-            <p class="qbh-history-what"><time datetime="2026-11-17">November 17, 2026</time><strong>One side-by-side comparison</strong></p>
-            <p>On one task we had already worked on, Claude Code alone and Claude Code with Quarterback both passed an independent grader. This does not show an advantage for Quarterback. The checklist was written by a model and reviewed by an AI reviewer. Research on new tasks is paused. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run</a>, <a href="./research.html">evaluation notes</a></p>
+            <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One side-by-side comparison</strong></p>
+            <p>On one task we had already worked on, Claude Code alone and Claude Code with Quarterback both passed an independent grader. This does not show an advantage for Quarterback. The checklist was written by a model and reviewed by an AI reviewer. Research on new tasks is paused; no new-task results exist. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run</a>, <a href="./research.html">evaluation notes</a></p>
           </li>
           <li>
             <p class="qbh-history-what"><time datetime="2026-11">November 2026</time><strong>An older drafting method</strong></p>
-            <p>A diagnostic of the older method, which wrote the whole checklist in one model reply: a test request was still blocked after about 334 seconds. It is not a current speed. Its raw record is not public; the published <a href="./developers#evidence">drafting measurements</a> are from November 4.</p>
+            <p>A diagnostic of the older method, which wrote the whole checklist in one model reply: a test request was still blocked. It is not a current speed. Its raw record is not public; the published <a href="./developers#evidence">drafting measurements</a> are from November 4.</p>
           </li>
         </ul>
+        </details>
       </div>
     </div>
   </section>
@@ -373,7 +589,10 @@
   <!-- ============================================================ -->
   <!-- SECTION: BETA-CTA → edit: src/beta-cta.html -->
   <!-- ============================================================ -->
-  <!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js) -->
+  <!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js).
+       KAN-67 signup: interactions.js sets the button's data-state (idle / pending / success / error); the spinner and
+       check are shown by src/styles/signup.css. Colours match each page's own surface (dark card on both pages,
+       dark card on /developers). -->
   <section id="beta" class="qbx-sec qbx-try" aria-labelledby="beta-h">
     <div class="qbx-wrap qbx-try-grid">
       <div class="qb-reveal">
@@ -381,11 +600,11 @@
         <h2 id="beta-h" class="qbx-h2">Request a guided demo.</h2>
         <p class="qbx-sub">Sign up and we email you the setup guide. Reply at any step and we’ll help you try it on a real task.</p>
         <ul class="qbx-compat">
-          <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key</li>
-          <li><span>Projects</span>JavaScript or Node.js, tested with node:test</li>
-          <li><span>Computer</span>Ubuntu 24.04 with Docker and 16 GB of memory is validated. macOS: limited successful runs; not a validated supported environment. No Windows.</li>
+          <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key.</li>
+          <li><span>Projects</span>Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Tests use node:test.</li>
+          <li><span>Computer</span>Ubuntu 24.04 (x86_64) with Docker Engine and 16 GB of memory. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. macOS is unvalidated. No Windows.</li>
         </ul>
-        <p class="qbx-links"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md" target="_blank" rel="noopener">Read the setup guide</a> <a href="./developers">For developers</a></p>
+        <p class="qbx-links"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md" target="_blank" rel="noopener">Read the setup guide</a> <a href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md" target="_blank" rel="noopener">Support matrix</a> <a href="./developers">For developers</a></p>
       </div>
   
       <div class="qbx-form-card qb-reveal">
@@ -394,7 +613,7 @@
           <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="qbx-input">
           <label for="stack" class="qbx-label">Which coding assistant do you use most?</label>
           <input id="stack" name="agent" type="text" placeholder="Claude Code" class="qbx-input">
-          <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block">Send me the setup guide</button>
+          <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block" data-state="idle"><span class="qbx-spin" aria-hidden="true"></span><svg class="qbx-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span data-label>Send me the setup guide</span></button>
           <p id="form-feedback" role="status" class="qbx-form-note">Quarterback runs on your machine. During a run, Claude Code sends your task and the code it reads to Anthropic under your account. <a href="./privacy.html">Data and privacy</a></p>
         </form>
         <p id="form-status" role="status" style="position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;"></p>
@@ -407,21 +626,30 @@
   <!-- SECTION: FOOTER → edit: src/footer.html -->
   <!-- ============================================================ -->
   </main>
-  <!-- FOOTER -->
-  <footer style="padding: 44px 80px; border-top: 1px solid #222A27; background: #0A0D0C;">
-    <div style="max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
-      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-        <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: #C6CFCB;">Quarterback</span>
-        <span style="font-size: 14px; color: #A7B0AB;">· pre-release, in supervised evaluation · a <a href="https://velorallc.netlify.app/" target="_blank" rel="noopener" class="qb-velora-link" style="color: #A7B0AB; text-decoration: none; border-bottom: 1px solid rgba(138,148,143,0.35);">Velora</a> product</span>
+  <!-- FOOTER, both pages (KAN-67 v2: the slice 1 footer, in the existing site's colours, src/styles/footer.css).
+       The large "quarterback" wordmark repeats the brand name, so it is aria-hidden.
+       Back to top is a real link to #top (the page wrapper, tabindex="-1", built by build.js): it works without
+       JavaScript; with JavaScript, src/scripts/top.js scrolls smoothly only when reduced motion is not requested and
+       moves focus to the top of the page, so the next Tab starts at the header again. -->
+  <footer class="qs-foot">
+    <div class="qs-foot-inner">
+      <div class="qs-foot-top">
+        <p class="qs-foot-meta">Quarterback is pre-release, in supervised evaluation. A <a href="https://velorallc.netlify.app/" target="_blank" rel="noopener">Velora</a> product.</p>
+        <nav aria-label="Footer">
+          <ul class="qs-foot-links">
+            <li><a href="./privacy.html">Privacy</a></li>
+            <li><a href="mailto:ashaik8.us@gmail.com">Contact</a></li>
+            <li><a href="./developers">For developers</a></li>
+            <li><a href="./engineering.html">Engineering</a></li>
+            <li><a href="./research.html">Evaluation</a></li>
+            <li><a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener">GitHub</a></li>
+          </ul>
+        </nav>
       </div>
-      <div style="display: flex; align-items: center; gap: 24px; flex-wrap: wrap;">
-        <a href="./privacy.html" class="qb-foot-link">Privacy</a>
-        <a href="mailto:ashaik8.us@gmail.com" class="qb-foot-link">Contact</a>
-        <a href="./developers" class="qb-foot-link">For developers</a>
-        <a href="./engineering.html" class="qb-foot-link">Engineering</a>
-        <a href="./research.html" class="qb-foot-link">Evaluation</a>
-        <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener" class="qb-foot-link">GitHub</a>
-        <span style="font-size: 13px; color: #A7B0AB;">© 2026 Velora</span>
+      <p class="qs-wordmark" aria-hidden="true">quarterback</p>
+      <div class="qs-foot-bottom">
+        <span>© 2026 Velora</span>
+        <a href="#top" class="qs-top">Back to top<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></a>
       </div>
     </div>
   </footer>
@@ -429,7 +657,9 @@
 </div>
 
 <script src="./src/scripts/interactions.js" defer></script>
+<script src="./src/scripts/collapse.js" defer></script>
 <script src="./src/scripts/evidence.js" defer></script>
 <script src="./src/scripts/blueprint.js" defer></script>
+<script src="./src/scripts/top.js" defer></script>
 </body>
 </html>

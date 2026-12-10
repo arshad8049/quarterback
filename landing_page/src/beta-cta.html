@@ -1,4 +1,7 @@
-<!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js) -->
+<!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js).
+     KAN-67 signup: interactions.js sets the button's data-state (idle / pending / success / error); the spinner and
+     check are shown by src/styles/signup.css. Colours match each page's own surface (dark card on both pages,
+     dark card on /developers). -->
 <section id="beta" class="qbx-sec qbx-try" aria-labelledby="beta-h">
   <div class="qbx-wrap qbx-try-grid">
     <div class="qb-reveal">
@@ -6,11 +9,11 @@
       <h2 id="beta-h" class="qbx-h2">Request a guided demo.</h2>
       <p class="qbx-sub">Sign up and we email you the setup guide. Reply at any step and we’ll help you try it on a real task.</p>
       <ul class="qbx-compat">
-        <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key</li>
-        <li><span>Projects</span>JavaScript or Node.js, tested with node:test</li>
-        <li><span>Computer</span>Ubuntu 24.04 with Docker and 16 GB of memory is validated. macOS: limited successful runs; not a validated supported environment. No Windows.</li>
+        <li><span>Assistant</span>Claude Code, with your own Claude subscription or API key.</li>
+        <li><span>Projects</span>Public, disposable JavaScript/Node projects only. No confidential code or production secrets. Current beta validation is still in progress. Tests use node:test.</li>
+        <li><span>Computer</span>Ubuntu 24.04 (x86_64) with Docker Engine and 16 GB of memory. A walkthrough passed on Ubuntu 24.04 x86_64 at 54c2f24. The current version has not completed beta validation. macOS is unvalidated. No Windows.</li>
       </ul>
-      <p class="qbx-links"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md" target="_blank" rel="noopener">Read the setup guide</a> <a href="./developers">For developers</a></p>
+      <p class="qbx-links"><a href="https://github.com/arshad8049/quarterback/blob/main/docs/onboarding.md" target="_blank" rel="noopener">Read the setup guide</a> <a href="https://github.com/arshad8049/quarterback/blob/main/docs/support.md" target="_blank" rel="noopener">Support matrix</a> <a href="./developers">For developers</a></p>
     </div>
 
     <div class="qbx-form-card qb-reveal">
@@ -19,7 +22,7 @@
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="qbx-input">
         <label for="stack" class="qbx-label">Which coding assistant do you use most?</label>
         <input id="stack" name="agent" type="text" placeholder="Claude Code" class="qbx-input">
-        <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block">Send me the setup guide</button>
+        <button type="submit" class="qbx-btn qbx-btn-primary qbx-btn-block" data-state="idle"><span class="qbx-spin" aria-hidden="true"></span><svg class="qbx-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span data-label>Send me the setup guide</span></button>
         <p id="form-feedback" role="status" class="qbx-form-note">Quarterback runs on your machine. During a run, Claude Code sends your task and the code it reads to Anthropic under your account. <a href="./privacy.html">Data and privacy</a></p>
       </form>
       <p id="form-status" role="status" style="position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;"></p>

@@ -1,4 +1,7 @@
-<!-- EVIDENCE: a few dated, linked results with denominators and limitations -->
+<!-- EVIDENCE: a few dated, linked results with denominators and limitations.
+     KAN-67 review of 6ba2514 (KAN-37): the benefit row follows src/data/evidence-manifest.json (axios-5892 pair and
+     calibration, six-task-expansion halted). The register's "36 of 38" is not in the manifest and is only an October 16, 2026
+     snapshot (docs/review/issue-register.md at 4f58a03), so no count is shown. -->
 <section id="evidence" class="qb-sec" aria-labelledby="evidence-h">
   <div class="qb-wrap">
     <div class="qb-eyebrow">Evidence</div>
@@ -11,38 +14,38 @@
           <tr>
             <th scope="row">Drafted contracts that passed Quarterback’s validation</th>
             <td><strong>deepseek-r1:7b: 3 / 30</strong><br><strong>qwen2.5-coder:14b: 12 / 30</strong></td>
-            <td>6 small JavaScript tasks × 5 drafts per model, on a local Ollama on one Mac (Apple silicon, 18 GB). November 4, 2026. Drafting code as on main at <code>d946ff3</code>; it predates the impossible-scope guard. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a> · <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/PROVENANCE.md" target="_blank" rel="noopener">Provenance</a></td>
+            <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>6 small JavaScript tasks × 5 drafts per model, on a local Ollama on one Mac (Apple silicon, 18 GB). November 4, 2026. Drafting code as on main at <code>d946ff3</code>; it predates the impossible-scope guard. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a> · <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/PROVENANCE.md" target="_blank" rel="noopener">Provenance</a></details></td>
             <td>Exploratory, with a small task set on one machine. Two different models on the same tasks, not an improvement over time, and not a measure of current reliability. Passing validation does not mean the contract is correct.</td>
           </tr>
           <tr>
             <th scope="row">Drafted contracts that also contained every expected check</th>
             <td><strong>deepseek-r1:7b: 2 / 30</strong><br><strong>qwen2.5-coder:14b: 12 / 30</strong></td>
-            <td>The same 60 drafts, scored against the checks each task is expected to have. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a></td>
+            <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>The same 60 drafts, scored against the checks each task is expected to have. <a href="https://github.com/arshad8049/quarterback/blob/main/bench/results/l1-eval/2026-11-04/summary.md" target="_blank" rel="noopener">Results</a></details></td>
             <td><strong>Proxy pass: not correctness or coding success.</strong> It doesn’t penalise extra, meaningless checks, and no code was written.</td>
           </tr>
           <tr>
             <th scope="row">Fresh-machine onboarding walkthrough</th>
             <td><strong>Passed once</strong>, including a real Claude Code run and a recovery drill</td>
-            <td>GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB, at commit <code>54c2f24</code>. October 12, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/evidence.md" target="_blank" rel="noopener">Record</a></td>
+            <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>GitHub Codespace, Ubuntu 24.04, 4-core / 16 GB, at commit <code>54c2f24</code>. October 12, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/qb31-walkthrough/attempt-4-2026-10-12-codespaces/evidence.md" target="_blank" rel="noopener">Record</a></details></td>
             <td>Historical: it validates that commit in that environment only. Qualifying a current commit is pending.</td>
           </tr>
           <tr>
             <th scope="row">A demo run on macOS</th>
-            <td><strong>1 run passed</strong> (4 of 4 checks)</td>
+            <td><strong>Internal demo only</strong></td>
             <td>Mac with Docker Desktop, Quarterback <code>ca45764</code>, the setup guide’s clamp demo. November 7, 2026. <strong>Not publicly substantiated:</strong> its record is internal.</td>
-            <td>A single run on an environment that is not validated. It is not platform qualification.</td>
+            <td>A single run outside the historically tested profile. It is not platform qualification.</td>
           </tr>
           <tr>
             <th scope="row">Findings from the original engineering review</th>
-            <td><strong>36 of 38</strong> fixed and accepted</td>
-            <td>Internal review, each fix with a failing test written first. As of November 7, 2026. <a href="https://github.com/arshad8049/quarterback/blob/main/docs/review/issue-register.md" target="_blank" rel="noopener">Issue register</a></td>
+            <td><strong>Listed in a public issue register</strong>; no current count is shown here</td>
+            <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>Internal review, each fix with a failing test written first. The register’s status column is a historical snapshot, last refreshed on October 16, 2026, and is not kept current. <a href="https://github.com/arshad8049/quarterback/blob/4f58a034e0f022679c31123a8bcdd80a0e192980/docs/review/issue-register.md" target="_blank" rel="noopener">Issue register</a></details></td>
             <td>Engineering fixes, not a measure of product effectiveness or customer benefit.</td>
           </tr>
           <tr>
             <th scope="row">Benefit to developers: less review time, more tasks accepted</th>
-            <td><strong>Not yet established</strong></td>
-            <td>Two exploratory comparisons of Claude Code alone against Claude Code with Quarterback. <a href="./research.html">Evaluation</a></td>
-            <td>Neither showed a measured advantage for Quarterback. A controlled evaluation with independently checked tasks is planned.</td>
+            <td><strong>Not yet established</strong><br>On one previously seen task: Claude Code alone: 1 of 1 tasks evaluated solved; Claude Code with Quarterback: 1 of 1 tasks evaluated solved</td>
+            <td><details class="qb-collapse" data-qb-collapse open><summary>Method and sources</summary>One side-by-side comparison on axios-5892, a task we had already worked on, one attempt per setup, checked by an independent grader. November 18, 2026. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405" target="_blank" rel="noopener">Run</a>. Grader checks on the same task, November 15, 2026: the same empty patch 3 of 3 rejected, the same reference patch 3 of 3 accepted; no model ran. <a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626" target="_blank" rel="noopener">Calibration run</a> · <a href="./research.html">Evaluation notes</a></details></td>
+            <td>Both setups solved the one task, so no advantage is shown. A comparison on six fresh tasks was paused before any task ran, so there are no results. Review time, cost and effort have not been measured.</td>
           </tr>
         </tbody>
       </table>
