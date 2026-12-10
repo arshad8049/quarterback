@@ -116,7 +116,7 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(decide);
     window.addEventListener('load', decide);
 
-    /* Optional recording: loaded only near the viewport, muted, with a Pause button. The text poster stays underneath,
+    /* Optional recording: loaded only near the viewport, muted, without controls (owner 2026-12-10: no Pause button on the page); it pauses off screen. The text poster stays underneath,
        so a missing file, a decode error or blocked playback leaves the explanation as it was. */
     const src = P.frame.dataset.qboVideo;
     if (src && !reduced && 'IntersectionObserver' in window) {
@@ -124,20 +124,12 @@
         if (!es[0].isIntersecting) return;
         io.disconnect();
         const v = document.createElement('video');
-        const b = document.createElement('button');
         v.className = 'qbo-video'; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.setAttribute('aria-hidden', 'true'); v.style.opacity = '0';
-        b.type = 'button'; b.className = 'qbh-marquee-btn qbo-video-btn'; b.textContent = 'Pause'; b.setAttribute('aria-label', 'Pause the recording'); b.hidden = true;
-        let userPaused = false;
-        const drop = () => { v.remove(); b.remove(); };
+        const drop = () => { v.remove(); };
         v.addEventListener('error', drop);
-        v.addEventListener('playing', () => { v.style.opacity = '1'; b.hidden = false; });
-        b.addEventListener('click', () => {
-          userPaused = !userPaused;
-          if (userPaused) v.pause(); else v.play().catch(drop);
-          b.textContent = userPaused ? 'Play' : 'Pause'; b.setAttribute('aria-label', (userPaused ? 'Play' : 'Pause') + ' the recording');
-        });
-        P.frame.append(v, b);
-        new IntersectionObserver((x) => { if (!x[0].isIntersecting) v.pause(); else if (!userPaused && v.isConnected) v.play().catch(drop); }).observe(P.frame);
+        v.addEventListener('playing', () => { v.style.opacity = '1'; });
+        P.frame.append(v);
+        new IntersectionObserver((x) => { if (!x[0].isIntersecting) v.pause(); else if (v.isConnected) v.play().catch(drop); }).observe(P.frame);
         on(motionQ, (e) => { if (e.matches) drop(); });
         v.src = src;
       }, { rootMargin: '50% 0px' });
@@ -158,10 +150,10 @@
     const head = insp.querySelector('.qbi-h'), headBox = insp.querySelector('.qbi-head');
     const words = Array.from(insp.querySelectorAll('[data-w]'));
     const ctl = insp.querySelector('[data-qbi-controls]'), note = insp.querySelector('.qbi-note');
-    const [prev, next, play] = ['prev', 'next', 'play'].map((n) => ctl.querySelector('[data-qbi-' + n + ']'));
+    const [prev, next] = ['prev', 'next'].map((n) => ctl.querySelector('[data-qbi-' + n + ']'));
     const TURN = 58000, STOP_MS = 250, RESUME_MS = 2500, SEEK_MS = 600;   // one revolution; ease to rest and back
     const TAU = Math.PI * 2;
-    let mode = '', compact = false, phase = Math.PI / 2, speed = 1, hover = -1, focus = -1, userPaused = false, visible = false;
+    let mode = '', compact = false, phase = Math.PI / 2, speed = 1, hover = -1, focus = -1, visible = false;
     let rx = 0, ry = 0, word = -1, front = -1, tilt = 0, touching = false, resumeT = 0, seek = null;
     let arcTable = null;   // cumulative arc length of the wide ellipse, so cards are evenly spaced along the track
 
@@ -259,7 +251,7 @@
       rx = a; ry = b;
       buildArc();
     };
-    const held = () => userPaused || hover >= 0 || focus >= 0 || dlg.open || touching;
+    const held = () => hover >= 0 || focus >= 0 || dlg.open || touching;
     // Bring card i to the front (shortest way round), or turn the ring by one card
     const toFront = (i) => {
       const goal = TAU * (0.25 - i / N);
@@ -327,13 +319,6 @@
     // A drag is not a tap: do not open the card it ended on
     stage.addEventListener('click', (e) => { if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; } }, true);
 
-    play.addEventListener('click', () => {
-      userPaused = !userPaused;
-      play.textContent = userPaused ? 'Play' : 'Pause';
-      play.setAttribute('aria-label', userPaused ? 'Play the orbit' : 'Pause the orbit');
-      kick();
-    });
-    play.setAttribute('aria-label', 'Pause the orbit');
     prev.setAttribute('aria-label', 'Previous card'); next.setAttribute('aria-label', 'Next card');
     prev.addEventListener('click', () => step(-1));
     next.addEventListener('click', () => step(1));

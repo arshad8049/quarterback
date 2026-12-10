@@ -80,7 +80,7 @@
   <main id="main" tabindex="-1">
   <!-- HOMEPAGE HERO: dark inset stage. Copy at left; an original generative "coil" (canvas, drawn by interactions.js)
        at right (desktop) or below the copy (under 900px). Owner decision 2026-11-10: no background, magnifies as
-       the page scrolls (--pop). Static under reduced motion. Decoration only; carries no product claims. -->
+       the page scrolls (--pop), on phones too (owner 2026-12-10: it always animates, no Play button). Static under reduced motion. Decoration only; carries no product claims. -->
   <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
     <div class="qbh-hero-copy">
       <h1 id="hero-h" class="qbh-h1">Review <span class="qbh-nowrap">AI-written</span> changes with evidence.</h1>
@@ -97,8 +97,6 @@
         </div>
       </div>
     </div>
-    <!-- KAN-120: below 768px the coil is a still poster; motion only on request. Hidden without JavaScript, on desktop and under reduced motion. -->
-    <button class="qbh-coil-play" type="button" data-qbh-coil-play hidden>Play animation</button>
   </section>
 
 
@@ -112,7 +110,7 @@
        mirrors docs/support.md: Node.js 20+, Ubuntu 24.04 x86_64, Docker Engine, node:test. The scope section states that the current version is not yet qualified.
        Owner rule (2026-11-19): every item in this strip is a logo or a mark+name lockup; no plain text items. Not an endorsement; see media/logos/SOURCES.md. The group labels stay visible.
        Without JavaScript or under reduced motion it is a static, wrapped row. interactions.js adds the moving
-       copy (aria-hidden, inert) and the Pause button. -->
+       copy (aria-hidden, inert); hover and keyboard focus hold it (owner 2026-12-10: no Pause button). -->
   <section class="qbh-logos" data-qbh-marquee aria-label="Coding agents, the historically tested profile, and research collaborations">
     <div class="qbh-marquee">
       <div class="qbh-marquee-track">
@@ -145,7 +143,6 @@
         </div>
       </div>
     </div>
-    <button class="qbh-marquee-btn" type="button" data-qbh-marquee-btn hidden aria-label="Pause the logo strip">Pause</button>
   </section>
 
 
@@ -218,7 +215,7 @@
        0e9eede7, evidence at d30deb8; same run as #open-run) and changes merged into main after that rehearsal. Card
        excerpts are text copied from the files; "…" marks a cut. Each card face is a white puck pictogram only (media/orbit/, no text
        on the face); the title and evidence open in the detail view. Without JavaScript or with reduced motion: a blueprint and one grid with every detail visible.
-       evidence.js: the tilted orbit on wide screens, a compact rotating ring below 900px; Previous/Next/Pause on both. -->
+       evidence.js: the tilted orbit on wide screens, a compact rotating ring below 900px; Previous/Next on both; no Pause button (owner 2026-12-10), hover, focus and touch hold it. -->
   <section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>
     <div class="qbh-wrap">
       <header class="qbi-head">
@@ -228,7 +225,6 @@
       <div class="qbi-controls" data-qbi-controls hidden>
         <button type="button" class="qbh-marquee-btn" data-qbi-prev>Previous</button>
         <button type="button" class="qbh-marquee-btn" data-qbi-next>Next</button>
-        <button type="button" class="qbh-marquee-btn" data-qbi-play>Pause</button>
       </div>
   
       <svg class="qbi-blueprint" viewBox="0 0 640 150" role="img" aria-label="Request, checklist, checks, patch and run are five records of one run.">

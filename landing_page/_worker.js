@@ -589,7 +589,8 @@ async function handleSubmissions(request, env) {
 // clients inverts light designs cleanly; it mangles dark ones), a hidden preheader, and a
 // plain-text version sent alongside the HTML.
 
-const BRAND = { ink: '#14201C', body: '#3B4A44', muted: '#6B7A74', line: '#E3E8E5', accent: '#2F7D62', warm: '#B8642B', bg: '#F4F6F5' };
+// Owner 2026-12-10: the emails use the site's white and charcoal (no green or orange)
+const BRAND = { ink: '#141414', body: '#3A3A3A', muted: '#6B6B6B', line: '#E4E4E4', accent: '#141414', warm: '#141414', bg: '#F7F7F7' };
 
 function emailLayout({ preheader, heading, bodyHtml, footerHtml, site }) {
   const b = BRAND;

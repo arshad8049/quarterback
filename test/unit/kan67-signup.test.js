@@ -100,9 +100,13 @@ describe('SIGNUP_API and the worker are unchanged', () => {
       '127.0.0.1': '',
     });
   });
-  test('_worker.js is byte-for-byte the kan67-v2 file', () => {
-    const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(LP, '_worker.js'))).digest('hex');
-    assert.equal(sha, 'e9e124691556af056ab7ef834d2682826c2675b674b6ea9af4990232d72c1734');
+  test('_worker.js is byte-for-byte the kan67-v2 file, except the email colour line (owner 2026-12-10: white and charcoal)', () => {
+    const NEW = "// Owner 2026-12-10: the emails use the site's white and charcoal (no green or orange)\nconst BRAND = { ink: '#141414', body: '#3A3A3A', muted: '#6B6B6B', line: '#E4E4E4', accent: '#141414', warm: '#141414', bg: '#F7F7F7' };";
+    const OLD = "const BRAND = { ink: '#14201C', body: '#3B4A44', muted: '#6B7A74', line: '#E3E8E5', accent: '#2F7D62', warm: '#B8642B', bg: '#F4F6F5' };";
+    const src = fs.readFileSync(path.join(LP, '_worker.js'), 'utf8');
+    assert.equal(src.split(NEW).length, 2, 'the colour line appears exactly once');
+    const sha = crypto.createHash('sha256').update(src.replace(NEW, OLD)).digest('hex');
+    assert.equal(sha, 'e9e124691556af056ab7ef834d2682826c2675b674b6ea9af4990232d72c1734', 'nothing else in the worker changed');
   });
 });
 
