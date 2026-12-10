@@ -38,7 +38,7 @@ name: candidate-qualification
 #                       scripts/candidate-allowlists/npm-advisories.v1.json); scripts/check-doc-links.js (relative links
 #                       and anchors in README.md and docs/**/*.md)
 #   report              candidate-report.json/.md: one verdict (pass / fail / incomplete), every job's evidence, sha256
-#                       of every evidence file; unit skips/TODOs only through scripts/candidate-allowlists/unit-skips.v1.json
+#                       of every evidence file; unit skips/TODOs only through scripts/candidate-allowlists/unit-skips.v2.json (v1: run 48623284730 and earlier)
 #
 # NOT run, on purpose (each could reach a real model or Claude, or is not the candidate): scripts/qb31-walkthrough.sh
 # (installs the local model server and pulls a model; its rehearsal workflow then generates with it; it clones a

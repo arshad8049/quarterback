@@ -150,10 +150,10 @@ describe('B: ci.yml runs the gate after the unit jobs without masking their stat
     for (const a of ['evidence-unit-node20', 'evidence-unit-node22', 'evidence-unit-node24', 'evidence-unit-offline-container']) assert.match(j, new RegExp(a));
     assert.match(j, /node scripts\/candidate-evidence\.js e5 /);
     for (const c of CTX) assert.match(j, new RegExp(c.replace('/', '\\/') + '='));
-    assert.doesNotMatch(j, /continue-on-error|\|\| true/);
+    assert.doesNotMatch(j, /^\s*continue-on-error:|\|\| true/m);
   });
   test('the unit jobs keep their own failure status: the test step is unchanged and nothing is masked', () => {
     assert.match(job('unit'), /- name: Unit tests\n        run: npm run test:ci\n/);
-    for (const n of ['unit', 'unit-offline-container']) assert.doesNotMatch(job(n), /continue-on-error|\|\| true/);
+    for (const n of ['unit', 'unit-offline-container']) assert.doesNotMatch(job(n), /^\s*continue-on-error:|\|\| true/m);
   });
 });

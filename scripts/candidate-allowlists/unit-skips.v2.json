@@ -1,0 +1,639 @@
+{
+  "schema": "qb-candidate-unit-skip-allowlist/1",
+  "version": 2,
+  "ticket": "KAN-44 10969 E5; v2: KAN-44 E5 after run 48623284730 (three Node 20 node:sqlite skips from #59 and #56)",
+  "rule": "Only UNIT suite skips / TODOs listed here may remain; each needs a reason. A skip or TODO not listed (by kind, exact name, reason pattern and suite) is a NON-PASS. Integration and daemon suites can never be allowlisted. An entry with required_in passes only if the same test ran and passed in every named suite. A skip in a required regression file passes only through such an entry.",
+  "entries": [
+    {
+      "kind": "skip",
+      "name": "QB-27: grading is independent of QB's contract",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "todo",
+      "name": "KNOWN GAP: L1 should reject a call_returns check that contradicts the request's own example",
+      "file": "test/unit/kan104-malformed-json.test.js",
+      "reason_match": "^KAN-104 gap: no L1 validator cross-checks check calls against the request$",
+      "suites": [
+        "unit-node20/unit",
+        "unit-node22/unit",
+        "unit-node24/unit",
+        "offline-container/unit-offline"
+      ],
+      "why": "Known, tracked product gap (KAN-104) recorded as a TODO test; out of scope for KAN-44 candidate qualification."
+    },
+    {
+      "kind": "skip",
+      "name": "inside the sandboxed runner: fresh HOME, no Docker socket, allowlisted env, and raw egress denied by the OS",
+      "file": "test/unit/offline-credential-guard-v2.test.js",
+      "reason_match": "^only under npm run test:offline$",
+      "suites": [
+        "unit-node20/unit",
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "required_in": [
+        "offline-container/unit-offline"
+      ],
+      "why": "Offline-guard regression that only means something under the sandboxed runner; it must run and pass in the offline-container job."
+    },
+    {
+      "kind": "skip",
+      "name": "no Docker socket, the host home absent, only loopback, not root, no capabilities, no-new-privileges",
+      "file": "test/unit/offline-credential-guard-v3.test.js",
+      "reason_match": "^only inside the offline container$",
+      "suites": [
+        "unit-node20/unit",
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "required_in": [
+        "offline-container/unit-offline"
+      ],
+      "why": "Offline-guard regression that only means something inside the offline container; it must run and pass in the offline-container job."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-32 re-review: deletion cannot be undone by an in-flight upload",
+      "file": "test/unit/phase5-rereview.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-33 re-review: no enumeration, hard body limit",
+      "file": "test/unit/phase5-rereview.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-35 re-review: registration and delivery intents are atomic",
+      "file": "test/unit/phase5-rereview.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-33 re-review 2: concurrent requests cannot exceed a quota",
+      "file": "test/unit/phase5-rereview2.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-35 re-review 2: delivery completion outlives retention",
+      "file": "test/unit/phase5-rereview2.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "live: the real reporter on this Node",
+      "file": "test/unit/qb06-test-evidence.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "live: the reporter records each failing test's suite path, so same-named tests in two suites stay distinct",
+      "file": "test/unit/qb10-routing.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "live: the reporter records the assertion message of a failing test",
+      "file": "test/unit/qb10-routing.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "a suite file present anywhere in the task repository history is refused (suite_leaked)",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "a suite inside the task repository is refused (suite_leaked)",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-27: blinded adjudication",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-27: precise grading outcomes",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-27: qualification and freezing",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-27: the benchmark scores arms only through the grader",
+      "file": "test/unit/qb27-grader.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "a suite that passes a wrong implementation is refused (not qualified, no draft)",
+      "file": "test/unit/qb30-curate.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "already_satisfied: no reference tree means the correct change is NO change (empty patch passes)",
+      "file": "test/unit/qb30-curate.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "freeze refuses a draft whose task, reference, incorrect tree or grader changed since qualification",
+      "file": "test/unit/qb30-curate.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "freeze with an approver: the oracle names them, the spec is frozen in the lock",
+      "file": "test/unit/qb30-curate.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "qualify → a draft spec with qualification and NO approved oracle",
+      "file": "test/unit/qb30-curate.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "the grader grades a spec whose repository is qb-bench:<name>",
+      "file": "test/unit/qb30-repos.test.js",
+      "reason_match": "^node (v20\\.\\d+\\.\\d+|< 22) has no test:summary( event)?$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "Live reporter / grader tests need the test:summary event (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-32: deletion and retention",
+      "file": "test/unit/qb32-privacy.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-33: an email is not a credential",
+      "file": "test/unit/qb33-metrics-auth.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-33: strict metrics",
+      "file": "test/unit/qb33-metrics-auth.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-34: admin authentication",
+      "file": "test/unit/qb34-admin-exports.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-34: CSV export is inert in spreadsheets",
+      "file": "test/unit/qb34-admin-exports.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-34: pagination",
+      "file": "test/unit/qb34-admin-exports.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-35: abuse controls",
+      "file": "test/unit/qb35-signup.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-35: atomic registration",
+      "file": "test/unit/qb35-signup.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-35: defined responses for bad input",
+      "file": "test/unit/qb35-signup.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-35: registration is separate from delivery",
+      "file": "test/unit/qb35-signup.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "QB-37: deployment smoke checks against a local staging (real worker, mocked mail)",
+      "file": "test/unit/qb37-deployment.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "configuration errors stop instead of retrying",
+      "file": "test/unit/signup-delivery-config.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "CORS is scoped to the signup endpoint and its allowed origins",
+      "file": "test/unit/signup-delivery-config.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "migration 0006",
+      "file": "test/unit/signup-delivery-config.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "signup survives email failures",
+      "file": "test/unit/signup-delivery-config.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "staging isolation",
+      "file": "test/unit/signup-delivery-config.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "Gmail provider",
+      "file": "test/unit/signup-gmail.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "Resend provider on quarterbackdev.com",
+      "file": "test/unit/signup-resend-domain.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "The landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; they must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "the real worker with production vars takes the Resend path (fetch faked, dummy key; Gmail secrets present but unused)",
+      "file": "test/unit/qb37-deployment.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "KAN-44 (senior ruling after run 48623284730): the landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; this exact test must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "the real worker with staging vars sends nothing (simulated), even with a key present",
+      "file": "test/unit/qb37-deployment.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "KAN-44 (senior ruling after run 48623284730): the landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; this exact test must run and pass on Node 22 and 24."
+    },
+    {
+      "kind": "skip",
+      "name": "welcome email scope copy",
+      "file": "test/unit/site-scope-copy.test.js",
+      "reason_match": "^node:sqlite unavailable on node v20\\.\\d+\\.\\d+ \\(CI runs Node 22/24\\)$",
+      "suites": [
+        "unit-node20/unit"
+      ],
+      "required_in": [
+        "unit-node22/unit",
+        "unit-node24/unit"
+      ],
+      "why": "KAN-44 (senior ruling after run 48623284730): the landing-page worker tests need node:sqlite (Node 22+). Out of scope on Node 20 only; this exact test must run and pass on Node 22 and 24."
+    }
+  ]
+}
