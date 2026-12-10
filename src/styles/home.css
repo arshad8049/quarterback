@@ -362,7 +362,7 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
 .qbh-header { height: calc(var(--header) + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); }
 
 /* ── KAN-120 (ruling 10989): phones, below 768px. 768px and up keep the desktop and tablet layout. ── */
-.qbh-nav-cta, .qbh-coil-play { display: none; }
+.qbh-nav-cta { display: none; }
 @media (max-width: 767px) {
   .qbh { --header: 60px; }
   /* Header: brand, a direct link to the signup section, and the menu button */
@@ -385,14 +385,9 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
   .qbh-lead { margin-top: 14px; }
   .qbh-actions { flex-direction: column; gap: 10px; max-width: 520px; margin-top: 22px; }
   .qbh-actions .qbh-btn { width: 100%; min-height: 48px; font-size: 16px; }
-  /* The still poster and its optional Play button share one row under the actions */
-  .qbh-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .qbh-hero-copy { grid-column: 1 / -1; }
-  .qbh-coil-wrap { justify-content: flex-end; padding: 24px 12px 32px 20px; }
-  .qbh-hero:not(:has(.qbh-coil-play:not([hidden]))) .qbh-coil-wrap { grid-column: 1 / -1; justify-content: center; }
-  .qbh-coil { width: 96px; }
-  .qbh-coil-play:not([hidden]) { display: inline-flex; align-items: center; justify-self: start; align-self: center; position: relative; z-index: 5; min-height: 44px; margin: 0 0 8px 12px; padding: 0 18px; border: 1px solid rgba(245, 245, 245, 0.32); border-radius: 999px; background: transparent; color: var(--on-ink-2); font: 500 14px var(--sans); }
-  .qbh-coil-play:hover, .qbh-coil-play:active { background: transparent !important; box-shadow: none !important; transform: none !important; color: var(--on-ink); }
+  /* Owner 2026-12-10: the animated coil, large and centred under the actions (no Play button) */
+  .qbh-coil-wrap { justify-content: center; padding: 20px 16px 56px; }
+  .qbh-coil { width: min(260px, 66vw); }
 
   /* Logos: a static grid (no marquee on phones), labels at 14px */
   .qbh-logos { display: block; padding: 32px 0 0; }

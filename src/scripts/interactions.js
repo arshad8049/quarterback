@@ -144,15 +144,22 @@
     window.addEventListener('blur', fadeOut);
     // Hero coil (2026-11-10): magnifies toward the viewer as the hero scrolls away. Scroll-linked, so it also runs on
     // touch; off under reduced motion (at load or toggled). One rAF per scroll burst; reads layout, then writes.
+    // Owner 2026-12-10: it runs on phones too, and the value eases toward its scroll target (time constant POP_MS),
+    // so momentum scrolling and coarse scroll events on touch screens still read as one smooth motion.
     const pop = hero && hero.querySelector('[data-qbh-pin-pop]');
     if (pop) {
-      let popRaf = 0;
-      const popUpdate = () => {
+      const POP_MS = 110;
+      let popRaf = 0, popCur = -1, popLast = 0;
+      const popUpdate = (now) => {
         popRaf = 0;
-        if (reduced() || phone) { pop.style.removeProperty('--pop'); return; }
+        if (reduced()) { pop.style.removeProperty('--pop'); popCur = -1; return; }
         const r = hero.getBoundingClientRect();
-        const p = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height * 0.8)));
-        pop.style.setProperty('--pop', p.toFixed(3));
+        const target = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height * 0.8)));
+        const dt = popLast ? Math.min(64, now - popLast) : 16;
+        popLast = now;
+        popCur = popCur < 0 ? target : popCur + (target - popCur) * (1 - Math.exp(-dt / POP_MS));
+        if (Math.abs(target - popCur) < 0.001) { popCur = target; popLast = 0; } else popRaf = requestAnimationFrame(popUpdate);
+        pop.style.setProperty('--pop', popCur.toFixed(4));
       };
       const popKick = () => { if (!popRaf) popRaf = requestAnimationFrame(popUpdate); };
       window.addEventListener('scroll', popKick, { passive: true });
@@ -172,13 +179,12 @@
   }
 
   /* ── Logo strip (revision 5): a slow right-to-left loop over two identical sets. The second set is
-     aria-hidden and inert. A visible Pause button, hover and keyboard focus pause it; it also pauses off
+     aria-hidden and inert. Hover and keyboard focus pause it (owner 2026-12-10: no Pause button); it also pauses off
      screen. Under reduced motion (at load or toggled) it stays a static, wrapped row. ── */
   const strip = document.querySelector('[data-qbh-marquee]');
   if (strip) {
     const track = strip.querySelector('.qbh-marquee-track');
     const set = track.querySelector('.qbh-marquee-set');
-    const btn = strip.querySelector('[data-qbh-marquee-btn]');
     const copy = set.cloneNode(true);
     copy.setAttribute('aria-hidden', 'true');
     copy.setAttribute('inert', '');
@@ -186,18 +192,10 @@
     copy.querySelectorAll('[aria-labelledby]').forEach((el) => el.removeAttribute('aria-labelledby'));
     copy.querySelectorAll('img').forEach((img) => { img.alt = ''; });
     track.appendChild(copy);
-    let paused = false;
     const syncStrip = () => {
       const on = !reduced() && !phone;   // phones: a static grid, no marquee (KAN-120)
       strip.classList.toggle('is-animated', on);
-      btn.hidden = !on;
     };
-    btn.addEventListener('click', () => {
-      paused = !paused;
-      strip.classList.toggle('is-paused', paused);
-      btn.textContent = paused ? 'Play' : 'Pause';
-      btn.setAttribute('aria-label', paused ? 'Play the logo strip' : 'Pause the logo strip');
-    });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { strip.classList.toggle('is-offscreen', !es[0].isIntersecting); }).observe(strip);
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', syncStrip);
     else if (motionQuery.addListener) motionQuery.addListener(syncStrip);
@@ -453,15 +451,13 @@
      halftone-dotted discs (mint rim, blue body, violet base) rides a slow travelling wave, so the discs bunch
      and spread like a coil. Each disc is pre-rendered once; a frame is only drawImage calls. Runs only while
      the hero is on screen and the tab is visible; under reduced motion one still frame is drawn.
-     KAN-120 (ruling 10989): below 768px the coil is a compact still poster: one frame is drawn and no animation
-     loop starts. A "Play animation" button starts it on request; it pauses off screen and on hidden tabs. Under
-     reduced motion, at any width, there is no button and only the still frame. ── */
+     Owner 2026-12-10 (overrides KAN-120 10989's still poster): it animates at every width, phones included, with no
+     Play or Pause button. Under reduced motion, at any width, only the still frame is drawn. ── */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil && coil.getContext) {
     const ctx = coil.getContext('2d');
     const N = 14;
-    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0, userPlay = false;
-    const playBtn = hero && hero.querySelector('[data-qbh-coil-play]');
+    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
     // owner 2026-12-09: coil stays as is. The coil's colours (these five and the rgba(236,255,240) highlight below)
@@ -515,19 +511,12 @@
       }
     };
     const loop = (t) => { raf2 = 0; if (!t0) t0 = t; draw(t - t0 + 2600); if (running()) raf2 = requestAnimationFrame(loop); };
-    const running = () => onScreen && !document.hidden && !reduced() && (!phone || userPlay);
-    const syncPlay = () => {
-      if (!playBtn) return;
-      playBtn.hidden = !phone || reduced();
-      if (playBtn.hidden) userPlay = false;
-      playBtn.textContent = userPlay ? 'Pause animation' : 'Play animation';
-    };
+    const running = () => onScreen && !document.hidden && !reduced();
     const start = () => {
-      syncPlay();
       if (!sprites.length && !build()) return;
       if (running()) { if (!raf2) raf2 = requestAnimationFrame(loop); }
-      // The still: the opening frame on desktop; on phones a frame where the discs spread over the whole poster
-      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(phone && !t0 ? 5100 : 2600); }
+      // The still (reduced motion, off screen, hidden tab): the opening frame
+      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(2600); }
     };
     let rs = 0;
     // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
@@ -535,7 +524,6 @@
     document.addEventListener('visibilitychange', start);
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', start);
     onQuery(phoneQuery, start);
-    if (playBtn) playBtn.addEventListener('click', () => { userPlay = !userPlay; start(); });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
     start();
   }
