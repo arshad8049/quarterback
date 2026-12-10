@@ -15,7 +15,7 @@
  *   - long supporting evidence uses native <details>/<summary>; eligibility, limitations and the next
  *     step (the #beta form) stay outside any <details>;
  *   - each nav keeps an anchor to #beta outside the collapsible menu (visible on mobile without opening it);
- *   - the hero coil's animation is gated on a width media query and on prefers-reduced-motion;
+ *   - the hero coil's animation is gated on prefers-reduced-motion (owner 2026-12-10: it animates on phones too);
  *   - the committed pages equal a fresh `node build.js`.
  * CSS and HTML are parsed (a small tokenizer below), media queries are evaluated at 320, 767 and
  * 1280 px, so the assertions hold for any equivalent implementation rather than one exact spelling.
@@ -372,7 +372,7 @@ for (const file of ['src/home-nav.html', 'src/nav.html']) {
 }
 
 /* ───────────────────────── scripts: the hero coil ───────────────────────── */
-test('the hero coil animation is gated on a width media query and on prefers-reduced-motion', () => {
+test('the hero coil animation is gated on prefers-reduced-motion (owner 2026-12-10: it also runs on phones)', () => {
   const dir = path.join(SITE_DIR, 'src', 'scripts');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => ({ f, src: fs.readFileSync(path.join(dir, f), 'utf8') }));
   const host = files.find((x) => /data-qbh-coil/.test(x.src));
@@ -435,7 +435,9 @@ test('the hero coil animation is gated on a width media query and on prefers-red
     if (nodes.some((x) => x.type === 'Identifier' && motionNames.has(x.name) && x.start >= body.start && x.end <= body.end)) motionNames.add(n.id.name);
   }
   assert.ok(direct(motionQ) || referenced(motionNames), 'the coil block does not consult prefers-reduced-motion');
-  assert.ok(direct(widthQ) || referenced(holders(widthQ)), 'the coil block does not consult a (max-width)/(min-width) media query, so the animation also runs on mobile');
+  // Owner direction 2026-12-10 overrides ruling 10989 here: the coil animates on phones too (no still poster, no Play
+  // button); only prefers-reduced-motion stops it. See test/unit/kan67-phone-motion.test.js.
+  void widthQ; void holders;
 });
 
 /* ───────────────────────── build ───────────────────────── */

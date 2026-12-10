@@ -163,7 +163,7 @@ describe('phones keep the orbit turning', () => {
     assert.match(CSS, /\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*touch-action:\s*pan-y/);
   });
   test('touch holds the ring, a tap opens the detail, a horizontal drag turns it, then it resumes', () => {
-    assert.match(JS, /const held = \(\) => userPaused \|\| hover >= 0 \|\| focus >= 0 \|\| dlg\.open \|\| touching/);
+    assert.match(JS, /const held = \(\) => hover >= 0 \|\| focus >= 0 \|\| dlg\.open \|\| touching/);   // owner 2026-12-10: no Pause button
     assert.match(JS, /pointerType !== 'mouse'/);
     assert.match(JS, /RESUME_MS/);
     assert.match(JS, /dragged/);

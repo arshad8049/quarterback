@@ -110,9 +110,10 @@ describe('tilted orbit, upright faces, depth', () => {
 });
 
 describe('pause and reduced motion', () => {
-  test('held on hover, keyboard focus, an open detail and the explicit Pause; speed eases instead of jumping', () => {
-    assert.match(JS, /const held = \(\) => userPaused \|\| hover >= 0 \|\| focus >= 0 \|\| dlg\.open/);
-    assert.match(BODY, /data-qbi-play>Pause</);
+  test('held on hover, keyboard focus and an open detail (no Pause button, owner 2026-12-10); speed eases instead of jumping', () => {
+    // owner 2026-12-10: no Pause button anywhere; hover, focus, an open detail and touch still hold the ring
+    assert.match(JS, /const held = \(\) => hover >= 0 \|\| focus >= 0 \|\| dlg\.open/);
+    assert.doesNotMatch(BODY, /data-qbi-play/);
     assert.match(JS, /STOP_MS/);
   });
   test('touch keeps the orbit (compact below 900px), with explicit Previous and Next buttons', () => {
