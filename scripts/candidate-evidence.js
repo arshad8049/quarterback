@@ -25,6 +25,8 @@
  *   tree <root> <out.json> [--allow <allow.json>] [--require]
  *                                                  tracked cleanliness (git status); --require: exit 1 if unexplained
  *   tap <file.tap> <out.json>                      complete totals + named skips / TODOs / failures; Markdown to stdout
+ *   e5 <ctx>=<file.tap>... [--out <out.json>]     KAN-44 B: the E5 skip policy over all four unit TAPs (PR CI); exit 1
+ *                                                  unless every context is present, complete and passes
  *   events <events.jsonl> <out.json>               per-file execution evidence (scripts/candidate-test-reporter.mjs)
  *   offline <root> <manifest> <log> <out.json>     the offline snapshot's CONTENT hash over its archived paths + probe
  *   image-pairs <cand> <qb-images.json> <out.json> the sandbox images the candidate builds and their Dockerfile bases
@@ -59,6 +61,9 @@ const PHYSICAL_RAM_MIN = 16_000_000_000;     // E2: "16 GB physical" = 16,000,00
 const TESTED_NODE_MAJORS = [20, 22, 24];     // ci.yml unit matrix
 const MODEL_CREDENTIALS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY'];
 const ALLOWLIST_DIR = path.join(__dirname, 'candidate-allowlists');
+// KAN-44 (ruling after run 48623284730): v2 = v1 + the three named Node 20 node:sqlite skips. v1 stays as the policy that run was judged by.
+const SKIP_ALLOWLIST_FILE = 'unit-skips.v2.json';
+const E5_CONTEXTS = ['unit-node20/unit', 'unit-node22/unit', 'unit-node24/unit', 'offline-container/unit-offline'];
 const UNIT_CONTEXTS = ['unit-node20/unit', 'unit-node22/unit', 'unit-node24/unit'];
 const UNIT_CONTEXT_RE = /^(unit-node\d+\/unit|offline-container\/unit-offline)$/;
 const AUDIT_DIRS = ['root', 'intent', 'agent', 'context', 'verify', 'memory', 'bench'];
@@ -484,6 +489,38 @@ function skipPolicy(tap, context, allowlist, tapsByContext) {
   return res;
 }
 
+/** E5 for one suite's TAP, as messages: the ONE place both qualification (assembleReport) and PR CI (e5Gate) judge skips. */
+function e5Messages(ctx, tap, allowlist, tapsByContext) {
+  const failures = [], attention = [];
+  const pol = skipPolicy(tap, ctx, allowlist, tapsByContext);
+  for (const x of pol.unexpected) failures.push(`job ${ctx}: ${x.kind} not on the allowlist (E5): ${x.name}${x.reason ? ` (${x.reason})` : ''}`);
+  for (const x of pol.unmet) failures.push(`job ${ctx}: allowlisted ${x.kind} "${x.name}" must run and pass in ${x.required_in}: it did not`);
+  for (const x of pol.unnamed) failures.push(`job ${ctx}: ${x}`);
+  for (const x of pol.allowed) attention.push(`job ${ctx}: allowlisted ${x.kind}: ${x.name}${x.reason ? ` (${x.reason})` : ''}: ${x.why}${x.required_in.length ? `; ran in ${x.required_in.join(', ')}` : ''}`);
+  return { failures, attention };
+}
+
+/**
+ * KAN-44 B: E5 in ordinary PR CI. `taps` maps each of E5_CONTEXTS to its parsed TAP (parseTap), or null when the file
+ * was missing or unreadable. Every context is required; missing or incomplete TAP is a failure, never a pass.
+ */
+function e5Gate(taps, allowlist) {
+  const failures = [], attention = [];
+  for (const e of validateSkipAllowlist(allowlist)) failures.push(`skip allowlist: ${e}`);
+  const present = {};
+  for (const ctx of E5_CONTEXTS) {
+    const t = (taps || {})[ctx];
+    if (!t) { failures.push(`job ${ctx}: no test results (TAP missing or unreadable)`); continue; }
+    if (!t.complete) { failures.push(`job ${ctx}: TAP incomplete (no totals: crashed, cancelled or truncated)`); continue; }
+    present[ctx] = t;
+  }
+  for (const [ctx, t] of Object.entries(present)) {
+    const m = e5Messages(ctx, t, allowlist, present);
+    failures.push(...m.failures); attention.push(...m.attention);
+  }
+  return { ok: !failures.length, failures, attention };
+}
+
 // ── correction 2: execution evidence ──────────────────────────────────────────────────────────────────────────
 
 /** JSON lines of scripts/candidate-test-reporter.mjs → per-file counts and named skips / TODOs / failures. */
@@ -694,7 +731,7 @@ function assembleReport(jobs, meta) {
   const failures = [], incomplete = [], attention = [];
   const totals = { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
   const sha = meta.candidate_sha;
-  const allow = meta.allowlist || loadAllowlistFile('unit-skips.v1.json');
+  const allow = meta.allowlist || loadAllowlistFile(SKIP_ALLOWLIST_FILE);
   for (const e of validateSkipAllowlist(allow)) failures.push(`skip allowlist: ${e}`);
   const dispDoc = meta.dispositions ? { version: 1, dispositions: meta.dispositions } : loadAllowlistFile('npm-advisories.v1.json');
   for (const e of validateDispositions(dispDoc)) failures.push(`advisory dispositions: ${e}`);
@@ -750,11 +787,8 @@ function assembleReport(jobs, meta) {
       if (!(t.tests > 0)) failures.push(`job ${ctx}: ran no tests`);
       if (t.fail > 0) failures.push(`job ${ctx}: ${t.fail} failed: ${t.failed_tests.map((x) => x.name).slice(0, 10).join('; ')}`);
       if (t.cancelled > 0) failures.push(`job ${ctx}: ${t.cancelled} cancelled`);
-      const pol = skipPolicy(t, ctx, allow, tapsByContext);
-      for (const x of pol.unexpected) failures.push(`job ${ctx}: ${x.kind} not on the allowlist (E5): ${x.name}${x.reason ? ` (${x.reason})` : ''}`);
-      for (const x of pol.unmet) failures.push(`job ${ctx}: allowlisted ${x.kind} "${x.name}" must run and pass in ${x.required_in}: it did not`);
-      for (const x of pol.unnamed) failures.push(`job ${ctx}: ${x}`);
-      for (const x of pol.allowed) attention.push(`job ${ctx}: allowlisted ${x.kind}: ${x.name}${x.reason ? ` (${x.reason})` : ''}: ${x.why}${x.required_in.length ? `; ran in ${x.required_in.join(', ')}` : ''}`);
+      const e5 = e5Messages(ctx, t, allow, tapsByContext);
+      failures.push(...e5.failures); attention.push(...e5.attention);
     }
     const cl = j.cleanup;
     if (!cl) incomplete.push(`job ${name}: no cleanup evidence (unresolved)`);
@@ -1168,6 +1202,7 @@ function main(argv) {
     }
     case 'tree': { const allow = flag('--allow'), req = bool('--require'); return cmdTree(a[0], a[1], allow, req); }
     case 'tap': return cmdTap(a[0], a[1]);
+    case 'e5': return cmdE5(a.filter((x, i) => x.includes('=') && a[i - 1] !== '--out'), flag('--out'));
     case 'events': {
       const s = summarizeEvents(fs.existsSync(a[0]) ? fs.readFileSync(a[0], 'utf8') : '');
       fs.writeFileSync(a[1], JSON.stringify(s, null, 2));
@@ -1235,7 +1270,23 @@ function main(argv) {
   }
 }
 
+/** KAN-44 B CLI: e5 <context>=<file.tap>... [--out out.json]; exit 1 unless every context's TAP passes E5. */
+function cmdE5(pairs, out) {
+  const taps = {};
+  for (const p of pairs) {
+    const i = p.indexOf('='); const ctx = p.slice(0, i), file = p.slice(i + 1);
+    let text = null; try { text = fs.readFileSync(file, 'utf8'); } catch { text = null; }
+    taps[ctx] = text ? parseTap(text) : null;
+  }
+  const r = e5Gate(taps, loadAllowlistFile(SKIP_ALLOWLIST_FILE));
+  if (out) fs.writeFileSync(out, JSON.stringify({ allowlist: SKIP_ALLOWLIST_FILE, ...r }, null, 2) + '\n');
+  for (const f of r.failures) console.log(`FAIL ${f}`);
+  console.log(r.ok ? `E5 pass (${SKIP_ALLOWLIST_FILE}; ${r.attention.length} allowlisted skip(s)/TODO(s))` : `E5 FAILED (${r.failures.length})`);
+  process.exitCode = r.ok ? 0 : 1;
+}
+
 module.exports = {
+  SKIP_ALLOWLIST_FILE, E5_CONTEXTS, e5Messages, e5Gate,
   checkSha, parseTap, parseMeminfo, parseLsmem, ramReading, parseOsRelease, hostDecision, oomProbeDecision, oomRecheck, SECURITY_SCHEMA, parseSecurityTsv,
   securityUnchanged, snapshotDigest, parseOfflineManifest, parseOfflineProbe, redact, auditSummary, auditDecision, validateDispositions,
   cleanupState, cleanupFromRaw, stepResult, validateSkipAllowlist, skipPolicy, summarizeEvents, regressionCoverage, contextsFor,

@@ -82,6 +82,44 @@ jobs:
             unit.tap
             offline-snapshot-manifest.txt
 
+  e5-skips:
+    # KAN-44 B (senior ruling after run 48623284730): the qualification's E5 skip policy on every PR and push, through the
+    # SAME checker (scripts/candidate-evidence.js e5Gate -> e5Messages) and allowlist, so the two cannot diverge. It runs
+    # after the unit jobs even when they fail (their own status is untouched); a missing, unreadable or incomplete TAP
+    # from any of the four suites fails it. Model-free, no secrets, no Docker.
+    needs: [unit, unit-offline-container]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-unit-node20
+          path: ev/node20
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-unit-node22
+          path: ev/node22
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-unit-node24
+          path: ev/node24
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-unit-offline-container
+          path: ev/offline
+      - name: E5 skip allowlist (the qualification's rule)
+        run: node scripts/candidate-evidence.js e5 unit-node20/unit=ev/node20/unit.tap unit-node22/unit=ev/node22/unit.tap unit-node24/unit=ev/node24/unit.tap offline-container/unit-offline=ev/offline/unit.tap --out e5.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-e5-skips
+          path: e5.json
+
   integration:
     # Sandbox integration suite (QB-02): real Docker Engine on the supported
     # platform, no model credentials. Runs on every push and on demand.
