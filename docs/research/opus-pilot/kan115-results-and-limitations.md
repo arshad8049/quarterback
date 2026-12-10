@@ -22,10 +22,10 @@
 
 **Why this recommendation.**
 
-1. *The beta is the faster route to real evidence.* Supervised beta users bring fresh, unseen work and real human review time, which is exactly what the pilot lacked (sections 3 and 4). The pilot's open questions about review effort and total cost are better informed by beta observations than by another small benchmark round.
+1. *The beta is the faster route to real evidence.* Supervised beta users bring fresh, unseen work and real human review time, which is exactly what the pilot lacked (sections 3 and 4). Beta observations are a way to identify the right questions and to measure workflow effort (review time, setup, total cost); they are not a substitute for a controlled comparison, which remains the only way to test effectiveness.
 2. *A restart now would be expensive and still small.* The six-task expansion depends on an unresolved Chromium sandbox problem, would come from a single repository (preact), and even if it worked, six tasks cannot support an efficacy claim (KAN-115 description).
 3. *The bookkeeping must be right first.* Different cards count different sets (sections 5 Option C and 6 item 4). Reconciling them is cheap, needs no model or credentials, and any future restart proposal or public dataset funnel depends on it.
-4. *Nothing is lost by waiting.* The branches and run artifacts needed for a restart are kept (appendix), and the current result is already reported honestly on the site in the agreed wording.
+4. *Waiting has a retention cost.* The branches needed for a restart are kept, but GitHub Actions run artifacts expire (for example, run 44382782135's artifact is kept only until about 2027-02-16; appendix). Anything needed for a later restart must be copied out before it expires. The current result is already reported on the site in the agreed wording.
 
 What would change this recommendation: the beta producing a concrete question that only a controlled comparison can answer, or the senior and owner deciding research should restart, in which case Option B in section 5 lists the preconditions already on record.
 
