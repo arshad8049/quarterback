@@ -21,7 +21,8 @@
  *   touch cases    standalone targets >= 44x44 CSS px (inline prose links reported, exempt; WCAG 2.5.8),
  *                  smallest essential text >= 12px
  *   width < 768    hero CTAs equal width, a visible nav anchor to #beta without opening the menu, static
- *                  logo grid (home), coil not animating (home: canvas frames and rAF over 1.5 s), no pinned
+ *                  logo grid (home), coil ANIMATING (home: canvas frames over 1.5 s; owner 2026-12-10 replaced the
+ *                  static-on-mobile rule of ruling 10989, senior accepted it as a design-rule change), no pinned
  *                  sequence (sticky element taller than half the viewport), long evidence in closed
  *                  <details> with #beta outside it, body text >= 16px, form controls >= 16px
  *   375x667        product name, short explanation and primary CTA visible and unclipped without scrolling
@@ -30,6 +31,9 @@
  *                  computed font-size doubled; a manual check is still required), hover-reveal CSS rules,
  *                  coil poster size, desktop screenshot diff vs --baseline (fails only above --diff-tolerance),
  *                  transfer sizes. INP is not measured here.
+ *   open findings  (never a pass; do not change the exit code) wcag-2.2.2-pause-stop-hide: continuous automatic
+ *                  motion with no page-level way to pause, stop or hide it. A hover or focus hold is not a pause
+ *                  control, and reduced-motion support alone does not close it. Printed every run, with COVERAGE_GAPS.
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -219,6 +223,10 @@ function MEASURE({ w, h, pagePath }) {
     out.logos.static = !out.logos.isAnimated && anims.length === 0;
   }
 
+  /* page-level motion controls (WCAG 2.2.2): a rendered button or switch named pause / stop / hide / reduce motion */
+  out.motionControls = [...document.querySelectorAll('button, [role="button"], [role="switch"], input[type="checkbox"]')]
+    .filter((el) => rendered(el) && /\b(pause|stop|hide|reduce motion|motion off|animations? off)\b/i.test(`${el.getAttribute('aria-label') || ''} ${el.textContent || ''}`)).length;
+
   /* coil poster (home) */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil) { const r = coil.getBoundingClientRect(); out.coil = { rendered: rendered(coil), cssWidth: Math.round(r.width), cssHeight: Math.round(r.height), shareOfViewportHeight: Math.round((r.height / window.innerHeight) * 100) / 100 }; }
@@ -380,7 +388,8 @@ function evaluate(c, m) {
     if (!m.heroCtas.equal) F('cta-equal-width', m.heroCtas.widths.join(' / '));
     if (!m.navBeta.visible) F('nav-beta-visible', `${m.navBeta.count} #beta anchor(s) in nav, none visible without opening the menu`);
     if (m.logos && !m.logos.static) F('logo-grid-static', `is-animated=${m.logos.isAnimated}, running=${m.logos.runningAnimations}`);
-    if (m.coil && m.motion && (m.motion.coilFrames > 1 || m.motion.raf > 2)) F('coil-static-mobile', `coil frames ${m.motion.coilFrames}, rAF ${m.motion.raf} in ${m.motion.windowMs} ms`);
+    // owner 2026-12-10 (senior accepted as a design-rule change, replacing coil-static-mobile of 10989): on phones the coil animates
+    if (!c.rm && m.coil && m.coil.rendered && m.motion && m.motion.coilFrames <= 1) F('coil-animates-mobile', `coil frames ${m.motion.coilFrames}, rAF ${m.motion.raf} in ${m.motion.windowMs} ms`);
     if (m.scroll && m.scroll.pinned.length) F('no-pinned-sequence', m.scroll.pinned.map((p) => `${p.el} ${p.h}px`).join('; '));
     if (!m.details.ok) F('evidence-in-details', JSON.stringify(m.details.evidence) + ` betaVisible=${m.details.betaVisible}`);
     if (m.fonts.bodyDominant !== null && m.fonts.bodyDominant < 16) F('body-text-16', `dominant ${m.fonts.bodyDominant}px`);
@@ -393,6 +402,23 @@ function evaluate(c, m) {
   }
   if (m.desktopDiff && m.desktopDiff.ratio !== null && m.desktopDiff.ratio > DIFF_TOL) F('desktop-diff', `viewport diff ${m.desktopDiff.ratio} > ${DIFF_TOL}`);
   return fails;
+}
+
+/* ───────────── open findings: reported every run, never a pass, never a design-rule failure ───────────── */
+const COVERAGE_GAPS = [
+  'no real phone tested (emulated viewports only)',
+  'no actual 200% text resize (computed font-size doubling is an approximation)',
+  'WebKit not run (installed Playwright WebKit does not match this playwright-core)',
+];
+function openFindings(c, m) {
+  const open = [];
+  const O = (rule, detail) => open.push({ rule, detail });
+  const mo = m.motion || {};
+  const moving = (mo.coilFrames > 1) || (mo.infiniteRunning > 0);
+  if (!c.rm && moving && !m.motionControls) {
+    O('wcag-2.2.2-pause-stop-hide', `continuous motion (coil frames ${mo.coilFrames}, infinite animations ${mo.infiniteRunning}) and no page-level pause/stop/hide control; a hover or focus hold is not a pause control, and reduced-motion support alone does not close it. OPEN, not an accessibility pass`);
+  }
+  return open;
 }
 
 /* ───────────── image diff (in a Chromium page) ───────────── */
@@ -496,6 +522,7 @@ async function main() {
 
   for (const r of results) {
     r.fails = evaluate(r.c, r.m);
+    r.open = openFindings(r.c, r.m);
     fs.writeFileSync(path.join(r.c.dir, 'metrics.json'), redact(JSON.stringify({ case: { engine: r.c.engine, page: r.c.page, viewport: r.c.vp, reducedMotion: r.c.rm }, fails: r.fails, metrics: r.m }, null, 2)));
   }
   results.sort((a, b) => (a.c.engine + a.c.slug).localeCompare(b.c.engine + b.c.slug) || VIEWPORTS.indexOf(a.c.vp) - VIEWPORTS.indexOf(b.c.vp) || (a.c.rm - b.c.rm));
@@ -516,6 +543,7 @@ async function main() {
       anims: `${m.motion.runningCount}${m.motion.smilUnpaused.length ? '+smil' + m.motion.smilUnpaused.length : ''}`,
       kb: Math.round(m.transfer.afterScrollBodyBytes / 1024),
       hard: r.fails.length ? r.fails.map((f) => f.rule).join(',') : 'PASS',
+      open: r.open.length ? r.open.map((f) => f.rule).join(',') : '-',
     };
   };
   const rows = results.map(row);
@@ -524,13 +552,17 @@ async function main() {
   const failing = results.filter((r) => r.fails.length);
   const byRule = {};
   for (const r of failing) for (const f of r.fails) byRule[f.rule] = (byRule[f.rule] || 0) + 1;
-  const summary = { meta, cases: results.length, failingCases: failing.length, failuresByRule: byRule, rows };
-  fs.writeFileSync(path.join(OUT, 'results.json'), redact(JSON.stringify({ meta, results: results.map((r) => ({ engine: r.c.engine, page: r.c.page, case: r.c.id, reducedMotion: r.c.rm, viewport: r.c.vp, fails: r.fails, metrics: r.m })) }, null, 2)));
+  const openByRule = {};
+  for (const r of results) for (const f of r.open) openByRule[f.rule] = (openByRule[f.rule] || 0) + 1;
+  const openFindingsNote = `Open findings (NOT an accessibility pass; they do not change the exit code): ${JSON.stringify(openByRule)}. Coverage gaps: ${COVERAGE_GAPS.join('; ')}.`;
+  const summary = { meta, cases: results.length, failingCases: failing.length, failuresByRule: byRule, openFindings: openByRule, coverageGaps: COVERAGE_GAPS, rows };
+  fs.writeFileSync(path.join(OUT, 'results.json'), redact(JSON.stringify({ meta, results: results.map((r) => ({ engine: r.c.engine, page: r.c.page, case: r.c.id, reducedMotion: r.c.rm, viewport: r.c.vp, fails: r.fails, open: r.open, metrics: r.m })) }, null, 2)));
   fs.writeFileSync(path.join(OUT, 'summary.json'), redact(JSON.stringify(summary, null, 2)));
-  const md = `# KAN-120 mobile audit\n\n- date: ${meta.date}\n- target: ${redact(meta.target)}\n- playwright-core ${pwVersion}; ${Object.entries(versions).map(([k, v]) => `${k} ${v}`).join(', ')}\n- ${meta.notes.join('\n- ')}\n\ncoil = coil canvas frames / rAF callbacks requested during a 1.5 s idle window with the coil on screen; anims = running animations at the end of that window.\n\n${table}\n\nHard failures by rule: ${JSON.stringify(byRule)}\n`;
+  const md = `# KAN-120 mobile audit\n\n- date: ${meta.date}\n- target: ${redact(meta.target)}\n- playwright-core ${pwVersion}; ${Object.entries(versions).map(([k, v]) => `${k} ${v}`).join(', ')}\n- ${meta.notes.join('\n- ')}\n\ncoil = coil canvas frames / rAF callbacks requested during a 1.5 s idle window with the coil on screen; anims = running animations at the end of that window.\n\n${table}\n\nHard failures by rule: ${JSON.stringify(byRule)}\n\n${openFindingsNote}\n`;
   fs.writeFileSync(path.join(OUT, 'summary.md'), redact(md));
   console.log(redact(table));
   console.log(`\n${results.length} cases, ${failing.length} with hard failures. By rule: ${JSON.stringify(byRule)}`);
+  console.log(openFindingsNote);
   console.log(`Output: ${redact(OUT)}`);
   process.exitCode = failing.length ? 1 : 0;
 }
