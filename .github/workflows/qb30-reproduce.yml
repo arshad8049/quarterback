@@ -15,6 +15,13 @@ on:
 permissions:
   contents: read
 
+# KAN-44 C: an explicit `shell: bash` runs every step as `bash --noprofile --norc -eo pipefail {0}`. Without it GitHub
+# uses `bash -e {0}` (no pipefail), so `cmd | tee log` took tee's status and run 48168163597 went green with 30
+# MISMATCH lines. Every required build / qualify / compare failure must fail the job; logs are still tee'd and uploaded.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   reproduce:
     runs-on: ubuntu-24.04
@@ -29,18 +36,29 @@ jobs:
       - name: Install
         run: |
           npm ci
-          [ -f bench/package-lock.json ] && npm ci --prefix bench || true
+          if [ -f bench/package-lock.json ]; then npm ci --prefix bench; fi
       - name: Build the 5 pinned task repositories
         run: node bench/repos.js build all 2>&1 | tee build.log
       - name: Re-qualify all 30 frozen tasks with the real grader (fresh drafts only)
         run: |
           rm -f bench/specs/*.draft.json      # never compare against the committed drafts
           : > qualify.log
-          for id in $(node -e "console.log(Object.keys(require('./bench/specs.lock.json').specs).sort().join(' '))"); do
+          ids=$(node -e "console.log(Object.keys(require('./bench/specs.lock.json').specs).sort().join(' '))")
+          if [ -z "$ids" ]; then echo "no frozen spec ids found in bench/specs.lock.json" | tee -a qualify.log; exit 1; fi
+          # qualify every task (all logged), then fail the step if any one failed
+          failed=0
+          for id in $ids; do
             echo "== $id" | tee -a qualify.log
-            node bench/curate.js qualify "$id" >> qualify.log 2>&1 || echo "   qualify FAILED (exit $?)" | tee -a qualify.log
+            rc=0
+            node bench/curate.js qualify "$id" >> qualify.log 2>&1 || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "   qualify FAILED (exit $rc)" | tee -a qualify.log
+              failed=$((failed + 1))
+            fi
           done
+          if [ "$failed" -ne 0 ]; then echo "$failed of $(echo $ids | wc -w) qualify runs FAILED" | tee -a qualify.log; exit 1; fi
       - name: Compare with the frozen specs
+        if: ${{ !cancelled() }}   # still compare (and log) after a qualify failure; its own exit status still counts
         run: node scripts/qb30-reproduce-check.js | tee compare.log
       - name: Publish results as annotations
         if: always()
