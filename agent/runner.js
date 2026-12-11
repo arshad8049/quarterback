@@ -79,9 +79,9 @@ async function runAgentSandboxed(briefing, repoPath, options = {}) {
     ...(options.liveCredentials ? { liveCredentials: options.liveCredentials } : {}),
   });
   const { status, diff = null, changes = [], unsupported_changes = [], base_tree = null, candidate_tree = null,
-    exit_code = null, signal = null, stderr_tail = null, sandbox = null, patch_raw = null, base_listing = null } = r;
+    exit_code = null, signal = null, stderr_tail = null, stdout_tail = null, failure_class = null, sandbox = null, patch_raw = null, base_listing = null } = r;
   return {
-    status, diff, changes, unsupported_changes, base_tree, candidate_tree, exit_code, signal, stderr_tail,
+    status, diff, changes, unsupported_changes, base_tree, candidate_tree, exit_code, signal, stderr_tail, stdout_tail, failure_class,
     patch_raw, base_listing,
     error: ['completed', 'no_change'].includes(status) ? null : (r.reason || r.error || status),
     sandbox,

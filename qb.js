@@ -383,6 +383,10 @@ async function main() {
       },
       environment(route, execution) {
         console.log(`\n  ✗ ${route.reason}`);
+        // KAN-44 11065 3(ii): said only on explicit authentication evidence (lib/sandbox/agent-diagnostics.js); no retry, no other credential
+        if (execution.failure_class === 'agent_auth') {
+          console.log('    The agent\'s credential was rejected (authentication failed). Check ANTHROPIC_API_KEY, or sign in again with `qb auth login`.');
+        }
         if (execution.changes.length) console.log('    Partial changes were captured in the run record for inspection.');
       },
       stopped(route, execution, report) {
@@ -414,7 +418,8 @@ async function main() {
   budget.endRun();
   run.finish(
     runStore.outcomeFor(report?.verdict, { dryRun: opts.agent === 'dry-run' }),
-    { legacy_verdict: report?.verdict || null, ...(report?.security_hold ? { reason: `security_hold: ${report.security_hold.status}; export denied` } : {}) },
+    { legacy_verdict: report?.verdict || null, ...(report?.security_hold ? { reason: `security_hold: ${report.security_hold.status}; export denied` }
+      : report?.verdict === 'error' && execution?.failure_class === 'agent_auth' ? { reason: 'agent_auth_failed' } : {}) },
   );
 
   // ── Final summary ──────────────────────────────────────────────────────────
