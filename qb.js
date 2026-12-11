@@ -80,6 +80,7 @@ program
   .argument('<request>', 'Natural-language task request')
   .option('--repo <path>',         'Path to the target repository', process.cwd())
   .option('--agent <type>',        `Coding agent: ${AGENT_IDS.join(' | ')} (support matrix: docs/support.md)`, 'dry-run')
+  .option('--agent-model <id>',    'Claude model for --agent claude-code (passed as --model; default: Claude Code\'s own)')
   .option('--max-retries <n>',     'Agent attempts in total, 1..10 (1 = no repair attempt)', '3')
   .option('--clarify <answer>',    'Answer to the intent compiler\'s clarifying question; repeat for later rounds (noninteractive runs). Select a choice with <question>=<choice>', (v, prev) => [...prev, v], [])
   .option('--contract-file <path>', 'Use a human-reviewed contract as the test oracle instead of generating one (QB-13)')
@@ -132,7 +133,8 @@ async function main() {
     request,
     repoPath,
     baseSha,
-    agent:   AGENT_IDENTITY[opts.agent] || { type: opts.agent, version: null, isolation: null },
+    agent:   { ...(AGENT_IDENTITY[opts.agent] || { type: opts.agent, version: null, isolation: null }),
+      ...(opts.agent === 'claude-code' ? { requested_model: opts.agentModel || null } : {}) },
     models:  { intent: model, context: model, judge: model },
     config:  { ...opts, maxRetries },
   });
@@ -340,6 +342,7 @@ async function main() {
   let held = false;   // KAN-44 10837: set by the credentialHold hook; names are withheld from the summary
   const { blocked, execution, report, attempt } = await runPipeline({
     contract, repoPath, agent: opts.agent, maxRetries, run, budgetRun, baseSha, memory, liveCredentials: LIVE_CREDENTIALS,
+    ...(opts.agentModel ? { agentModel: opts.agentModel } : {}),
     noLlmContext: !opts.llmContext, noLlmVerify: !opts.llmVerify, judgeCache: defaultJudgeCacheDir(),
     hooks: {
       memoryRecalled(fileHints, priorRepairs) {

@@ -51,7 +51,8 @@ function diffFor(c, dir) {
 // answered here (test only); the real gate in runSandboxed is replaced along with the pipeline.
 require('../../lib/sandbox/live-restore').liveRestore = async () => 'disabled';
 
-pipeline.runSandboxed = async ({ repoPath, briefing }) => {
+pipeline.runSandboxed = async ({ repoPath, briefing, agentModel }) => {
+  if (process.env.QB_FAKE_SANDBOX_OPTS_LOG) fs.appendFileSync(process.env.QB_FAKE_SANDBOX_OPTS_LOG, `${JSON.stringify({ agentModel: agentModel ?? null })}\n`);
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-fake-sandbox-'));
   try {
     fs.cpSync(repoPath, copy, { recursive: true, verbatimSymlinks: true });

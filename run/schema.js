@@ -95,6 +95,7 @@ const RunManifestSchema = z.object({
     type:      z.string(),
     version:   z.string().nullable(),
     isolation: z.string().nullable(),
+    requested_model: z.string().nullable().optional(),   // KAN-44 11065 3(i): claude-code only; null = Claude Code's default
   }),
   models:         z.record(z.string(), z.string()),
   config:         z.record(z.string(), z.unknown()),
