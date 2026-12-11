@@ -13,6 +13,8 @@
 #   bash qb31.sh --ref <ref> --with-checkpoint   # also rerun the Phase 4 Docker checkpoint
 #   bash qb31.sh --ref <ref> --no-agent          # rehearsal: no sign-in, no paid agent task
 #                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun)
+#   bash qb31.sh --ref <ref> --agent-model <id>  # pass --agent-model <id> to every agent run
+#                                                #   (default: Claude Code's own default model)
 #
 # You act in three places: the sudo password (step 1), re-login after joining the docker group,
 # and `qb auth login` (step 4: open the URL, sign in, paste the code). That step is NOT recorded.
@@ -21,49 +23,97 @@
 # It spends one real Claude Code task on your subscription per demo run (two: the demo, and the
 # rerun after the Docker recovery). It never uses an API key unless you set one yourself.
 #
-# Mode K (KAN-44 gate 1, plan 11060): export ANTHROPIC_API_KEY yourself before running (a key from a dedicated
+# Mode K (KAN-44, plan 11060, ruling 11065): export ANTHROPIC_API_KEY yourself before running (a key from a dedicated
 # workspace with a spend limit). Step 4 then skips `qb auth login` and records doctor's agent-auth row; step 9b runs an
-# invalid-credential drill with a dummy key. During every real run the kit follows QB's egress proxy log into
-# logs/proxy-*.log and fails the step if any host other than api.anthropic.com was requested (T-POLICY, Mode K).
+# invalid-credential drill with a dummy key and passes only on agent_auth_failed. Every agent run is --max-retries 1.
+# Each real run's proxy logs are captured into logs/proxy/<step>/ and checked against that run's own sandbox run ids:
+# fail closed unless the capture is complete and every allowed tunnel is exactly api.anthropic.com:443 (T-POLICY).
+# A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
+# resources and the volumes created since step 6, before anything is deleted.
 
 set -uo pipefail
 
-REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0
+REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; AGENT_MODEL=""; HAVE_MODEL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) REF="${2:-}"; shift 2 ;;
     --from) FROM="${2:-1}"; shift 2 ;;
     --with-checkpoint) WITH_CHECKPOINT=1; shift ;;
     --no-agent) NO_AGENT=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    --agent-model) AGENT_MODEL="${2:-}"; HAVE_MODEL=1; shift 2 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
   esac
 done
 [ -n "$REF" ] || { echo "--ref <commit> is required: the QB commit you were given"; exit 2; }
+MODEL_ARGS=""
+if [ $HAVE_MODEL -eq 1 ]; then
+  [[ "$AGENT_MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || { echo "--agent-model: not a valid model id"; exit 2; }
+  MODEL_ARGS="--agent-model $AGENT_MODEL"
+fi
 
 REPO_URL="https://github.com/arshad8049/quarterback.git"
 CHECKPOINT_REF="99682a6e83dc61ddcc4fbef99942b4ecde890970"
 WORK="$HOME/qb31"; QBDIR="$WORK/quarterback"; DEMO="$WORK/qb-demo"
 EV="${QB31_EVIDENCE:-$HOME/qb31-evidence}"; LOGS="$EV/logs"; STEPS="$EV/steps.tsv"; RUNS="$EV/run-ids.txt"
-QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"
+QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"; QB_RUNS="${QB_RUNS_DIR:-$HOME/.qb/runs}"
 mkdir -p "$WORK" "$LOGS"; touch "$STEPS" "$RUNS"
 MODE_K=0; [ -n "${ANTHROPIC_API_KEY:-}" ] && MODE_K=1   # the value itself is never printed or recorded
 
-# T-POLICY (Mode K): every CONNECT host in QB's proxy logs (squid "qb" logformat). Exit 0 only when at least one request
-# was logged and every host is api.anthropic.com; prints each host with its count either way.
+# T-POLICY (Mode K, ruling 11065 #1(a) and #4): one run's proxy capture, checked against that run's sandbox run ids.
+# Args: <capture dir> <sandbox run id>... The dir holds <container>.log per followed proxy container and capture.tsv
+# (<container>\t<complete|truncated>). Squid records are "%ts.%03tu %Ss/%03>Hs %rm %ru %<a %<p". Allowed, denied and
+# other records are reported per policy (inference/deps, from the container name); only allowed tunnels decide.
+# Fails closed: no run id, a log of another run, a missing inference log, no "squid up" line, a capture not marked
+# complete, an unparseable record, an allowed request in an inference log that is not a CONNECT to exactly
+# api.anthropic.com:443, or no allowed tunnel at all. Prints "RESULT PASS|FAIL" last; exit 0 only on PASS.
 PROXY_HOSTS_JS=$(cat <<'JS'
 const fs = require('fs');
-const allowed = new Set(['api.anthropic.com']);
-const files = process.argv.slice(1);
-const hosts = new Map();
-for (const f of files) {
-  let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch { continue; }
-  for (const m of t.matchAll(/^\S+ \S+ CONNECT ([^\s:]+):\d+/gm)) hosts.set(m[1], (hosts.get(m[1]) || 0) + 1);
+const path = require('path');
+const ALLOWED = 'api.anthropic.com:443';
+const [dir, ...ids] = process.argv.slice(1);
+const fails = [];
+const counts = new Map();
+const bump = (k) => counts.set(k, (counts.get(k) || 0) + 1);
+let logs = [];
+try { logs = fs.readdirSync(dir || '.').filter((f) => f.endsWith('.log')).sort(); } catch { fails.push(`no capture directory ${dir}`); }
+const capture = new Map();
+try {
+  for (const l of fs.readFileSync(path.join(dir, 'capture.tsv'), 'utf8').split('\n')) { const [n, st] = l.split('\t'); if (n) capture.set(n.trim(), (st || '').trim()); }
+} catch { fails.push('no capture.tsv'); }
+if (!ids.length) fails.push('no sandbox run id for this run: the logs cannot be attributed');
+for (const id of ids) if (!logs.includes(`${id}-proxy-inference.log`)) fails.push(`missing ${id}-proxy-inference.log`);
+const RECORD = /^(\d+\.\d{3}) ([A-Z_]+)\/(\d{3}) (\S+) (\S+) (\S+) (\S+)$/;
+let tunnels = 0;
+for (const f of logs) {
+  const name = f.slice(0, -'.log'.length);
+  const id = ids.find((i) => name.startsWith(`${i}-proxy-`));
+  if (!id) { fails.push(`${f}: not a proxy log of this run's sandbox ids`); continue; }
+  const policy = name.slice(`${id}-proxy-`.length);
+  const cap = capture.get(name);
+  if (cap !== 'complete') fails.push(`${f}: capture ${cap ? cap : 'not listed in capture.tsv'}`);
+  const text = fs.readFileSync(path.join(dir, f), 'utf8');
+  if (!/^squid up\b/m.test(text)) fails.push(`${f}: no "squid up" line (capture began late or squid never started)`);
+  for (const line of text.split('\n')) {
+    if (!/^\d+\.\d{3} /.test(line)) continue;
+    const m = RECORD.exec(line.trimEnd());
+    if (!m) { fails.push(`${f}: unparseable record: ${line.slice(0, 120)}`); continue; }
+    const [, , status, code, method, url] = m;
+    const allowed = status !== 'TCP_DENIED' && !status.startsWith('NONE');
+    if (method === 'CONNECT') {
+      bump(`${policy} ${allowed ? 'allowed' : 'denied'} ${url}`);
+      if (policy === 'inference' && allowed) { if (url === ALLOWED) tunnels++; else fails.push(`${f}: allowed tunnel to ${url}`); }
+    } else {
+      bump(`${policy} other ${status}/${code} ${method} ${url}`);
+      if (policy === 'inference' && allowed) fails.push(`${f}: allowed ${method} ${url} (not a CONNECT)`);
+    }
+  }
 }
-for (const [h, n] of hosts) console.log(`${allowed.has(h) ? 'ok  ' : 'BAD '} ${h} ${n}`);
-const bad = [...hosts.keys()].filter((h) => !allowed.has(h));
-if (!files.length || !hosts.size) { console.log('no proxy evidence: no proxy log or no CONNECT line'); process.exit(1); }
-process.exit(bad.length ? 1 : 0);
+if (ids.length && !tunnels) fails.push(`no allowed tunnel to ${ALLOWED} in the inference logs`);
+for (const [k, n] of counts) console.log(`${k} ${n}`);
+for (const r of fails) console.log(`FAIL: ${r}`);
+console.log(`RESULT ${fails.length ? 'FAIL' : 'PASS'}`);
+process.exit(fails.length ? 1 : 0);
 JS
 )
 
@@ -106,13 +156,49 @@ docker_start() {
   else sudo sh -c "nohup dockerd > '$LOGS/dockerd-restart.log' 2>&1 &"; fi
   wait_for 60 "docker info"
 }
-newest_run() { ls -t "${QB_RUNS_DIR:-$HOME/.qb/runs}" 2>/dev/null | head -1; }
+newest_run() { ls -t "$QB_RUNS" 2>/dev/null | head -1; }
+# run_field <qb run id> <dotted.path>: one field of the run's manifest (e.g. outcome, outcome_reason, attempts.length);
+# "null" when absent, "unknown" when the manifest cannot be read.
+run_field() {
+  node -e 'const [f, p] = process.argv.slice(1); try { let v = JSON.parse(require("fs").readFileSync(f, "utf8")); for (const k of p.split(".")) v = v == null ? undefined : v[k]; console.log(v == null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v)); } catch { console.log("unknown"); }' "$QB_RUNS/$1/manifest.json" "$2"
+}
+# sandbox_ids <qb run id>: the sandbox run ids (e.g. qb-mxj9rf3y-8f4144) from the run's sandbox.run events, one per line.
+sandbox_ids() {
+  node -e 'const ids = new Set(); try { for (const l of require("fs").readFileSync(process.argv[1], "utf8").split("\n")) { try { const e = JSON.parse(l); if (e.type === "sandbox.run" && e.data && e.data.sandbox && /^[A-Za-z0-9._-]+$/.test(e.data.sandbox.run_id || "")) ids.add(e.data.sandbox.run_id); } catch {} } } catch {} for (const i of ids) console.log(i);' "$QB_RUNS/$1/events.jsonl"
+}
+# live_guard <key>: a live step runs at most once per evidence directory. Refuses (1) when run-ids.txt already has a
+# "<key>:" line, even "pending" (started, never finished); otherwise records "<key>: pending" BEFORE the run (0).
+live_guard() {
+  if grep -q "^$1:" "$RUNS" 2>/dev/null; then
+    echo "  refused: \"$1\" was already started from this evidence directory ($(grep -m1 "^$1:" "$RUNS")); not running it again" >&2
+    return 1
+  fi
+  echo "$1: pending" >> "$RUNS"
+  return 0
+}
+# live_done <key> <qb run id>: replace the step's pending line with the run id it produced.
+live_done() { sed -i "s|^$1: pending\$|$1: $2|" "$RUNS"; }
+# drill_verdict <outcome> <outcome_reason> <attempts> <patch exit> <proxy check exit>: PASS only on explicit evidence.
+drill_verdict() {
+  if [ "$1" != VERIFIED ] && [ "$2" = agent_auth_failed ] && [ "$3" = 1 ] && [ "$4" != 0 ] && [ "$5" = 0 ]; then echo PASS; else echo FAIL; fi
+}
+# resources_snapshot <before|after>: Docker containers, volumes, networks and QB images, plus the volume names alone.
+resources_snapshot() {
+  local rc=0
+  { echo "## docker ps -a"; docker ps -a 2>&1 || rc=1
+    echo; echo "## docker volume ls"; docker volume ls 2>&1 || rc=1
+    echo; echo "## docker network ls"; docker network ls 2>&1 || rc=1
+    echo; echo "## docker images --digests (qb)"; docker images --digests 2>&1 | grep -E '^REPOSITORY|qb'
+  } > "$LOGS/resources-$1.txt"
+  docker volume ls -q 2>/dev/null | LC_ALL=C sort > "$LOGS/volumes-$1.txt"
+  return $rc
+}
 # The run's final outcome, from the manifest `qb show` prints (VERIFIED, FAILED, …).
 outcome_of() { (cd "$WORK" && qb show "$1" 2>/dev/null) | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s.slice(0,s.lastIndexOf('}')+1)).outcome)}catch{console.log('unknown')}})"; }
 
 # ── 1. Prerequisites (onboarding §1) ─────────────────────────────────────────
 s1() {
-  bold "1/11 Prerequisites: git, Node 24, Docker Engine, Ollama (needs sudo)"
+  bold "1/12 Prerequisites: git, Node 24, Docker Engine, Ollama (needs sudo)"
   local t=$SECONDS
   local have=""
   [ "$(node --version 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/')" = 24 ] && have="$have node24"
@@ -147,7 +233,7 @@ s1() {
 
 # ── 2. QB at the given ref (§1) ──────────────────────────────────────────────
 s2() {
-  bold "2/11 QB install at $REF"
+  bold "2/12 QB install at $REF"
   local t=$SECONDS
   if docker info >/dev/null 2>&1; then :; else echo "docker still needs sudo: log out and back in first"; exit 1; fi
   # Step 1 ended PENDING (re-login for the docker group); docker now works without sudo.
@@ -160,7 +246,7 @@ s2() {
 
 # ── 3. Local model (§1) ──────────────────────────────────────────────────────
 s3() {
-  bold "3/11 Local model: ollama pull $QB_MODEL"
+  bold "3/12 Local model: ollama pull $QB_MODEL"
   local t=$SECONDS
   ensure_ollama
   rec 03-model "set -e; ollama pull '$QB_MODEL'; ollama list"
@@ -172,7 +258,7 @@ s3() {
 s4() {
   if [ $NO_AGENT -eq 1 ]; then step 4 "qb auth login (§1)" "signed in; qb auth status shows an expiry" "rehearsal (--no-agent): not signed in" SKIPPED 0; return; fi
   if [ $MODE_K -eq 1 ]; then
-    bold "4/11 Mode K: ANTHROPIC_API_KEY is set, so the subscription sign-in is skipped. Recording doctor's agent-auth row (no API call)."
+    bold "4/12 Mode K: ANTHROPIC_API_KEY is set, so the subscription sign-in is skipped. Recording doctor's agent-auth row (no API call)."
     local t=$SECONDS
     rec 04-auth-status "cd '$QBDIR' && node qb.js doctor"
     local row; row=$(grep -m1 'agent-auth' "$LOGS/04-auth-status.log" | tr -s ' ')
@@ -181,7 +267,7 @@ s4() {
     [ $ok = PASS ] || { bold "agent-auth does not show the key. Export ANTHROPIC_API_KEY in this shell and rerun from step 4."; write_evidence; exit 1; }
     return
   fi
-  bold "4/11 qb auth login: open the URL it prints, sign in, paste the code back. This step is not recorded."
+  bold "4/12 qb auth login: open the URL it prints, sign in, paste the code back. This step is not recorded."
   local t=$SECONDS
   (cd "$QBDIR" && qb auth login); local rc=$?
   rec 04-auth-status "cd '$QBDIR' && node qb.js auth status"; local st=$?
@@ -196,7 +282,7 @@ s4() {
 
 # ── 5. qb doctor (§2) ────────────────────────────────────────────────────────
 s5() {
-  bold "5/11 qb doctor"
+  bold "5/12 qb doctor"
   local t=$SECONDS
   rec 05-doctor "cd '$QBDIR' && node qb.js doctor"; local rc=$?
   local mem; mem=$(grep -o 'memory.*' "$LOGS/05-doctor.log" | head -1 | tr -s ' ')
@@ -213,8 +299,9 @@ s5() {
 
 # ── 6. Demo repository (§3) ──────────────────────────────────────────────────
 s6() {
-  bold "6/11 Demo repository + qb doctor --repo"
+  bold "6/12 Demo repository + qb doctor --repo"
   local t=$SECONDS
+  [ -e "$LOGS/resources-before.txt" ] || resources_snapshot before   # Docker resources before the first live run (step 12)
   rm -rf "$DEMO"; mkdir -p "$DEMO/src" "$DEMO/test"
   ( cd "$DEMO" && git init -q && git config user.name "QB Demo" && git config user.email "demo@example.invalid"
     echo "module.exports = {};" > src/utils.js
@@ -226,31 +313,48 @@ s6() {
   step 6 "Demo repo + qb doctor --repo qb-demo (§3)" "repository ✓, test-runner ✓ node-test" "doctor exit $rc" $ok $((SECONDS-t))
 }
 
-# Follow every QB proxy container's log while a real run is live (they are removed when the run ends).
+# proxy_watch_start <tag>: while a real run is live, follow every QB proxy container's log (they are removed when the
+# run ends) into logs/proxy/<tag>/<container>.log; each follower's pid is kept for proxy_watch_stop.
 proxy_watch_start() {
+  PROXY_DIR="$LOGS/proxy/$1"; mkdir -p "$PROXY_DIR"; : > "$PROXY_DIR/followers.tsv"
   ( while :; do
       for p in $(docker ps --filter 'name=-proxy-' --format '{{.Names}}' 2>/dev/null); do
-        if [ ! -e "$LOGS/proxy-$p.log" ]; then docker logs -f "$p" > "$LOGS/proxy-$p.log" 2>&1 & fi
+        if [ ! -e "$LOGS/proxy/$1/$p.log" ]; then
+          docker logs -f "$p" > "$LOGS/proxy/$1/$p.log" 2>&1 &
+          printf '%s\t%s\n' "$p" "$!" >> "$LOGS/proxy/$1/followers.tsv"
+        fi
       done
       sleep 1
-    done ) &
+    done ) >/dev/null 2>&1 &
   PROXY_WATCH=$!
 }
+# proxy_watch_stop: stop looking for new containers, give each follower ~15 s to end by itself (its container is gone,
+# so its log is complete); one still running is killed and recorded as truncated. Writes capture.tsv, then redacts.
 proxy_watch_stop() {
   [ -n "${PROXY_WATCH:-}" ] || return 0
-  pkill -P "$PROXY_WATCH" 2>/dev/null; kill "$PROXY_WATCH" 2>/dev/null; wait "$PROXY_WATCH" 2>/dev/null; PROXY_WATCH=""
-  for f in "$LOGS"/proxy-*.log; do [ -e "$f" ] && redact "$f"; done
+  kill "$PROXY_WATCH" 2>/dev/null; wait "$PROXY_WATCH" 2>/dev/null; PROXY_WATCH=""
+  local d="$PROXY_DIR" p pid state end=$((SECONDS+15))
+  : > "$d/capture.tsv"
+  while IFS=$'\t' read -r p pid; do
+    [ -n "$p" ] || continue
+    while kill -0 "$pid" 2>/dev/null && [ $SECONDS -lt $end ]; do sleep 1; done
+    state=complete
+    if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null; state=truncated; fi
+    printf '%s\t%s\n' "$p" "$state" >> "$d/capture.tsv"
+  done < "$d/followers.tsv"
+  for f in "$d"/*.log; do [ -e "$f" ] && redact "$f"; done
 }
-# proxy_check <log name>: the host list for every proxy log so far, written to logs/<log name>.log; returns its status
+# proxy_check <tag> <qb run id>: check logs/proxy/<tag> against the run's own sandbox run ids; the report goes to
+# logs/<tag>-proxy-hosts.log and is shown indented; returns the check's status.
 proxy_check() {
-  node -e "$PROXY_HOSTS_JS" "$LOGS"/proxy-*.log > "$LOGS/$1.log" 2>&1; local rc=$?
-  sed 's/^/    /' "$LOGS/$1.log"; return $rc
+  node -e "$PROXY_HOSTS_JS" "$LOGS/proxy/$1" $(sandbox_ids "$2") > "$LOGS/$1-proxy-hosts.log" 2>&1; local rc=$?
+  sed 's/^/    /' "$LOGS/$1-proxy-hosts.log"; return $rc
 }
 
-demo_run() {  # demo_run <log name> → prints the new run id, or "none" if no run record was created
+demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "none" if no run record was created
   local before; before=$(newest_run)
-  proxy_watch_start
-  rec "$1" "cd '$WORK' && node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 2 --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
+  proxy_watch_start "$2"
+  rec "$1" "cd '$WORK' && node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
   proxy_watch_stop
   local after; after=$(newest_run)
   if [ -n "$after" ] && [ "$after" != "$before" ]; then echo "$after"; else echo none; fi
@@ -259,26 +363,30 @@ demo_run() {  # demo_run <log name> → prints the new run id, or "none" if no r
 # ── 7. Demo run (§3) ─────────────────────────────────────────────────────────
 s7() {
   if [ $NO_AGENT -eq 1 ]; then step 7 "Demo run with the reviewed contract (§3)" "verdict pass" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
-  bold "7/11 Demo run with the reviewed contract (one real Claude Code task)"
+  live_guard "demo" || { step 7 "Demo run with the reviewed contract (§3)" "verdict pass" "not run again: already started from this evidence directory ($(grep -m1 '^demo:' "$RUNS"))" SKIPPED 0; return; }
+  bold "7/12 Demo run with the reviewed contract (one real Claude Code task)"
   local t=$SECONDS id outcome
-  id=$(demo_run 07-demo-run); echo "demo: $id" >> "$RUNS"
+  id=$(demo_run 07-demo-run 07); live_done "demo" "$id"
   outcome=$(outcome_of "$id")
   local hosts=skipped hok=0
-  if [ $MODE_K -eq 1 ]; then proxy_check 07-proxy-hosts; hok=$?; hosts=$(tr '\n' ' ' < "$LOGS/07-proxy-hosts.log"); fi
-  step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: proxy hosts only api.anthropic.com" "run $id; outcome ${outcome:-unknown}; proxy: $hosts" "$([ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
+  if [ $MODE_K -eq 1 ]; then proxy_check 07 "$id"; hok=$?; hosts=$(tr '\n' ' ' < "$LOGS/07-proxy-hosts.log"); fi
+  step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "run $id; outcome ${outcome:-unknown}; proxy (this run): $hosts" "$([ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
 }
 
 # ── 8. Checkout unchanged (§3) ───────────────────────────────────────────────
 s8() {
   if [ $NO_AGENT -eq 1 ]; then step 8 "git -C qb-demo status --porcelain (§3)" "empty: checkout unchanged" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
-  bold "8/11 git status --porcelain on the demo checkout"
+  bold "8/12 git status --porcelain on the demo checkout"
   local t=$SECONDS out; out=$(git -C "$DEMO" status --porcelain); printf '%s\n' "$out" > "$LOGS/08-status.log"
   step 8 "git -C qb-demo status --porcelain (§3)" "empty: checkout unchanged" "$([ -z "$out" ] && echo empty || echo "changed: $(echo "$out" | wc -l) entries")" "$([ -z "$out" ] && echo PASS || echo FAIL)" $((SECONDS-t))
 }
 
 # ── 9. Recovery: stop Docker, doctor, start, doctor, rerun (§4) ──────────────
 s9() {
-  bold "9/11 Recovery drill: stop Docker → qb doctor → start → qb doctor → rerun the demo (needs sudo)"
+  if [ $NO_AGENT -eq 0 ]; then
+    live_guard "rerun after recovery" || { step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "the rerun completes" "not run again: already started from this evidence directory ($(grep -m1 '^rerun after recovery:' "$RUNS"))" SKIPPED 0; return; }
+  fi
+  bold "9/12 Recovery drill: stop Docker → qb doctor → start → qb doctor → rerun the demo (needs sudo)"
   local t=$SECONDS
   docker_stop
   rec 09a-doctor-docker-down "cd '$QBDIR' && node qb.js doctor"; local down=$?
@@ -288,35 +396,39 @@ s9() {
     local ok=FAIL; grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log" && grep -q '✓ docker' "$LOGS/09b-doctor-docker-up.log" && ok=PASS
     step 9 "Docker stop → doctor → start → doctor (§4)" "✗ docker, then ✓ docker (rehearsal: no rerun)" "doctor exit $down then $up" $ok $((SECONDS-t)); return
   fi
-  local id outcome; id=$(demo_run 09c-demo-rerun); echo "rerun after recovery: $id" >> "$RUNS"
+  local id outcome; id=$(demo_run 09c-demo-rerun 09c); live_done "rerun after recovery" "$id"
   outcome=$(outcome_of "$id")
   local ok=FAIL; [ $down -ne 0 ] && grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log" && [ $up -eq 0 ] && { [ "$outcome" = VERIFIED ] || [ "$outcome" = FAILED ]; } && ok=PASS   # the rerun must complete, not be BLOCKED
   local hosts=skipped
-  if [ $MODE_K -eq 1 ]; then proxy_check 09-proxy-hosts || ok=FAIL; hosts=$(tr '\n' ' ' < "$LOGS/09-proxy-hosts.log"); fi
-  step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: proxy hosts only api.anthropic.com" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (all runs): $hosts" $ok $((SECONDS-t))
+  if [ $MODE_K -eq 1 ]; then proxy_check 09c "$id" || ok=FAIL; hosts=$(tr '\n' ' ' < "$LOGS/09c-proxy-hosts.log"); fi
+  step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (this run): $hosts" $ok $((SECONDS-t))
 }
 
 # ── 9b. Invalid-credential drill (Mode K only): a dummy key for ONE command; the real key is untouched ─────────
 s9b() {
   [ $MODE_K -eq 1 ] && [ $NO_AGENT -eq 0 ] || { step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; no exportable patch" "not Mode K: skipped" SKIPPED 0; return; }
+  live_guard "invalid-key drill" || { step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; agent_auth_failed" "not run again: already started from this evidence directory ($(grep -m1 '^invalid-key drill:' "$RUNS"))" SKIPPED 0; return; }
   bold "9b Invalid-credential drill: one run with a dummy key (rejected by the API; no spend). Your real key is not changed."
-  local t=$SECONDS before after id outcome
+  local t=$SECONDS before after id outcome reason attempts
   before=$(newest_run)
-  rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 --contract-file quarterback/docs/demo/clamp-contract.json"
+  proxy_watch_start 09d
+  rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS --contract-file quarterback/docs/demo/clamp-contract.json"
+  proxy_watch_stop
   after=$(newest_run); id=none; [ -n "$after" ] && [ "$after" != "$before" ] && id=$after
-  echo "invalid-key drill: $id" >> "$RUNS"
-  outcome=$(outcome_of "$id")
+  live_done "invalid-key drill" "$id"
+  outcome=$(run_field "$id" outcome); reason=$(run_field "$id" outcome_reason); attempts=$(run_field "$id" attempts.length)
   rec 09e-invalid-key-patch "cd '$WORK' && node '$QBDIR/qb.js' patch '$id' --out drill.patch"; local prc=$?
   rm -f "$WORK/drill.patch"
-  local ok=FAIL; [ "$outcome" != VERIFIED ] && [ $prc -ne 0 ] && ok=PASS
-  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED, with a sign-in hint; qb patch refuses; no retry loop" "run $id; outcome ${outcome:-unknown}; patch exit $prc; $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
+  proxy_check 09d "$id"; local pxc=$?
+  local ok; ok=$(drill_verdict "$outcome" "$reason" "$attempts" "$prc" "$pxc")
+  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc; $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
 }
 
 # ── 10. Inspect (§5) ─────────────────────────────────────────────────────────
 s10() {
   if [ $NO_AGENT -eq 1 ]; then step 10 "qb runs, qb show, qb replay (§5)" "replay reproduces the verdict" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
-  bold "10/11 qb runs, qb show, qb replay"
-  local t=$SECONDS id; id=$(grep '^demo:' "$RUNS" | tail -1 | awk '{print $2}')   # the latest demo run (a resume may have recorded earlier ones)
+  bold "10/12 qb runs, qb show, qb replay"
+  local t=$SECONDS id; id=$(grep '^demo:' "$RUNS" | grep -v ': pending$' | tail -1 | awk '{print $2}')   # the latest demo run (a resume may have recorded earlier ones)
   rec 10-inspect "cd '$WORK' && node '$QBDIR/qb.js' runs && node '$QBDIR/qb.js' show '$id' && node '$QBDIR/qb.js' replay '$id'"; local rc=$?
   local ok=FAIL; [ $rc -eq 0 ] && grep -q 'outcome=.* reproduced' "$LOGS/10-inspect.log" && ! grep -q 'NOT reproduced' "$LOGS/10-inspect.log" && ok=PASS
   step 10 "qb runs, qb show, qb replay (§5)" "run listed; replay reproduces the verdict" "exit $rc for run $id; $(grep -o 'outcome=[A-Z_]* *[A-Za-z ]*reproduced' "$LOGS/10-inspect.log" | tail -1)" $ok $((SECONDS-t))
@@ -325,11 +437,29 @@ s10() {
 # ── 11. Patch, apply to the demo, behaviour check (§5) ───────────────────────
 s11() {
   if [ $NO_AGENT -eq 1 ]; then step 11 "qb patch --out, apply to qb-demo, behaviour check (§5)" "prints 0 10 7" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
-  bold "11/11 qb patch → apply to qb-demo → behaviour check"
-  local t=$SECONDS id; id=$(grep '^demo:' "$RUNS" | tail -1 | awk '{print $2}')   # the latest demo run (a resume may have recorded earlier ones)
+  bold "11/12 qb patch → apply to qb-demo → behaviour check"
+  local t=$SECONDS id; id=$(grep '^demo:' "$RUNS" | grep -v ': pending$' | tail -1 | awk '{print $2}')   # the latest demo run (a resume may have recorded earlier ones)
   rec 11-patch "set -e; cd '$WORK'; node '$QBDIR/qb.js' patch '$id' --out clamp.patch; git -C qb-demo apply --check ../clamp.patch; git -C qb-demo apply ../clamp.patch; node -e \"const { clamp } = require('./qb-demo/src/utils'); console.log(clamp(-5, 0, 10), clamp(50, 0, 10), clamp(7, 0, 10))\""
   local ok=FAIL; grep -q '^0 10 7' "$LOGS/11-patch.log" && ok=PASS
   step 11 "qb patch --out, apply to qb-demo, behaviour check (§5)" "applies cleanly; prints 0 10 7" "$(grep -m1 -E '^[0-9-]+ [0-9-]+ [0-9-]+$' "$LOGS/11-patch.log" || echo 'no behaviour output')" $ok $((SECONDS-t))
+}
+
+# ── 12. Resource listing before deletion (ruling 11065 #4(d)) ────────────────
+s12() {
+  bold "12/12 Resource listing before deletion: containers, volumes, networks, QB images; volumes created since step 6"
+  local t=$SECONDS rc new=0
+  resources_snapshot after; rc=$?
+  { echo "## volumes created since step 6 (before the first live run), with their labels"
+    if [ -e "$LOGS/volumes-before.txt" ]; then
+      LC_ALL=C comm -13 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt" | while read -r v; do
+        [ -n "$v" ] || continue
+        echo "$v"; docker volume inspect --format '  labels: {{json .Labels}}' "$v" 2>&1
+      done
+    else echo "(no before listing: step 6 did not run from this evidence directory)"; fi
+  } > "$LOGS/12-new-volumes.log"
+  [ -e "$LOGS/volumes-before.txt" ] && new=$(LC_ALL=C comm -13 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt" | grep -c .)
+  local ok=FAIL; [ $rc -eq 0 ] && [ -s "$LOGS/resources-after.txt" ] && ok=PASS
+  step 12 "Resource listing before deletion" "containers, volumes, networks and QB images listed; new volumes named" "listing exit $rc (logs/resources-after.txt); $new new volume(s) (logs/12-new-volumes.log)" $ok $((SECONDS-t))
 }
 
 # ── Optional: rerun the 2026-10-08 Phase 4 checkpoint on a host that can admit it ──
@@ -357,6 +487,8 @@ machine_table() {
 | Claude Code version in the sandbox (\`AGENT_VERSION\`) | ${agentv:-unknown} |
 | Login route | $([ $MODE_K -eq 1 ] && echo 'Mode K (`ANTHROPIC_API_KEY`, dedicated workspace)' || echo '`qb auth login` (subscription)') |
 EOF
+  echo '| Kit (`qb31-walkthrough.sh`) sha256 | '"$(sha256sum "$0" 2>/dev/null | cut -d' ' -f1)"' |'
+  echo '| Requested Claude model | '"${AGENT_MODEL:-(Claude Code default)}"' |'
 }
 
 write_evidence() {
@@ -374,6 +506,6 @@ write_evidence() {
   bold "Evidence written to $EV/evidence.md (logs in $LOGS). Review it, then send it with the logs."
 }
 
-for n in 1 2 3 4 5 6 7 8 9 9b 10 11; do [ "${n%b}" -ge "$FROM" ] && "s$n"; done
+for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do [ "${n%b}" -ge "$FROM" ] && "s$n"; done
 [ "$WITH_CHECKPOINT" -eq 1 ] && checkpoint
 write_evidence
