@@ -35,7 +35,7 @@ describe('(a) Mode K route', () => {
   });
   test('step 4 in Mode K records doctor\'s agent-auth row and does not run qb auth login', () => {
     const s4 = fn('s4');
-    const k = s4.slice(s4.indexOf('if [ $MODE_K -eq 1 ]'), s4.indexOf('fi', s4.indexOf('if [ $MODE_K -eq 1 ]')));
+    const k = s4.slice(s4.indexOf('if [ $MODE_K -eq 1 ]'), s4.indexOf('\n  fi\n', s4.indexOf('if [ $MODE_K -eq 1 ]')));
     assert.ok(k.length > 20, 'a Mode K branch');
     assert.doesNotMatch(k, /auth login/);
     assert.match(k, /rec 04-auth-status .*doctor/);
