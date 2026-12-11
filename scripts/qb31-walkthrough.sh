@@ -176,6 +176,13 @@ live_guard() {
   echo "$1: pending" >> "$RUNS"
   return 0
 }
+# refuse_live <step> <name> <expected> <key>: a live step was refused by live_guard. Keep the row the step already
+# recorded (resuming must not overwrite real evidence); only a started step with no row yet is recorded as SKIPPED.
+refuse_live() {
+  local prev; prev=$(grep -m1 "^$4:" "$RUNS")
+  printf '  → %s: not run again (already started from this evidence directory: %s)\n' "$2" "$prev"
+  grep -q "^$1	" "$STEPS" || step "$1" "$2" "$3" "not run again: already started from this evidence directory ($prev)" SKIPPED 0
+}
 # live_done <key> <qb run id>: replace the step's pending line with the run id it produced.
 live_done() { sed -i "s|^$1: pending\$|$1: $2|" "$RUNS"; }
 # drill_verdict <outcome> <outcome_reason> <attempts> <patch exit> <proxy check exit>: PASS only on explicit evidence.
@@ -363,7 +370,7 @@ demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "n
 # ── 7. Demo run (§3) ─────────────────────────────────────────────────────────
 s7() {
   if [ $NO_AGENT -eq 1 ]; then step 7 "Demo run with the reviewed contract (§3)" "verdict pass" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
-  live_guard "demo" || { step 7 "Demo run with the reviewed contract (§3)" "verdict pass" "not run again: already started from this evidence directory ($(grep -m1 '^demo:' "$RUNS"))" SKIPPED 0; return; }
+  live_guard "demo" || { refuse_live 7 "Demo run with the reviewed contract (§3)" "verdict pass" demo; return; }
   bold "7/12 Demo run with the reviewed contract (one real Claude Code task)"
   local t=$SECONDS id outcome
   id=$(demo_run 07-demo-run 07); live_done "demo" "$id"
@@ -384,7 +391,7 @@ s8() {
 # ── 9. Recovery: stop Docker, doctor, start, doctor, rerun (§4) ──────────────
 s9() {
   if [ $NO_AGENT -eq 0 ]; then
-    live_guard "rerun after recovery" || { step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "the rerun completes" "not run again: already started from this evidence directory ($(grep -m1 '^rerun after recovery:' "$RUNS"))" SKIPPED 0; return; }
+    live_guard "rerun after recovery" || { refuse_live 9 "Docker stop → doctor → start → doctor → rerun (§4)" "the rerun completes" "rerun after recovery"; return; }
   fi
   bold "9/12 Recovery drill: stop Docker → qb doctor → start → qb doctor → rerun the demo (needs sudo)"
   local t=$SECONDS
@@ -407,7 +414,7 @@ s9() {
 # ── 9b. Invalid-credential drill (Mode K only): a dummy key for ONE command; the real key is untouched ─────────
 s9b() {
   [ $MODE_K -eq 1 ] && [ $NO_AGENT -eq 0 ] || { step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; no exportable patch" "not Mode K: skipped" SKIPPED 0; return; }
-  live_guard "invalid-key drill" || { step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; agent_auth_failed" "not run again: already started from this evidence directory ($(grep -m1 '^invalid-key drill:' "$RUNS"))" SKIPPED 0; return; }
+  live_guard "invalid-key drill" || { refuse_live 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; agent_auth_failed" "invalid-key drill"; return; }
   bold "9b Invalid-credential drill: one run with a dummy key (rejected by the API; no spend). Your real key is not changed."
   local t=$SECONDS before after id outcome reason attempts
   before=$(newest_run)
