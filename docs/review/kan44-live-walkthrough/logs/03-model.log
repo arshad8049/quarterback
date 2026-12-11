@@ -1,0 +1,1891 @@
+Script started on 2026-12-11 17:33:23+00:00 [COMMAND="set -e; ollama pull 'deepseek-r1:7b'; ollama list" TERM="xterm-256color" TTY="/dev/pts/1" COLUMNS="118" LINES="36"]
+]11;?\pulling manifest ⠋ pulling manifest ⠙ pulling manifest ⠹ pulling manifest ⠸ pulling manifest ⠼ pulling manifest ⠴ pulling manifest ⠦ pulling manifest ⠧ pulling manifest ⠇ pulling manifest ⠏ pulling manifest ⠋ pulling manifest ⠙ pulling manifest ⠹ pulling manifest 
+pulling 96c415656d37:   0% ▕                                                        ▏ 251 KB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   1% ▕                                                        ▏  44 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   1% ▕                                                        ▏  65 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   3% ▕█                                                       ▏ 117 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   3% ▕█                                                       ▏ 145 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   5% ▕██                                                      ▏ 215 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   6% ▕███                                                     ▏ 278 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   8% ▕████                                                    ▏ 351 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   8% ▕████                                                    ▏ 375 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:   9% ▕█████                                                   ▏ 442 MB/4.7 GB                  pulling manifest 
+pulling 96c415656d37:  11% ▕██████                                                  ▏ 505 MB/4.7 GB  505 MB/s      8spulling manifest 
+pulling 96c415656d37:  12% ▕██████                                                  ▏ 541 MB/4.7 GB  505 MB/s      8spulling manifest 
+pulling 96c415656d37:  13% ▕███████                                                 ▏ 608 MB/4.7 GB  505 MB/s      8spulling manifest 
+pulling 96c415656d37:  14% ▕███████                                                 ▏ 661 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  15% ▕████████                                                ▏ 697 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  16% ▕█████████                                               ▏ 767 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  18% ▕█████████                                               ▏ 834 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  18% ▕██████████                                              ▏ 863 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  20% ▕███████████                                             ▏ 927 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  21% ▕███████████                                             ▏ 994 MB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  22% ▕████████████                                            ▏ 1.0 GB/4.7 GB  505 MB/s      7spulling manifest 
+pulling 96c415656d37:  23% ▕████████████                                            ▏ 1.1 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  24% ▕█████████████                                           ▏ 1.1 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  25% ▕██████████████                                          ▏ 1.2 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  27% ▕██████████████                                          ▏ 1.2 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  28% ▕███████████████                                         ▏ 1.3 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  29% ▕████████████████                                        ▏ 1.3 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  30% ▕████████████████                                        ▏ 1.4 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  31% ▕█████████████████                                       ▏ 1.5 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  32% ▕█████████████████                                       ▏ 1.5 GB/4.7 GB  527 MB/s      6spulling manifest 
+pulling 96c415656d37:  33% ▕██████████████████                                      ▏ 1.5 GB/4.7 GB  527 MB/s      5spulling manifest 
+pulling 96c415656d37:  34% ▕██████████████████                                      ▏ 1.6 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  34% ▕███████████████████                                     ▏ 1.6 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  36% ▕███████████████████                                     ▏ 1.7 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  36% ▕████████████████████                                    ▏ 1.7 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  37% ▕████████████████████                                    ▏ 1.7 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  38% ▕█████████████████████                                   ▏ 1.8 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  39% ▕█████████████████████                                   ▏ 1.8 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  40% ▕██████████████████████                                  ▏ 1.9 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  41% ▕██████████████████████                                  ▏ 1.9 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  41% ▕███████████████████████                                 ▏ 1.9 GB/4.7 GB  520 MB/s      5spulling manifest 
+pulling 96c415656d37:  42% ▕███████████████████████                                 ▏ 1.9 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  43% ▕███████████████████████                                 ▏ 2.0 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  44% ▕████████████████████████                                ▏ 2.1 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  45% ▕████████████████████████                                ▏ 2.1 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  46% ▕█████████████████████████                               ▏ 2.1 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  47% ▕██████████████████████████                              ▏ 2.2 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  48% ▕██████████████████████████                              ▏ 2.2 GB/4.7 GB  487 MB/s      5spulling manifest 
+pulling 96c415656d37:  49% ▕███████████████████████████                             ▏ 2.3 GB/4.7 GB  487 MB/s      4spulling manifest 
+pulling 96c415656d37:  50% ▕████████████████████████████                            ▏ 2.4 GB/4.7 GB  487 MB/s      4spulling manifest 
+pulling 96c415656d37:  51% ▕████████████████████████████                            ▏ 2.4 GB/4.7 GB  487 MB/s      4spulling manifest 
+pulling 96c415656d37:  52% ▕█████████████████████████████                           ▏ 2.4 GB/4.7 GB  489 MB/s      4spulling manifest 
+pulling 96c415656d37:  54% ▕██████████████████████████████                          ▏ 2.5 GB/4.7 GB  489 MB/s      4spulling manifest 
+pulling 96c415656d37:  54% ▕██████████████████████████████                          ▏ 2.5 GB/4.7 GB  489 MB/s      4spulling manifest 
+pulling 96c415656d37:  56% ▕███████████████████████████████                         ▏ 2.6 GB/4.7 GB  489 MB/s      4spulling manifest 
+pulling 96c415656d37:  57% ▕███████████████████████████████                         ▏ 2.7 GB/4.7 GB  489 MB/s      4spulling manifest 
+pulling 96c415656d37:  57% ▕████████████████████████████████                        ▏ 2.7 GB/4.7 GB  489 MB/s      4spulling manifest 
+pulling 96c415656d37:  59% ▕████████████████████████████████                        ▏ 2.8 GB/4.7 GB  489 MB/s      3spulling manifest 
+pulling 96c415656d37:  60% ▕█████████████████████████████████                       ▏ 2.8 GB/4.7 GB  489 MB/s      3spulling manifest 
+pulling 96c415656d37:  61% ▕█████████████████████████████████                       ▏ 2.8 GB/4.7 GB  489 MB/s      3spulling manifest 
+pulling 96c415656d37:  62% ▕██████████████████████████████████                      ▏ 2.9 GB/4.7 GB  489 MB/s      3spulling manifest 
+pulling 96c415656d37:  62% ▕██████████████████████████████████                      ▏ 2.9 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 2.9 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 2.9 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 2.9 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 2.9 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 2.9 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  63% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  484 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕███████████████████████████████████                     ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  64% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  426 MB/s      3spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.0 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  65% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕████████████████████████████████████                    ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  380 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  66% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.1 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.2 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  67% ▕█████████████████████████████████████                   ▏ 3.2 GB/4.7 GB  344 MB/s      4spulling manifest 
+pulling 96c415656d37:  68% ▕█████████████████████████████████████                   ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕█████████████████████████████████████                   ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕█████████████████████████████████████                   ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕█████████████████████████████████████                   ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  68% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  295 MB/s      5spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  295 MB/s      4spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      6spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      6spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      6spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      6spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      6spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      6spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.2 GB/4.7 GB  240 MB/s      5spulling manifest 
+pulling 96c415656d37:  69% ▕██████████████████████████████████████                  ▏ 3.3 GB/4.7 GB  240 MB/s      5spulling manifest 
+pulling 96c415656d37:  70% ▕██████████████████████████████████████                  ▏ 3.3 GB/4.7 GB  240 MB/s      5spulling manifest 
+pulling 96c415656d37:  70% ▕██████████████████████████████████████                  ▏ 3.3 GB/4.7 GB  240 MB/s      5spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  240 MB/s      5spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  70% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  189 MB/s      7spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  71% ▕███████████████████████████████████████                 ▏ 3.3 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  152 MB/s      8spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  72% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  73% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  73% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  73% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  73% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB  102 MB/s     12spulling manifest 
+pulling 96c415656d37:  73% ▕████████████████████████████████████████                ▏ 3.4 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  73% ▕█████████████████████████████████████████               ▏ 3.4 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  73% ▕█████████████████████████████████████████               ▏ 3.4 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  73% ▕█████████████████████████████████████████               ▏ 3.4 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.4 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.4 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   57 MB/s     21spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     22spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     22spulling manifest 
+pulling 96c415656d37:  74% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     22spulling manifest 
+pulling 96c415656d37:  75% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     22spulling manifest 
+pulling 96c415656d37:  75% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     22spulling manifest 
+pulling 96c415656d37:  75% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     21spulling manifest 
+pulling 96c415656d37:  75% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     21spulling manifest 
+pulling 96c415656d37:  75% ▕█████████████████████████████████████████               ▏ 3.5 GB/4.7 GB   53 MB/s     21spulling manifest 
+pulling 96c415656d37:  75% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   53 MB/s     21spulling manifest 
+pulling 96c415656d37:  75% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   53 MB/s     21spulling manifest 
+pulling 96c415656d37:  75% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   53 MB/s     21spulling manifest 
+pulling 96c415656d37:  75% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   54 MB/s     21spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   54 MB/s     21spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   54 MB/s     21spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.5 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  76% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  77% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  77% ▕██████████████████████████████████████████              ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  77% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     20spulling manifest 
+pulling 96c415656d37:  77% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  77% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  77% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  77% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  77% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   54 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.6 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.7 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.7 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.7 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.7 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  78% ▕███████████████████████████████████████████             ▏ 3.7 GB/4.7 GB   52 MB/s     19spulling manifest 
+pulling 96c415656d37:  79% ▕███████████████████████████████████████████             ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  79% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     18spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.7 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕████████████████████████████████████████████            ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  80% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     17spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  81% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     16spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  82% ▕█████████████████████████████████████████████           ▏ 3.8 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  82% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  82% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  82% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   52 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     15spulling manifest 
+pulling 96c415656d37:  83% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     15spulling manifest 
+pulling 96c415656d37:  84% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕██████████████████████████████████████████████          ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕███████████████████████████████████████████████         ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕███████████████████████████████████████████████         ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕███████████████████████████████████████████████         ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕███████████████████████████████████████████████         ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕███████████████████████████████████████████████         ▏ 3.9 GB/4.7 GB   51 MB/s     14spulling manifest 
+pulling 96c415656d37:  84% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   51 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   51 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   51 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   51 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   51 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   51 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  85% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕███████████████████████████████████████████████         ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     13spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  86% ▕████████████████████████████████████████████████        ▏ 4.0 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     12spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   50 MB/s     11spulling manifest 
+pulling 96c415656d37:  87% ▕████████████████████████████████████████████████        ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     11spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  88% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.1 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.2 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.2 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.2 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.2 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.2 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  89% ▕█████████████████████████████████████████████████       ▏ 4.2 GB/4.7 GB   49 MB/s     10spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   49 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   49 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      9spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  90% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕██████████████████████████████████████████████████      ▏ 4.2 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕██████████████████████████████████████████████████      ▏ 4.3 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕██████████████████████████████████████████████████      ▏ 4.3 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕██████████████████████████████████████████████████      ▏ 4.3 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      8spulling manifest 
+pulling 96c415656d37:  91% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      7spulling manifest 
+pulling 96c415656d37:  91% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      7spulling manifest 
+pulling 96c415656d37:  91% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   50 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      7spulling manifest 
+pulling 96c415656d37:  92% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕███████████████████████████████████████████████████     ▏ 4.3 GB/4.7 GB   51 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.3 GB/4.7 GB   51 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   51 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      6spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  93% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   52 MB/s      5spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   53 MB/s      5spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  94% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕████████████████████████████████████████████████████    ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.4 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   53 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      4spulling manifest 
+pulling 96c415656d37:  95% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      4spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  96% ▕█████████████████████████████████████████████████████   ▏ 4.5 GB/4.7 GB   51 MB/s      3spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.5 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.5 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.5 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.5 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.5 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  97% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   53 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   47 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   42 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   42 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   42 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕██████████████████████████████████████████████████████  ▏ 4.6 GB/4.7 GB   42 MB/s      2spulling manifest 
+pulling 96c415656d37:  98% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   42 MB/s      1spulling manifest 
+pulling 96c415656d37:  98% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   42 MB/s      1spulling manifest 
+pulling 96c415656d37:  98% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   42 MB/s      1spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   42 MB/s      1spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   42 MB/s      1spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   42 MB/s      1spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      1spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.6 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37:  99% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   43 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0spulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠙ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠹ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠸ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠼ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠴ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠦ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠧ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠇ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠏ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest ⠋ pulling manifest 
+pulling 96c415656d37: 100% ▕███████████████████████████████████████████████████████ ▏ 4.7 GB/4.7 GB   41 MB/s      0s
+pulling 40fb844194b2: 100% ▕████████████████████████████████████████████████████████▏  487 B                         
+verifying sha256 digest 
+writing manifest 
+success 
+]11;?\NAME              ID              SIZE      MODIFIED               
+deepseek-r1:7b    755ced02ce7b    4.7 GB    Less than a second ago    
+
+Script done on 2026-12-11 17:34:56+00:00 [COMMAND_EXIT_CODE="0"]

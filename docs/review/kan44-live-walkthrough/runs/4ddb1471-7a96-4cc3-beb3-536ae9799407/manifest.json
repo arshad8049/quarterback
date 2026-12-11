@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "run_id": "4ddb1471-7a96-4cc3-beb3-536ae9799407",
+  "kind": "qb",
+  "qb_revision": "3a44664c3e7f9e72a846d8e8c8072fb97d3c6cd5",
+  "request": "Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]",
+  "repo": {
+    "path": "/home/vscode/qb31/qb-demo",
+    "identity": "d3c3c595c59ba17524da343f31e90ea3d1d0c5e6584e0490b52f2ad8c3cefd5b",
+    "base_sha": "903a28af59a26f0f610eb9eee851ecbcdc895e20"
+  },
+  "agent": {
+    "type": "claude-code",
+    "version": "claude-code@2.1.288 (qb-sandbox-agent:c-4b166ca34296ddda)",
+    "isolation": "sandbox"
+  },
+  "models": {
+    "intent": "deepseek-r1:7b",
+    "context": "deepseek-r1:7b",
+    "judge": "deepseek-r1:7b"
+  },
+  "config": {
+    "repo": "qb-demo",
+    "agent": "claude-code",
+    "maxRetries": 2,
+    "clarify": [],
+    "llmContext": true,
+    "llmVerify": true,
+    "contractFile": "quarterback/docs/demo/clamp-contract.json"
+  },
+  "config_hash": "d6af8dbacfdfb9fe3e13458f28a4a3e08623a6396c0d6e4e544355aa76616110",
+  "contract_hash": "818d918260b5ffebbf62e06c21ef40353b128e0a0e89eb3539fe0fc90d9cf77c",
+  "sandbox_policy": null,
+  "pid": 21258,
+  "started_at": "2026-12-11T17:40:28.322Z",
+  "finished_at": "2026-12-11T17:44:00.449Z",
+  "outcome": "VERIFIED",
+  "legacy_verdict": "pass",
+  "outcome_reason": null,
+  "attempts": [
+    {
+      "attempt": 1,
+      "parent_attempt": null,
+      "repair_reason": [],
+      "started_at": "2026-12-11T17:43:28.522Z",
+      "finished_at": "2026-12-11T17:44:00.423Z",
+      "base_sha": "903a28af59a26f0f610eb9eee851ecbcdc895e20",
+      "base_tree": "6ded46405d590753b39ef332df4925cd88449669",
+      "candidate_tree": "e5e7dcf5ae9b0d0bd5d5faf5a98779cc9f4e2ac4",
+      "patch_sha256": "18c968986bd46462193c3f30ce92310cae52dff34b2e14508579a2cbc0006dea",
+      "execution_status": "completed",
+      "verdict": "pass",
+      "checks": [
+        {
+          "check_id": "test-suite",
+          "status": "pass",
+          "exit_code": 0,
+          "signal": null,
+          "duration_ms": 452,
+          "evidence_ids": [
+            "a1-execution"
+          ],
+          "runner": "sandbox: npm test"
+        }
+      ],
+      "artifacts": {
+        "patch": "a1-patch",
+        "execution": "a1-execution",
+        "report": "a1-report",
+        "verify_input": "a1-verify-input"
+      }
+    }
+  ],
+  "artifacts": {
+    "contract": {
+      "name": "contract",
+      "sha256": "818d918260b5ffebbf62e06c21ef40353b128e0a0e89eb3539fe0fc90d9cf77c",
+      "path": "artifacts/818d918260b5ffebbf62e06c21ef40353b128e0a0e89eb3539fe0fc90d9cf77c.json",
+      "bytes": 4601
+    },
+    "a1-patch": {
+      "name": "a1-patch",
+      "sha256": "18c968986bd46462193c3f30ce92310cae52dff34b2e14508579a2cbc0006dea",
+      "path": "artifacts/18c968986bd46462193c3f30ce92310cae52dff34b2e14508579a2cbc0006dea.diff",
+      "bytes": 1227
+    },
+    "a1-execution": {
+      "name": "a1-execution",
+      "sha256": "1dc3e70b4a91f490937d32181f4642b95825b059e20ff9758c8bc70e1ad1863c",
+      "path": "artifacts/1dc3e70b4a91f490937d32181f4642b95825b059e20ff9758c8bc70e1ad1863c.json",
+      "bytes": 18548
+    },
+    "a1-report": {
+      "name": "a1-report",
+      "sha256": "723dfb81fb79fe24e4f42f2c2fac9c2a4733e2bc9e56c905bf87c0be29c1c08e",
+      "path": "artifacts/723dfb81fb79fe24e4f42f2c2fac9c2a4733e2bc9e56c905bf87c0be29c1c08e.json",
+      "bytes": 6102
+    },
+    "a1-verify-input": {
+      "name": "a1-verify-input",
+      "sha256": "3508b67fc6fa22619b10b56f8cb5f55618886057e17e077d2f91abb2c2347a58",
+      "path": "artifacts/3508b67fc6fa22619b10b56f8cb5f55618886057e17e077d2f91abb2c2347a58.json",
+      "bytes": 630
+    },
+    "a1-patch-raw": {
+      "name": "a1-patch-raw",
+      "sha256": "18c968986bd46462193c3f30ce92310cae52dff34b2e14508579a2cbc0006dea",
+      "path": "artifacts/18c968986bd46462193c3f30ce92310cae52dff34b2e14508579a2cbc0006dea.bin",
+      "bytes": 1227
+    },
+    "a1-base-ls": {
+      "name": "a1-base-ls",
+      "sha256": "a6780ec2a2dc44ce97065dd0ba60feefb34ee9a0235c52aa5841a00cdf86d823",
+      "path": "artifacts/a6780ec2a2dc44ce97065dd0ba60feefb34ee9a0235c52aa5841a00cdf86d823.bin",
+      "bytes": 138
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "run_id": "fe3239df-ea50-4857-8a7c-1b5fd0cc634a",
+  "kind": "qb",
+  "qb_revision": "3a44664c3e7f9e72a846d8e8c8072fb97d3c6cd5",
+  "request": "Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]",
+  "repo": {
+    "path": "/home/vscode/qb31/qb-demo",
+    "identity": "d3c3c595c59ba17524da343f31e90ea3d1d0c5e6584e0490b52f2ad8c3cefd5b",
+    "base_sha": "903a28af59a26f0f610eb9eee851ecbcdc895e20"
+  },
+  "agent": {
+    "type": "claude-code",
+    "version": "claude-code@2.1.288 (qb-sandbox-agent:c-4b166ca34296ddda)",
+    "isolation": "sandbox"
+  },
+  "models": {
+    "intent": "deepseek-r1:7b",
+    "context": "deepseek-r1:7b",
+    "judge": "deepseek-r1:7b"
+  },
+  "config": {
+    "repo": "qb-demo",
+    "agent": "claude-code",
+    "maxRetries": 1,
+    "clarify": [],
+    "llmContext": true,
+    "llmVerify": true,
+    "contractFile": "quarterback/docs/demo/clamp-contract.json"
+  },
+  "config_hash": "60f940a97622eda8d3e3590f294f66a436871d7435121e942ef5d33cbc596c2c",
+  "contract_hash": "a23232d82dc1c19e14e683ac0a9ab921e9a8206132a9b5f60e1f770fcce7c767",
+  "sandbox_policy": null,
+  "pid": 28129,
+  "started_at": "2026-12-11T17:44:00.940Z",
+  "finished_at": "2026-12-11T17:47:15.566Z",
+  "outcome": "ERROR",
+  "legacy_verdict": "error",
+  "outcome_reason": null,
+  "attempts": [
+    {
+      "attempt": 1,
+      "parent_attempt": null,
+      "repair_reason": [],
+      "started_at": "2026-12-11T17:47:01.119Z",
+      "finished_at": "2026-12-11T17:47:15.546Z",
+      "base_sha": "903a28af59a26f0f610eb9eee851ecbcdc895e20",
+      "base_tree": "6ded46405d590753b39ef332df4925cd88449669",
+      "candidate_tree": "6ded46405d590753b39ef332df4925cd88449669",
+      "patch_sha256": null,
+      "execution_status": "execution_error",
+      "verdict": "error",
+      "checks": [
+        {
+          "check_id": "test-suite",
+          "status": "not_run",
+          "exit_code": null,
+          "signal": null,
+          "duration_ms": 0,
+          "evidence_ids": [
+            "a1-execution"
+          ],
+          "runner": "sandbox: npm test"
+        }
+      ],
+      "artifacts": {
+        "execution": "a1-execution",
+        "report": "a1-report",
+        "verify_input": "a1-verify-input"
+      }
+    }
+  ],
+  "artifacts": {
+    "contract": {
+      "name": "contract",
+      "sha256": "a23232d82dc1c19e14e683ac0a9ab921e9a8206132a9b5f60e1f770fcce7c767",
+      "path": "artifacts/a23232d82dc1c19e14e683ac0a9ab921e9a8206132a9b5f60e1f770fcce7c767.json",
+      "bytes": 4601
+    },
+    "a1-execution": {
+      "name": "a1-execution",
+      "sha256": "4265b4f094abd26b190f6b58a00e23efc7042951a45ec919bb6226f3e7c9f99c",
+      "path": "artifacts/4265b4f094abd26b190f6b58a00e23efc7042951a45ec919bb6226f3e7c9f99c.json",
+      "bytes": 8063
+    },
+    "a1-report": {
+      "name": "a1-report",
+      "sha256": "c56c5d821c593fb11a8cc1efada419e50a32178cc4b70d70c06b86a32c6fb68a",
+      "path": "artifacts/c56c5d821c593fb11a8cc1efada419e50a32178cc4b70d70c06b86a32c6fb68a.json",
+      "bytes": 3166
+    },
+    "a1-verify-input": {
+      "name": "a1-verify-input",
+      "sha256": "bd9281fa885328ca0d19f5f826140932c18d0efad7e35214ceeba35e5bde77ce",
+      "path": "artifacts/bd9281fa885328ca0d19f5f826140932c18d0efad7e35214ceeba35e5bde77ce.json",
+      "bytes": 604
+    },
+    "a1-base-ls": {
+      "name": "a1-base-ls",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "path": "artifacts/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.bin",
+      "bytes": 0
+    }
+  }
+}

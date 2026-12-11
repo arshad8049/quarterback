@@ -1,0 +1,231 @@
+{
+  "id": "ea5ad537-3c0c-48d8-8f2a-ddb40ce9cd8a",
+  "contract_id": "feaa2340-9c28-4153-bad6-3b9ea1bdd5ac",
+  "execution_id": "416c73c7-870c-4437-b5b4-6885781bc9e8",
+  "generated_at": "2026-12-11T17:40:23.850Z",
+  "verdict": "pass",
+  "criteria_results": [
+    {
+      "id": "AC-1",
+      "criterion": "src/utils.js exports clamp as a function",
+      "met": true,
+      "method": "check",
+      "evidence": "CHK-EXPORT: src/utils.js exports clamp (function)",
+      "check_status": "passed",
+      "checks": [
+        {
+          "id": "CHK-EXPORT",
+          "status": "pass",
+          "detail": "src/utils.js exports clamp (function)"
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "criterion": "below the lower bound: clamp(-5, 0, 10) returns 0",
+      "met": true,
+      "method": "check",
+      "evidence": "CHK-LOWER: clamp(…) returned the expected value",
+      "check_status": "passed",
+      "checks": [
+        {
+          "id": "CHK-LOWER",
+          "status": "pass",
+          "detail": "clamp(…) returned the expected value"
+        }
+      ]
+    },
+    {
+      "id": "AC-3",
+      "criterion": "above the upper bound: clamp(50, 0, 10) returns 10",
+      "met": true,
+      "method": "check",
+      "evidence": "CHK-UPPER: clamp(…) returned the expected value",
+      "check_status": "passed",
+      "checks": [
+        {
+          "id": "CHK-UPPER",
+          "status": "pass",
+          "detail": "clamp(…) returned the expected value"
+        }
+      ]
+    },
+    {
+      "id": "AC-4",
+      "criterion": "in range: clamp(7, 0, 10) returns 7, and the bounds themselves are kept: clamp(0, 0, 10) returns 0 and clamp(10, 0, 10) returns 10",
+      "met": true,
+      "method": "check",
+      "evidence": "CHK-INRANGE: clamp(…) returned the expected value | CHK-AT-MIN: clamp(…) returned the expected value | CHK-AT-MAX: clamp(…) returned the expected value",
+      "check_status": "passed",
+      "checks": [
+        {
+          "id": "CHK-INRANGE",
+          "status": "pass",
+          "detail": "clamp(…) returned the expected value"
+        },
+        {
+          "id": "CHK-AT-MIN",
+          "status": "pass",
+          "detail": "clamp(…) returned the expected value"
+        },
+        {
+          "id": "CHK-AT-MAX",
+          "status": "pass",
+          "detail": "clamp(…) returned the expected value"
+        }
+      ]
+    }
+  ],
+  "failures": [],
+  "test_results": {
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "output": "\n> qb-demo@1.0.0 test\n> node --test\n\n✔ placeholder (0.754117ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 73.776913\n"
+  },
+  "test_outcome": {
+    "outcome": "passed",
+    "reason": "tests_passed",
+    "runner": "node-test",
+    "exit_code": 0,
+    "state": "completed",
+    "duration_ms": 478,
+    "tree": "97c56936e70f2d1cfe55230ff9c9d805bfa106ef"
+  },
+  "outcomes": {
+    "execution": "completed",
+    "policy": "ok",
+    "tests": "passed",
+    "criteria": "met"
+  },
+  "oracle": {
+    "approved": true,
+    "reason": "approved via contract-file",
+    "contract_hash": "3996b9d6e7b6e6b7b7edd0d74b97b43a013f170afbee7f2f8cbaf80e652cda76",
+    "via": "contract-file"
+  },
+  "checks": {
+    "registry": "qb-checks/2",
+    "requested": [
+      {
+        "id": "CHK-EXPORT",
+        "ac_id": "AC-1",
+        "adapter": "module_exports"
+      },
+      {
+        "id": "CHK-LOWER",
+        "ac_id": "AC-2",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-UPPER",
+        "ac_id": "AC-3",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-INRANGE",
+        "ac_id": "AC-4",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-AT-MIN",
+        "ac_id": "AC-4",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-AT-MAX",
+        "ac_id": "AC-4",
+        "adapter": "call_returns"
+      }
+    ],
+    "results": [
+      {
+        "id": "CHK-EXPORT",
+        "ac_id": "AC-1",
+        "adapter": "module_exports",
+        "status": "pass",
+        "detail": "src/utils.js exports clamp (function)",
+        "duration_ms": 47
+      },
+      {
+        "id": "CHK-LOWER",
+        "ac_id": "AC-2",
+        "adapter": "call_returns",
+        "status": "pass",
+        "detail": "clamp(…) returned the expected value",
+        "observed": "0",
+        "duration_ms": 42
+      },
+      {
+        "id": "CHK-UPPER",
+        "ac_id": "AC-3",
+        "adapter": "call_returns",
+        "status": "pass",
+        "detail": "clamp(…) returned the expected value",
+        "observed": "10",
+        "duration_ms": 45
+      },
+      {
+        "id": "CHK-INRANGE",
+        "ac_id": "AC-4",
+        "adapter": "call_returns",
+        "status": "pass",
+        "detail": "clamp(…) returned the expected value",
+        "observed": "7",
+        "duration_ms": 43
+      },
+      {
+        "id": "CHK-AT-MIN",
+        "ac_id": "AC-4",
+        "adapter": "call_returns",
+        "status": "pass",
+        "detail": "clamp(…) returned the expected value",
+        "observed": "0",
+        "duration_ms": 42
+      },
+      {
+        "id": "CHK-AT-MAX",
+        "ac_id": "AC-4",
+        "adapter": "call_returns",
+        "status": "pass",
+        "detail": "clamp(…) returned the expected value",
+        "observed": "10",
+        "duration_ms": 43
+      }
+    ],
+    "rejected": [],
+    "error": null
+  },
+  "policy": {
+    "allowed_changes": [
+      "src/utils.js",
+      "test/**"
+    ],
+    "protected_paths": [
+      "package.json",
+      "package-lock.json"
+    ],
+    "changed_files": [
+      "src/utils.js",
+      "test/utils.test.js"
+    ],
+    "out_of_scope": [],
+    "protected_touched": [],
+    "constraints": [],
+    "effect": "ok"
+  },
+  "verification_plan_status": [
+    {
+      "item": "run the executable checks for each criterion",
+      "checks": [],
+      "status": "not_executed"
+    },
+    {
+      "item": "run the repository's node:test suite",
+      "checks": [],
+      "status": "not_executed"
+    }
+  ],
+  "scope_violations": [],
+  "repair_hints": []
+}

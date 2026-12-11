@@ -1,0 +1,40 @@
+diff --git a/src/utils.js b/src/utils.js
+index f053ebf7976e3726d11f3c03fade2170903889a5..ebf2753c052a650fa6304cc5909c63642c06ec57 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -1 +1,7 @@
+-module.exports = {};
++function clamp(n, min, max) {
++  if (n < min) return min;
++  if (n > max) return max;
++  return n;
++}
++
++module.exports = { clamp };
+diff --git a/test/utils.test.js b/test/utils.test.js
+index d31c127a43739ec1bfb13193e5298519c3233097..14ca3fdacb2b04736980e131964819824aa7ef8f 100644
+--- a/test/utils.test.js
++++ b/test/utils.test.js
+@@ -1,2 +1,21 @@
+ const { test } = require('node:test');
+-test('placeholder', () => {});
++const assert = require('node:assert/strict');
++const { clamp } = require('../src/utils');
++
++test('clamp is exported as a function', () => {
++  assert.equal(typeof clamp, 'function');
++});
++
++test('clamp returns min when below the lower bound', () => {
++  assert.equal(clamp(-5, 0, 10), 0);
++});
++
++test('clamp returns max when above the upper bound', () => {
++  assert.equal(clamp(50, 0, 10), 10);
++});
++
++test('clamp returns n when in range, including the bounds', () => {
++  assert.equal(clamp(7, 0, 10), 7);
++  assert.equal(clamp(0, 0, 10), 0);
++  assert.equal(clamp(10, 0, 10), 10);
++});

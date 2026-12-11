@@ -1,0 +1,202 @@
+{
+  "id": "feaa2340-9c28-4153-bad6-3b9ea1bdd5ac",
+  "created_at": "2026-12-11T17:34:59.962Z",
+  "raw_request": "Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]",
+  "repo_path": null,
+  "goal": "Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]",
+  "required_behavior": [
+    "src/utils.js exports a function clamp(n, min, max)",
+    "clamp returns min when n is below min, max when n is above max, and n itself when n is within [min, max]"
+  ],
+  "constraints": [],
+  "acceptance_criteria": [
+    {
+      "id": "AC-1",
+      "criterion": "src/utils.js exports clamp as a function",
+      "met": null,
+      "kind": "behavioral",
+      "requirement_ids": [
+        "R-1"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "criterion": "below the lower bound: clamp(-5, 0, 10) returns 0",
+      "met": null,
+      "kind": "behavioral",
+      "requirement_ids": [
+        "R-2"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "criterion": "above the upper bound: clamp(50, 0, 10) returns 10",
+      "met": null,
+      "kind": "behavioral",
+      "requirement_ids": [
+        "R-2"
+      ]
+    },
+    {
+      "id": "AC-4",
+      "criterion": "in range: clamp(7, 0, 10) returns 7, and the bounds themselves are kept: clamp(0, 0, 10) returns 0 and clamp(10, 0, 10) returns 10",
+      "met": null,
+      "kind": "behavioral",
+      "requirement_ids": [
+        "R-2"
+      ]
+    }
+  ],
+  "verification_plan": [
+    "run the executable checks for each criterion",
+    "run the repository's node:test suite"
+  ],
+  "relevant_context": [
+    "src/utils.js"
+  ],
+  "ambiguity_flags": [],
+  "clarifying_question": null,
+  "checks": [
+    {
+      "id": "CHK-EXPORT",
+      "ac_id": "AC-1",
+      "adapter": "module_exports",
+      "params": {
+        "module": "src/utils.js",
+        "export": "clamp",
+        "type": "function"
+      }
+    },
+    {
+      "id": "CHK-LOWER",
+      "ac_id": "AC-2",
+      "adapter": "call_returns",
+      "params": {
+        "module": "src/utils.js",
+        "export": "clamp",
+        "args": [
+          -5,
+          0,
+          10
+        ],
+        "expect": 0
+      }
+    },
+    {
+      "id": "CHK-UPPER",
+      "ac_id": "AC-3",
+      "adapter": "call_returns",
+      "params": {
+        "module": "src/utils.js",
+        "export": "clamp",
+        "args": [
+          50,
+          0,
+          10
+        ],
+        "expect": 10
+      }
+    },
+    {
+      "id": "CHK-INRANGE",
+      "ac_id": "AC-4",
+      "adapter": "call_returns",
+      "params": {
+        "module": "src/utils.js",
+        "export": "clamp",
+        "args": [
+          7,
+          0,
+          10
+        ],
+        "expect": 7
+      }
+    },
+    {
+      "id": "CHK-AT-MIN",
+      "ac_id": "AC-4",
+      "adapter": "call_returns",
+      "params": {
+        "module": "src/utils.js",
+        "export": "clamp",
+        "args": [
+          0,
+          0,
+          10
+        ],
+        "expect": 0
+      }
+    },
+    {
+      "id": "CHK-AT-MAX",
+      "ac_id": "AC-4",
+      "adapter": "call_returns",
+      "params": {
+        "module": "src/utils.js",
+        "export": "clamp",
+        "args": [
+          10,
+          0,
+          10
+        ],
+        "expect": 10
+      }
+    }
+  ],
+  "checks_rejected": [],
+  "checks_registry": "qb-checks/2",
+  "scope": {
+    "allowed_changes": [
+      "src/utils.js",
+      "test/**"
+    ],
+    "protected_paths": [
+      "package.json",
+      "package-lock.json"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "R-1",
+      "quote": "Add a clamp(n, min, max) function to src/utils.js"
+    },
+    {
+      "id": "R-2",
+      "quote": "bounds n to [min, max]"
+    }
+  ],
+  "api_grounding": {
+    "schema": "qb-api-grounding/1",
+    "modules": [
+      {
+        "path": "src/utils.js",
+        "sha256": "8222b8169ee86f25cdccd84d340340060ae3f0cff55e2ea9d344d7c332733b71",
+        "bytes": 21,
+        "format": "commonjs",
+        "status": "known",
+        "default": {
+          "kind": "object"
+        },
+        "named": [],
+        "excerpts": [
+          {
+            "symbol": "export",
+            "kind": "export",
+            "start_line": 1,
+            "end_line": 1,
+            "truncated": false,
+            "block_end_line": 1,
+            "source": "working tree"
+          }
+        ]
+      }
+    ]
+  },
+  "approval": {
+    "by": "human",
+    "via": "contract-file",
+    "note": "sha256:a74c960fb87de672ee98bf5ca468cd93cbbafe585df61ee51e9d89f1e879bb4b",
+    "at": "2026-12-11T17:34:59.980Z",
+    "contract_hash": "3996b9d6e7b6e6b7b7edd0d74b97b43a013f170afbee7f2f8cbaf80e652cda76"
+  }
+}
