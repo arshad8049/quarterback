@@ -39,3 +39,18 @@ The DEPS proxies of both runs logged no CONNECT at all.
 
 A pass here is an internal engineering result for gate 1 only. It is not beta readiness, and it says nothing
 about research effectiveness.
+
+## Against the senior's pre-launch corrections (11061): not all were met
+
+The run went ahead under 11062 ("plan approved as written"), but 11061, posted two minutes earlier, asked
+for corrections before launch. Status of each:
+
+| 11061 item | Status in this run |
+|---|---|
+| Pin and record the Anthropic model ID | **Not recorded.** The run record lists only the local models; it may be in the run's `a1-execution` artifact (still in the Codespace). |
+| Local model digest | Partial: `ollama list` ID `755ced02ce7b` (log 03); no full digest. |
+| Zero automatic repair retries, or demonstrate the bound | **Not met:** `--max-retries 2` was used. Each real run made 1 attempt, so no repair attempt ran. |
+| Proxy capture fails closed, lists allowed and denied, exact host match | Met by the kit (#67): missing logs fail, denied hosts are listed (F1), exact match. Capture is per proxy container, not yet tied to the run id. |
+| Drill: assert an authentication failure, no fallback, no retry | Partial: no patch and 1 attempt, but the cause was **not shown** to be authentication (F3); fallback to saved credentials was not checked (none existed in a fresh Codespace). |
+| Hard $10 cap verified; spend monitoring | Owner's Console setting; spend about $0.20 as the owner reported it. No Console screenshot is in this folder. |
+| Cleanup evidence before deleting the Codespace; key revoked | **Pending** at the time of this commit. |
