@@ -1,0 +1,237 @@
+{
+  "id": "7fcf350d-8bd9-4443-a5d1-2d2eee2c1e38",
+  "contract_id": "be860557-2ff0-4fe1-aa97-d11637671cc9",
+  "context_id": "6bed8b0c-1b90-4008-bb3f-d61edb538703",
+  "agent_used": "claude-code",
+  "status": "execution_error",
+  "duration_ms": 14388,
+  "generated_at": "2026-12-11T17:47:15.513Z",
+  "briefing": "# Agent Briefing\n**Contract:** `be860557-2ff0-4fe1-aa97-d11637671cc9`  |  **Date:** 2026-12-11\n**Context package:** `6bed8b0c-1b90-4008-bb3f-d61edb538703`\n\n## Goal\nAdd a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]\n\n## Required behavior\n1. src/utils.js exports a function clamp(n, min, max)\n2. clamp returns min when n is below min, max when n is above max, and n itself when n is within [min, max]\n\n## Scope — enforced\nYou may change only: `src/utils.js`, `test/**`. Any other change cannot be accepted.\nNever change: `package.json`, `package-lock.json`.\n\n## Acceptance criteria\nYou are done when **all** of these are verifiably true:\n\n- [ ] **[AC-1]** src/utils.js exports clamp as a function\n- [ ] **[AC-2]** below the lower bound: clamp(-5, 0, 10) returns 0\n- [ ] **[AC-3]** above the upper bound: clamp(50, 0, 10) returns 10\n- [ ] **[AC-4]** in range: clamp(7, 0, 10) returns 7, and the bounds themselves are kept: clamp(0, 0, 10) returns 0 and clamp(10, 0, 10) returns 10\n\n## Codebase patterns\n- Language: **javascript**\n- Test runner: **node-test**\n- Architecture: **src-flat**\n\n## Files to work in\n\n### `src/utils.js`\n[Memory] changed in similar past run — seed\nAssociated test (by file name): `test/utils.test.js`\n\n### `test/utils.test.js`\n[Memory] changed in similar past run — seed\n\n## Associated tests (matched by file name only)\nTest files that may relate to these files — run them after your changes (a matching name does not mean the behavior is tested):\n- `test/utils.test.js`\n\nNo associated test file was found by name for these files — add tests if you add behavior to them:\n- `test/utils.test.js`\n\n## Recent git activity\n- `src/utils.js` — 1 commit(s), last changed 9 minutes ago\n- `test/utils.test.js` — 1 commit(s), last changed 9 minutes ago\n\n## Verification plan\n1. run the executable checks for each criterion\n2. run the repository's node:test suite\n\n---\n*Quarterback briefing — Layer 3 Agent Orchestrator*",
+  "changes": [],
+  "diff": null,
+  "unsupported_changes": [],
+  "base_tree": "6ded46405d590753b39ef332df4925cd88449669",
+  "candidate_tree": "6ded46405d590753b39ef332df4925cd88449669",
+  "exit_code": 1,
+  "signal": null,
+  "stderr_tail": null,
+  "error": "exit 1",
+  "sandbox": {
+    "stages": {
+      "seed": {
+        "state": "completed",
+        "reason": "exit 0",
+        "oom_signal": "none",
+        "oom_evidence": {
+          "observer": "armed",
+          "gate": "released",
+          "why": null,
+          "container": "6d0ad9fa22a6e513adee020caf3834a2f86b9a96e732de37a73bd2c40d357ddb",
+          "cgroup_path": "/docker/6d0ad9fa22a6e513adee020caf3834a2f86b9a96e732de37a73bd2c40d357ddb",
+          "baseline": 0,
+          "last": 0,
+          "final": true,
+          "reads": 2,
+          "rereads": 0,
+          "rereads_capped": false,
+          "notifications": {
+            "memory": 0,
+            "cgroup": 1
+          },
+          "steps": [
+            [
+              "baseline",
+              1.652,
+              0,
+              1
+            ],
+            [
+              "cgroup",
+              61.192,
+              0,
+              0
+            ]
+          ],
+          "arm_ms": 1.686,
+          "observer_active_ms": 3.522,
+          "gate_ms": 282
+        }
+      },
+      "agent": {
+        "state": "execution_error",
+        "reason": "exit 1",
+        "exit_code": 1,
+        "oom_killed": false,
+        "duration_ms": 988,
+        "oom_signal": "none",
+        "oom_evidence": {
+          "observer": "armed",
+          "gate": "released",
+          "why": null,
+          "container": "a6e0dbfe4554e6519b09c1e4c154387d316f0c1c51c92879d9564518c2842c8c",
+          "cgroup_path": "/docker/a6e0dbfe4554e6519b09c1e4c154387d316f0c1c51c92879d9564518c2842c8c",
+          "baseline": 0,
+          "last": 0,
+          "final": true,
+          "reads": 2,
+          "rereads": 0,
+          "rereads_capped": false,
+          "notifications": {
+            "memory": 0,
+            "cgroup": 1
+          },
+          "steps": [
+            [
+              "baseline",
+              1.709,
+              0,
+              1
+            ],
+            [
+              "cgroup",
+              777.867,
+              0,
+              0
+            ]
+          ],
+          "arm_ms": 1.743,
+          "observer_active_ms": 3.331,
+          "gate_ms": 278
+        }
+      }
+    },
+    "docker": "29.10.1-1",
+    "live_restore": "disabled",
+    "reaped": [
+      {
+        "runId": "qb-mxj9rf3y-8f4144",
+        "decision": "terminal_exists",
+        "left": {
+          "containers": 0,
+          "networks": 0,
+          "volumes": 0
+        }
+      },
+      {
+        "runId": "qb-mxj9ygmj-6369f0",
+        "decision": "terminal_exists",
+        "left": {
+          "containers": 0,
+          "networks": 0,
+          "volumes": 0
+        }
+      }
+    ],
+    "run_id": "qb-mxja30td-1f3f86",
+    "model_release": {
+      "status": "released",
+      "ms": 474
+    },
+    "admission": {
+      "memory_checked": true,
+      "peak": 9808065332,
+      "mem_available": 14494576640
+    },
+    "images": {
+      "tools": "sha256:e52fa6b8ebe91cb7355708e7c9b1d40d5884400654ee9049f363a78802e2d7e0"
+    },
+    "seed": {
+      "base_tree": "6ded46405d590753b39ef332df4925cd88449669",
+      "user_head": "903a28af59a26f0f610eb9eee851ecbcdc895e20",
+      "rejected": []
+    },
+    "deps": {
+      "status": "ready",
+      "manifest_fp": "2ed23ad148942da0a6141b8e8880c1a51da8e4e527c14546f2be986fdc61f3ab",
+      "install": {
+        "state": "completed",
+        "oom_signal": "none",
+        "oom_evidence": {
+          "observer": "armed",
+          "gate": "released",
+          "why": null,
+          "container": "967bb3aa6a25e8aea32cb9e8ab328a67bc71a1cb642e782009054a7d55ded706",
+          "cgroup_path": "/docker/967bb3aa6a25e8aea32cb9e8ab328a67bc71a1cb642e782009054a7d55ded706",
+          "baseline": 0,
+          "last": 0,
+          "final": true,
+          "reads": 2,
+          "rereads": 0,
+          "rereads_capped": false,
+          "notifications": {
+            "memory": 0,
+            "cgroup": 1
+          },
+          "steps": [
+            [
+              "baseline",
+              1.631,
+              0,
+              1
+            ],
+            [
+              "cgroup",
+              569.589,
+              0,
+              0
+            ]
+          ],
+          "arm_ms": 1.664,
+          "observer_active_ms": 4.206,
+          "gate_ms": 288
+        }
+      }
+    },
+    "credential_mode": "K",
+    "capture": {
+      "verdict": {
+        "state": "no_change"
+      },
+      "scan": {
+        "files": 4,
+        "bytes": 348
+      },
+      "oom_signal": "none",
+      "oom_evidence": {
+        "observer": "armed",
+        "gate": "released",
+        "why": null,
+        "container": "3669b16a8a8f016a18137772df52f0e3395dd9117a8a54e50f7d7959812cbb05",
+        "cgroup_path": "/docker/3669b16a8a8f016a18137772df52f0e3395dd9117a8a54e50f7d7959812cbb05",
+        "baseline": 0,
+        "last": 0,
+        "final": true,
+        "reads": 2,
+        "rereads": 0,
+        "rereads_capped": false,
+        "notifications": {
+          "memory": 0,
+          "cgroup": 1
+        },
+        "steps": [
+          [
+            "baseline",
+            1.595,
+            0,
+            1
+          ],
+          [
+            "cgroup",
+            27.262,
+            0,
+            0
+          ]
+        ],
+        "arm_ms": 1.628,
+        "observer_active_ms": 3.228,
+        "gate_ms": 278
+      }
+    },
+    "terminal": {
+      "state": "execution_error",
+      "actor": "supervisor",
+      "reason": "cli_proposal: exit 1",
+      "committed_at": "2026-12-11T17:47:15.126Z"
+    }
+  }
+}

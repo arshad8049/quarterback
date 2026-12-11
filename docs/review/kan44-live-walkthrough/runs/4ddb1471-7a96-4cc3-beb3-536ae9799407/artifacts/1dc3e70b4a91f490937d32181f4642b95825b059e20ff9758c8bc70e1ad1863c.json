@@ -1,0 +1,494 @@
+{
+  "id": "52210c3b-3ef1-4454-b964-2ea09d6894d9",
+  "contract_id": "37712705-7676-4ced-b51e-153d4cf6643f",
+  "context_id": "a9765bd2-ac75-45d4-9c70-099a0123c16d",
+  "agent_used": "claude-code",
+  "status": "completed",
+  "duration_ms": 31847,
+  "generated_at": "2026-12-11T17:44:00.380Z",
+  "briefing": "# Agent Briefing\n**Contract:** `37712705-7676-4ced-b51e-153d4cf6643f`  |  **Date:** 2026-12-11\n**Context package:** `a9765bd2-ac75-45d4-9c70-099a0123c16d`\n\n## Goal\nAdd a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]\n\n## Required behavior\n1. src/utils.js exports a function clamp(n, min, max)\n2. clamp returns min when n is below min, max when n is above max, and n itself when n is within [min, max]\n\n## Scope — enforced\nYou may change only: `src/utils.js`, `test/**`. Any other change cannot be accepted.\nNever change: `package.json`, `package-lock.json`.\n\n## Acceptance criteria\nYou are done when **all** of these are verifiably true:\n\n- [ ] **[AC-1]** src/utils.js exports clamp as a function\n- [ ] **[AC-2]** below the lower bound: clamp(-5, 0, 10) returns 0\n- [ ] **[AC-3]** above the upper bound: clamp(50, 0, 10) returns 10\n- [ ] **[AC-4]** in range: clamp(7, 0, 10) returns 7, and the bounds themselves are kept: clamp(0, 0, 10) returns 0 and clamp(10, 0, 10) returns 10\n\n## Codebase patterns\n- Language: **javascript**\n- Test runner: **node-test**\n- Architecture: **src-flat**\n\n## Files to work in\n\n### `src/utils.js`\n[Memory] changed in similar past run — seed\nAssociated test (by file name): `test/utils.test.js`\n\n### `test/utils.test.js`\n[Memory] changed in similar past run — seed\n\n## Associated tests (matched by file name only)\nTest files that may relate to these files — run them after your changes (a matching name does not mean the behavior is tested):\n- `test/utils.test.js`\n\nNo associated test file was found by name for these files — add tests if you add behavior to them:\n- `test/utils.test.js`\n\n## Recent git activity\n- `src/utils.js` — 1 commit(s), last changed 5 minutes ago\n- `test/utils.test.js` — 1 commit(s), last changed 5 minutes ago\n\n## Verification plan\n1. run the executable checks for each criterion\n2. run the repository's node:test suite\n\n---\n*Quarterback briefing — Layer 3 Agent Orchestrator*",
+  "changes": [
+    {
+      "file": "src/utils.js",
+      "status": "M",
+      "additions": 7,
+      "deletions": 1,
+      "binary": false
+    },
+    {
+      "file": "test/utils.test.js",
+      "status": "M",
+      "additions": 20,
+      "deletions": 1,
+      "binary": false
+    }
+  ],
+  "diff": "diff --git a/src/utils.js b/src/utils.js\nindex f053ebf7976e3726d11f3c03fade2170903889a5..ebf2753c052a650fa6304cc5909c63642c06ec57 100644\n--- a/src/utils.js\n+++ b/src/utils.js\n@@ -1 +1,7 @@\n-module.exports = {};\n+function clamp(n, min, max) {\n+  if (n < min) return min;\n+  if (n > max) return max;\n+  return n;\n+}\n+\n+module.exports = { clamp };\ndiff --git a/test/utils.test.js b/test/utils.test.js\nindex d31c127a43739ec1bfb13193e5298519c3233097..14ca3fdacb2b04736980e131964819824aa7ef8f 100644\n--- a/test/utils.test.js\n+++ b/test/utils.test.js\n@@ -1,2 +1,21 @@\n const { test } = require('node:test');\n-test('placeholder', () => {});\n+const assert = require('node:assert/strict');\n+const { clamp } = require('../src/utils');\n+\n+test('clamp is exported as a function', () => {\n+  assert.equal(typeof clamp, 'function');\n+});\n+\n+test('clamp returns min when below the lower bound', () => {\n+  assert.equal(clamp(-5, 0, 10), 0);\n+});\n+\n+test('clamp returns max when above the upper bound', () => {\n+  assert.equal(clamp(50, 0, 10), 10);\n+});\n+\n+test('clamp returns n when in range, including the bounds', () => {\n+  assert.equal(clamp(7, 0, 10), 7);\n+  assert.equal(clamp(0, 0, 10), 0);\n+  assert.equal(clamp(10, 0, 10), 10);\n+});\n",
+  "unsupported_changes": [],
+  "base_tree": "6ded46405d590753b39ef332df4925cd88449669",
+  "candidate_tree": "e5e7dcf5ae9b0d0bd5d5faf5a98779cc9f4e2ac4",
+  "exit_code": 0,
+  "signal": null,
+  "stderr_tail": null,
+  "error": null,
+  "sandbox": {
+    "stages": {
+      "seed": {
+        "state": "completed",
+        "reason": "exit 0",
+        "oom_signal": "none",
+        "oom_evidence": {
+          "observer": "armed",
+          "gate": "released",
+          "why": null,
+          "container": "162390208c106356d853c35fbc1380fe5414488d76708fc28a5f1c66cfcfaf86",
+          "cgroup_path": "/docker/162390208c106356d853c35fbc1380fe5414488d76708fc28a5f1c66cfcfaf86",
+          "baseline": 0,
+          "last": 0,
+          "final": true,
+          "reads": 2,
+          "rereads": 0,
+          "rereads_capped": false,
+          "notifications": {
+            "memory": 0,
+            "cgroup": 1
+          },
+          "steps": [
+            [
+              "baseline",
+              1.631,
+              0,
+              1
+            ],
+            [
+              "cgroup",
+              126.693,
+              0,
+              0
+            ]
+          ],
+          "arm_ms": 1.664,
+          "observer_active_ms": 3.1,
+          "gate_ms": 308
+        }
+      },
+      "agent": {
+        "state": "completed",
+        "reason": "exit 0",
+        "exit_code": 0,
+        "oom_killed": false,
+        "duration_ms": 9155,
+        "oom_signal": "none",
+        "oom_evidence": {
+          "observer": "armed",
+          "gate": "released",
+          "why": null,
+          "container": "191059cacaeed48855e42eef7f3469d23fa0a850c2707966125de66471df6f8d",
+          "cgroup_path": "/docker/191059cacaeed48855e42eef7f3469d23fa0a850c2707966125de66471df6f8d",
+          "baseline": 0,
+          "last": 0,
+          "final": true,
+          "reads": 2,
+          "rereads": 0,
+          "rereads_capped": false,
+          "notifications": {
+            "memory": 0,
+            "cgroup": 1
+          },
+          "steps": [
+            [
+              "baseline",
+              1.558,
+              0,
+              1
+            ],
+            [
+              "cgroup",
+              8949.16,
+              0,
+              0
+            ]
+          ],
+          "arm_ms": 1.591,
+          "observer_active_ms": 13.034,
+          "gate_ms": 273
+        }
+      }
+    },
+    "docker": "29.10.1-1",
+    "live_restore": "disabled",
+    "reaped": [
+      {
+        "runId": "qb-mxj9rf3y-8f4144",
+        "decision": "terminal_exists",
+        "left": {
+          "containers": 0,
+          "networks": 0,
+          "volumes": 0
+        }
+      }
+    ],
+    "run_id": "qb-mxj9ygmj-6369f0",
+    "model_release": {
+      "status": "released",
+      "ms": 508
+    },
+    "admission": {
+      "memory_checked": true,
+      "peak": 9808065332,
+      "mem_available": 14476988416
+    },
+    "images": {
+      "tools": "sha256:e52fa6b8ebe91cb7355708e7c9b1d40d5884400654ee9049f363a78802e2d7e0"
+    },
+    "seed": {
+      "base_tree": "6ded46405d590753b39ef332df4925cd88449669",
+      "user_head": "903a28af59a26f0f610eb9eee851ecbcdc895e20",
+      "rejected": []
+    },
+    "deps": {
+      "status": "ready",
+      "manifest_fp": "2ed23ad148942da0a6141b8e8880c1a51da8e4e527c14546f2be986fdc61f3ab",
+      "install": {
+        "state": "completed",
+        "oom_signal": "none",
+        "oom_evidence": {
+          "observer": "armed",
+          "gate": "released",
+          "why": null,
+          "container": "9dca7592961c4d839d6d7fdf9b9e858a3da9415711b0d46347f4169750cfa73e",
+          "cgroup_path": "/docker/9dca7592961c4d839d6d7fdf9b9e858a3da9415711b0d46347f4169750cfa73e",
+          "baseline": 0,
+          "last": 0,
+          "final": true,
+          "reads": 2,
+          "rereads": 0,
+          "rereads_capped": false,
+          "notifications": {
+            "memory": 0,
+            "cgroup": 1
+          },
+          "steps": [
+            [
+              "baseline",
+              1.87,
+              0,
+              1
+            ],
+            [
+              "cgroup",
+              1128.184,
+              0,
+              0
+            ]
+          ],
+          "arm_ms": 1.904,
+          "observer_active_ms": 3.618,
+          "gate_ms": 317
+        }
+      }
+    },
+    "credential_mode": "K",
+    "capture": {
+      "verdict": {
+        "state": "captured"
+      },
+      "scan": {
+        "files": 4,
+        "bytes": 997
+      },
+      "oom_signal": "none",
+      "oom_evidence": {
+        "observer": "armed",
+        "gate": "released",
+        "why": null,
+        "container": "69c52b65c5f85fe3fb94bf92be35cb22e6e9434186aa8adad5dd770a100773a9",
+        "cgroup_path": "/docker/69c52b65c5f85fe3fb94bf92be35cb22e6e9434186aa8adad5dd770a100773a9",
+        "baseline": 0,
+        "last": 0,
+        "final": true,
+        "reads": 2,
+        "rereads": 0,
+        "rereads_capped": false,
+        "notifications": {
+          "memory": 0,
+          "cgroup": 1
+        },
+        "steps": [
+          [
+            "baseline",
+            1.685,
+            0,
+            1
+          ],
+          [
+            "cgroup",
+            33.942,
+            0,
+            0
+          ]
+        ],
+        "arm_ms": 1.718,
+        "observer_active_ms": 3.278,
+        "gate_ms": 268
+      }
+    },
+    "credential_scan": {
+      "schema": "qb-credential-scan/2",
+      "patch_sha256": "18c968986bd46462193c3f30ce92310cae52dff34b2e14508579a2cbc0006dea",
+      "status": "clean",
+      "findings": [],
+      "unscanned": {
+        "binary_files": 0
+      },
+      "limits": [
+        "a clean result is not proof that no credential was copied",
+        "encoded, encrypted, split or otherwise transformed values and unknown formats are not found",
+        "the content of binary files is not scanned",
+        "only the captured patch is scanned: logs and other local evidence remain sensitive"
+      ],
+      "exact": {
+        "mode": "K",
+        "status": "absent",
+        "binding": {
+          "schema": "qb-credential-binding/1",
+          "mode": "K",
+          "variable": "ANTHROPIC_API_KEY",
+          "salt": "a91d9d971c8172fe81671fd3976c848b",
+          "fingerprints": [
+            "dbf8150871896530926d8e952d8e661c3c6f8f8ef9534f3d6a37ded8426d4ecc"
+          ]
+        }
+      }
+    },
+    "verification": {
+      "test_plan": {
+        "status": "run",
+        "runner": "node-test",
+        "command": [
+          "npm",
+          "test"
+        ],
+        "source": "package.json"
+      },
+      "status": "ran",
+      "prep": {
+        "status": "ready",
+        "tree": "e5e7dcf5ae9b0d0bd5d5faf5a98779cc9f4e2ac4",
+        "protected_modified": [
+          "test/utils.test.js"
+        ],
+        "test_script_changed": false
+      },
+      "state": "completed",
+      "exit_code": 0,
+      "oom_killed": false,
+      "oom_signal": "none",
+      "oom_evidence": {
+        "observer": "armed",
+        "gate": "released",
+        "why": null,
+        "container": "8ac3d828939c6d63b38b32ccc5ba04e1ed295be43161080eda5c194f16cfbbb5",
+        "cgroup_path": "/docker/8ac3d828939c6d63b38b32ccc5ba04e1ed295be43161080eda5c194f16cfbbb5",
+        "baseline": 0,
+        "last": 0,
+        "final": true,
+        "reads": 2,
+        "rereads": 0,
+        "rereads_capped": false,
+        "notifications": {
+          "memory": 0,
+          "cgroup": 1
+        },
+        "steps": [
+          [
+            "baseline",
+            1.427,
+            0,
+            1
+          ],
+          [
+            "cgroup",
+            245.089,
+            0,
+            0
+          ]
+        ],
+        "arm_ms": 1.459,
+        "observer_active_ms": 2.983,
+        "gate_ms": 273
+      },
+      "duration_ms": 452,
+      "report": "{\"type\":\"qb:start\",\"format\":\"qb-node-test-events/1\"}\n{\"type\":\"test:pass\",\"name\":\"placeholder\",\"nesting\":0,\"path\":[],\"file\":\"/verify/test/utils.test.js\",\"kind\":\"test\",\"skip\":false,\"todo\":false,\"failureType\":null}\n{\"type\":\"test:summary\",\"file\":\"/verify/test/utils.test.js\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0},\"success\":true}\n{\"type\":\"test:summary\",\"file\":null,\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0},\"success\":true}\n{\"type\":\"qb:end\"}\n",
+      "report_error": null,
+      "output": "\n> qb-demo@1.0.0 test\n> node --test\n\n✔ placeholder (0.745931ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 71.201892\n",
+      "tree": "e5e7dcf5ae9b0d0bd5d5faf5a98779cc9f4e2ac4"
+    },
+    "checks": {
+      "requested": [
+        {
+          "id": "CHK-EXPORT",
+          "ac_id": "AC-1",
+          "adapter": "module_exports",
+          "params": {
+            "module": "src/utils.js",
+            "export": "clamp",
+            "type": "function"
+          }
+        },
+        {
+          "id": "CHK-LOWER",
+          "ac_id": "AC-2",
+          "adapter": "call_returns",
+          "params": {
+            "module": "src/utils.js",
+            "export": "clamp",
+            "args": [
+              -5,
+              0,
+              10
+            ],
+            "expect": 0
+          }
+        },
+        {
+          "id": "CHK-UPPER",
+          "ac_id": "AC-3",
+          "adapter": "call_returns",
+          "params": {
+            "module": "src/utils.js",
+            "export": "clamp",
+            "args": [
+              50,
+              0,
+              10
+            ],
+            "expect": 10
+          }
+        },
+        {
+          "id": "CHK-INRANGE",
+          "ac_id": "AC-4",
+          "adapter": "call_returns",
+          "params": {
+            "module": "src/utils.js",
+            "export": "clamp",
+            "args": [
+              7,
+              0,
+              10
+            ],
+            "expect": 7
+          }
+        },
+        {
+          "id": "CHK-AT-MIN",
+          "ac_id": "AC-4",
+          "adapter": "call_returns",
+          "params": {
+            "module": "src/utils.js",
+            "export": "clamp",
+            "args": [
+              0,
+              0,
+              10
+            ],
+            "expect": 0
+          }
+        },
+        {
+          "id": "CHK-AT-MAX",
+          "ac_id": "AC-4",
+          "adapter": "call_returns",
+          "params": {
+            "module": "src/utils.js",
+            "export": "clamp",
+            "args": [
+              10,
+              0,
+              10
+            ],
+            "expect": 10
+          }
+        }
+      ],
+      "check_set_hash": "88bcc625674a10126731049560672646bd4114c8df1608d244a56033edd510c6",
+      "results_text": "{\"format\":\"qb-check-results/1\",\"check_set_hash\":\"88bcc625674a10126731049560672646bd4114c8df1608d244a56033edd510c6\",\"results\":[{\"id\":\"CHK-EXPORT\",\"ac_id\":\"AC-1\",\"adapter\":\"module_exports\",\"duration_ms\":47,\"status\":\"pass\",\"detail\":\"src/utils.js exports clamp (function)\"},{\"id\":\"CHK-LOWER\",\"ac_id\":\"AC-2\",\"adapter\":\"call_returns\",\"duration_ms\":42,\"status\":\"pass\",\"detail\":\"clamp(…) returned the expected value\",\"observed\":\"0\"},{\"id\":\"CHK-UPPER\",\"ac_id\":\"AC-3\",\"adapter\":\"call_returns\",\"duration_ms\":43,\"status\":\"pass\",\"detail\":\"clamp(…) returned the expected value\",\"observed\":\"10\"},{\"id\":\"CHK-INRANGE\",\"ac_id\":\"AC-4\",\"adapter\":\"call_returns\",\"duration_ms\":43,\"status\":\"pass\",\"detail\":\"clamp(…) returned the expected value\",\"observed\":\"7\"},{\"id\":\"CHK-AT-MIN\",\"ac_id\":\"AC-4\",\"adapter\":\"call_returns\",\"duration_ms\":46,\"status\":\"pass\",\"detail\":\"clamp(…) returned the expected value\",\"observed\":\"0\"},{\"id\":\"CHK-AT-MAX\",\"ac_id\":\"AC-4\",\"adapter\":\"call_returns\",\"duration_ms\":46,\"status\":\"pass\",\"detail\":\"clamp(…) returned the expected value\",\"observed\":\"10\"}],\"complete\":true}\n",
+      "error": null,
+      "state": "completed",
+      "tree": "e5e7dcf5ae9b0d0bd5d5faf5a98779cc9f4e2ac4",
+      "oom_signal": "none",
+      "oom_evidence": {
+        "observer": "armed",
+        "gate": "released",
+        "why": null,
+        "container": "458d574e2811025c58eb3d6b0e9410efbfdceb818aa4fc79ee757fd0283deeed",
+        "cgroup_path": "/docker/458d574e2811025c58eb3d6b0e9410efbfdceb818aa4fc79ee757fd0283deeed",
+        "baseline": 0,
+        "last": 0,
+        "final": true,
+        "reads": 2,
+        "rereads": 0,
+        "rereads_capped": false,
+        "notifications": {
+          "memory": 0,
+          "cgroup": 1
+        },
+        "steps": [
+          [
+            "baseline",
+            1.84,
+            0,
+            1
+          ],
+          [
+            "cgroup",
+            318.922,
+            0,
+            0
+          ]
+        ],
+        "arm_ms": 1.874,
+        "observer_active_ms": 3.673,
+        "gate_ms": 299
+      }
+    },
+    "snapshot": {
+      "tree": "e5e7dcf5ae9b0d0bd5d5faf5a98779cc9f4e2ac4",
+      "files": [
+        {
+          "path": "src/utils.js",
+          "oid": "ebf2753c052a650fa6304cc5909c63642c06ec57",
+          "size": 127,
+          "text": "function clamp(n, min, max) {\n  if (n < min) return min;\n  if (n > max) return max;\n  return n;\n}\n\nmodule.exports = { clamp };\n"
+        },
+        {
+          "path": "test/utils.test.js",
+          "oid": "14ca3fdacb2b04736980e131964819824aa7ef8f",
+          "size": 613,
+          "text": "const { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst { clamp } = require('../src/utils');\n\ntest('clamp is exported as a function', () => {\n  assert.equal(typeof clamp, 'function');\n});\n\ntest('clamp returns min when below the lower bound', () => {\n  assert.equal(clamp(-5, 0, 10), 0);\n});\n\ntest('clamp returns max when above the upper bound', () => {\n  assert.equal(clamp(50, 0, 10), 10);\n});\n\ntest('clamp returns n when in range, including the bounds', () => {\n  assert.equal(clamp(7, 0, 10), 7);\n  assert.equal(clamp(0, 0, 10), 0);\n  assert.equal(clamp(10, 0, 10), 10);\n});\n"
+        }
+      ],
+      "skipped": [
+        {
+          "path": "src/utils/index.js",
+          "reason": "missing"
+        },
+        {
+          "path": "src/utils.cjs",
+          "reason": "missing"
+        },
+        {
+          "path": "src/utils.mjs",
+          "reason": "missing"
+        }
+      ]
+    },
+    "terminal": {
+      "state": "completed",
+      "actor": "supervisor",
+      "reason": "cli_proposal: exit 0",
+      "committed_at": "2026-12-11T17:43:59.998Z"
+    }
+  }
+}
