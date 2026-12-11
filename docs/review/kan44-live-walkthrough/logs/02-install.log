@@ -1,0 +1,16 @@
+Script started on 2026-12-11 17:33:20+00:00 [COMMAND="set -e; cd '/home/vscode/qb31/quarterback'; git fetch -q origin; git checkout -q '3a44664c3e7f9e72a846d8e8c8072fb97d3c6cd5'; git rev-parse HEAD; npm ci" TERM="xterm-256color" TTY="/dev/pts/1" COLUMNS="118" LINES="36"]
+3a44664c3e7f9e72a846d8e8c8072fb97d3c6cd5
+⠙⠹⠸⠼⠴⠦⠧⠇⠏
+added 4 packages, and audited 5 packages in 918ms
+⠏
+⠏2 packages are looking for funding
+⠏  run `npm fund` for details
+⠏
+found 0 vulnerabilities
+⠏npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+⠏
+Script done on 2026-12-11 17:33:22+00:00 [COMMAND_EXIT_CODE="0"]

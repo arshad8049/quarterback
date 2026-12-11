@@ -1,0 +1,9 @@
+Script started on 2026-12-11 17:47:15+00:00 [COMMAND="cd '/home/vscode/qb31' && node '/home/vscode/qb31/quarterback/qb.js' patch 'fe3239df-ea50-4857-8a7c-1b5fd0cc634a' --out drill.patch" TERM="xterm-256color" TTY="/dev/pts/1" COLUMNS="118" LINES="36"]
+◇ injected env (0) from quarterback/intent/.env
+◇ injected env (0) from quarterback/intent/.env
+◇ injected env (0) from quarterback/context/.env
+◇ injected env (0) from quarterback/intent/.env
+◇ injected env (0) from quarterback/context/.env
+run fe3239df-ea50-4857-8a7c-1b5fd0cc634a has no exportable patch
+
+Script done on 2026-12-11 17:47:15+00:00 [COMMAND_EXIT_CODE="1"]
