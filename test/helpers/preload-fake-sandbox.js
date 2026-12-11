@@ -18,6 +18,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const pipeline = require('../../lib/sandbox/pipeline');
+const { agentDiagnostics } = require('../../lib/sandbox/agent-diagnostics');
 const { FAKE_AGENT } = require('./mocks');
 
 function snapshot(dir) {
@@ -50,7 +51,8 @@ function diffFor(c, dir) {
 // answered here (test only); the real gate in runSandboxed is replaced along with the pipeline.
 require('../../lib/sandbox/live-restore').liveRestore = async () => 'disabled';
 
-pipeline.runSandboxed = async ({ repoPath, briefing }) => {
+pipeline.runSandboxed = async ({ repoPath, briefing, agentModel }) => {
+  if (process.env.QB_FAKE_SANDBOX_OPTS_LOG) fs.appendFileSync(process.env.QB_FAKE_SANDBOX_OPTS_LOG, `${JSON.stringify({ agentModel: agentModel ?? null })}\n`);
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-fake-sandbox-'));
   try {
     fs.cpSync(repoPath, copy, { recursive: true, verbatimSymlinks: true });
@@ -64,7 +66,9 @@ pipeline.runSandboxed = async ({ repoPath, briefing }) => {
       status, reason: status, changes, unsupported_changes: [],
       diff: changes.length ? changes.map((c) => diffFor(c, copy)).join('') : null,
       base_tree: null, candidate_tree: null, exit_code: r.status, signal: null,
-      stderr_tail: (r.stderr || '').slice(-2000), sandbox: { isolation: 'none-test-only' },
+      // the same diagnostics the real capture uses (lib/sandbox/pipeline.js captureEvidence)
+      ...agentDiagnostics({ state: r.status !== 0 ? 'execution_error' : 'completed', stdout: r.stdout, stderr: r.stderr }),
+      sandbox: { isolation: 'none-test-only' },
     };
   } finally {
     fs.rmSync(copy, { recursive: true, force: true });

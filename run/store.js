@@ -279,6 +279,7 @@ function createRun(o) {
       type:      o.agent?.type || 'unknown',
       version:   o.agent?.version || null,
       isolation: o.agent?.isolation || null,
+      ...(o.agent && 'requested_model' in o.agent ? { requested_model: o.agent.requested_model ?? null } : {}),
     },
     models:         o.models || {},
     config,

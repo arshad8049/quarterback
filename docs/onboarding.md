@@ -324,7 +324,7 @@ Without a terminal on its input, Quarterback stops after drafting and prints `Re
 
 Useful options:
 - `--clarify "<answer>"` answers a clarifying question without the prompt (repeat for later rounds);
-- `--max-retries <1-10>` sets the number of repair attempts;
+- `--max-retries <1-10>` sets the total number of agent attempts (1 = one attempt, no repair);
 - `--deadline <minutes>` ends a run that takes too long, as `CANCELLED`;
 - `--agent manual` prints the briefing for your own agent; the run ends `unresolved`, never `pass`.
 

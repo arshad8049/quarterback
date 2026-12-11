@@ -35,7 +35,9 @@ const ExecutionResultSchema = z.object({
   candidate_tree: z.string().nullable().default(null),
   exit_code:    z.number().int().nullable().default(null),
   signal:       z.string().nullable().default(null),
-  stderr_tail:  z.string().nullable().default(null),
+  stderr_tail:  z.string().nullable().default(null),   // redacted, bounded (lib/sandbox/agent-diagnostics.js)
+  stdout_tail:  z.string().nullable().default(null),   // KAN-44 11065: failed agent stage only; redacted, bounded
+  failure_class: z.enum(['agent_auth']).nullable().default(null),   // explicit evidence only; otherwise null (unknown)
   error:        z.string().nullable().optional(),
   sandbox:      z.record(z.string(), z.any()).nullable().optional(),
 });
