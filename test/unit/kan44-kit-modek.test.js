@@ -9,7 +9,10 @@
  *       all, fails that step;
  *   (c) step 9b: an invalid-credential drill (a dummy key, never the real one) must end without VERIFIED and without
  *       an exportable patch; the real key is never altered;
- *   and each agent run is bounded with --max-retries 2.
+ *   and each agent run is bounded (now --max-retries 1, ruling 11065 3(iii)).
+ * Superseded by ruling 11065 item 4 (test/unit/kan44-kit-v2.test.js): the per-run capture directory, the new
+ * PROXY_HOSTS_JS interface (capture dir + sandbox run ids, allowed vs denied), step 12 and --max-retries 1; the
+ * assertions below that conflicted with it were updated to match, and the old file-list host checks moved there.
  * DUMMY values only. No Docker, no model, no network: the host check runs on fixture logs.
  */
 const { test, describe } = require('node:test');
@@ -52,39 +55,14 @@ describe('(b) INFERENCE proxy log capture and host check', () => {
   test('a watcher follows every QB proxy container log during each real run, and is stopped after it', () => {
     assert.match(fn('proxy_watch_start'), /docker ps --filter 'name=-proxy-'/);
     assert.match(fn('proxy_watch_start'), /docker logs -f/);
-    assert.match(fn('proxy_watch_start'), /\$LOGS\/proxy-/);
+    assert.match(fn('proxy_watch_start'), /\$LOGS\/proxy\//);
     assert.match(fn('proxy_watch_stop'), /kill/);
     const dr = fn('demo_run');
     assert.ok(dr.indexOf('proxy_watch_start') >= 0 && dr.indexOf('proxy_watch_start') < dr.indexOf('rec "$1"'));
     assert.ok(dr.indexOf('proxy_watch_stop') > dr.indexOf('rec "$1"'));
   });
-  const hostsJs = () => {
-    const m = /PROXY_HOSTS_JS=\$\(cat <<'JS'\n([\s\S]*?)\nJS\n\)/.exec(SRC);
-    assert.ok(m, 'PROXY_HOSTS_JS heredoc');
-    return m[1];
-  };
-  const runHosts = (logs) => {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kan44-kit-'));
-    const files = logs.map((t, i) => { const f = path.join(d, `proxy-r${i}-proxy-inference.log`); fs.writeFileSync(f, t); return f; });
-    const r = spawnSync(process.execPath, ['-e', hostsJs(), ...files], { encoding: 'utf8' });
-    fs.rmSync(d, { recursive: true, force: true });
-    return r;
-  };
-  const line = (host, st = 'TCP_TUNNEL/200') => `1765400000.123 ${st} CONNECT ${host}:443 1.2.3.4 443`;
-  test('only api.anthropic.com → pass, listing the host and its count', () => {
-    const r = runHosts([`squid up (pid 7)\n${line('api.anthropic.com')}\n${line('api.anthropic.com')}\n`]);
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /api\.anthropic\.com\s+2/);
-  });
-  test('any other host, even a denied one, fails and is named', () => {
-    const r = runHosts([`${line('api.anthropic.com')}\n${line('evil.example', 'TCP_DENIED/403')}\n`]);
-    assert.equal(r.status, 1);
-    assert.match(r.stdout, /evil\.example/);
-  });
-  test('no CONNECT line at all, or no proxy log, fails (no evidence is not a pass)', () => {
-    assert.equal(runHosts(['squid up (pid 7)\n']).status, 1);
-    assert.equal(spawnSync(process.execPath, ['-e', hostsJs()], { encoding: 'utf8' }).status, 1);
-  });
+  // The PROXY_HOSTS_JS fixture checks (host list, other hosts, no evidence) are in kan44-kit-v2.test.js: the
+  // interface is now <capture dir> <sandbox run id>..., and a denied request no longer fails (11065 #1 (a)).
   test('steps 7 and 9 record the host check result; a failed check fails the step', () => {
     for (const s of ['s7', 's9']) {
       assert.match(fn(s), /proxy_check/);
@@ -103,10 +81,10 @@ describe('(c) invalid-credential drill (step 9b) and bounded runs', () => {
     assert.match(s9b, /patch/);
   });
   test('9b runs after step 9 in the main loop', () => {
-    assert.match(SRC, /for n in 1 2 3 4 5 6 7 8 9 9b 10 11; do/);
+    assert.match(SRC, /for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do/);
   });
-  test('every agent run is bounded: --max-retries 2', () => {
-    assert.match(fn('demo_run'), /--max-retries 2/);
+  test('every agent run is bounded: --max-retries 1', () => {
+    assert.match(fn('demo_run'), /--max-retries 1/);
   });
 });
 
