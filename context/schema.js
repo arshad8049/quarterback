@@ -74,6 +74,13 @@ const ContextPackageSchema = z.object({
       unindexed: z.array(z.object({ line: z.number().int(), reason: z.string() })).optional() })),
   }).optional(),
   retrieval: RetrievalSchema.optional(),
+  // KAN-44 11072: what Layer 2's model enrichment actually did (a configured model does not mean it ran).
+  enrichment: z.object({
+    status:      z.enum(['enriched', 'skipped', 'timed_out', 'failed', 'unparsable']),
+    reason:      z.string().nullable(),
+    ms:          z.number().int().nonnegative(),
+    deadline_ms: z.number().int().positive().nullable(),
+  }).optional(),
 
   // QB-20: a test file matched by name is an ASSOCIATION, not coverage.
   test_associations: z.object({
