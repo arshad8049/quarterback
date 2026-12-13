@@ -15,6 +15,8 @@
 #                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun)
 #   bash qb31.sh --ref <ref> --agent-model <id>  # pass --agent-model <id> to every agent run
 #                                                #   (default: Claude Code's own default model)
+#   bash qb31.sh --ref <ref> --no-llm-context    # deterministic-only L2 context in every agent run; each run
+#                                                #   record must then show config.llmContext=false
 #
 # You act in three places: the sudo password (step 1), re-login after joining the docker group,
 # and `qb auth login` (step 4: open the URL, sign in, paste the code). That step is NOT recorded.
@@ -30,10 +32,13 @@
 # fail closed unless the capture is complete and every allowed tunnel is exactly api.anthropic.com:443 (T-POLICY).
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
+# Stop-on-failure (ruling 11072 #3): once a step records FAIL, no later step runs except the read-only step 12 listing,
+# and the evidence is still written. Step 9 launches its rerun only after the expected Docker-down doctor failure and
+# a successful post-restart doctor.
 
 set -uo pipefail
 
-REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; AGENT_MODEL=""; HAVE_MODEL=0
+REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; AGENT_MODEL=""; HAVE_MODEL=0; NO_LLM_CONTEXT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) REF="${2:-}"; shift 2 ;;
@@ -41,7 +46,8 @@ while [ $# -gt 0 ]; do
     --with-checkpoint) WITH_CHECKPOINT=1; shift ;;
     --no-agent) NO_AGENT=1; shift ;;
     --agent-model) AGENT_MODEL="${2:-}"; HAVE_MODEL=1; shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    --no-llm-context) NO_LLM_CONTEXT=1; shift ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
   esac
 done
@@ -51,6 +57,7 @@ if [ $HAVE_MODEL -eq 1 ]; then
   [[ "$AGENT_MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || { echo "--agent-model: not a valid model id"; exit 2; }
   MODEL_ARGS="--agent-model $AGENT_MODEL"
 fi
+CONTEXT_ARGS=""; [ $NO_LLM_CONTEXT -eq 1 ] && CONTEXT_ARGS="--no-llm-context"
 
 REPO_URL="https://github.com/arshad8049/quarterback.git"
 CHECKPOINT_REF="99682a6e83dc61ddcc4fbef99942b4ecde890970"
@@ -62,11 +69,18 @@ MODE_K=0; [ -n "${ANTHROPIC_API_KEY:-}" ] && MODE_K=1   # the value itself is ne
 
 # T-POLICY (Mode K, ruling 11065 #1(a) and #4): one run's proxy capture, checked against that run's sandbox run ids.
 # Args: <capture dir> <sandbox run id>... The dir holds <container>.log per followed proxy container and capture.tsv
-# (<container>\t<complete|truncated>). Squid records are "%ts.%03tu %Ss/%03>Hs %rm %ru %<a %<p". Allowed, denied and
-# other records are reported per policy (inference/deps, from the container name); only allowed tunnels decide.
-# Fails closed: no run id, a log of another run, a missing inference log, no "squid up" line, a capture not marked
-# complete, an unparseable record, an allowed request in an inference log that is not a CONNECT to exactly
-# api.anthropic.com:443, or no allowed tunnel at all. Prints "RESULT PASS|FAIL" last; exit 0 only on PASS.
+# (<container>\t<complete|...>). Squid records are "%ts.%03tu %Ss/%03>Hs %rm %ru %<a %<p". Records are classified
+# per policy (inference/deps, from the container name) and reported separately (ruling 11072 #2):
+#   allowed  CONNECT with the recognised tunnel form TCP_TUNNEL/200 (the only success);
+#   denied   TCP_DENIED/*;
+#   failed   CONNECT tagged TCP_TUNNEL, TCP_MISS, NONE_NONE or NONE with status 000, 4xx or 5xx (not a tunnel);
+#   other    squid's "NONE_NONE/000 - error:..." noise;
+#   unknown  anything else.
+# Squid's cache.log lines are skipped; any other access-like line (a leading number, a TAG/123 token or CONNECT) must
+# parse as a full record, whatever its timestamp looks like. Fails closed: no run id, a log of another run, a missing
+# inference log, no "squid up" line, a capture not marked complete, an unparseable access-like line, and in an
+# inference log: an allowed tunnel to anything but exactly api.anthropic.com:443, a failed CONNECT to any other host
+# (the ACL admitted it), an unknown form, or no allowed tunnel at all. Prints "RESULT PASS|FAIL" last; exit 0 only on PASS.
 PROXY_HOSTS_JS=$(cat <<'JS'
 const fs = require('fs');
 const path = require('path');
@@ -83,7 +97,18 @@ try {
 } catch { fails.push('no capture.tsv'); }
 if (!ids.length) fails.push('no sandbox run id for this run: the logs cannot be attributed');
 for (const id of ids) if (!logs.includes(`${id}-proxy-inference.log`)) fails.push(`missing ${id}-proxy-inference.log`);
-const RECORD = /^(\d+\.\d{3}) ([A-Z_]+)\/(\d{3}) (\S+) (\S+) (\S+) (\S+)$/;
+const RECORD = /^(\d+\.\d{3}) ([A-Z][A-Z_]*)\/(\d{3}) (\S+) (\S+) (\S+) (\S+)$/;
+const CACHE_LOG = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}\|/;
+const accessLike = (l) => /^\s*\d+(\.\d+)?\s/.test(l) || /\b[A-Z][A-Z_]*\/\d{3}\b/.test(l) || /\bCONNECT\b/.test(l);
+const FAILED_TAGS = new Set(['TCP_TUNNEL', 'TCP_MISS', 'NONE_NONE', 'NONE']);
+const failedCode = (c) => c === '000' || /^[45]\d\d$/.test(c);
+function classify(tag, code, method, url) {
+  if (tag === 'TCP_DENIED') return 'denied';
+  if (method === 'CONNECT' && tag === 'TCP_TUNNEL' && code === '200') return 'allowed';
+  if (method === 'CONNECT' && FAILED_TAGS.has(tag) && failedCode(code)) return 'failed';
+  if (method === '-' && tag === 'NONE_NONE' && code === '000' && url.startsWith('error:')) return 'other';
+  return 'unknown';
+}
 let tunnels = 0;
 for (const f of logs) {
   const name = f.slice(0, -'.log'.length);
@@ -94,19 +119,20 @@ for (const f of logs) {
   if (cap !== 'complete') fails.push(`${f}: capture ${cap ? cap : 'not listed in capture.tsv'}`);
   const text = fs.readFileSync(path.join(dir, f), 'utf8');
   if (!/^squid up\b/m.test(text)) fails.push(`${f}: no "squid up" line (capture began late or squid never started)`);
-  for (const line of text.split('\n')) {
-    if (!/^\d+\.\d{3} /.test(line)) continue;
-    const m = RECORD.exec(line.trimEnd());
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    if (!line || CACHE_LOG.test(line) || !accessLike(line)) continue;
+    const m = RECORD.exec(line);
     if (!m) { fails.push(`${f}: unparseable record: ${line.slice(0, 120)}`); continue; }
-    const [, , status, code, method, url] = m;
-    const allowed = status !== 'TCP_DENIED' && !status.startsWith('NONE');
-    if (method === 'CONNECT') {
-      bump(`${policy} ${allowed ? 'allowed' : 'denied'} ${url}`);
-      if (policy === 'inference' && allowed) { if (url === ALLOWED) tunnels++; else fails.push(`${f}: allowed tunnel to ${url}`); }
-    } else {
-      bump(`${policy} other ${status}/${code} ${method} ${url}`);
-      if (policy === 'inference' && allowed) fails.push(`${f}: allowed ${method} ${url} (not a CONNECT)`);
-    }
+    const [, , tag, code, method, url] = m;
+    const kind = classify(tag, code, method, url);
+    if (kind === 'allowed' || (kind === 'denied' && method === 'CONNECT')) bump(`${policy} ${kind} ${url}`);
+    else if (kind === 'failed') bump(`${policy} failed ${tag}/${code} ${url}`);
+    else bump(`${policy} ${kind} ${tag}/${code} ${method} ${url}`);
+    if (policy !== 'inference') continue;
+    if (kind === 'allowed') { if (url === ALLOWED) tunnels++; else fails.push(`${f}: allowed tunnel to ${url}`); }
+    else if (kind === 'failed' && url !== ALLOWED) fails.push(`${f}: the proxy admitted a CONNECT to ${url} (${tag}/${code}; failed upstream)`);
+    else if (kind === 'unknown') fails.push(`${f}: unrecognised record form ${tag}/${code} ${method} ${url}`);
   }
 }
 if (ids.length && !tunnels) fails.push(`no allowed tunnel to ${ALLOWED} in the inference logs`);
@@ -183,22 +209,42 @@ refuse_live() {
   printf '  → %s: not run again (already started from this evidence directory: %s)\n' "$2" "$prev"
   grep -q "^$1	" "$STEPS" || step "$1" "$2" "$3" "not run again: already started from this evidence directory ($prev)" SKIPPED 0
 }
-# live_done <key> <qb run id>: replace the step's pending line with the run id it produced.
-live_done() { sed -i "s|^$1: pending\$|$1: $2|" "$RUNS"; }
+# live_done <key> <value>: replace the step's pending line with the run id it produced (or why it did not run).
+live_done() {
+  sed "s|^$1: pending\$|$1: $2|" "$RUNS" > "$RUNS.tmp" && mv "$RUNS.tmp" "$RUNS"
+}
+# context_ok <qb run id>: with --no-llm-context (ruling 11072), the run record must show config.llmContext=false;
+# true, absent or an unreadable manifest fails. Without the option there is no requirement.
+context_ok() {
+  [ "$NO_LLM_CONTEXT" -eq 1 ] || return 0
+  [ "$(run_field "$1" config.llmContext)" = false ]
+}
+# context_note <qb run id>: the step-row note for the selected deterministic-only context.
+context_note() {
+  [ "$NO_LLM_CONTEXT" -eq 1 ] && printf '; L2 context deterministic only: config.llmContext=%s' "$(run_field "$1" config.llmContext)"
+  return 0
+}
 # drill_verdict <outcome> <outcome_reason> <attempts> <patch exit> <proxy check exit>: PASS only on explicit evidence.
 drill_verdict() {
   if [ "$1" != VERIFIED ] && [ "$2" = agent_auth_failed ] && [ "$3" = 1 ] && [ "$4" != 0 ] && [ "$5" = 0 ]; then echo PASS; else echo FAIL; fi
 }
 # resources_snapshot <before|after>: Docker containers, volumes, networks and QB images, plus the volume names alone.
+# Every command's failure counts (ruling 11072 #4): logs/resources-<x>.status is "ok" only when all of them succeeded,
+# otherwise "failed: <commands>" and the return is 1. A nonempty listing that holds an error is not a snapshot.
 resources_snapshot() {
-  local rc=0
-  { echo "## docker ps -a"; docker ps -a 2>&1 || rc=1
-    echo; echo "## docker volume ls"; docker volume ls 2>&1 || rc=1
-    echo; echo "## docker network ls"; docker network ls 2>&1 || rc=1
-    echo; echo "## docker images --digests (qb)"; docker images --digests 2>&1 | grep -E '^REPOSITORY|qb'
+  local failed="" out
+  { echo "## docker ps -a"; docker ps -a 2>&1 || failed="$failed docker-ps"
+    echo; echo "## docker volume ls"; docker volume ls 2>&1 || failed="$failed docker-volume-ls"
+    echo; echo "## docker network ls"; docker network ls 2>&1 || failed="$failed docker-network-ls"
+    echo; echo "## docker images --digests (qb)"
+    if out=$(docker images --digests 2>&1); then printf '%s\n' "$out" | grep -E '^REPOSITORY|qb' || true
+    else printf '%s\n' "$out"; failed="$failed docker-images"; fi
   } > "$LOGS/resources-$1.txt"
-  docker volume ls -q 2>/dev/null | LC_ALL=C sort > "$LOGS/volumes-$1.txt"
-  return $rc
+  if out=$(docker volume ls -q 2>/dev/null); then
+    { [ -n "$out" ] && printf '%s\n' "$out"; } | LC_ALL=C sort > "$LOGS/volumes-$1.txt"
+  else : > "$LOGS/volumes-$1.txt"; failed="$failed volume-names"; fi
+  if [ -z "$failed" ]; then echo ok > "$LOGS/resources-$1.status"; return 0; fi
+  echo "failed:$failed" > "$LOGS/resources-$1.status"; return 1
 }
 # The run's final outcome, from the manifest `qb show` prints (VERIFIED, FAILED, …).
 outcome_of() { (cd "$WORK" && qb show "$1" 2>/dev/null) | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s.slice(0,s.lastIndexOf('}')+1)).outcome)}catch{console.log('unknown')}})"; }
@@ -308,7 +354,9 @@ s5() {
 s6() {
   bold "6/12 Demo repository + qb doctor --repo"
   local t=$SECONDS
-  [ -e "$LOGS/resources-before.txt" ] || resources_snapshot before   # Docker resources before the first live run (step 12)
+  # Docker resources before the first live run (the step 12 baseline); a failed baseline fails this step (11072 #4).
+  [ "$(cat "$LOGS/resources-before.status" 2>/dev/null)" = ok ] || resources_snapshot before
+  local base; base=$(cat "$LOGS/resources-before.status" 2>/dev/null)
   rm -rf "$DEMO"; mkdir -p "$DEMO/src" "$DEMO/test"
   ( cd "$DEMO" && git init -q && git config user.name "QB Demo" && git config user.email "demo@example.invalid"
     echo "module.exports = {};" > src/utils.js
@@ -316,10 +364,19 @@ s6() {
     echo '{ "name": "qb-demo", "version": "1.0.0", "scripts": { "test": "node --test" } }' > package.json
     npm install --package-lock-only >/dev/null 2>&1 && git add -A && git commit -qm "demo base" )
   rec 06-doctor-repo "cd '$WORK' && node '$QBDIR/qb.js' doctor --repo qb-demo"; local rc=$?
-  local ok=FAIL; grep -q '✓ repository' "$LOGS/06-doctor-repo.log" && grep -q '✓ test-runner.*node-test' "$LOGS/06-doctor-repo.log" && ok=PASS
-  step 6 "Demo repo + qb doctor --repo qb-demo (§3)" "repository ✓, test-runner ✓ node-test" "doctor exit $rc" $ok $((SECONDS-t))
+  local ok=FAIL; grep -q '✓ repository' "$LOGS/06-doctor-repo.log" && grep -q '✓ test-runner.*node-test' "$LOGS/06-doctor-repo.log" && [ "$base" = ok ] && ok=PASS
+  step 6 "Demo repo + qb doctor --repo qb-demo (§3)" "repository ✓, test-runner ✓ node-test; baseline resource listing ok" "doctor exit $rc; baseline resource listing ${base:-missing}" $ok $((SECONDS-t))
 }
 
+# follow <container> <dir>: follow one proxy container's log into <dir>/<container>.log until the stream ends, then
+# record docker's exit status in <dir>/<container>.exit (ruling 11072 #1). Killed (TERM): its docker child goes too.
+follow() {
+  docker logs -f "$1" > "$2/$1.log" 2>&1 &
+  local child=$!
+  trap 'kill "$child" 2>/dev/null' TERM
+  wait "$child"
+  echo $? > "$2/$1.exit"
+}
 # proxy_watch_start <tag>: while a real run is live, follow every QB proxy container's log (they are removed when the
 # run ends) into logs/proxy/<tag>/<container>.log; each follower's pid is kept for proxy_watch_stop.
 proxy_watch_start() {
@@ -327,7 +384,7 @@ proxy_watch_start() {
   ( while :; do
       for p in $(docker ps --filter 'name=-proxy-' --format '{{.Names}}' 2>/dev/null); do
         if [ ! -e "$LOGS/proxy/$1/$p.log" ]; then
-          docker logs -f "$p" > "$LOGS/proxy/$1/$p.log" 2>&1 &
+          follow "$p" "$LOGS/proxy/$1" &
           printf '%s\t%s\n' "$p" "$!" >> "$LOGS/proxy/$1/followers.tsv"
         fi
       done
@@ -335,18 +392,28 @@ proxy_watch_start() {
     done ) >/dev/null 2>&1 &
   PROXY_WATCH=$!
 }
-# proxy_watch_stop: stop looking for new containers, give each follower ~15 s to end by itself (its container is gone,
-# so its log is complete); one still running is killed and recorded as truncated. Writes capture.tsv, then redacts.
+# proxy_watch_stop: stop looking for new containers and give each follower ~15 s to end by itself. A capture is
+# "complete" only when its follower exited 0 AND its container is no longer running (removed with its run, or
+# exited): the stream ended because the container did. A follower that exits nonzero (a Docker or transport error,
+# even after valid records) is "failed (follower exit N)"; one still running is killed and "truncated"; exit 0 with
+# the container still running is "incomplete". Writes capture.tsv, then redacts.
 proxy_watch_stop() {
   [ -n "${PROXY_WATCH:-}" ] || return 0
   kill "$PROXY_WATCH" 2>/dev/null; wait "$PROXY_WATCH" 2>/dev/null; PROXY_WATCH=""
-  local d="$PROXY_DIR" p pid state end=$((SECONDS+15))
+  local d="$PROXY_DIR" p pid state rc running end=$((SECONDS+15))
   : > "$d/capture.tsv"
   while IFS=$'\t' read -r p pid; do
     [ -n "$p" ] || continue
     while kill -0 "$pid" 2>/dev/null && [ $SECONDS -lt $end ]; do sleep 1; done
-    state=complete
-    if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null; state=truncated; fi
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null; state=truncated
+    else
+      rc=$(cat "$d/$p.exit" 2>/dev/null)
+      running=$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)
+      if [ "$rc" != 0 ]; then state="failed (follower exit ${rc:-unknown})"
+      elif [ "$running" = true ]; then state="incomplete (container still running)"
+      else state=complete; fi
+    fi
     printf '%s\t%s\n' "$p" "$state" >> "$d/capture.tsv"
   done < "$d/followers.tsv"
   for f in "$d"/*.log; do [ -e "$f" ] && redact "$f"; done
@@ -361,7 +428,7 @@ proxy_check() {
 demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "none" if no run record was created
   local before; before=$(newest_run)
   proxy_watch_start "$2"
-  rec "$1" "cd '$WORK' && node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
+  rec "$1" "cd '$WORK' && node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
   proxy_watch_stop
   local after; after=$(newest_run)
   if [ -n "$after" ] && [ "$after" != "$before" ]; then echo "$after"; else echo none; fi
@@ -377,7 +444,8 @@ s7() {
   outcome=$(outcome_of "$id")
   local hosts=skipped hok=0
   if [ $MODE_K -eq 1 ]; then proxy_check 07 "$id"; hok=$?; hosts=$(tr '\n' ' ' < "$LOGS/07-proxy-hosts.log"); fi
-  step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "run $id; outcome ${outcome:-unknown}; proxy (this run): $hosts" "$([ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
+  context_ok "$id" || hok=1
+  step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "run $id; outcome ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")" "$([ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
 }
 
 # ── 8. Checkout unchanged (§3) ───────────────────────────────────────────────
@@ -403,12 +471,23 @@ s9() {
     local ok=FAIL; grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log" && grep -q '✓ docker' "$LOGS/09b-doctor-docker-up.log" && ok=PASS
     step 9 "Docker stop → doctor → start → doctor (§4)" "✗ docker, then ✓ docker (rehearsal: no rerun)" "doctor exit $down then $up" $ok $((SECONDS-t)); return
   fi
+  # Ruling 11072 #3: the drill's expectations are checked BEFORE the live rerun. The Docker-down doctor must fail with
+  # ✗ docker (the expected failure) and the post-restart doctor must succeed with ✓ docker; otherwise no rerun.
+  local pre=""
+  { [ $down -ne 0 ] && grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log"; } || pre="the Docker-down doctor did not report ✗ docker as expected (exit $down)"
+  [ -n "$pre" ] || { [ $up -eq 0 ] && grep -q '✓ docker' "$LOGS/09b-doctor-docker-up.log"; } || pre="the post-restart doctor did not succeed (exit $up)"
+  if [ -n "$pre" ]; then
+    live_done "rerun after recovery" "not run (recovery preflight failed)"
+    step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED)" "recovery preflight failed: $pre; the rerun was not launched" FAIL $((SECONDS-t))
+    return
+  fi
   local id outcome; id=$(demo_run 09c-demo-rerun 09c); live_done "rerun after recovery" "$id"
   outcome=$(outcome_of "$id")
-  local ok=FAIL; [ $down -ne 0 ] && grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log" && [ $up -eq 0 ] && { [ "$outcome" = VERIFIED ] || [ "$outcome" = FAILED ]; } && ok=PASS   # the rerun must complete, not be BLOCKED
+  local ok=FAIL; { [ "$outcome" = VERIFIED ] || [ "$outcome" = FAILED ]; } && ok=PASS   # the rerun must complete, not be BLOCKED
   local hosts=skipped
   if [ $MODE_K -eq 1 ]; then proxy_check 09c "$id" || ok=FAIL; hosts=$(tr '\n' ' ' < "$LOGS/09c-proxy-hosts.log"); fi
-  step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (this run): $hosts" $ok $((SECONDS-t))
+  context_ok "$id" || ok=FAIL
+  step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")" $ok $((SECONDS-t))
 }
 
 # ── 9b. Invalid-credential drill (Mode K only): a dummy key for ONE command; the real key is untouched ─────────
@@ -419,7 +498,7 @@ s9b() {
   local t=$SECONDS before after id outcome reason attempts
   before=$(newest_run)
   proxy_watch_start 09d
-  rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS --contract-file quarterback/docs/demo/clamp-contract.json"
+  rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json"
   proxy_watch_stop
   after=$(newest_run); id=none; [ -n "$after" ] && [ "$after" != "$before" ] && id=$after
   live_done "invalid-key drill" "$id"
@@ -428,7 +507,8 @@ s9b() {
   rm -f "$WORK/drill.patch"
   proxy_check 09d "$id"; local pxc=$?
   local ok; ok=$(drill_verdict "$outcome" "$reason" "$attempts" "$prc" "$pxc")
-  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc; $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
+  context_ok "$id" || ok=FAIL
+  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc$(context_note "$id"); $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
 }
 
 # ── 10. Inspect (§5) ─────────────────────────────────────────────────────────
@@ -454,19 +534,23 @@ s11() {
 # ── 12. Resource listing before deletion (ruling 11065 #4(d)) ────────────────
 s12() {
   bold "12/12 Resource listing before deletion: containers, volumes, networks, QB images; volumes created since step 6"
-  local t=$SECONDS rc new=0
-  resources_snapshot after; rc=$?
+  local t=$SECONDS new=0 problems="" base after v
+  resources_snapshot after; after=$(cat "$LOGS/resources-after.status" 2>/dev/null)
+  [ "$after" = ok ] || problems="$problems after-listing ${after:-missing};"
+  base=$(cat "$LOGS/resources-before.status" 2>/dev/null)
+  [ "$base" = ok ] || problems="$problems baseline ${base:-missing};"
   { echo "## volumes created since step 6 (before the first live run), with their labels"
-    if [ -e "$LOGS/volumes-before.txt" ]; then
-      LC_ALL=C comm -13 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt" | while read -r v; do
+    if [ "$base" = ok ] && [ "$after" = ok ]; then
+      while read -r v; do
         [ -n "$v" ] || continue
-        echo "$v"; docker volume inspect --format '  labels: {{json .Labels}}' "$v" 2>&1
-      done
-    else echo "(no before listing: step 6 did not run from this evidence directory)"; fi
+        new=$((new+1)); echo "$v"
+        docker volume inspect --format '  labels: {{json .Labels}}' "$v" 2>&1 || problems="$problems inspect $v failed;"
+      done < <(LC_ALL=C comm -13 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt")
+    else echo "(no comparison: baseline ${base:-missing}, after-listing ${after:-missing})"; fi
   } > "$LOGS/12-new-volumes.log"
-  [ -e "$LOGS/volumes-before.txt" ] && new=$(LC_ALL=C comm -13 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt" | grep -c .)
-  local ok=FAIL; [ $rc -eq 0 ] && [ -s "$LOGS/resources-after.txt" ] && ok=PASS
-  step 12 "Resource listing before deletion" "containers, volumes, networks and QB images listed; new volumes named" "listing exit $rc (logs/resources-after.txt); $new new volume(s) (logs/12-new-volumes.log)" $ok $((SECONDS-t))
+  # Ruling 11072 #4: PASS only with a good baseline, a good after-listing and every per-volume inspect.
+  local ok=FAIL; [ -z "$problems" ] && ok=PASS
+  step 12 "Resource listing before deletion" "containers, volumes, networks and QB images listed; baseline present; new volumes named and inspected" "after-listing ${after:-missing}; baseline ${base:-missing}; $new new volume(s) (logs/12-new-volumes.log)${problems:+; incomplete:$problems}" $ok $((SECONDS-t))
 }
 
 # ── Optional: rerun the 2026-10-08 Phase 4 checkpoint on a host that can admit it ──
@@ -496,6 +580,7 @@ machine_table() {
 EOF
   echo '| Kit (`qb31-walkthrough.sh`) sha256 | '"$(sha256sum "$0" 2>/dev/null | cut -d' ' -f1)"' |'
   echo '| Requested Claude model | '"${AGENT_MODEL:-(Claude Code default)}"' |'
+  echo '| L2 context | '"$([ $NO_LLM_CONTEXT -eq 1 ] && echo 'deterministic only (`--no-llm-context` selected before any run)' || echo 'default (model enrichment on)')"' |'
 }
 
 write_evidence() {
@@ -503,6 +588,7 @@ write_evidence() {
     echo "# QB-31 fresh-machine walkthrough: evidence (generated by scripts/qb31-walkthrough.sh)"
     echo; echo "Logs are redacted automatically; review them before sharing. The sign-in step was not recorded."
     [ $NO_AGENT -eq 1 ] && { echo; echo "**Rehearsal (--no-agent):** no sign-in and no agent task; this is not the QB-31 acceptance walkthrough."; }
+    [ $NO_LLM_CONTEXT -eq 1 ] && { echo; echo "**Context: deterministic only.** \`--no-llm-context\` was selected before any run: retrieval, symbols, test associations, the test plan and git context are built, with no model enrichment. Each live step checks config.llmContext=false in its run record; this alone does not prove that no L2 model call was attempted."; }
     echo; echo "## Machine"; echo; machine_table
     echo; echo "## Steps (expected vs actual)"; echo
     echo "| # | Step (onboarding §) | Expected | Actual | Result | Elapsed |"; echo "|---|---|---|---|---|---|"
@@ -513,6 +599,39 @@ write_evidence() {
   bold "Evidence written to $EV/evidence.md (logs in $LOGS). Review it, then send it with the logs."
 }
 
-for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do [ "${n%b}" -ge "$FROM" ] && "s$n"; done
+# step_title <n>: a step's name, for the row of a step that stop-on-failure did not run.
+step_title() {
+  case "$1" in
+    1) echo "Prerequisites (§1)" ;; 2) echo "QB install at the given SHA, npm ci (§1)" ;; 3) echo "ollama pull $QB_MODEL (§1)" ;;
+    4) echo "Sign-in (§1)" ;; 5) echo "qb doctor (§2)" ;; 6) echo "Demo repo + qb doctor --repo qb-demo (§3)" ;;
+    7) echo "Demo run with the reviewed contract (§3)" ;; 8) echo "git -C qb-demo status --porcelain (§3)" ;;
+    9) echo "Docker stop → doctor → start → doctor → rerun (§4)" ;; 9b) echo "Invalid-credential drill (Mode K)" ;;
+    10) echo "qb runs, qb show, qb replay (§5)" ;; 11) echo "qb patch --out, apply to qb-demo, behaviour check (§5)" ;;
+    12) echo "Resource listing before deletion" ;; *) echo "step $1" ;;
+  esac
+}
+# first_fail <n>: the first step before <n> recorded FAIL in steps.tsv (rows from before a resume count too); prints its
+# number, or nothing (exit 1). A failed step itself may be rerun with --from <it>, as its own message says.
+first_fail() {
+  local lim="${1/b/.5}" f
+  f=$(sort -t"$(printf '\t')" -k1,1n "$STEPS" | awk -F'\t' -v lim="$lim" '$5 == "FAIL" { o = $1; sub(/b$/, ".5", o); if (o + 0 < lim + 0) { print $1; exit } }')
+  [ -n "$f" ] && { echo "$f"; return 0; }
+  return 1
+}
+# run_steps: steps from --from on, with the plan's stop-on-failure rule (ruling 11072 #3): once a step has recorded
+# FAIL, no later step runs (no live action, no Docker restart), except the read-only step 12 resource listing.
+run_steps() {
+  local n f
+  for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do
+    [ "${n%b}" -ge "$FROM" ] || continue
+    if [ "$n" != 12 ] && f=$(first_fail "$n"); then
+      step "$n" "$(step_title "$n")" "-" "not run: stop-on-failure after step $f (FAIL)" STOPPED 0
+      continue
+    fi
+    "s$n"
+  done
+}
+
+run_steps
 [ "$WITH_CHECKPOINT" -eq 1 ] && checkpoint
 write_evidence

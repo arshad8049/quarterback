@@ -54,7 +54,8 @@ describe('(a) Mode K route', () => {
 describe('(b) INFERENCE proxy log capture and host check', () => {
   test('a watcher follows every QB proxy container log during each real run, and is stopped after it', () => {
     assert.match(fn('proxy_watch_start'), /docker ps --filter 'name=-proxy-'/);
-    assert.match(fn('proxy_watch_start'), /docker logs -f/);
+    assert.match(fn('proxy_watch_start'), /follow "\$p" /);   // 11072 #1: follow() runs docker logs -f and records its exit status
+    assert.match(fn('follow'), /docker logs -f/);
     assert.match(fn('proxy_watch_start'), /\$LOGS\/proxy\//);
     assert.match(fn('proxy_watch_stop'), /kill/);
     const dr = fn('demo_run');

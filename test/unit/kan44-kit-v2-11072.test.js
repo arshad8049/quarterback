@@ -24,7 +24,11 @@ const KIT = path.join(__dirname, '..', '..', 'scripts', 'qb31-walkthrough.sh');
 const SRC = fs.readFileSync(KIT, 'utf8');
 const fn = (name) => { const i = SRC.indexOf(`\n${name}() {`); assert.ok(i >= 0, `${name}() defined`); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
 const hostsJs = () => { const m = /PROXY_HOSTS_JS=\$\(cat <<'JS'\n([\s\S]*?)\nJS\n\)/.exec(SRC); assert.ok(m, 'PROXY_HOSTS_JS heredoc'); return m[1]; };
+const { registerFake } = require('../helpers/fake-registry');
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+// Offline mode (test/helpers/preload-offline.js) refuses any shell text naming docker unless it is a REGISTERED fake
+// called by its absolute path. fnD swaps the kit's docker calls for the registered fake; nothing reaches a real Docker.
+const fnD = (name, bin) => fn(name).replace(/\bdocker\b/g, bin);
 const bash = (script, env = {}) => spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, ...env }, timeout: 60_000 });
 
 const RID = 'qb-mxj9rf3y-8f4144';
@@ -43,11 +47,12 @@ function check(logs, ids = [RID], capture) {
 }
 const inf = (...lines) => ({ [`${RID}-proxy-inference`]: [UP, ...lines].join('\n') + '\n', [`${RID}-proxy-deps`]: `${UP}\n` });
 
-/** A fake `docker` on PATH: `logs -f <c>` prints squid up + one tunnel then exits $FAKE_LOGS_RC; `inspect` prints
+/** A registered fake `docker` (absolute path): `logs -f <c>` prints squid up + one tunnel then exits $FAKE_LOGS_RC; `inspect` prints
  * $FAKE_RUNNING (or exits 1 "No such object" when it is "gone"); other commands follow FAKE_<CMD>_RC. */
 function fakeDocker(dir) {
   const bin = path.join(dir, 'bin'); fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash
+  const file = path.join(bin, 'docker');
+  fs.writeFileSync(file, `#!/usr/bin/env bash
 case "$1" in
   logs) printf '%s\\n' '${UP.replace(/\n/g, "' '")}' '${OK()}'; exit "\${FAKE_LOGS_RC:-0}" ;;
   inspect) [ "\${FAKE_RUNNING:-gone}" = gone ] && { echo "Error: No such object: $3" >&2; exit 1; }; echo "\${FAKE_RUNNING}"; exit 0 ;;
@@ -59,7 +64,7 @@ case "$1" in
 esac
 exit 0
 `, { mode: 0o755 });
-  return bin;
+  return registerFake(fs.realpathSync(file));
 }
 
 describe('11072 #1: follower exit status and container lifecycle decide "complete"', () => {
@@ -67,13 +72,13 @@ describe('11072 #1: follower exit status and container lifecycle decide "complet
     const d = tmp('kan44-follow-'); const bin = fakeDocker(d); const px = path.join(d, 'proxy', '07'); fs.mkdirSync(px, { recursive: true });
     const r = bash(`LOGS='${d}'; PROXY_DIR='${px}'; : > '${px}/followers.tsv'
 redact() { :; }
-${fn('follow')}
-${fn('proxy_watch_stop')}
+${fnD('follow', bin)}
+${fnD('proxy_watch_stop', bin)}
 follow ${RID}-proxy-inference '${px}' &
 printf '%s\\t%s\\n' ${RID}-proxy-inference $! >> '${px}/followers.tsv'
 sleep 30 & PROXY_WATCH=$!
 proxy_watch_stop
-cat '${px}/capture.tsv'`, { PATH: `${bin}:${process.env.PATH}`, FAKE_LOGS_RC: String(logsRc), FAKE_RUNNING: running });
+cat '${px}/capture.tsv'`, { FAKE_LOGS_RC: String(logsRc), FAKE_RUNNING: running });
     const capture = fs.readFileSync(path.join(px, 'capture.tsv'), 'utf8');
     const verdict = spawnSync(process.execPath, ['-e', hostsJs(), px, RID], { encoding: 'utf8' });
     fs.rmSync(d, { recursive: true, force: true });
@@ -205,14 +210,18 @@ describe('11072 #3: stop on failure before any later live action', () => {
     assert.match(SRC, /\nrun_steps\n(\[ "\$WITH_CHECKPOINT" -eq 1 \] && checkpoint\n)?write_evidence\n/);
   });
 
+  // s9 names docker only in the doctor lines it greps for (docker_stop/docker_start are stubbed): the word is renamed
+  // in both the kit text and the fixture logs so the offline guard has nothing to refuse and the logic is unchanged.
+  const W = 'dockr';
   function s9({ downRc, downText, upRc, upText }) {
+    downText = downText.replace(/docker/g, W); upText = upText.replace(/docker/g, W);
     const d = tmp('kan44-s9-'); const logs = path.join(d, 'logs'); fs.mkdirSync(logs);
     const steps = path.join(d, 'steps.tsv'); const launches = path.join(d, 'launches'); fs.writeFileSync(steps, ''); fs.writeFileSync(launches, '');
     const runs = path.join(d, 'run-ids.txt'); fs.writeFileSync(runs, '');
     const r = bash(`LOGS='${logs}'; STEPS='${steps}'; RUNS='${runs}'; NO_AGENT=0; MODE_K=1; NO_LLM_CONTEXT=0
 ${fn('step')}
 ${fn('live_guard')}
-live_done() { :; }
+${fn('live_done')}
 bold() { :; }
 docker_stop() { :; }
 docker_start() { :; }
@@ -221,7 +230,8 @@ demo_run() { echo LAUNCH >> '${launches}'; echo run-1; }
 outcome_of() { echo VERIFIED; }
 proxy_check() { echo ok > "$LOGS/$1-proxy-hosts.log"; return 0; }
 context_ok() { return 0; }
-${fn('s9')}
+context_note() { :; }
+${fn('s9').replace(/\bdocker\b/g, W)}
 s9`);
     const out = { r, launches: fs.readFileSync(launches, 'utf8'), steps: fs.readFileSync(steps, 'utf8'), runs: fs.readFileSync(runs, 'utf8') };
     fs.rmSync(d, { recursive: true, force: true });
@@ -248,7 +258,7 @@ s9`);
 describe('11072 #4: resource evidence propagates failures', () => {
   function snap(env) {
     const d = tmp('kan44-snap-'); const bin = fakeDocker(d); const logs = path.join(d, 'logs'); fs.mkdirSync(logs);
-    const r = bash(`LOGS='${logs}'\nset -o pipefail\n${fn('resources_snapshot')}\nresources_snapshot before; echo "rc=$?"`, { PATH: `${bin}:${process.env.PATH}`, ...env });
+    const r = bash(`LOGS='${logs}'\nset -o pipefail\n${fnD('resources_snapshot', bin)}\nresources_snapshot before; echo "rc=$?"`, env);
     const status = fs.existsSync(path.join(logs, 'resources-before.status')) ? fs.readFileSync(path.join(logs, 'resources-before.status'), 'utf8') : '';
     fs.rmSync(d, { recursive: true, force: true });
     return { r, status };
@@ -278,15 +288,15 @@ describe('11072 #4: resource evidence propagates failures', () => {
 bold() { :; }
 ${fn('step')}
 resources_snapshot() { printf 'v-new\\nv-old\\n' > "$LOGS/volumes-$1.txt"; echo x > "$LOGS/resources-$1.txt"; echo '${after}' > "$LOGS/resources-$1.status"; [ '${after}' = ok ]; }
-${fn('s12')}
-s12`, { PATH: `${bin}:${process.env.PATH}`, FAKE_VOLINSPECT_RC: inspectRc });
+${fnD('s12', bin)}
+s12`, { FAKE_VOLINSPECT_RC: inspectRc });
     const out = { r, steps: fs.readFileSync(steps, 'utf8') };
     fs.rmSync(d, { recursive: true, force: true });
     return out;
   }
   test('s12 FAILS when the baseline failed', () => assert.match(s12({ before: 'failed: docker images', after: 'ok' }).steps, /^12\t.*\tFAIL\t/m));
   test('s12 FAILS when there is no baseline', () => assert.match(s12({ after: 'ok' }).steps, /^12\t.*\tFAIL\t/m));
-  test('s12 FAILS when the after-snapshot failed (a nonempty file with an error is not a snapshot)', () => assert.match(s12({ before: 'ok', after: 'failed: docker ps -a' }).steps, /^12\t.*\tFAIL\t/m));
+  test('s12 FAILS when the after-snapshot failed (a nonempty file with an error is not a snapshot)', () => assert.match(s12({ before: 'ok', after: 'failed: docker-ps' }).steps, /^12\t.*\tFAIL\t/m));
   test('s12 FAILS when a per-volume inspect fails', () => assert.match(s12({ before: 'ok', after: 'ok', inspectRc: '1' }).steps, /^12\t.*\tFAIL\t/m));
   test('control: good baseline, good after-snapshot, every inspect ok → PASS with the new volume counted', () => {
     const { r, steps } = s12({ before: 'ok', after: 'ok' });
