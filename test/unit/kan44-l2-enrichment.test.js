@@ -173,3 +173,71 @@ global.fetch = async () => {
     } finally { repo.cleanup(); fs.rmSync(tmp, { recursive: true, force: true }); }
   });
 });
+
+/**
+ * KAN-44 senior ruling 11125 (#72 corrections): "enriched" only when the reply is USABLE. The reply is validated whole
+ * before any of it is used, and the rule is all-or-nothing: one invalid part discards the whole enrichment (no brief, no
+ * re-ranking, no LLM reasons), the deterministic context is kept unchanged, and the status is `unparsable` with a reason.
+ * Usable = a JSON object with a non-empty string agent_brief and a ranked_files array (empty allowed) whose every entry is
+ * an object with a path from the deterministic relevant_files (no duplicates), priority primary|secondary|reference, and
+ * a non-empty string reason.
+ */
+describe('11125: enriched only when the reply is usable (all-or-nothing)', () => {
+  const ENTRY = { path: 'src/duration.js', priority: 'primary', reason: 'parseDuration lives here' };
+  const reply = (obj) => () => ({ status: 200, content: JSON.stringify(obj) });
+  const deterministic = async () => (await build(() => ({ status: 200, content: '{}' }), { noLlm: true })).ctx.relevant_files.map((f) => [f.path, f.reason]);
+
+  test('a valid brief and ranking: enriched, and the LLM reason is applied', async () => {
+    const { ctx } = await build(reply({ agent_brief: 'Look at parseDuration', ranked_files: [ENTRY] }));
+    assert.equal(ctx.enrichment.status, 'enriched');
+    assert.equal(ctx.agent_brief, 'Look at parseDuration');
+    assert.equal(ctx.relevant_files.find((f) => f.path === 'src/duration.js').reason, 'parseDuration lives here');
+  });
+
+  const bad = [
+    ['an empty object', {}],
+    ['agent_brief missing', { ranked_files: [ENTRY] }],
+    ['agent_brief empty', { agent_brief: '', ranked_files: [ENTRY] }],
+    ['agent_brief whitespace only', { agent_brief: '   ', ranked_files: [] }],
+    ['agent_brief not a string', { agent_brief: 42, ranked_files: [] }],
+    ['ranked_files missing', { agent_brief: 'b' }],
+    ['ranked_files an object', { agent_brief: 'b', ranked_files: {} }],
+    ['ranked_files a string', { agent_brief: 'b', ranked_files: 'src/duration.js' }],
+    ['an entry that is null', { agent_brief: 'b', ranked_files: [null] }],
+    ['an entry that is a bare string', { agent_brief: 'b', ranked_files: ['src/duration.js'] }],
+    ['an entry whose path is not a string', { agent_brief: 'b', ranked_files: [{ ...ENTRY, path: 42 }] }],
+    ['an entry with an unknown (invented) path', { agent_brief: 'b', ranked_files: [{ ...ENTRY, path: 'src/nope.js' }] }],
+    ['a duplicate path', { agent_brief: 'b', ranked_files: [ENTRY, { ...ENTRY, priority: 'secondary' }] }],
+    ['an unknown priority', { agent_brief: 'b', ranked_files: [{ ...ENTRY, priority: 'top' }] }],
+    ['a missing reason', { agent_brief: 'b', ranked_files: [{ path: ENTRY.path, priority: 'primary' }] }],
+    ['an empty reason', { agent_brief: 'b', ranked_files: [{ ...ENTRY, reason: '' }] }],
+    ['a reason that is not a string', { agent_brief: 'b', ranked_files: [{ ...ENTRY, reason: { x: 1 } }] }],
+    ['partial: one valid entry and one invented path (the whole enrichment is discarded)', { agent_brief: 'b', ranked_files: [ENTRY, { ...ENTRY, path: 'src/nope.js' }] }],
+  ];
+  for (const [name, obj] of bad) {
+    test(`${name}: unparsable with a reason, no brief, deterministic context unchanged, never throws`, async () => {
+      const base = await deterministic();
+      const { ctx } = await build(reply(obj));
+      assert.equal(ctx.enrichment.status, 'unparsable', name);
+      assert.ok(typeof ctx.enrichment.reason === 'string' && ctx.enrichment.reason.length > 0, 'reason');
+      assert.equal(ctx.agent_brief, null);
+      assert.deepEqual(ctx.relevant_files.map((f) => [f.path, f.reason]), base);
+    });
+  }
+});
+
+describe('11125: the L2 timeout override is ignored outside 1–2147483647 ms (and when not a safe integer)', () => {
+  const ok = () => ({ status: 200, content: JSON.stringify({ agent_brief: 'b', ranked_files: [] }) });
+  for (const v of ['1', '2147483647']) {
+    test(`${v} is honoured`, async () => {
+      const { ctx } = await build(ok, { env: { QB_CONTEXT_CALL_TIMEOUT_MS: v, QB_MODEL_CALL_TIMEOUT_MS: '200' } });
+      assert.equal(ctx.enrichment.deadline_ms, Number(v));
+    });
+  }
+  for (const v of ['0', '-5', 'abc', '1.5', '2147483648', '1e21', '9007199254740993', '99999999999999999999', '']) {
+    test(`${JSON.stringify(v)} is ignored: the global per-call deadline applies`, async () => {
+      const { ctx } = await build(ok, { env: { QB_CONTEXT_CALL_TIMEOUT_MS: v, QB_MODEL_CALL_TIMEOUT_MS: '200' } });
+      assert.equal(ctx.enrichment.deadline_ms, 200);
+    });
+  }
+});
