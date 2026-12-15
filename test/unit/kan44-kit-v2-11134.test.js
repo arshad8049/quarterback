@@ -42,14 +42,15 @@ function fakeDocker(dir) {
   const file = path.join(bin, 'docker');
   fs.writeFileSync(file, `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_LOG"
+D_VOLS='${VOLS}'; D_MOUNTS='${MOUNTS2}'; D_IDS='${CID} ${IMG}'; D_REFS='${PI}\\n'
 if [ "$1" = inspect ]; then
   case "$3" in
-    *Mounts*) printf '%b' "\${FAKE_MOUNTS-${MOUNTS2}}"; exit 0 ;;
-    *Image*) printf '%s\\n' "\${FAKE_IDS-${CID} ${IMG}}"; exit 0 ;;
+    *Mounts*) printf '%b' "\${FAKE_MOUNTS-$D_MOUNTS}"; exit 0 ;;
+    *Image*) printf '%s\\n' "\${FAKE_IDS-$D_IDS}"; exit 0 ;;
   esac
 fi
-if [ "$1" = image ] && [ "$2" = inspect ]; then printf '%s\\n' "\${FAKE_VOLS-${VOLS}}"; exit 0; fi
-if [ "$1" = ps ]; then printf '%b' "\${FAKE_REFS-${PI}\\n}"; exit 0; fi
+if [ "$1" = image ] && [ "$2" = inspect ]; then printf '%s\\n' "\${FAKE_VOLS-$D_VOLS}"; exit 0; fi
+if [ "$1" = ps ]; then printf '%b' "\${FAKE_REFS-$D_REFS}"; exit 0; fi
 if [ "$1" = volume ] && [ "$2" = inspect ]; then
   [ "\${FAKE_VSTATE:-gone}" = remain ] && { echo "$5"; exit 0; }
   echo "Error response from daemon: get $5: no such volume" >&2; exit 1
@@ -127,8 +128,8 @@ describe('11134 #70.1: capture validation in proxy_mounts (each makes the captur
     ['a bad rw value', { FAKE_MOUNTS: `volume\\t${V1}\\t/var/log/squid\\tmaybe\\nvolume\\t${V2}\\t/var/spool/squid\\ttrue\\n` }, /malformed mount row/],
     ['a duplicate destination', { FAKE_MOUNTS: `${MOUNTS2}volume\\t${V1}\\t/var/log/squid\\ttrue\\n` }, /duplicate mount destination/],
     ['an invalid reference', { FAKE_REFS: 'bad name!\\n' }, /invalid reference/],
-    ['references that do not include the proxy itself', { FAKE_REFS: `${PD}\\n` }, /does not list the proxy/],
-    ['empty references for a mounted volume', { FAKE_REFS: '' }, /does not list the proxy/],
+    ['references that do not include the proxy itself', { FAKE_REFS: `${PD}\\n` }, /do not list the proxy itself/],
+    ['empty references for a mounted volume', { FAKE_REFS: '' }, /do not list the proxy itself/],
     ['malformed Config.Volumes', { FAKE_VOLS: '{"/var/log/squid":' }, /unreadable Config.Volumes/],
     ['a malformed container id', { FAKE_IDS: `c0ffee${PI} ${IMG}` }, /unreadable answer/],
     ['a malformed image id', { FAKE_IDS: `${CID} sha256:1111` }, /unreadable answer/],

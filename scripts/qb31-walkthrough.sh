@@ -36,7 +36,11 @@
 # Each real run's proxy logs are captured into logs/proxy/<step>/ and checked against that run's own sandbox run ids:
 # fail closed unless the capture is complete and every allowed tunnel is exactly api.anthropic.com:443 (T-POLICY).
 # While each proxy exists its image Config.Volumes, mounts and volume references are captured; after the run's cleanup
-# each captured volume is checked again (ruling 11132 D1; logs/<tag>-volumes.log); a missing capture fails the step.
+# each captured volume is checked again (ruling 11132 D1; logs/<tag>-volumes.log). Missing, malformed, duplicate or
+# contradictory volume evidence fails the step (11134 #70.1). Cleanup is judged separately (11134 #70.2):
+#   a new run-owned anonymous volume still present after cleanup fails the step, even with complete evidence, and
+#   stops every later launch; baseline volumes are reported, not failed; unknown ownership or a missing step 6
+#   baseline never gives a clean verdict.
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
 # Stop-on-failure (ruling 11072 #3): once a step records FAIL, no later step runs except the read-only step 12 listing,
@@ -57,7 +61,7 @@ while [ $# -gt 0 ]; do
     --agent-model) AGENT_MODEL="${2:-}"; HAVE_MODEL=1; shift; [ $# -gt 0 ] && shift ;;
     --no-llm-context) NO_LLM_CONTEXT=1; shift ;;
     --kit-sha256) KIT_SHA256="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
-    -h|--help) sed -n '2,45p' "$0" | sed '$d'; exit 0 ;;
+    -h|--help) sed -n '2,/^$/p' "$0" | sed '$d'; exit 0 ;;   # the whole header comment
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
   esac
 done
@@ -463,37 +467,63 @@ follow() {
   wait "$child"
   echo $? > "$2/$1.exit"
 }
-# proxy_mounts <container> <dir> (ruling 11132 D1): read-only, while the proxy exists. Records, tied to the sandbox run
-# id (the name before "-proxy-") and the container id: the image's Config.Volumes, each mount's type, name, destination
-# and rw (never Source, Env, labels or a raw inspect), and each volume's references (containers using it) before
-# teardown. <dir>/mounts.tsv gets one row per mount:
+# proxy_mounts <container> <dir> (rulings 11132 D1, 11134 #70.1): read-only, while the proxy exists. Records, tied to
+# the sandbox run id (the name before "-proxy-") and the container id: the image's Config.Volumes, each mount's type,
+# name, destination and rw (never Source, Env, labels or a raw inspect), and each volume's references (containers
+# using it) before teardown. <dir>/mounts.tsv gets one row per mount:
 #   run id, container, container id, image id, Config.Volumes, type, name, destination, rw, references (comma list)
-# <dir>/mounts-status.tsv gets "<container>\tok" or "<container>\tfailed: <what>" (a container gone before capture or
-# any inspect error): a failed capture makes the volume evidence incomplete (volume_check). Nothing is removed.
+# <dir>/mounts-status.tsv gets "<container>\tok\t<declared destinations, comma list, or ->" only when the capture is
+# valid: full hex container and image ids, readable Config.Volumes, well-formed mount rows with no duplicate
+# destination, valid volume names, valid references that include the proxy itself, and a mount row for every
+# destination the image declares. Anything else (a container gone before capture, an inspect error, an empty or
+# partial answer) is "<container>\tfailed: <what>", which makes the volume evidence incomplete. Nothing is removed.
 proxy_mounts() {
-  local p="$1" d="$2" ids cid img vols mounts out refs type name dst rw rows=""
+  local p="$1" d="$2" ids cid img vols decl="" mounts out refs r line rest type name dst rw rows="" seen="" x
+  local vre='^[A-Za-z0-9][A-Za-z0-9_.-]+$' cre='^[A-Za-z0-9][A-Za-z0-9_.-]*$' jre='^\{("/[^",]*":\{\})(,"/[^",]*":\{\})*\}$'
+  local -a R
   fail_() { printf '%s\tfailed: %s\n' "$p" "$(printf '%s' "$1" | head -1 | cut -c1-160)" >> "$d/mounts-status.tsv"; return 1; }
   ids=$(docker inspect -f '{{.Id}} {{.Image}}' "$p" 2>&1) || { fail_ "container inspect: ${ids:-no message}"; return 1; }
   cid=${ids%% *}; img=${ids#* }
-  { [ -n "$cid" ] && [ -n "$img" ] && [ "$cid" != "$ids" ]; } || { fail_ "container inspect: unreadable answer: ${ids:-empty}"; return 1; }
+  [[ $cid =~ ^[0-9a-f]{64}$ && $img =~ ^sha256:[0-9a-f]{64}$ ]] || { fail_ "container inspect: unreadable answer: ${ids:-empty}"; return 1; }
   vols=$(docker image inspect -f '{{json .Config.Volumes}}' "$img" 2>&1) || { fail_ "image inspect $img: ${vols:-no message}"; return 1; }
+  case "$vols" in
+    null|'{}') decl="" ;;
+    *) [[ $vols =~ $jre ]] || { fail_ "image inspect $img: unreadable Config.Volumes: ${vols:-empty}"; return 1; }
+       decl=$(printf '%s' "$vols" | grep -o '"/[^",]*":' | sed 's/^"//; s/":$//') ;;
+  esac
   mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}{{"\t"}}{{.Name}}{{"\t"}}{{.Destination}}{{"\t"}}{{.RW}}{{"\n"}}{{end}}' "$p" 2>&1) \
     || { fail_ "mounts inspect: ${mounts:-no message}"; return 1; }
-  while IFS=$'\t' read -r type name dst rw; do
-    [ -n "$type" ] || continue
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    # split on single tabs (read would merge an empty Name into the next field)
+    [ "$(printf '%s' "$line" | tr -cd '\t' | wc -c | tr -d ' ')" = 3 ] || { fail_ "malformed mount row: $line"; return 1; }
+    type=${line%%$'\t'*}; rest=${line#*$'\t'}; name=${rest%%$'\t'*}; rest=${rest#*$'\t'}; dst=${rest%%$'\t'*}; rw=${rest#*$'\t'}
+    [[ $type =~ ^[a-z]+$ && $dst == /* && ( $rw == true || $rw == false ) ]] || { fail_ "malformed mount row: $line"; return 1; }
+    printf '%s' "$seen" | grep -qxF -- "$dst" && { fail_ "duplicate mount destination $dst"; return 1; }
+    seen+="$dst"$'\n'
     refs=""
-    if [ "$type" = volume ] && [ -n "$name" ]; then
+    if [ "$type" = volume ]; then
+      [[ $name =~ $vre ]] || { fail_ "invalid volume name at $dst: ${name:-empty}"; return 1; }
       out=$(docker ps -a --filter "volume=$name" --format '{{.Names}}' 2>&1) || { fail_ "references of $name: ${out:-no message}"; return 1; }
       refs=$(printf '%s\n' "$out" | grep -v '^$' | paste -sd, -)
+      IFS=, read -ra R <<< "$refs"
+      for r in "${R[@]}"; do [[ $r =~ $cre ]] || { fail_ "invalid reference of $name: $r"; return 1; }; done
+      case ",$refs," in *",$p,"*) ;; *) fail_ "references of $name do not list the proxy itself (${refs:-none})"; return 1 ;; esac
     fi
     rows+=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "${p%-proxy-*}" "$p" "$cid" "$img" "$vols" "$type" "$name" "$dst" "$rw" "$refs")$'\n'
   done <<< "$mounts"
+  while IFS= read -r x; do
+    [ -n "$x" ] || continue
+    printf '%s' "$seen" | grep -qxF -- "$x" || { fail_ "declared volume $x has no mount"; return 1; }
+  done <<< "$decl"
   printf '%s' "$rows" >> "$d/mounts.tsv"
-  printf '%s\tok\n' "$p" >> "$d/mounts-status.tsv"
+  x=$(printf '%s\n' "$decl" | grep -v '^$' | paste -sd, -)
+  printf '%s\tok\t%s\n' "$p" "${x:--}" >> "$d/mounts-status.tsv"
 }
-# proxy_volumes_after <dir> (ruling 11132 D1): after the run's cleanup, read-only: each volume captured in
+# proxy_volumes_after <dir> (ruling 11132 D1): after the run's cleanup, read-only: each validly named volume captured in
 # <dir>/mounts.tsv is "gone" (No such volume), "remains (references: …); new since step 6 | in the step 6 baseline"
-# (compared with logs/volumes-before.txt), or "unknown (…)" on any other answer. Writes <dir>/volumes-after.tsv.
+# (compared with logs/volumes-before.txt), or "unknown (…)" on any other answer. Writes <dir>/volumes-after.tsv. A
+# volume it cannot name is left without an after-state, which volume_check reports as incomplete.
 proxy_volumes_after() {
   local d="$1" name out refs st base="$LOGS/volumes-before.txt"
   : > "$d/volumes-after.tsv"
@@ -504,37 +534,111 @@ proxy_volumes_after() {
       if refs=$(docker ps -a --filter "volume=$name" --format '{{.Names}}' 2>&1); then
         st="remains (references: $(printf '%s\n' "$refs" | grep -v '^$' | paste -sd, - | sed 's/^$/none/'))"
         if [ ! -f "$base" ]; then st="$st; no step 6 baseline"
-        elif grep -qxF "$name" "$base"; then st="$st; in the step 6 baseline"
+        elif grep -qxF -- "$name" "$base"; then st="$st; in the step 6 baseline"
         else st="$st; new since step 6"; fi
       else st="unknown (reference listing failed: $(printf '%s' "${refs:-no message}" | head -1 | cut -c1-120))"; fi
     elif printf '%s' "$out" | grep -qiE 'no such volume'; then st=gone
     else st="unknown (volume inspect failed: $(printf '%s' "${out:-no message}" | head -1 | cut -c1-120))"; fi
     printf '%s\t%s\n' "$name" "$st" >> "$d/volumes-after.tsv"
-  done < <(awk -F'\t' '$6 == "volume" && $7 != "" { print $7 }' "$d/mounts.tsv" | LC_ALL=C sort -u)
+  done < <(awk -F'\t' '$6 == "volume" && $7 ~ /^[A-Za-z0-9][A-Za-z0-9_.-]+$/ { print $7 }' "$d/mounts.tsv" | LC_ALL=C sort -u)
 }
-# volume_check <tag> (ruling 11132 D1): the volume evidence of one run, written to logs/<tag>-volumes.log. Incomplete
-# (return 1) when no proxy was followed, a followed proxy has no capture or a failed one, or an after-cleanup check is
-# unknown. Remaining volumes are reported, not hidden; they do not by themselves make the evidence incomplete.
+# volume_check <tag> (rulings 11132 D1, 11134 #70): the volume evidence of one run, written to logs/<tag>-volumes.log,
+# judged twice and separately:
+#   completeness: a valid step 6 baseline (resources-before.status ok); at least one followed proxy; exactly one "ok"
+#     capture per followed proxy; well-formed mounts rows (run id = container prefix, 64-hex container id, sha256
+#     image id, valid volume names, valid references including the proxy) for followed proxies only, with a row for
+#     every declared destination and none twice; each distinct captured volume reconciled to exactly one valid
+#     after-state that agrees with the baseline, and no after-state for an uncaptured volume. A remaining volume that
+#     is new since step 6 but not confirmably this run's (not anonymous, or referenced by another run's container)
+#     is ownership unknown. Any of these: "RESULT incomplete: …", rc 1.
+#   cleanup: with complete evidence, a new run-owned anonymous volume (not in the baseline, captured from and
+#     referenced only by this run's containers) still present after cleanup is "RESULT complete; cleanup FAILED: …",
+#     rc 2. Baseline volumes that remain are reported, never failed. Otherwise "RESULT complete; cleanup clean", rc 0.
+# Either nonzero fails the live step, so stop-on-failure blocks every later launch. Read-only: nothing is removed.
 volume_check() {
-  local d="$LOGS/proxy/$1" p pid st problems="" n gone remain
+  local d="$LOGS/proxy/$1" base="$LOGS/volumes-before.txt" baseok=0 out problems leftovers nleft summary f
+  local -a files=()
+  [ "$(cat "$LOGS/resources-before.status" 2>/dev/null)" = ok ] && [ -f "$base" ] && baseok=1
+  for f in "fol:$d/followers.tsv" "st:$d/mounts-status.tsv" "m:$d/mounts.tsv" "b:$base" "a:$d/volumes-after.tsv"; do
+    files+=("f=${f%%:*}"); if [ -f "${f#*:}" ]; then files+=("${f#*:}"); else files+=(/dev/null); fi
+  done
+  out=$(awk -F'\t' -v baseok="$baseok" '
+    function vname(s) { return s ~ /^[A-Za-z0-9][A-Za-z0-9_.-]+$/ }
+    function cname(s) { return s ~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ }
+    function hex(s, n) { return length(s) == n && s ~ /^[0-9a-f]+$/ }
+    function prob(s) { print "P\t" s }
+    f == "fol" { if ($1 != "") { fol[$1] = 1; nfol++ }; next }
+    f == "st" { if ($1 == "") next; nst[$1]++; st[$1] = $2
+      if ($2 == "ok") { if (NF != 3 || $3 == "") stbad[$1] = 1; else decl[$1] = $3 }
+      next }
+    f == "m" {
+      if ($0 == "") next
+      rid = $2; sub(/-proxy-.*/, "", rid)
+      ok = (NF == 10 && $2 ~ /-proxy-/ && $1 == rid && cname($2) && hex($3, 64) && substr($4, 1, 7) == "sha256:" && hex(substr($4, 8), 64) \
+            && $6 ~ /^[a-z]+$/ && substr($8, 1, 1) == "/" && ($9 == "true" || $9 == "false"))
+      nr = 0
+      if (ok && $6 == "volume") {
+        ok = vname($7); nr = split($10, R, ","); self = 0
+        for (i = 1; i <= nr; i++) { if (!cname(R[i])) ok = 0; if (R[i] == $2) self = 1 }
+        if (!self) ok = 0
+      }
+      if (!ok) { prob("malformed mounts row " FNR " (" $2 ")"); next }
+      mp[$2] = 1
+      if (($2, $8) in dest) prob($2 ": duplicate mount destination " $8)
+      dest[$2, $8] = 1
+      if ($6 == "volume") { vol[$7] = 1; for (i = 1; i <= nr; i++) if (index(R[i], $1 "-") != 1) foreign[$7] = 1 }
+      next }
+    f == "b" { if ($0 != "") inb[$0] = 1; next }
+    f == "a" {
+      if ($0 == "") next
+      if (NF != 2 || !vname($1)) { prob("malformed after-state row " FNR); next }
+      na[$1]++; as[$1] = $2
+      if (!($1 in vol)) prob($1 ": after-state for an uncaptured volume")
+      next }
+    END {
+      if (!baseok) prob("no valid step 6 baseline")
+      if (nfol == 0) prob("no proxy followed")
+      for (p in fol) {
+        if (!(p in nst)) { prob(p ": no mounts capture"); continue }
+        if (nst[p] > 1) { prob(p ": " nst[p] " capture status rows"); continue }
+        if (st[p] != "ok") { prob(p ": " st[p]); continue }
+        if (p in stbad) { prob(p ": malformed capture status"); continue }
+        if (decl[p] != "-") { n = split(decl[p], D, ","); for (i = 1; i <= n; i++) if (!((p, D[i]) in dest)) prob(p ": declared " D[i] ": no mount row") }
+      }
+      for (p in mp) if (!(p in fol) || nst[p] != 1 || st[p] != "ok") prob(p ": mounts row without an ok capture")
+      nv = gone = remain = base = left = 0
+      for (v in vol) {
+        nv++
+        if (!(v in na)) { prob(v ": no after-state"); continue }
+        if (na[v] > 1) { prob(v ": " na[v] " after-states"); continue }
+        s = as[v]
+        if (s == "gone") { gone++; continue }
+        if (s ~ /^unknown/) { prob(v ": " s); continue }
+        if (s !~ /^remains \(references: [^)]*\); (new since step 6|in the step 6 baseline|no step 6 baseline)$/) { prob(v ": malformed after-state"); continue }
+        remain++
+        if (!baseok) continue
+        if ((v in inb) != (s ~ /in the step 6 baseline$/)) { prob(v ": after-state contradicts the step 6 baseline"); continue }
+        if (v in inb) { base++; continue }
+        if (hex(v, 64) && !(v in foreign)) { left++; print "L\t" v; continue }
+        prob(v ": ownership unknown (new since step 6; " (hex(v, 64) ? "referenced by another run" : "not an anonymous volume") ")")
+      }
+      printf "S\t%d captured volume(s): %d gone, %d remain (%d in the step 6 baseline, %d new run-owned)\n", nv, gone, remain, base, left
+    }' "${files[@]}" 2>&1)
+  problems=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "P" { printf " %s;", $2 }')
+  leftovers=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "L" { print $2 }' | LC_ALL=C sort | paste -sd' ' -)
+  nleft=$(printf '%s\n' "$out" | grep -c '^L	')
+  summary=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "S" { print $2 }')
+  [ -n "$summary" ] || problems="$problems volume check failed: $(printf '%s' "${out:-no output}" | head -1 | cut -c1-120);"
   {
-    [ -s "$d/followers.tsv" ] || problems="$problems no proxy followed;"
-    while IFS=$'\t' read -r p pid; do
-      [ -n "$p" ] || continue
-      st=$(awk -F'\t' -v p="$p" '$1 == p { s = $2 } END { print s }' "$d/mounts-status.tsv" 2>/dev/null)
-      if [ -z "$st" ]; then problems="$problems $p: no mounts capture;"
-      elif [ "$st" != ok ]; then problems="$problems $p: $st;"; fi
-    done < <(cat "$d/followers.tsv" 2>/dev/null)
-    while IFS=$'\t' read -r p st; do
-      case "$st" in unknown*) problems="$problems volume $p: $st;" ;; esac
-    done < <(cat "$d/volumes-after.tsv" 2>/dev/null)
-    n=$(grep -c . "$d/volumes-after.tsv" 2>/dev/null); gone=$(grep -c $'\tgone$' "$d/volumes-after.tsv" 2>/dev/null)
-    remain=$(grep -c $'\tremains' "$d/volumes-after.tsv" 2>/dev/null)
-    echo "$1: ${n:-0} captured volume(s): ${gone:-0} gone, ${remain:-0} remain"
+    echo "$1: ${summary:-unreadable}"
     cat "$d/volumes-after.tsv" 2>/dev/null
-    [ -z "$problems" ] && echo "RESULT complete" || echo "RESULT incomplete:$problems"
+    if [ -n "$problems" ]; then echo "RESULT incomplete:$problems${leftovers:+ also new run-owned volume(s) remain: $leftovers}"
+    elif [ -n "$leftovers" ]; then echo "RESULT complete; cleanup FAILED: $nleft new run-owned volume(s) remain after cleanup: $leftovers"
+    else echo "RESULT complete; cleanup clean"; fi
   } > "$LOGS/$1-volumes.log"
-  [ -z "$problems" ]
+  [ -n "$problems" ] && return 1
+  [ -n "$leftovers" ] && return 2
+  return 0
 }
 # proxy_watch_start <tag>: while a real run is live, follow every QB proxy container's log (they are removed when the
 # run ends) into logs/proxy/<tag>/<container>.log; each follower's pid is kept for proxy_watch_stop.
