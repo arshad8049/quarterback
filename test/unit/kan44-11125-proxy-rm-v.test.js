@@ -19,7 +19,14 @@ D="$(dirname "$0")"
 printf '%s\\n' "$*" >> "$D/argv.log"
 case "$1" in
   logs) echo "squid up" ;;
-  ps) case "$*" in *qb.role=proxy*) cat "$D/proxies" 2>/dev/null ;; *) cat "$D/containers" 2>/dev/null ;; esac ;;
+  ps) case "$*" in
+        *--format*) # KAN-44 11127: one listing of id + role
+          while read -r c; do [ -n "$c" ] || continue
+            if grep -qx "$c" "$D/proxies" 2>/dev/null; then echo "$c proxy"; else echo "$c"; fi
+          done < "$D/containers" ;;
+        *qb.role=proxy*) cat "$D/proxies" 2>/dev/null ;;
+        *) cat "$D/containers" 2>/dev/null ;;
+      esac ;;
   rm)
     if [ -f "$D/rm-fails" ]; then echo "rm failed" >&2; exit 1; fi
     shift
@@ -91,8 +98,9 @@ test('removeRun: QB proxies of this run get rm -f -v; agent/keeper keep rm -f wi
   reset({ containers: [AGENT, KEEPER, PI, PD], proxies: [PI, PD] });
   const left = await D.removeRun(RUN);
   const lines = argv();
-  const proxyList = lines.find((l) => l.startsWith('ps ') && l.includes('qb.role=proxy'));
-  assert.ok(proxyList, 'proxies are listed by label');
+  // KAN-44 11127: one listing of this run's containers with their qb.role (was a separate qb.role=proxy filter).
+  const proxyList = lines.find((l) => l.startsWith('ps ') && l.includes('--format') && l.includes('qb.role'));
+  assert.ok(proxyList, 'containers are classified by role in one listing');
   assert.match(proxyList, new RegExp(`label=qb\\.run=${RUN}\\b`), 'ownership: filtered by this run');
   const r = rms();
   assert.deepEqual(r, [`rm -f -v ${PI} ${PD}`, `rm -f ${AGENT} ${KEEPER}`]);
