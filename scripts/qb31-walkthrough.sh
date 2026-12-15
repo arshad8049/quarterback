@@ -6,17 +6,22 @@
 #   evidence.md   machine table, expected-vs-actual step table, run ids
 #   logs/         one redacted log per step
 #
-# Usage (on the fresh VM, as a normal user with sudo):
-#   curl -fsSL https://raw.githubusercontent.com/arshad8049/quarterback/<ref>/scripts/qb31-walkthrough.sh -o qb31.sh
-#   bash qb31.sh --ref <ref>                 # the commit SHA you were given
-#   bash qb31.sh --ref <ref> --from 4        # resume at step 4 (e.g. after re-login for docker)
-#   bash qb31.sh --ref <ref> --with-checkpoint   # also rerun the Phase 4 Docker checkpoint
-#   bash qb31.sh --ref <ref> --no-agent          # rehearsal: no sign-in, no paid agent task
+# Usage (on the fresh VM, as a normal user with sudo). You are given three values, each from the review, never from
+# the kit itself: KIT_COMMIT (the kit's own full commit SHA), KIT_SHA256 (the kit file's SHA-256) and CANDIDATE (the
+# full QB commit SHA to test). The kit is fetched by ITS OWN commit and verified BEFORE it runs (ruling 11132 D5):
+#   KIT_COMMIT=<full kit commit sha>; KIT_SHA256=<kit sha256>; CANDIDATE=<full candidate sha>
+#   curl -fsSL https://raw.githubusercontent.com/arshad8049/quarterback/$KIT_COMMIT/scripts/qb31-walkthrough.sh -o qb31.sh
+#   echo "$KIT_SHA256  qb31.sh" | sha256sum -c - || { echo "kit checksum mismatch: do not run it"; exit 1; }
+#   bash qb31.sh --ref $CANDIDATE --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model <id>
+#                                                # a live walkthrough: --ref is the candidate only; --no-llm-context,
+#                                                #   an explicit --agent-model and --kit-sha256 are all required
+#                                                #   (ruling 11132 D2/D5), on every resume too
+#   bash qb31.sh ... --from 4                    # resume at step 4 (e.g. after re-login for docker), same flags
+#   bash qb31.sh ... --with-checkpoint           # also rerun the Phase 4 Docker checkpoint
+#   bash qb31.sh --ref $CANDIDATE --no-agent     # rehearsal: no sign-in, no paid agent task, flags optional
 #                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun)
-#   bash qb31.sh --ref <ref> --agent-model <id>  # pass --agent-model <id> to every agent run
-#                                                #   (default: Claude Code's own default model)
-#   bash qb31.sh --ref <ref> --no-llm-context    # deterministic-only L2 context in every agent run; each run
-#                                                #   record must then show config.llmContext=false
+# --no-llm-context: deterministic-only L2 context in every agent run; each run record must show config.llmContext=false
+# and exactly one context.enrichment event with status skipped. --agent-model <id> is passed to every agent run.
 #
 # You act in three places: the sudo password (step 1), re-login after joining the docker group,
 # and `qb auth login` (step 4: open the URL, sign in, paste the code). That step is NOT recorded.
@@ -30,6 +35,8 @@
 # invalid-credential drill with a dummy key and passes only on agent_auth_failed. Every agent run is --max-retries 1.
 # Each real run's proxy logs are captured into logs/proxy/<step>/ and checked against that run's own sandbox run ids:
 # fail closed unless the capture is complete and every allowed tunnel is exactly api.anthropic.com:443 (T-POLICY).
+# While each proxy exists its image Config.Volumes, mounts and volume references are captured; after the run's cleanup
+# each captured volume is checked again (ruling 11132 D1; logs/<tag>-volumes.log); a missing capture fails the step.
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
 # Stop-on-failure (ruling 11072 #3): once a step records FAIL, no later step runs except the read-only step 12 listing,
@@ -38,25 +45,47 @@
 
 set -uo pipefail
 
-REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; AGENT_MODEL=""; HAVE_MODEL=0; NO_LLM_CONTEXT=0
+REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; AGENT_MODEL=""; HAVE_MODEL=0; NO_LLM_CONTEXT=0; KIT_SHA256=""
+KIT_FILE="${BASH_SOURCE[0]:-$0}"
+# An option that takes a value consumes it only when one is there (a value-less option at the end no longer loops).
 while [ $# -gt 0 ]; do
   case "$1" in
-    --ref) REF="${2:-}"; shift 2 ;;
-    --from) FROM="${2:-1}"; shift 2 ;;
+    --ref) REF="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+    --from) FROM="${2:-1}"; shift; [ $# -gt 0 ] && shift ;;
     --with-checkpoint) WITH_CHECKPOINT=1; shift ;;
     --no-agent) NO_AGENT=1; shift ;;
-    --agent-model) AGENT_MODEL="${2:-}"; HAVE_MODEL=1; shift 2 ;;
+    --agent-model) AGENT_MODEL="${2:-}"; HAVE_MODEL=1; shift; [ $# -gt 0 ] && shift ;;
     --no-llm-context) NO_LLM_CONTEXT=1; shift ;;
-    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+    --kit-sha256) KIT_SHA256="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+    -h|--help) sed -n '2,45p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)"; exit 2 ;;
   esac
 done
-[ -n "$REF" ] || { echo "--ref <commit> is required: the QB commit you were given"; exit 2; }
-MODEL_ARGS=""
-if [ $HAVE_MODEL -eq 1 ]; then
-  [[ "$AGENT_MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || { echo "--agent-model: not a valid model id"; exit 2; }
-  MODEL_ARGS="--agent-model $AGENT_MODEL"
-fi
+
+# kit_sha256: the SHA-256 of the kit file that is running.
+kit_sha256() {
+  { sha256sum "$KIT_FILE" 2>/dev/null || shasum -a 256 "$KIT_FILE" 2>/dev/null; } | cut -d' ' -f1
+}
+# preflight_args: refuse (print why, return 1) before ANY action. A live walkthrough (not --no-agent), resume included,
+# needs --no-llm-context and an explicit valid --agent-model (ruling 11132 D2) and --kit-sha256 equal to this kit
+# file's own SHA-256 (D5). --no-agent rehearsal needs neither. A given --agent-model is always validated.
+preflight_args() {
+  if [ "$HAVE_MODEL" -eq 1 ] && ! [[ "$AGENT_MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]]; then
+    echo "--agent-model: not a valid model id (${AGENT_MODEL:-blank})"; return 1
+  fi
+  [ "$NO_AGENT" -eq 1 ] && return 0
+  [ "$NO_LLM_CONTEXT" -eq 1 ] || { echo "--no-llm-context is required for a live walkthrough, on every resume too (ruling 11132 D2)"; return 1; }
+  [ "$HAVE_MODEL" -eq 1 ] && [ -n "$AGENT_MODEL" ] || { echo "--agent-model <id> is required for a live walkthrough, on every resume too (ruling 11132 D2)"; return 1; }
+  [ -n "$KIT_SHA256" ] || { echo "--kit-sha256 <sha256> is required for a live walkthrough: the kit's SHA-256 from the review (ruling 11132 D5)"; return 1; }
+  [[ "$KIT_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "--kit-sha256: not a SHA-256 (64 lowercase hex characters)"; return 1; }
+  local own; own=$(kit_sha256)
+  [ "$own" = "$KIT_SHA256" ] || { echo "kit checksum mismatch: this kit file is ${own:-unreadable}, the review gave $KIT_SHA256; do not run it"; return 1; }
+  return 0
+}
+
+[ -n "$REF" ] || { echo "--ref <commit> is required: the candidate QB commit you were given"; exit 2; }
+preflight_args || exit 2
+MODEL_ARGS=""; [ $HAVE_MODEL -eq 1 ] && MODEL_ARGS="--agent-model $AGENT_MODEL"
 CONTEXT_ARGS=""; [ $NO_LLM_CONTEXT -eq 1 ] && CONTEXT_ARGS="--no-llm-context"
 
 REPO_URL="https://github.com/arshad8049/quarterback.git"
@@ -434,6 +463,79 @@ follow() {
   wait "$child"
   echo $? > "$2/$1.exit"
 }
+# proxy_mounts <container> <dir> (ruling 11132 D1): read-only, while the proxy exists. Records, tied to the sandbox run
+# id (the name before "-proxy-") and the container id: the image's Config.Volumes, each mount's type, name, destination
+# and rw (never Source, Env, labels or a raw inspect), and each volume's references (containers using it) before
+# teardown. <dir>/mounts.tsv gets one row per mount:
+#   run id, container, container id, image id, Config.Volumes, type, name, destination, rw, references (comma list)
+# <dir>/mounts-status.tsv gets "<container>\tok" or "<container>\tfailed: <what>" (a container gone before capture or
+# any inspect error): a failed capture makes the volume evidence incomplete (volume_check). Nothing is removed.
+proxy_mounts() {
+  local p="$1" d="$2" ids cid img vols mounts out refs type name dst rw rows=""
+  fail_() { printf '%s\tfailed: %s\n' "$p" "$(printf '%s' "$1" | head -1 | cut -c1-160)" >> "$d/mounts-status.tsv"; return 1; }
+  ids=$(docker inspect -f '{{.Id}} {{.Image}}' "$p" 2>&1) || { fail_ "container inspect: ${ids:-no message}"; return 1; }
+  cid=${ids%% *}; img=${ids#* }
+  { [ -n "$cid" ] && [ -n "$img" ] && [ "$cid" != "$ids" ]; } || { fail_ "container inspect: unreadable answer: ${ids:-empty}"; return 1; }
+  vols=$(docker image inspect -f '{{json .Config.Volumes}}' "$img" 2>&1) || { fail_ "image inspect $img: ${vols:-no message}"; return 1; }
+  mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}{{"\t"}}{{.Name}}{{"\t"}}{{.Destination}}{{"\t"}}{{.RW}}{{"\n"}}{{end}}' "$p" 2>&1) \
+    || { fail_ "mounts inspect: ${mounts:-no message}"; return 1; }
+  while IFS=$'\t' read -r type name dst rw; do
+    [ -n "$type" ] || continue
+    refs=""
+    if [ "$type" = volume ] && [ -n "$name" ]; then
+      out=$(docker ps -a --filter "volume=$name" --format '{{.Names}}' 2>&1) || { fail_ "references of $name: ${out:-no message}"; return 1; }
+      refs=$(printf '%s\n' "$out" | grep -v '^$' | paste -sd, -)
+    fi
+    rows+=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "${p%-proxy-*}" "$p" "$cid" "$img" "$vols" "$type" "$name" "$dst" "$rw" "$refs")$'\n'
+  done <<< "$mounts"
+  printf '%s' "$rows" >> "$d/mounts.tsv"
+  printf '%s\tok\n' "$p" >> "$d/mounts-status.tsv"
+}
+# proxy_volumes_after <dir> (ruling 11132 D1): after the run's cleanup, read-only: each volume captured in
+# <dir>/mounts.tsv is "gone" (No such volume), "remains (references: …); new since step 6 | in the step 6 baseline"
+# (compared with logs/volumes-before.txt), or "unknown (…)" on any other answer. Writes <dir>/volumes-after.tsv.
+proxy_volumes_after() {
+  local d="$1" name out refs st base="$LOGS/volumes-before.txt"
+  : > "$d/volumes-after.tsv"
+  [ -s "$d/mounts.tsv" ] || return 0
+  while read -r name; do
+    [ -n "$name" ] || continue
+    if out=$(docker volume inspect -f '{{.Name}}' "$name" 2>&1); then
+      if refs=$(docker ps -a --filter "volume=$name" --format '{{.Names}}' 2>&1); then
+        st="remains (references: $(printf '%s\n' "$refs" | grep -v '^$' | paste -sd, - | sed 's/^$/none/'))"
+        if [ ! -f "$base" ]; then st="$st; no step 6 baseline"
+        elif grep -qxF "$name" "$base"; then st="$st; in the step 6 baseline"
+        else st="$st; new since step 6"; fi
+      else st="unknown (reference listing failed: $(printf '%s' "${refs:-no message}" | head -1 | cut -c1-120))"; fi
+    elif printf '%s' "$out" | grep -qiE 'no such volume'; then st=gone
+    else st="unknown (volume inspect failed: $(printf '%s' "${out:-no message}" | head -1 | cut -c1-120))"; fi
+    printf '%s\t%s\n' "$name" "$st" >> "$d/volumes-after.tsv"
+  done < <(awk -F'\t' '$6 == "volume" && $7 != "" { print $7 }' "$d/mounts.tsv" | LC_ALL=C sort -u)
+}
+# volume_check <tag> (ruling 11132 D1): the volume evidence of one run, written to logs/<tag>-volumes.log. Incomplete
+# (return 1) when no proxy was followed, a followed proxy has no capture or a failed one, or an after-cleanup check is
+# unknown. Remaining volumes are reported, not hidden; they do not by themselves make the evidence incomplete.
+volume_check() {
+  local d="$LOGS/proxy/$1" p pid st problems="" n gone remain
+  {
+    [ -s "$d/followers.tsv" ] || problems="$problems no proxy followed;"
+    while IFS=$'\t' read -r p pid; do
+      [ -n "$p" ] || continue
+      st=$(awk -F'\t' -v p="$p" '$1 == p { s = $2 } END { print s }' "$d/mounts-status.tsv" 2>/dev/null)
+      if [ -z "$st" ]; then problems="$problems $p: no mounts capture;"
+      elif [ "$st" != ok ]; then problems="$problems $p: $st;"; fi
+    done < <(cat "$d/followers.tsv" 2>/dev/null)
+    while IFS=$'\t' read -r p st; do
+      case "$st" in unknown*) problems="$problems volume $p: $st;" ;; esac
+    done < <(cat "$d/volumes-after.tsv" 2>/dev/null)
+    n=$(grep -c . "$d/volumes-after.tsv" 2>/dev/null); gone=$(grep -c $'\tgone$' "$d/volumes-after.tsv" 2>/dev/null)
+    remain=$(grep -c $'\tremains' "$d/volumes-after.tsv" 2>/dev/null)
+    echo "$1: ${n:-0} captured volume(s): ${gone:-0} gone, ${remain:-0} remain"
+    cat "$d/volumes-after.tsv" 2>/dev/null
+    [ -z "$problems" ] && echo "RESULT complete" || echo "RESULT incomplete:$problems"
+  } > "$LOGS/$1-volumes.log"
+  [ -z "$problems" ]
+}
 # proxy_watch_start <tag>: while a real run is live, follow every QB proxy container's log (they are removed when the
 # run ends) into logs/proxy/<tag>/<container>.log; each follower's pid is kept for proxy_watch_stop.
 proxy_watch_start() {
@@ -443,6 +545,7 @@ proxy_watch_start() {
         if [ ! -e "$LOGS/proxy/$1/$p.log" ]; then
           follow "$p" "$LOGS/proxy/$1" &
           printf '%s\t%s\n' "$p" "$!" >> "$LOGS/proxy/$1/followers.tsv"
+          proxy_mounts "$p" "$LOGS/proxy/$1"   # ruling 11132 D1: while the proxy exists
         fi
       done
       sleep 1
@@ -501,6 +604,7 @@ demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "n
   proxy_watch_start "$2"
   rec "$1" "cd '$WORK' && node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
   proxy_watch_stop
+  proxy_volumes_after "$PROXY_DIR"   # ruling 11132 D1: the run's cleanup is done
   local after; after=$(newest_run)
   if [ -n "$after" ] && [ "$after" != "$before" ]; then echo "$after"; else echo none; fi
 }
@@ -514,7 +618,10 @@ s7() {
   id=$(demo_run 07-demo-run 07); live_done "demo" "$id"
   outcome=$(outcome_of "$id")
   local hosts=skipped hok=0
-  if [ $MODE_K -eq 1 ]; then proxy_check 07 "$id"; hok=$?; hosts=$(tr '\n' ' ' < "$LOGS/07-proxy-hosts.log"); fi
+  if [ $MODE_K -eq 1 ]; then
+    proxy_check 07 "$id"; hok=$?; hosts=$(tr '\n' ' ' < "$LOGS/07-proxy-hosts.log")
+    volume_check 07 || hok=1; hosts="$hosts; volumes: $(head -1 "$LOGS/07-volumes.log") ($(tail -1 "$LOGS/07-volumes.log"))"
+  fi
   context_ok "$id" || hok=1
   step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "run $id; outcome ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")" "$([ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
 }
@@ -556,7 +663,10 @@ s9() {
   outcome=$(outcome_of "$id")
   local ok=FAIL; { [ "$outcome" = VERIFIED ] || [ "$outcome" = FAILED ]; } && ok=PASS   # the rerun must complete, not be BLOCKED
   local hosts=skipped
-  if [ $MODE_K -eq 1 ]; then proxy_check 09c "$id" || ok=FAIL; hosts=$(tr '\n' ' ' < "$LOGS/09c-proxy-hosts.log"); fi
+  if [ $MODE_K -eq 1 ]; then
+    proxy_check 09c "$id" || ok=FAIL; hosts=$(tr '\n' ' ' < "$LOGS/09c-proxy-hosts.log")
+    volume_check 09c || ok=FAIL; hosts="$hosts; volumes: $(head -1 "$LOGS/09c-volumes.log") ($(tail -1 "$LOGS/09c-volumes.log"))"
+  fi
   context_ok "$id" || ok=FAIL
   step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")" $ok $((SECONDS-t))
 }
@@ -571,15 +681,17 @@ s9b() {
   proxy_watch_start 09d
   rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json"
   proxy_watch_stop
+  proxy_volumes_after "$PROXY_DIR"   # ruling 11132 D1
   after=$(newest_run); id=none; [ -n "$after" ] && [ "$after" != "$before" ] && id=$after
   live_done "invalid-key drill" "$id"
   outcome=$(run_field "$id" outcome); reason=$(run_field "$id" outcome_reason); attempts=$(run_field "$id" attempts.length)
   rec 09e-invalid-key-patch "cd '$WORK' && node '$QBDIR/qb.js' patch '$id' --out drill.patch"; local prc=$?
   rm -f "$WORK/drill.patch"
   proxy_check 09d "$id"; local pxc=$?
+  volume_check 09d || pxc=1   # ruling 11132 D1: incomplete volume evidence fails the drill
   local ok; ok=$(drill_verdict "$outcome" "$reason" "$attempts" "$prc" "$pxc")
   context_ok "$id" || ok=FAIL
-  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc$(context_note "$id"); $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
+  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc; volumes: $(head -1 "$LOGS/09d-volumes.log") ($(tail -1 "$LOGS/09d-volumes.log"))$(context_note "$id"); $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
 }
 
 # ── 10. Inspect (§5) ─────────────────────────────────────────────────────────

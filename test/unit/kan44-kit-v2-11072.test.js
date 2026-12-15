@@ -230,6 +230,7 @@ rec() { case "$1" in 09a-*) printf '%s\\n' '${downText}' > "$LOGS/$1.log"; retur
 demo_run() { echo LAUNCH >> '${launches}'; echo run-1; }
 outcome_of() { echo VERIFIED; }
 proxy_check() { echo ok > "$LOGS/$1-proxy-hosts.log"; return 0; }
+volume_check() { printf '%s\\n' "$1: 2 captured volume(s): 2 gone, 0 remain" "RESULT complete" > "$LOGS/$1-volumes.log"; return 0; }   # ruling 11132 D1 (tested in kan44-kit-v2-11132)
 context_ok() { return 0; }
 context_note() { :; }
 ${fn('s9').replace(/\bdocker\b/g, W)}
