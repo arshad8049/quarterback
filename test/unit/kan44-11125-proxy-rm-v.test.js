@@ -72,9 +72,10 @@ test('normal egress stop: the proxy is removed with rm -f -v, naming only that p
   await eg.stop();
   assert.deepEqual(rms(), [`rm -f -v ${PI}`]);
   // the proxy mounts only its own run-scoped socket volume (named), never auth/workspace/evidence volumes
-  const run = argv().find((l) => l.startsWith('run -d --name ' + PI));
-  assert.ok(run, 'proxy started');
-  assert.deepEqual(run.split(' ').filter((w, i, a) => a[i - 1] === '-v'), [`${RUN}-sock-inference:/sock`]);
+  // (the squid config argument spans lines in the log, so read the whole log text)
+  const log = fs.readFileSync(path.join(FAKE_DIR, 'argv.log'), 'utf8');
+  assert.ok(log.includes(`run -d --name ${PI}`), 'proxy started');
+  assert.deepEqual([...log.matchAll(/ -v (\S+)/g)].map((m) => m[1]).filter((x) => x !== PI), [`${RUN}-sock-inference:/sock`]);
   assertNamedVolumesSafe(argv());
   assert.deepEqual(argv().filter((l) => l.startsWith('volume rm')), [`volume rm -f ${RUN}-sock-inference`], 'volume removal unchanged');
 });
