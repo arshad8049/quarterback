@@ -612,9 +612,73 @@ function dockerfileBase(text) {
   return !ref || ref.includes('$') ? null : ref;
 }
 
+/**
+ * KAN-44 11132: parse an image reference into { repo, tag, digest }, repo canonical (Docker Hub equivalents only:
+ * docker.io/, index.docker.io/, and library/ for a one-component name; any other registry host, with its port and
+ * namespace, is kept as written). Only the tag on the final path component is stripped. null when malformed.
+ */
+const HUB_HOSTS = new Set(['docker.io', 'index.docker.io', 'registry-1.docker.io']);
+const PATH_COMPONENT = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
+const HOST_COMPONENT = /^(?:localhost|[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+|[a-zA-Z0-9-]+)(?::[0-9]+)?$/;
+function parseImageRef(ref) {
+  if (typeof ref !== 'string' || !ref || /\s/.test(ref)) return null;
+  const at = ref.split('@');
+  if (at.length > 2) return null;
+  const digest = at.length === 2 ? at[1] : null;
+  if (digest !== null && !/^sha256:[0-9a-f]{64}$/.test(digest)) return null;
+  const parts = at[0].split('/');
+  const last = parts[parts.length - 1];
+  const colon = last.indexOf(':');
+  let tag = null;
+  if (colon >= 0) {
+    tag = last.slice(colon + 1);
+    if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(tag)) return null;
+    parts[parts.length - 1] = last.slice(0, colon);
+  }
+  let host = null;
+  if (parts.length > 1 && (parts[0] === 'localhost' || parts[0].includes('.') || parts[0].includes(':'))) {
+    host = parts.shift();
+    if (!HOST_COMPONENT.test(host)) return null;
+  }
+  if (!parts.length || !parts.every((c) => PATH_COMPONENT.test(c))) return null;
+  if (host && HUB_HOSTS.has(host)) host = null;
+  if (!host && parts.length === 1) parts.unshift('library');
+  return { repo: `${host || 'docker.io'}/${parts.join('/')}`, tag, digest };
+}
+
 function findImage(list, ref) {
+  if (typeof ref === 'string' && ref.includes('@')) {
+    // KAN-44 11132: a digest reference matches only RepoDigests with the exact repository and the full digest.
+    // No fallback to tags, no digest-only match across repositories.
+    const want = parseImageRef(ref);
+    if (!want || !want.digest) return null;
+    return (Array.isArray(list) ? list : []).find((o) => o && (o.RepoDigests || []).some((d) => {
+      const got = parseImageRef(d);
+      return Boolean(got) && got.digest === want.digest && got.repo === want.repo;
+    })) || null;
+  }
   const want = new Set([ref, `${ref}:latest`, `docker.io/${ref}`, `docker.io/library/${ref}`]);
   return (Array.isArray(list) ? list : []).find((o) => o && (o.RepoTags || []).some((t) => want.has(t))) || null;
+}
+
+/**
+ * KAN-44 11132 item 6: the node base as recorded from run 49632159513's artifacts (index digest, platform, image ID).
+ * A later run that differs gets a non-failing drift note; the platform manifest digest stays unverified.
+ */
+const RECORDED_BASES = {
+  'node:24-bookworm-slim': { index: 'node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8', platform: 'linux/amd64',
+    id: 'sha256:171871cd5a058e209fa2aa446dd48b41e2eeb0f86e81b9f5b2b1d22c65192670', source: 'KAN-44 11132' },
+};
+const platformOf = (o) => (o && o.Os && o.Architecture ? `${o.Os}/${o.Architecture}${o.Variant ? `/${o.Variant}` : ''}` : null);
+function baseDrift(ref, base) {
+  const rec = RECORDED_BASES[ref];
+  if (!rec || !base) return [];
+  const notes = [];
+  const digests = base.RepoDigests || [];
+  if (!digests.includes(rec.index)) notes.push(`${ref}: index digest drift from ${rec.source} (${rec.index} -> ${digests.join(', ') || 'none'})`);
+  if (platformOf(base) !== rec.platform) notes.push(`${ref}: platform drift from ${rec.source} (${rec.platform} -> ${platformOf(base) || 'unknown'})`);
+  if (base.Id !== rec.id) notes.push(`${ref}: image ID drift from ${rec.source} (${rec.id} -> ${base.Id || 'none'})`);
+  return notes;
 }
 
 /**
@@ -626,6 +690,8 @@ function imageIdentity(pairs, inspect, before) {
   const images = (Array.isArray(pairs) ? pairs : []).map((p) => {
     const built = findImage(inspect, p.built), base = findImage(inspect, p.base), pre = findImage(before, p.base);
     const problems = [];
+    if (typeof p.base === 'string' && p.base.includes('@') && !parseImageRef(p.base)) problems.push(`base reference ${JSON.stringify(p.base)} is malformed`);
+    else if (typeof p.base !== 'string' || !p.base) problems.push(`base reference ${JSON.stringify(p.base)} is malformed`);
     if (!built || !built.Id) problems.push(`built image ${p.built} not found`);
     if (!base || !base.Id) problems.push(`base image ${p.base} not found`);
     if (base && !(base.RepoDigests || []).length) problems.push(`base image ${p.base} has no registry digest`);
@@ -636,7 +702,10 @@ function imageIdentity(pairs, inspect, before) {
     if (!pre) problems.push(`no record of ${p.base} before the build`);
     else if (base && pre.Id !== base.Id) problems.push(`${p.base} changed during the job (${pre.Id} -> ${base.Id})`);
     return { built: p.built, built_id: built ? built.Id : null, base: p.base, base_id: base ? base.Id : null,
-      base_repo_digests: base ? base.RepoDigests || [] : [], ok: !problems.length, problems };
+      base_repo_digests: base ? base.RepoDigests || [] : [],
+      // KAN-44 11132 item 6: platform and (only when inspect already carries it) the platform manifest digest.
+      base_platform: platformOf(base), base_manifest_digest: (base && base.Descriptor && base.Descriptor.digest) || null,
+      notes: baseDrift(p.base, base), ok: !problems.length, problems };
   });
   return { ok: images.length > 0 && images.every((i) => i.ok), images };
 }
@@ -821,6 +890,7 @@ function assembleReport(jobs, meta) {
     const im = ex(n).images;
     if (!im) incomplete.push(`${n}: no image identity recorded (built + base)`);
     else if (!im.ok) failures.push(`${n}: built/base image identity not usable: ${(im.images || []).flatMap((i) => i.problems || []).join('; ') || 'no images'}`);
+    if (im) for (const i of im.images || []) for (const note of i.notes || []) attention.push(`${n}: ${note} (note only, KAN-44 11132)`);
   };
   const off = ex('offline-container').offline;
   if (byName['offline-container']) {
@@ -915,7 +985,7 @@ function renderMarkdown(r) {
   const imgs = Object.entries(r.images || {}).filter(([, v]) => v);
   if (imgs.length) {
     L.push('', '## Image identity', '');
-    for (const [job, v] of imgs) for (const i of v.images || []) L.push(`- ${job}: ${i.built} \`${i.built_id || 'n/a'}\` on ${i.base} \`${i.base_id || 'n/a'}\` (${(i.base_repo_digests || []).join(', ') || 'no digest'})${i.ok ? '' : `: ${i.problems.join('; ')}`}`);
+    for (const [job, v] of imgs) for (const i of v.images || []) L.push(`- ${job}: ${i.built} \`${i.built_id || 'n/a'}\` on ${i.base} \`${i.base_id || 'n/a'}\` (${(i.base_repo_digests || []).join(', ') || 'no digest'}${i.base_platform ? `, ${i.base_platform}` : ''}${i.base_manifest_digest ? `, manifest ${i.base_manifest_digest}` : ''})${i.ok ? '' : `: ${i.problems.join('; ')}`}`);
   }
   if (r.bench_post) L.push('', '## Benchmark output exception (E7)', '', `- regenerated drafts: ${Object.keys(r.bench_post.generated || {}).length}; differing from the committed drafts: ${(r.bench_post.changed_vs_committed || []).join(', ') || 'none'}; unexplained mutations: ${(r.bench_post.unexplained || []).join(', ') || 'none'}`);
   if (r.docs && r.docs.status) L.push('', '## Doc / link check', '', `- ${r.docs.status === 'pass' ? 'no broken link' : `status ${r.docs.status}`}; ${r.docs.files_checked ?? '?'} files, ${r.docs.relative ?? '?'} relative links, ${r.docs.anchors_checked ?? '?'} anchors`);
