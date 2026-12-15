@@ -107,15 +107,84 @@ describe('11132 item 6: node base index digest, platform and image ID recorded d
     assert.equal(i.base_manifest_digest, null, 'never looked up from a registry');
     assert.deepEqual(i.notes || [], [], 'matches the 11132 record: no drift note');
   });
-  test('a platform manifest digest already in the inspect output (Descriptor) is recorded', () => {
-    const withDesc = { ...NODE, Descriptor: { digest: L('d'), mediaType: 'application/vnd.oci.image.manifest.v1+json' } };
-    assert.equal(ok(P_NODE, [AGENT, withDesc], [withDesc]).images[0].base_manifest_digest, L('d'));
-  });
   test('drift from the 11132 node record is a non-failing note', () => {
     const drift = { ...NODE, Id: L('e'), RepoDigests: [`node@${L('f')}`] };
     const r = ok(P_NODE, [{ ...AGENT }, drift], [drift]);
     assert.equal(r.ok, true, 'drift does not fail identity');
     assert.ok((r.images[0].notes || []).some((n) => /drift/.test(n) && /index/.test(n)), JSON.stringify(r.images[0].notes));
     assert.ok((r.images[0].notes || []).some((n) => /drift/.test(n) && /image ID/.test(n)));
+  });
+});
+
+/**
+ * KAN-44 11134: base_manifest_digest is the platform manifest digest only. A Descriptor that is an index, a
+ * manifest list, an unknown media type, or lacks matching platform evidence leaves it null; the raw descriptor is
+ * recorded separately (base_descriptor). The accepted digest lookup and all identity checks are unchanged.
+ */
+describe('11134: base_manifest_digest only for a verified platform image manifest', () => {
+  const NODE_INDEX = 'sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8';
+  const AMD64 = { os: 'linux', architecture: 'amd64' };
+  const run = (desc) => {
+    const b = { ...NODE, Descriptor: desc };
+    return ok(P_NODE, [AGENT, b], [b]);
+  };
+  test('senior reproduction: archived node record + OCI index Descriptor with the index digest stays null', () => {
+    const r = run({ mediaType: 'application/vnd.oci.image.index.v1+json', digest: NODE_INDEX, size: 10223 });
+    const i = r.images[0];
+    assert.equal(i.base_manifest_digest, null, 'an index is not the platform manifest');
+    assert.deepEqual(i.base_descriptor, { mediaType: 'application/vnd.oci.image.index.v1+json', digest: NODE_INDEX, size: 10223, platform: null });
+    assert.equal(r.ok, true, 'identity is unaffected');
+  });
+  test('a Docker manifest list Descriptor stays null', () => {
+    const i = run({ mediaType: 'application/vnd.docker.distribution.manifest.list.v2+json', digest: L('d'), platform: AMD64 }).images[0];
+    assert.equal(i.base_manifest_digest, null);
+    assert.equal(i.base_descriptor.mediaType, 'application/vnd.docker.distribution.manifest.list.v2+json');
+  });
+  test('an unknown or missing media type stays null', () => {
+    assert.equal(run({ mediaType: 'application/x-something', digest: L('d'), platform: AMD64 }).images[0].base_manifest_digest, null);
+    assert.equal(run({ digest: L('d'), platform: AMD64 }).images[0].base_manifest_digest, null);
+  });
+  test('an image manifest without platform evidence stays null', () => {
+    assert.equal(run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d') }).images[0].base_manifest_digest, null);
+  });
+  test('an image manifest whose platform does not match the image stays null', () => {
+    const i = run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d'), platform: { os: 'linux', architecture: 'arm64' } }).images[0];
+    assert.equal(i.base_manifest_digest, null);
+    assert.equal(run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d'),
+      platform: { os: 'linux', architecture: 'amd64', variant: 'v8' } }).images[0].base_manifest_digest, null, 'variant must match too');
+  });
+  test('an image manifest with an invalid digest stays null', () => {
+    for (const digest of ['sha256:abc', 'md5:' + 'a'.repeat(32), `sha256:${'A'.repeat(64)}`, 42, null]) {
+      assert.equal(run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest, platform: AMD64 }).images[0].base_manifest_digest, null, String(digest));
+    }
+  });
+  test('a manifest Descriptor carrying the index digest from RepoDigests stays null (contradictory)', () => {
+    assert.equal(run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: NODE_INDEX, platform: AMD64 }).images[0].base_manifest_digest, null);
+  });
+  test('a non-object Descriptor is recorded as null without throwing', () => {
+    for (const d of ['x', 7, [], null]) {
+      const i = run(d).images[0];
+      assert.equal(i.base_manifest_digest, null);
+      assert.equal(i.base_descriptor, null);
+    }
+  });
+  test('positive: a verified OCI image manifest with a valid digest and matching platform is recorded', () => {
+    const r = run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d'), size: 1234, platform: AMD64 });
+    assert.equal(r.images[0].base_manifest_digest, L('d'));
+    assert.deepEqual(r.images[0].base_descriptor, { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d'), size: 1234, platform: AMD64 });
+    assert.equal(r.ok, true);
+  });
+  test('positive: a Docker v2 image manifest with matching platform is recorded', () => {
+    assert.equal(run({ mediaType: 'application/vnd.docker.distribution.manifest.v2+json', digest: L('c'), platform: AMD64 }).images[0].base_manifest_digest, L('c'));
+  });
+  test('only scoped descriptor fields are kept (annotations, urls and other keys dropped)', () => {
+    const i = run({ mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d'), platform: AMD64,
+      annotations: { secret: 'x' }, urls: ['https://example.invalid'] }).images[0];
+    assert.deepEqual(Object.keys(i.base_descriptor).sort(), ['digest', 'mediaType', 'platform', 'size']);
+  });
+  test('no Descriptor (the archived shape): both fields null, identity unchanged', () => {
+    const i = ok(P_NODE, [AGENT, NODE], [NODE]).images[0];
+    assert.equal(i.base_manifest_digest, null);
+    assert.equal(i.base_descriptor, null);
   });
 });
