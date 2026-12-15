@@ -28,9 +28,9 @@ test('an existing row is kept as it was', () => {
   assert.equal(after, row, r.stdout + r.stderr);
   assert.match(r.stdout, /not run again/);
 });
-test('a step with no row yet is recorded as SKIPPED, naming the earlier run', () => {
+test('a step with no row yet was interrupted: recorded as FAIL (11125 #70.2), naming the earlier run, not run again', () => {
   const { after } = refuse('');
-  assert.match(after, /^7\t.*not run again.*1d0e3fad.*\tSKIPPED\t/m);
+  assert.match(after, /^7\t.*interrupted.*not run again.*1d0e3fad.*\tFAIL\t/m);
 });
 test('s7, s9 and s9b refuse through refuse_live', () => {
   for (const [s, k] of [['s7', 'demo'], ['s9', 'rerun after recovery'], ['s9b', 'invalid-key drill']]) {

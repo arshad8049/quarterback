@@ -80,7 +80,8 @@ sleep 30 & PROXY_WATCH=$!
 proxy_watch_stop
 cat '${px}/capture.tsv'`, { FAKE_LOGS_RC: String(logsRc), FAKE_RUNNING: running });
     const capture = fs.readFileSync(path.join(px, 'capture.tsv'), 'utf8');
-    const verdict = spawnSync(process.execPath, ['-e', hostsJs(), px, RID], { encoding: 'utf8' });
+    // 11125 #70.4: only the inference proxy is followed here, so the run's evidence says the deps proxy was not started
+    const verdict = spawnSync(process.execPath, ['-e', hostsJs(), px, `${RID}:deps-unused=skip`], { encoding: 'utf8' });
     fs.rmSync(d, { recursive: true, force: true });
     return { r, capture, verdict };
   }
