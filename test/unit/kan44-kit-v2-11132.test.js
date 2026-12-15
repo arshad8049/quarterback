@@ -162,7 +162,7 @@ if [ "$1" = inspect ]; then
       printf 'volume\\t${V1}\\t/var/log/squid\\ttrue\\nvolume\\t${V2}\\t/var/spool/squid\\ttrue\\n'; exit 0 ;;
     *Image*) on gone && { echo "Error response from daemon: No such container: $4" >&2; exit 1; }
       on daemon && { echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2; exit 1; }
-      echo "c0ffee$4 sha256:1111"; exit 0 ;;
+      echo "${'c'.repeat(64)} sha256:${'1'.repeat(64)}"; exit 0 ;;
   esac
 fi
 if [ "$1" = image ] && [ "$2" = inspect ]; then
@@ -192,14 +192,14 @@ describe('11132 D1: proxy volumes and mounts are captured while each proxy exist
   test('normal capture: run id, container id, image Config.Volumes, scoped mounts and references', () => {
     const c = capture([PI]);
     try {
-      assert.match(c.status, new RegExp(`^${PI}\\tok$`, 'm'), c.r.stdout + c.r.stderr);
+      assert.match(c.status, new RegExp(`^${PI}\\tok\\t/var/log/squid,/var/spool/squid$`, 'm'), c.r.stdout + c.r.stderr);   // 11134: + declared destinations
       const rows = c.mounts.trim().split('\n').map((l) => l.split('\t'));
       assert.equal(rows.length, 2, c.mounts);
       for (const row of rows) {
         assert.equal(row[0], RID, 'tied to the sandbox run id');
         assert.equal(row[1], PI, 'container name');
-        assert.equal(row[2], `c0ffee${PI}`, 'container id');
-        assert.equal(row[3], 'sha256:1111', 'image id');
+        assert.equal(row[2], 'c'.repeat(64), 'container id');
+        assert.equal(row[3], `sha256:${'1'.repeat(64)}`, 'image id');
         assert.equal(row[4], '{"/var/log/squid":{},"/var/spool/squid":{}}', 'image Config.Volumes');
         assert.equal(row[5], 'volume');
         assert.equal(row[9], PI, 'references at capture time');
@@ -236,9 +236,10 @@ describe('11132 D1: proxy volumes and mounts are captured while each proxy exist
 });
 
 describe('11132 D1: after cleanup, captured volumes and references are checked against the baseline', () => {
-  function after(fake, { baseline = '', followers = [PI], statuses = { [PI]: 'ok' } } = {}) {
+  function after(fake, { baseline = '', followers = [PI], statuses = { [PI]: 'ok\t/var/log/squid,/var/spool/squid' } } = {}) {
     const c = capture([PI]);
     fs.writeFileSync(path.join(c.d, 'volumes-before.txt'), baseline);
+    fs.writeFileSync(path.join(c.d, 'resources-before.status'), 'ok\n');   // ruling 11134: a clean verdict needs the step 6 baseline
     fs.writeFileSync(path.join(c.px, 'followers.tsv'), followers.map((f) => `${f}\t1\n`).join(''));
     fs.writeFileSync(path.join(c.px, 'mounts-status.tsv'), Object.entries(statuses).map(([k, v]) => `${k}\t${v}\n`).join(''));
     const r = bash(`LOGS='${c.d}'\n${fnD('proxy_volumes_after', c.bin)}\n${fn('volume_check')}\nproxy_volumes_after '${c.px}'\nvolume_check 07; echo "rc=$?"`,
@@ -258,8 +259,10 @@ describe('11132 D1: after cleanup, captured volumes and references are checked a
     assert.match(a.report, /2 captured volume\(s\): 2 gone, 0 remain/);
   });
   test('volumes that remain are reported with their references and whether they are new since step 6', () => {
+    // Ruling 11134 #70.2 overrules "remaining volumes are reported, not failed" for new run-owned volumes: V1 is new
+    // (anonymous, this run's) and fails cleanup; V2 is in the baseline and is only reported.
     const a = after('vremain', { baseline: `${V2}\n` });
-    assert.equal(a.rc, 0, 'remaining volumes are evidence, not an incomplete capture');
+    assert.equal(a.rc, 2, 'a new run-owned volume left after cleanup fails cleanup (evidence complete)');
     assert.match(a.after, new RegExp(`^${V1}\\tremains \\(references: ${PI}\\); new since step 6$`, 'm'), a.after);
     assert.match(a.after, new RegExp(`^${V2}\\tremains \\(references: ${PI}\\); in the step 6 baseline$`, 'm'), a.after);
     assert.match(a.report, /0 gone, 2 remain/);
@@ -271,7 +274,7 @@ describe('11132 D1: after cleanup, captured volumes and references are checked a
     assert.match(a.report, /incomplete/);
   });
   test('a proxy followed without a capture makes the evidence incomplete', () => {
-    const a = after('', { followers: [PI, PD], statuses: { [PI]: 'ok' } });
+    const a = after('', { followers: [PI, PD], statuses: { [PI]: 'ok\t/var/log/squid,/var/spool/squid' } });
     assert.notEqual(a.rc, 0);
     assert.match(a.report, new RegExp(`${PD}: no mounts capture`));
   });
