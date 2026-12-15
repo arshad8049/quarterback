@@ -95,10 +95,14 @@ async function buildContext(contract, repoPath, options = {}) {
       git_context: gitContext,
     });
     enrichmentStatus = result.enrichment;
-    const enrichment = result.data;
+    // KAN-44 11125: validate the whole reply before using any of it; one invalid part discards it all.
+    const problem = result.enrichment.status === 'enriched'
+      ? usableEnrichmentProblem(result.data, new Set(relevantFiles.map(f => f.path))) : null;
+    if (problem) enrichmentStatus = { ...result.enrichment, status: 'unparsable', reason: problem };
+    const enrichment = enrichmentStatus.status === 'enriched' ? result.data : null;
 
-    agentBrief  = enrichment?.agent_brief  || null;
-    rankedFiles = enrichment?.ranked_files || null;
+    agentBrief  = enrichment ? enrichment.agent_brief.trim() : null;
+    rankedFiles = enrichment ? enrichment.ranked_files : null;
 
     // Re-order relevantFiles to match LLM ranking if provided
     if (rankedFiles) {
@@ -307,10 +311,41 @@ async function callLlm(contract, extractedData) {
   }
 }
 
-/** KAN-44 11072: QB_CONTEXT_CALL_TIMEOUT_MS, a positive whole number of ms, bounds Layer 2's model call alone. */
+/**
+ * KAN-44 11072/11125: QB_CONTEXT_CALL_TIMEOUT_MS bounds Layer 2's model call alone. Only a whole number of ms in
+ * 1-2147483647 (the timer maximum) that is a safe integer is honoured; anything else is ignored.
+ */
+const MAX_TIMER_MS = 2147483647;
 function contextCallMs() {
   const v = String(process.env.QB_CONTEXT_CALL_TIMEOUT_MS || '');
-  return /^[1-9]\d*$/.test(v) ? Number(v) : null;
+  if (!/^[1-9]\d*$/.test(v)) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 1 && n <= MAX_TIMER_MS ? n : null;
+}
+
+/**
+ * KAN-44 11125: why an L2 reply is not usable, or null when it is. Usable = an object with a non-empty string
+ * agent_brief and a ranked_files array (empty allowed) whose every entry is an object with a path from the deterministic
+ * relevant_files (no duplicates), priority primary|secondary|reference and a non-empty string reason.
+ */
+const PRIORITIES = new Set(['primary', 'secondary', 'reference']);
+function usableEnrichmentProblem(data, knownPaths) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'reply is not a JSON object';
+  if (typeof data.agent_brief !== 'string' || !data.agent_brief.trim()) return 'agent_brief missing or empty';
+  if (!Array.isArray(data.ranked_files)) return 'ranked_files is not an array';
+  const seen = new Set();
+  for (let i = 0; i < data.ranked_files.length; i++) {
+    const e = data.ranked_files[i];
+    const at = `ranked_files[${i}]`;
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return `${at} is not an object`;
+    if (typeof e.path !== 'string' || !e.path) return `${at}.path is not a string`;
+    if (!knownPaths.has(e.path)) return `${at}.path is not a relevant file: ${e.path.slice(0, 120)}`;
+    if (seen.has(e.path)) return `${at}.path is a duplicate: ${e.path.slice(0, 120)}`;
+    seen.add(e.path);
+    if (!PRIORITIES.has(e.priority)) return `${at}.priority is not primary|secondary|reference`;
+    if (typeof e.reason !== 'string' || !e.reason.trim()) return `${at}.reason missing or empty`;
+  }
+  return null;
 }
 
 /** The console line for Layer 2: "Context ready" only when the enrichment ran or was deliberately skipped. */
