@@ -682,6 +682,37 @@ function baseDrift(ref, base) {
 }
 
 /**
+ * KAN-44 11134: the inspect Descriptor, recorded as-is but scoped (mediaType, digest, size, platform), or null.
+ * It may describe an index or manifest list, so it is never itself treated as the platform manifest.
+ */
+const IMAGE_MANIFEST_TYPES = new Set(['application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.v2+json']);
+const DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
+const isObj = (o) => Boolean(o) && typeof o === 'object' && !Array.isArray(o);
+function rawDescriptor(base) {
+  const d = base && base.Descriptor;
+  if (!isObj(d)) return null;
+  const p = isObj(d.platform) ? d.platform : null;
+  return { mediaType: typeof d.mediaType === 'string' ? d.mediaType : null, digest: typeof d.digest === 'string' ? d.digest : null,
+    size: Number.isSafeInteger(d.size) ? d.size : null,
+    platform: p ? Object.fromEntries(['os', 'architecture', 'variant'].filter((k) => typeof p[k] === 'string').map((k) => [k, p[k]])) : null };
+}
+/**
+ * The platform manifest digest only when the Descriptor is a known image-manifest media type, the digest is a
+ * valid sha256, its platform (os/architecture/variant) matches the inspected image, and it is not one of the
+ * image's RepoDigests (which name the index). Otherwise null: index, list, unknown or insufficient evidence.
+ */
+function platformManifestDigest(base) {
+  const d = rawDescriptor(base);
+  if (!d || !IMAGE_MANIFEST_TYPES.has(d.mediaType) || !DIGEST_RE.test(d.digest || '') || !d.platform) return null;
+  const p = d.platform;
+  if (!p.os || !p.architecture) return null;
+  const desc = `${p.os}/${p.architecture}${p.variant ? `/${p.variant}` : ''}`;
+  if (!platformOf(base) || desc !== platformOf(base)) return null;
+  if ((base.RepoDigests || []).some((r) => typeof r === 'string' && r.endsWith(`@${d.digest}`))) return null;
+  return d.digest;
+}
+
+/**
  * pairs [{ built, base }] against `docker image inspect` output after the job (and of the bases before any build):
  * the built image must exist (Id), the base must exist with a registry digest, the built image's layers must start
  * with the base's layers (it was built on that base), and the base must be the one pulled before the build.
@@ -704,7 +735,7 @@ function imageIdentity(pairs, inspect, before) {
     return { built: p.built, built_id: built ? built.Id : null, base: p.base, base_id: base ? base.Id : null,
       base_repo_digests: base ? base.RepoDigests || [] : [],
       // KAN-44 11132 item 6: platform and (only when inspect already carries it) the platform manifest digest.
-      base_platform: platformOf(base), base_manifest_digest: (base && base.Descriptor && base.Descriptor.digest) || null,
+      base_platform: platformOf(base), base_descriptor: rawDescriptor(base), base_manifest_digest: platformManifestDigest(base),
       notes: baseDrift(p.base, base), ok: !problems.length, problems };
   });
   return { ok: images.length > 0 && images.every((i) => i.ok), images };
