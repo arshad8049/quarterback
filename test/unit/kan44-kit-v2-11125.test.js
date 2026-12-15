@@ -179,7 +179,7 @@ describe('11125 #70.3: config.llmContext=false AND exactly one context.enrichmen
     const d = tmp('kan44-11125-ctx-'); fs.mkdirSync(path.join(d, 'run-1'));
     if (manifest) fs.writeFileSync(path.join(d, 'run-1', 'manifest.json'), JSON.stringify(manifest));
     if (events !== undefined) fs.writeFileSync(path.join(d, 'run-1', 'events.jsonl'), events.join('\n') + '\n');
-    const r = bash(`QB_RUNS='${d}'; NO_LLM_CONTEXT=${noLlm}\n${fn('run_field')}\n${fn('context_ok')}\ncontext_ok run-1; echo "rc=$?"`);
+    const r = bash(`QB_RUNS='${d}'; NO_LLM_CONTEXT=${noLlm}\n${fn('run_field')}\n${fn('enrichment_evidence')}\n${fn('context_ok')}\ncontext_ok run-1; echo "rc=$?"`);
     fs.rmSync(d, { recursive: true, force: true });
     return r.stdout + r.stderr;
   }
@@ -292,4 +292,13 @@ describe('11125 #70.4 (option B): the deps proxy log is required when the deps p
 test('the kit is still valid bash', () => {
   const r = spawnSync('bash', ['-n', KIT], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('--from 9b resumes at the drill (9 < 9b < 10), not past every step', () => {
+  const d = tmp('kan44-11125-from-'); const S = path.join(d, 'steps.tsv'); const R = path.join(d, 'run-ids.txt'); const trace = path.join(d, 'trace');
+  fs.writeFileSync(S, ''); fs.writeFileSync(R, ''); fs.writeFileSync(trace, '');
+  const stubs = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '9b', '10', '11', '12'].map((n) => `s${n}() { echo s${n} >> '${trace}'; }`).join('\n');
+  bash(`STEPS='${S}'; RUNS='${R}'; FROM=9b\n${['step', 'step_title', 'first_fail', 'interrupted_before', 'run_steps'].map(fn).join('\n')}\n${stubs}\nrun_steps`);
+  assert.deepEqual(fs.readFileSync(trace, 'utf8').trim().split('\n'), ['s9b', 's10', 's11', 's12']);
+  fs.rmSync(d, { recursive: true, force: true });
 });

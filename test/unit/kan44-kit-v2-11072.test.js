@@ -322,7 +322,9 @@ describe('11072 #5: --no-llm-context reaches every agent run and is checked in t
   function ctx(noLlm, manifest) {
     const d = tmp('kan44-ctx-'); fs.mkdirSync(path.join(d, 'run-1'));
     if (manifest) fs.writeFileSync(path.join(d, 'run-1', 'manifest.json'), JSON.stringify(manifest));
-    const r = bash(`QB_RUNS='${d}'; NO_LLM_CONTEXT=${noLlm}\n${fn('run_field')}\n${fn('context_ok')}\ncontext_ok run-1; echo "rc=$?"`);
+    // 11125 #70.3 also requires one skipped context.enrichment event (covered in kan44-kit-v2-11125); present here
+    fs.writeFileSync(path.join(d, 'run-1', 'events.jsonl'), JSON.stringify({ seq: 1, type: 'context.enrichment', data: { status: 'skipped' } }) + '\n');
+    const r = bash(`QB_RUNS='${d}'; NO_LLM_CONTEXT=${noLlm}\n${fn('run_field')}\n${fn('enrichment_evidence')}\n${fn('context_ok')}\ncontext_ok run-1; echo "rc=$?"`);
     fs.rmSync(d, { recursive: true, force: true });
     return r.stdout;
   }

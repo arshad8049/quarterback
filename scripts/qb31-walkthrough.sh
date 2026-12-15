@@ -78,14 +78,23 @@ MODE_K=0; [ -n "${ANTHROPIC_API_KEY:-}" ] && MODE_K=1   # the value itself is ne
 #   unknown  anything else.
 # Squid's cache.log lines are skipped; any other access-like line (a leading number, a TAG/123 token or CONNECT) must
 # parse as a full record, whatever its timestamp looks like. Fails closed: no run id, a log of another run, a missing
-# inference log, no "squid up" line, a capture not marked complete, an unparseable access-like line, and in an
-# inference log: an allowed tunnel to anything but exactly api.anthropic.com:443, a failed CONNECT to any other host
-# (the ACL admitted it), an unknown form, or no allowed tunnel at all. Prints "RESULT PASS|FAIL" last; exit 0 only on PASS.
+# inference log, a missing deps log when the run's sandbox record shows the deps proxy was started (option B, ruling
+# 11125 #70.4; an unused deps proxy needs the record's affirmative evidence, and a deps log beside it contradicts it),
+# no "squid up" line, a capture not marked complete, an unparseable access-like line, and in each proxy's log against
+# its own policy (inference: api.anthropic.com:443; deps: registry.npmjs.org:443): an allowed tunnel anywhere else, a
+# failed CONNECT to any other host (the ACL admitted it), or an unknown form; and no allowed inference tunnel at all.
+# Prints "RESULT PASS|FAIL" last; exit 0 only on PASS.
 PROXY_HOSTS_JS=$(cat <<'JS'
 const fs = require('fs');
 const path = require('path');
 const ALLOWED = 'api.anthropic.com:443';
-const [dir, ...ids] = process.argv.slice(1);
+// Each proxy has its own destination policy (lib/sandbox/egress.js POLICIES, port 443 only).
+const POLICY = { inference: ALLOWED, deps: 'registry.npmjs.org:443' };
+// Args after the dir: "<id>" (the deps proxy ran: its log is required), "<id>:deps-unused=<why>" (the sandbox record
+// affirmatively shows it was never started) or "<id>:deps-unknown" (no such evidence: fails). Ruling 11125 #70.4.
+const [dir, ...args] = process.argv.slice(1);
+const ids = []; const deps = new Map();
+for (const a of args) { const m = /^([^:]+)(?::(deps-unused=(.+)|deps-unknown))?$/.exec(a); if (!m) { ids.push(a); deps.set(a, 'unknown'); continue; } ids.push(m[1]); deps.set(m[1], m[3] ? `unused:${m[3]}` : m[2] ? 'unknown' : 'expected'); }
 const fails = [];
 const counts = new Map();
 const bump = (k) => counts.set(k, (counts.get(k) || 0) + 1);
@@ -96,7 +105,16 @@ try {
   for (const l of fs.readFileSync(path.join(dir, 'capture.tsv'), 'utf8').split('\n')) { const [n, st] = l.split('\t'); if (n) capture.set(n.trim(), (st || '').trim()); }
 } catch { fails.push('no capture.tsv'); }
 if (!ids.length) fails.push('no sandbox run id for this run: the logs cannot be attributed');
-for (const id of ids) if (!logs.includes(`${id}-proxy-inference.log`)) fails.push(`missing ${id}-proxy-inference.log`);
+for (const id of ids) {
+  if (!logs.includes(`${id}-proxy-inference.log`)) fails.push(`missing ${id}-proxy-inference.log`);
+  const dp = deps.get(id); const has = logs.includes(`${id}-proxy-deps.log`);
+  if (dp === 'expected' && !has) fails.push(`missing ${id}-proxy-deps.log (the sandbox record of this run shows the deps proxy was started)`);
+  else if (dp === 'unknown') fails.push(`no deps-proxy evidence for ${id}: cannot tell whether the deps proxy ran`);
+  else if (dp.startsWith('unused:')) {
+    if (has) fails.push(`${id}-proxy-deps.log exists but the sandbox record says the deps proxy was not started (${dp.slice(7)}): contradictory evidence`);
+    else console.log(`deps proxy not started (${dp.slice(7)}) ${id}`);
+  }
+}
 const RECORD = /^(\d+\.\d{3}) ([A-Z][A-Z_]*)\/(\d{3}) (\S+) (\S+) (\S+) (\S+)$/;
 const CACHE_LOG = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}\|/;
 const accessLike = (l) => /^\s*\d+(\.\d+)?\s/.test(l) || /\b[A-Z][A-Z_]*\/\d{3}\b/.test(l) || /\bCONNECT\b/.test(l);
@@ -129,9 +147,10 @@ for (const f of logs) {
     if (kind === 'allowed' || (kind === 'denied' && method === 'CONNECT')) bump(`${policy} ${kind} ${url}`);
     else if (kind === 'failed') bump(`${policy} failed ${tag}/${code} ${url}`);
     else bump(`${policy} ${kind} ${tag}/${code} ${method} ${url}`);
-    if (policy !== 'inference') continue;
-    if (kind === 'allowed') { if (url === ALLOWED) tunnels++; else fails.push(`${f}: allowed tunnel to ${url}`); }
-    else if (kind === 'failed' && url !== ALLOWED) fails.push(`${f}: the proxy admitted a CONNECT to ${url} (${tag}/${code}; failed upstream)`);
+    const own = POLICY[policy];
+    if (!own) { fails.push(`${f}: no destination policy for proxy "${policy}"`); continue; }
+    if (kind === 'allowed') { if (url !== own) fails.push(`${f}: allowed tunnel to ${url}`); else if (policy === 'inference') tunnels++; }
+    else if (kind === 'failed' && url !== own) fails.push(`${f}: the proxy admitted a CONNECT to ${url} (${tag}/${code}; failed upstream)`);
     else if (kind === 'unknown') fails.push(`${f}: unrecognised record form ${tag}/${code} ${method} ${url}`);
   }
 }
@@ -188,9 +207,16 @@ newest_run() { ls -t "$QB_RUNS" 2>/dev/null | head -1; }
 run_field() {
   node -e 'const [f, p] = process.argv.slice(1); try { let v = JSON.parse(require("fs").readFileSync(f, "utf8")); for (const k of p.split(".")) v = v == null ? undefined : v[k]; console.log(v == null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v)); } catch { console.log("unknown"); }' "$QB_RUNS/$1/manifest.json" "$2"
 }
-# sandbox_ids <qb run id>: the sandbox run ids (e.g. qb-mxj9rf3y-8f4144) from the run's sandbox.run events, one per line.
+# sandbox_ids <qb run id>: the sandbox run ids (e.g. qb-mxj9rf3y-8f4144) from the run's sandbox.run events, one per
+# line, each with what its sandbox record says about the deps proxy (ruling 11125 #70.4): a bare id when the deps
+# install stage ran (the DEPS proxy is started for it, lib/sandbox/stages.js prepareDeps) or the plan was ready;
+# "<id>:deps-unused=<status>" when the deps plan stopped before install (skip, blocked or setup_failed with no install
+# stage): the proxy was never started; "<id>:deps-unknown" when there is no deps record or a status it cannot place.
 sandbox_ids() {
-  node -e 'const ids = new Set(); try { for (const l of require("fs").readFileSync(process.argv[1], "utf8").split("\n")) { try { const e = JSON.parse(l); if (e.type === "sandbox.run" && e.data && e.data.sandbox && /^[A-Za-z0-9._-]+$/.test(e.data.sandbox.run_id || "")) ids.add(e.data.sandbox.run_id); } catch {} } } catch {} for (const i of ids) console.log(i);' "$QB_RUNS/$1/events.jsonl"
+  node -e 'const ids = new Map(); try { for (const l of require("fs").readFileSync(process.argv[1], "utf8").split("\n")) { try { const e = JSON.parse(l); const sb = e.type === "sandbox.run" && e.data && e.data.sandbox; if (!sb || !/^[A-Za-z0-9._-]+$/.test(sb.run_id || "")) continue;
+  const d = sb.deps; let v = ":deps-unknown";
+  if (d && typeof d === "object") { if (d.install || d.status === "ready") v = ""; else if (["skip", "blocked", "setup_failed"].includes(d.status)) v = `:deps-unused=${d.status}`; }
+  if (!ids.has(sb.run_id) || ids.get(sb.run_id) !== "") ids.set(sb.run_id, v); } catch {} } } catch {} for (const [i, v] of ids) console.log(i + v);' "$QB_RUNS/$1/events.jsonl"
 }
 # live_guard <key>: a live step runs at most once per evidence directory. Refuses (1) when run-ids.txt already has a
 # "<key>:" line, even "pending" (started, never finished); otherwise records "<key>: pending" BEFORE the run (0).
@@ -203,25 +229,56 @@ live_guard() {
   return 0
 }
 # refuse_live <step> <name> <expected> <key>: a live step was refused by live_guard. Keep the row the step already
-# recorded (resuming must not overwrite real evidence); only a started step with no row yet is recorded as SKIPPED.
+# recorded (resuming must not overwrite real evidence). A started step with no row yet was interrupted (killed
+# mid-run, or before its outcome was written): it is recorded as FAIL, so stop-on-failure blocks every later launch
+# (ruling 11125 #70.2), and it is never attempted again from this evidence directory.
 refuse_live() {
   local prev; prev=$(grep -m1 "^$4:" "$RUNS")
   printf '  → %s: not run again (already started from this evidence directory: %s)\n' "$2" "$prev"
-  grep -q "^$1	" "$STEPS" || step "$1" "$2" "$3" "not run again: already started from this evidence directory ($prev)" SKIPPED 0
+  grep -q "^$1	" "$STEPS" || step "$1" "$2" "$3" "interrupted: started with no recorded outcome; not run again from this evidence directory ($prev)" FAIL 0
+}
+# interrupted_before <n>: the first live step before step <n> that was started from this evidence directory and has
+# no outcome: its run-ids.txt line is still "pending", or it has a run id but no step row (ruling 11125 #70.2).
+# Records that step's FAIL row if it has none (an existing row is kept) and prints its number; exit 1 when none.
+interrupted_before() {
+  local lim="${1/b/.5}" s k o line
+  for s in 7 9 9b; do
+    o="${s/b/.5}"
+    awk -v o="$o" -v lim="$lim" 'BEGIN { exit !(o + 0 < lim + 0) }' || continue
+    case "$s" in 7) k="demo" ;; 9) k="rerun after recovery" ;; 9b) k="invalid-key drill" ;; esac
+    line=$(grep -m1 "^$k:" "$RUNS" 2>/dev/null) || continue
+    if [ "$line" = "$k: pending" ] || ! grep -q "^$s	" "$STEPS"; then
+      grep -q "^$s	" "$STEPS" || step "$s" "$(step_title "$s")" "-" "interrupted: started with no recorded outcome; not run again from this evidence directory ($line)" FAIL 0 >&2
+      echo "$s"; return 0
+    fi
+  done
+  return 1
 }
 # live_done <key> <value>: replace the step's pending line with the run id it produced (or why it did not run).
 live_done() {
   sed "s|^$1: pending\$|$1: $2|" "$RUNS" > "$RUNS.tmp" && mv "$RUNS.tmp" "$RUNS"
 }
-# context_ok <qb run id>: with --no-llm-context (ruling 11072), the run record must show config.llmContext=false;
-# true, absent or an unreadable manifest fails. Without the option there is no requirement.
+# enrichment_evidence <qb run id>: the run's own context.enrichment events (ruling 11125 #70.3). Prints
+# "skipped" when there is exactly one and its data.status is "skipped"; otherwise what is wrong: "missing",
+# "duplicate (N)", "status <s>", or "unreadable" (no events file, or any line that does not parse).
+enrichment_evidence() {
+  node -e 'let t; try { t = require("fs").readFileSync(process.argv[1], "utf8"); } catch { console.log("unreadable"); process.exit(0); }
+const st = [];
+for (const l of t.split("\n")) { if (!l.trim()) continue; let e; try { e = JSON.parse(l); } catch { console.log("unreadable"); process.exit(0); }
+  if (e && e.type === "context.enrichment") st.push(e.data && typeof e.data.status === "string" ? e.data.status : "none"); }
+console.log(st.length === 0 ? "missing" : st.length > 1 ? `duplicate (${st.length})` : st[0] === "skipped" ? "skipped" : `status ${st[0]}`);' "$QB_RUNS/$1/events.jsonl"
+}
+# context_ok <qb run id>: with --no-llm-context (ruling 11072; 11125 #70.3), the run's own record must show
+# config.llmContext=false AND exactly one context.enrichment event with data.status=skipped. Missing, duplicate,
+# unreadable or contradictory evidence (e.g. llmContext=false with status enriched) fails. Without the option there
+# is no requirement.
 context_ok() {
   [ "$NO_LLM_CONTEXT" -eq 1 ] || return 0
-  [ "$(run_field "$1" config.llmContext)" = false ]
+  [ "$(run_field "$1" config.llmContext)" = false ] && [ "$(enrichment_evidence "$1")" = skipped ]
 }
 # context_note <qb run id>: the step-row note for the selected deterministic-only context.
 context_note() {
-  [ "$NO_LLM_CONTEXT" -eq 1 ] && printf '; L2 context deterministic only: config.llmContext=%s' "$(run_field "$1" config.llmContext)"
+  [ "$NO_LLM_CONTEXT" -eq 1 ] && printf '; L2 context deterministic only: config.llmContext=%s, context.enrichment %s' "$(run_field "$1" config.llmContext)" "$(enrichment_evidence "$1")"
   return 0
 }
 # drill_verdict <outcome> <outcome_reason> <attempts> <patch exit> <proxy check exit>: PASS only on explicit evidence.
@@ -393,10 +450,12 @@ proxy_watch_start() {
   PROXY_WATCH=$!
 }
 # proxy_watch_stop: stop looking for new containers and give each follower ~15 s to end by itself. A capture is
-# "complete" only when its follower exited 0 AND its container is no longer running (removed with its run, or
-# exited): the stream ended because the container did. A follower that exits nonzero (a Docker or transport error,
-# even after valid records) is "failed (follower exit N)"; one still running is killed and "truncated"; exit 0 with
-# the container still running is "incomplete". Writes capture.tsv, then redacts.
+# "complete" only when its follower exited 0 AND docker inspect positively confirms the container exited
+# (Running=false) or was removed (No such object/container): the stream ended because the container did. A follower
+# that exits nonzero (a Docker or transport error, even after valid records) is "failed (follower exit N)"; one still
+# running is killed and "truncated"; exit 0 with the container still running is "incomplete"; an inspect that cannot
+# answer (empty, daemon/transport/permission error, any other state) is "unknown" (ruling 11125 #70.1). Writes
+# capture.tsv, then redacts.
 proxy_watch_stop() {
   [ -n "${PROXY_WATCH:-}" ] || return 0
   kill "$PROXY_WATCH" 2>/dev/null; wait "$PROXY_WATCH" 2>/dev/null; PROXY_WATCH=""
@@ -409,10 +468,22 @@ proxy_watch_stop() {
       kill "$pid" 2>/dev/null; state=truncated
     else
       rc=$(cat "$d/$p.exit" 2>/dev/null)
-      running=$(docker inspect -f '{{.State.Running}}' "$p" 2>/dev/null)
       if [ "$rc" != 0 ]; then state="failed (follower exit ${rc:-unknown})"
-      elif [ "$running" = true ]; then state="incomplete (container still running)"
-      else state=complete; fi
+      else
+        # Ruling 11125 #70.1: only a positive answer establishes the end: Running=false (exited), or "No such
+        # object/container" (removed). Empty output, a daemon/transport/permission error or any other answer is unknown.
+        if running=$(docker inspect -f '{{.State.Running}}' "$p" 2>&1); then
+          case "$running" in
+            false) state=complete ;;
+            true) state="incomplete (container still running)" ;;
+            *) state="unknown (inspect said: ${running:-nothing})" ;;
+          esac
+        elif printf '%s' "$running" | grep -qiE 'cannot connect|permission denied|error during connect|daemon is not running|timeout|refused'; then
+          state="unknown (inspect failed: $(printf '%s' "$running" | head -1 | cut -c1-120))"
+        elif printf '%s' "$running" | grep -qE '^(Error: No such (object|container)|Error response from daemon: No such container): '; then
+          state=complete
+        else state="unknown (inspect failed: $(printf '%s' "${running:-no message}" | head -1 | cut -c1-120))"; fi
+      fi
     fi
     printf '%s\t%s\n' "$p" "$state" >> "$d/capture.tsv"
   done < "$d/followers.tsv"
@@ -588,7 +659,7 @@ write_evidence() {
     echo "# QB-31 fresh-machine walkthrough: evidence (generated by scripts/qb31-walkthrough.sh)"
     echo; echo "Logs are redacted automatically; review them before sharing. The sign-in step was not recorded."
     [ $NO_AGENT -eq 1 ] && { echo; echo "**Rehearsal (--no-agent):** no sign-in and no agent task; this is not the QB-31 acceptance walkthrough."; }
-    [ $NO_LLM_CONTEXT -eq 1 ] && { echo; echo "**Context: deterministic only.** \`--no-llm-context\` was selected before any run: retrieval, symbols, test associations, the test plan and git context are built, with no model enrichment. Each live step checks config.llmContext=false in its run record; this alone does not prove that no L2 model call was attempted."; }
+    [ $NO_LLM_CONTEXT -eq 1 ] && { echo; echo "**Context: deterministic only.** \`--no-llm-context\` was selected before any run: retrieval, symbols, test associations, the test plan and git context are built, with no model enrichment. Each live step checks its own run record: config.llmContext=false and exactly one context.enrichment event with status skipped (the candidate's enrichment event, ruling 11125)."; }
     echo; echo "## Machine"; echo; machine_table
     echo; echo "## Steps (expected vs actual)"; echo
     echo "| # | Step (onboarding §) | Expected | Actual | Result | Elapsed |"; echo "|---|---|---|---|---|---|"
@@ -619,11 +690,16 @@ first_fail() {
   return 1
 }
 # run_steps: steps from --from on, with the plan's stop-on-failure rule (ruling 11072 #3): once a step has recorded
-# FAIL, no later step runs (no live action, no Docker restart), except the read-only step 12 resource listing.
+# FAIL, or an earlier live step was interrupted (11125 #70.2), no later step runs (no live action, no Docker restart),
+# except the read-only step 12 resource listing.
 run_steps() {
   local n f
   for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do
-    [ "${n%b}" -ge "$FROM" ] || continue
+    awk -v a="${n/b/.5}" -v b="${FROM/b/.5}" 'BEGIN { exit !(a + 0 >= b + 0) }' || continue   # --from 9b orders 9 < 9b < 10
+    if [ "$n" != 12 ] && f=$(interrupted_before "$n"); then
+      step "$n" "$(step_title "$n")" "-" "not run: stop-on-failure after interrupted live step $f" STOPPED 0
+      continue
+    fi
     if [ "$n" != 12 ] && f=$(first_fail "$n"); then
       step "$n" "$(step_title "$n")" "-" "not run: stop-on-failure after step $f (FAIL)" STOPPED 0
       continue
