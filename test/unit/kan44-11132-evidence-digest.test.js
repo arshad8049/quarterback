@@ -188,3 +188,34 @@ describe('11134: base_manifest_digest only for a verified platform image manifes
     assert.equal(i.base_descriptor, null);
   });
 });
+
+/**
+ * KAN-44 11134 hardening (pre-review self-check): corrupt inspect data never throws and fails closed; a base whose
+ * name is an Object.prototype key gets no bogus drift notes.
+ */
+describe('11134 hardening: non-array RepoDigests and prototype-named bases', () => {
+  const MAN = { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: L('d'), platform: { os: 'linux', architecture: 'amd64' } };
+  for (const bad of ['node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8', { 0: 'x' }, 7]) {
+    test(`RepoDigests ${JSON.stringify(bad)}: no throw, not ok (tag reference, recorded base)`, () => {
+      const b = { ...NODE, RepoDigests: bad, Descriptor: MAN };
+      let r;
+      assert.doesNotThrow(() => { r = ok(P_NODE, [AGENT, b], [b]); });
+      assert.equal(r.ok, false);
+      assert.ok(r.images[0].problems.some((p) => /RepoDigests/.test(p) || /registry digest/.test(p)), JSON.stringify(r.images[0].problems));
+      assert.equal(r.images[0].base_manifest_digest, null);
+    });
+    test(`RepoDigests ${JSON.stringify(bad)}: no throw, not found (digest reference)`, () => {
+      const s = { ...SQUID, RepoDigests: bad };
+      let r;
+      assert.doesNotThrow(() => { r = ok(P_SQ(), [PROXY, s], [s]); });
+      assert.equal(r.ok, false);
+    });
+  }
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    test(`a base named ${name} gets no drift notes`, () => {
+      const b = { ...NODE, RepoTags: [name] };
+      const r = ok([{ built: AGENT.RepoTags[0], base: name }], [AGENT, b], [b]);
+      assert.deepEqual(r.images[0].notes, []);
+    });
+  }
+});
