@@ -652,7 +652,7 @@ function findImage(list, ref) {
     // No fallback to tags, no digest-only match across repositories.
     const want = parseImageRef(ref);
     if (!want || !want.digest) return null;
-    return (Array.isArray(list) ? list : []).find((o) => o && (o.RepoDigests || []).some((d) => {
+    return (Array.isArray(list) ? list : []).find((o) => o && Array.isArray(o.RepoDigests) && o.RepoDigests.some((d) => {
       const got = parseImageRef(d);
       return Boolean(got) && got.digest === want.digest && got.repo === want.repo;
     })) || null;
@@ -671,10 +671,10 @@ const RECORDED_BASES = {
 };
 const platformOf = (o) => (o && o.Os && o.Architecture ? `${o.Os}/${o.Architecture}${o.Variant ? `/${o.Variant}` : ''}` : null);
 function baseDrift(ref, base) {
-  const rec = RECORDED_BASES[ref];
+  const rec = Object.prototype.hasOwnProperty.call(RECORDED_BASES, ref) ? RECORDED_BASES[ref] : null;
   if (!rec || !base) return [];
   const notes = [];
-  const digests = base.RepoDigests || [];
+  const digests = Array.isArray(base.RepoDigests) ? base.RepoDigests : [];
   if (!digests.includes(rec.index)) notes.push(`${ref}: index digest drift from ${rec.source} (${rec.index} -> ${digests.join(', ') || 'none'})`);
   if (platformOf(base) !== rec.platform) notes.push(`${ref}: platform drift from ${rec.source} (${rec.platform} -> ${platformOf(base) || 'unknown'})`);
   if (base.Id !== rec.id) notes.push(`${ref}: image ID drift from ${rec.source} (${rec.id} -> ${base.Id || 'none'})`);
@@ -708,7 +708,7 @@ function platformManifestDigest(base) {
   if (!p.os || !p.architecture) return null;
   const desc = `${p.os}/${p.architecture}${p.variant ? `/${p.variant}` : ''}`;
   if (!platformOf(base) || desc !== platformOf(base)) return null;
-  if ((base.RepoDigests || []).some((r) => typeof r === 'string' && r.endsWith(`@${d.digest}`))) return null;
+  if (!Array.isArray(base.RepoDigests) || base.RepoDigests.some((r) => typeof r === 'string' && r.endsWith(`@${d.digest}`))) return null;
   return d.digest;
 }
 
@@ -725,7 +725,8 @@ function imageIdentity(pairs, inspect, before) {
     else if (typeof p.base !== 'string' || !p.base) problems.push(`base reference ${JSON.stringify(p.base)} is malformed`);
     if (!built || !built.Id) problems.push(`built image ${p.built} not found`);
     if (!base || !base.Id) problems.push(`base image ${p.base} not found`);
-    if (base && !(base.RepoDigests || []).length) problems.push(`base image ${p.base} has no registry digest`);
+    if (base && base.RepoDigests != null && !Array.isArray(base.RepoDigests)) problems.push(`base image ${p.base} has malformed RepoDigests`);
+    else if (base && !(base.RepoDigests || []).length) problems.push(`base image ${p.base} has no registry digest`);
     if (built && base) {
       const bl = (base.RootFS && base.RootFS.Layers) || [], tl = (built.RootFS && built.RootFS.Layers) || [];
       if (!bl.length || bl.length > tl.length || bl.some((l, i) => tl[i] !== l)) problems.push(`${p.built} is not built on ${p.base} (base layers are not a prefix of its layers)`);
@@ -733,7 +734,7 @@ function imageIdentity(pairs, inspect, before) {
     if (!pre) problems.push(`no record of ${p.base} before the build`);
     else if (base && pre.Id !== base.Id) problems.push(`${p.base} changed during the job (${pre.Id} -> ${base.Id})`);
     return { built: p.built, built_id: built ? built.Id : null, base: p.base, base_id: base ? base.Id : null,
-      base_repo_digests: base ? base.RepoDigests || [] : [],
+      base_repo_digests: base && Array.isArray(base.RepoDigests) ? base.RepoDigests : [],
       // KAN-44 11132 item 6: platform and (only when inspect already carries it) the platform manifest digest.
       base_platform: platformOf(base), base_descriptor: rawDescriptor(base), base_manifest_digest: platformManifestDigest(base),
       notes: baseDrift(p.base, base), ok: !problems.length, problems };
