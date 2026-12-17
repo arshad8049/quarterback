@@ -29,7 +29,8 @@ const { loadContractFile, proposalForReview } = require('./intent/contract-file'
 const { checkGrounding } = require('./intent/grounding-binding');
 const { exampleLines } = require('./intent/oracle-view');
 const { formatOracle } = require('./intent/oracle-view');
-const { runPipeline } = require('./lib/qb-pipeline');   // QB-28: L2–L5 shared with the benchmark
+const { runPipeline } = require('./lib/qb-pipeline');
+const { describeEnrichment } = require('./context/builder');   // KAN-44 11072: say when L2 is degraded   // QB-28: L2–L5 shared with the benchmark
 const { git: gitProc }  = require('./lib/proc');
 const { AGENT_VERSION } = require('./lib/sandbox/agent');
 const { AGENT_IDS } = require('./agent/adapters');
@@ -354,7 +355,7 @@ async function main() {
       },
       contextStart() { log('L2', 'Context engine...'); },
       contextReady(context, ms) {
-        log('L2', `Context ready  (${ms}ms)`);
+        log('L2', describeEnrichment(context.enrichment, ms));
         console.log(`     ${context.relevant_files.length} files, ${Object.keys(context.symbol_map).length} symbols`);
         if (opts.save) saveArtifact('context/packages', context);
       },
