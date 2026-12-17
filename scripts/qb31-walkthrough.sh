@@ -17,7 +17,7 @@
 #                                                #   an explicit --agent-model and --kit-sha256 are all required
 #                                                #   (ruling 11132 D2/D5), on every resume too
 #   bash qb31.sh ... --from 4                    # resume at step 4 (e.g. after re-login for docker), same flags
-#   bash qb31.sh ... --with-checkpoint           # also rerun the Phase 4 Docker checkpoint
+#   bash qb31.sh ... --with-checkpoint           # also rerun the Phase 4 Docker checkpoint (skipped after any failure)
 #   bash qb31.sh --ref $CANDIDATE --no-agent     # rehearsal: no sign-in, no paid agent task, flags optional
 #                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun)
 # --no-llm-context: deterministic-only L2 context in every agent run; each run record must show config.llmContext=false
@@ -475,7 +475,7 @@ follow() {
 # <dir>/mounts-status.tsv gets "<container>\tok\t<declared destinations, comma list, or ->" only when the capture is
 # valid: full hex container and image ids, readable Config.Volumes, well-formed mount rows with no duplicate
 # destination, valid volume names, valid references that include the proxy itself, and a mount row for every
-# destination the image declares. Anything else (a container gone before capture, an inspect error, an empty or
+# destination the image declares. Mount types are volume, bind or tmpfs only. Anything else (a container gone before capture, an inspect error, an empty or
 # partial answer) is "<container>\tfailed: <what>", which makes the volume evidence incomplete. Nothing is removed.
 proxy_mounts() {
   local p="$1" d="$2" ids cid img vols decl="" mounts out refs r line rest type name dst rw rows="" seen="" x
@@ -499,6 +499,7 @@ proxy_mounts() {
     [ "$(printf '%s' "$line" | tr -cd '\t' | wc -c | tr -d ' ')" = 3 ] || { fail_ "malformed mount row: $line"; return 1; }
     type=${line%%$'\t'*}; rest=${line#*$'\t'}; name=${rest%%$'\t'*}; rest=${rest#*$'\t'}; dst=${rest%%$'\t'*}; rw=${rest#*$'\t'}
     [[ $type =~ ^[a-z]+$ && $dst == /* && ( $rw == true || $rw == false ) ]] || { fail_ "malformed mount row: $line"; return 1; }
+    case "$type" in volume|bind|tmpfs) ;; *) fail_ "unsupported mount type $type at $dst"; return 1 ;; esac
     printf '%s' "$seen" | grep -qxF -- "$dst" && { fail_ "duplicate mount destination $dst"; return 1; }
     seen+="$dst"$'\n'
     refs=""
@@ -521,7 +522,8 @@ proxy_mounts() {
   printf '%s\tok\t%s\n' "$p" "${x:--}" >> "$d/mounts-status.tsv"
 }
 # proxy_volumes_after <dir> (ruling 11132 D1): after the run's cleanup, read-only: each validly named volume captured in
-# <dir>/mounts.tsv is "gone" (No such volume), "remains (references: …); new since step 6 | in the step 6 baseline"
+# <dir>/mounts.tsv is "gone" (only Docker's exact not-found answer for that volume: "Error response from daemon: get
+# <name>: no such volume" or "Error: No such volume: <name>"), "remains (references: …); new since step 6 | in the step 6 baseline"
 # (compared with logs/volumes-before.txt), or "unknown (…)" on any other answer. Writes <dir>/volumes-after.tsv. A
 # volume it cannot name is left without an after-state, which volume_check reports as incomplete.
 proxy_volumes_after() {
@@ -537,7 +539,7 @@ proxy_volumes_after() {
         elif grep -qxF -- "$name" "$base"; then st="$st; in the step 6 baseline"
         else st="$st; new since step 6"; fi
       else st="unknown (reference listing failed: $(printf '%s' "${refs:-no message}" | head -1 | cut -c1-120))"; fi
-    elif printf '%s' "$out" | grep -qiE 'no such volume'; then st=gone
+    elif [ "$out" = "Error response from daemon: get $name: no such volume" ] || [ "$out" = "Error: No such volume: $name" ]; then st=gone
     else st="unknown (volume inspect failed: $(printf '%s' "${out:-no message}" | head -1 | cut -c1-120))"; fi
     printf '%s\t%s\n' "$name" "$st" >> "$d/volumes-after.tsv"
   done < <(awk -F'\t' '$6 == "volume" && $7 ~ /^[A-Za-z0-9][A-Za-z0-9_.-]+$/ { print $7 }' "$d/mounts.tsv" | LC_ALL=C sort -u)
@@ -546,17 +548,20 @@ proxy_volumes_after() {
 # judged twice and separately:
 #   completeness: a valid step 6 baseline (resources-before.status ok); at least one followed proxy; exactly one "ok"
 #     capture per followed proxy; well-formed mounts rows (run id = container prefix, 64-hex container id, sha256
-#     image id, valid volume names, valid references including the proxy) for followed proxies only, with a row for
-#     every declared destination and none twice; each distinct captured volume reconciled to exactly one valid
-#     after-state that agrees with the baseline, and no after-state for an uncaptured volume. A remaining volume that
+#     image id, mount type volume/bind/tmpfs, readable Config.Volumes, valid volume names, valid references including
+#     the proxy) for followed proxies only, with one container id, image id and Config.Volumes per proxy whose declared
+#     destinations equal the capture status row's, a row for every declared destination and none twice; each distinct captured volume reconciled to exactly one valid
+#     after-state that agrees with the baseline (and does not claim there is none), with valid references, and no
+#     after-state for an uncaptured volume. A remaining volume that
 #     is new since step 6 but not confirmably this run's (not anonymous, or referenced by another run's container)
 #     is ownership unknown. Any of these: "RESULT incomplete: …", rc 1.
 #   cleanup: with complete evidence, a new run-owned anonymous volume (not in the baseline, captured from and
 #     referenced only by this run's containers) still present after cleanup is "RESULT complete; cleanup FAILED: …",
-#     rc 2. Baseline volumes that remain are reported, never failed. Otherwise "RESULT complete; cleanup clean", rc 0.
+#     rc 2. Baseline volumes that remain are reported, never failed; one removed during the run is a reported note
+#     ("baseline volume removed during run"). Otherwise "RESULT complete; cleanup clean", rc 0.
 # Either nonzero fails the live step, so stop-on-failure blocks every later launch. Read-only: nothing is removed.
 volume_check() {
-  local d="$LOGS/proxy/$1" base="$LOGS/volumes-before.txt" baseok=0 out problems leftovers nleft summary f
+  local d="$LOGS/proxy/$1" base="$LOGS/volumes-before.txt" baseok=0 out problems leftovers nleft summary notes f
   local -a files=()
   [ "$(cat "$LOGS/resources-before.status" 2>/dev/null)" = ok ] && [ -f "$base" ] && baseok=1
   for f in "fol:$d/followers.tsv" "st:$d/mounts-status.tsv" "m:$d/mounts.tsv" "b:$base" "a:$d/volumes-after.tsv"; do
@@ -567,6 +572,17 @@ volume_check() {
     function cname(s) { return s ~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ }
     function hex(s, n) { return length(s) == n && s ~ /^[0-9a-f]+$/ }
     function prob(s) { print "P\t" s }
+    # canon(list): a comma list of destinations, sorted and comma-joined ("-" or empty is the empty set)
+    function canon(l,   A, n, i, j, t, o) {
+      if (l == "-" || l == "") return ""
+      n = split(l, A, ","); for (i = 2; i <= n; i++) { t = A[i]; for (j = i - 1; j >= 1 && A[j] > t; j--) A[j + 1] = A[j]; A[j + 1] = t }
+      o = A[1]; for (i = 2; i <= n; i++) o = o "," A[i]; return o }
+    # jdecl(s): the destinations of a Config.Volumes answer as a canon() list; "!" when the answer is unreadable
+    function jdecl(s,   o) {
+      if (s == "null" || s == "{}") return ""
+      if (s !~ /^[{]"\/[^",]*":[{][}](,"\/[^",]*":[{][}])*[}]$/) return "!"
+      o = ""; while (match(s, /"\/[^",]*":/)) { o = o (o == "" ? "" : ",") substr(s, RSTART + 1, RLENGTH - 3); s = substr(s, RSTART + RLENGTH) }
+      return canon(o) }
     f == "fol" { if ($1 != "") { fol[$1] = 1; nfol++ }; next }
     f == "st" { if ($1 == "") next; nst[$1]++; st[$1] = $2
       if ($2 == "ok") { if (NF != 3 || $3 == "") stbad[$1] = 1; else decl[$1] = $3 }
@@ -575,7 +591,7 @@ volume_check() {
       if ($0 == "") next
       rid = $2; sub(/-proxy-.*/, "", rid)
       ok = (NF == 10 && $2 ~ /-proxy-/ && $1 == rid && cname($2) && hex($3, 64) && substr($4, 1, 7) == "sha256:" && hex(substr($4, 8), 64) \
-            && $6 ~ /^[a-z]+$/ && substr($8, 1, 1) == "/" && ($9 == "true" || $9 == "false"))
+            && $6 ~ /^(volume|bind|tmpfs)$/ && substr($8, 1, 1) == "/" && ($9 == "true" || $9 == "false") && jdecl($5) != "!")
       nr = 0
       if (ok && $6 == "volume") {
         ok = vname($7); nr = split($10, R, ","); self = 0
@@ -583,10 +599,12 @@ volume_check() {
         if (!self) ok = 0
       }
       if (!ok) { prob("malformed mounts row " FNR " (" $2 ")"); next }
+      if ($2 in mp) { if (pid[$2] != $3 || pimg[$2] != $4 || pvols[$2] != $5) incons[$2] = 1 }
+      else { pid[$2] = $3; pimg[$2] = $4; pvols[$2] = $5 }
       mp[$2] = 1
       if (($2, $8) in dest) prob($2 ": duplicate mount destination " $8)
       dest[$2, $8] = 1
-      if ($6 == "volume") { vol[$7] = 1; for (i = 1; i <= nr; i++) if (index(R[i], $1 "-") != 1) foreign[$7] = 1 }
+      if ($6 == "volume") { vol[$7] = 1; if (!($7 in vrid)) vrid[$7] = $1; for (i = 1; i <= nr; i++) if (index(R[i], $1 "-") != 1) foreign[$7] = 1 }
       next }
     f == "b" { if ($0 != "") inb[$0] = 1; next }
     f == "a" {
@@ -603,6 +621,8 @@ volume_check() {
         if (nst[p] > 1) { prob(p ": " nst[p] " capture status rows"); continue }
         if (st[p] != "ok") { prob(p ": " st[p]); continue }
         if (p in stbad) { prob(p ": malformed capture status"); continue }
+        if (p in incons) { prob(p ": inconsistent container id, image id or Config.Volumes across its mounts rows"); continue }
+        if ((p in mp) && canon(decl[p]) != jdecl(pvols[p])) { prob(p ": declared destinations differ between the capture status (" decl[p] ") and Config.Volumes (" pvols[p] ")"); continue }
         if (decl[p] != "-") { n = split(decl[p], D, ","); for (i = 1; i <= n; i++) if (!((p, D[i]) in dest)) prob(p ": declared " D[i] ": no mount row") }
       }
       for (p in mp) if (!(p in fol) || nst[p] != 1 || st[p] != "ok") prob(p ": mounts row without an ok capture")
@@ -612,11 +632,15 @@ volume_check() {
         if (!(v in na)) { prob(v ": no after-state"); continue }
         if (na[v] > 1) { prob(v ": " na[v] " after-states"); continue }
         s = as[v]
-        if (s == "gone") { gone++; continue }
+        if (s == "gone") { gone++; if (baseok && (v in inb)) print "N\t" v ": baseline volume removed during run"; continue }
         if (s ~ /^unknown/) { prob(v ": " s); continue }
         if (s !~ /^remains \(references: [^)]*\); (new since step 6|in the step 6 baseline|no step 6 baseline)$/) { prob(v ": malformed after-state"); continue }
+        rr = s; sub(/^remains \(references: /, "", rr); sub(/\); [^)]*$/, "", rr); badref = 0
+        if (rr != "none") { nq = split(rr, Q, ","); for (i = 1; i <= nq; i++) { if (!cname(Q[i])) badref = 1; else if (index(Q[i], vrid[v] "-") != 1) foreign[v] = 1 } }
+        if (badref) { prob(v ": malformed after-state (invalid reference)"); continue }
         remain++
         if (!baseok) continue
+        if (s ~ /; no step 6 baseline$/) { prob(v ": after-state says no step 6 baseline, but a valid baseline exists"); continue }
         if ((v in inb) != (s ~ /in the step 6 baseline$/)) { prob(v ": after-state contradicts the step 6 baseline"); continue }
         if (v in inb) { base++; continue }
         if (hex(v, 64) && !(v in foreign)) { left++; print "L\t" v; continue }
@@ -628,10 +652,12 @@ volume_check() {
   leftovers=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "L" { print $2 }' | LC_ALL=C sort | paste -sd' ' -)
   nleft=$(printf '%s\n' "$out" | grep -c '^L	')
   summary=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "S" { print $2 }')
+  notes=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "N" { print "note: " $2 }')
   [ -n "$summary" ] || problems="$problems volume check failed: $(printf '%s' "${out:-no output}" | head -1 | cut -c1-120);"
   {
     echo "$1: ${summary:-unreadable}"
     cat "$d/volumes-after.tsv" 2>/dev/null
+    [ -z "$notes" ] || printf '%s\n' "$notes"
     if [ -n "$problems" ]; then echo "RESULT incomplete:$problems${leftovers:+ also new run-owned volume(s) remain: $leftovers}"
     elif [ -n "$leftovers" ]; then echo "RESULT complete; cleanup FAILED: $nleft new run-owned volume(s) remain after cleanup: $leftovers"
     else echo "RESULT complete; cleanup clean"; fi
@@ -841,7 +867,16 @@ s12() {
 }
 
 # ── Optional: rerun the 2026-10-08 Phase 4 checkpoint on a host that can admit it ──
+# Stop-on-failure (ruling 11134 #70.2) covers it too: after any FAIL or STOPPED step, or an interrupted live step, it
+# launches nothing and records why in logs/cp-skipped.log.
 checkpoint() {
+  local f
+  f=$(awk -F'\t' '$5 == "FAIL" || $5 == "STOPPED" { print $1 " (" $5 ")"; exit }' "$STEPS" 2>/dev/null)
+  [ -n "$f" ] || { f=$(interrupted_before 99) && f="$f (interrupted)"; } || f=""
+  if [ -n "$f" ]; then
+    echo "checkpoint not run: stop-on-failure after step $f" | tee "$LOGS/cp-skipped.log"
+    return 0
+  fi
   bold "Checkpoint rerun at ${CHECKPOINT_REF:0:7}: unit tests + Docker integration (scripted agent, mocked model; no paid task)"
   local d="$WORK/checkpoint"; [ -d "$d/.git" ] || git clone -q "$REPO_URL" "$d"
   rec cp-unit "set -e; cd '$d'; git checkout -q '$CHECKPOINT_REF'; node --version; npm ci >/dev/null; env -u QB_SANDBOX_TOOLS_IMAGE -u QB_SANDBOX_AGENT_IMAGE -u QB_SANDBOX_PROXY_IMAGE npm test"
