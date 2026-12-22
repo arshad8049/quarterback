@@ -20,16 +20,24 @@
 #                                                #   (rulings 11132 D2/D5, 11144 #1), on the one continuation too
 #   bash qb31.sh ... --from 2                    # the ONE continuation: only after step 1 ended PENDING for the docker
 #                                                #   group re-login, before any agent launch; same Codespace, evidence
-#                                                #   directory and flags (ruling 11144 #5); every other --from is refused
-#   bash qb31.sh --ref $CANDIDATE --no-agent     # rehearsal: no key, no sign-in, no paid agent task, flags optional
+#                                                #   directory and flags (ruling 11144 #5)
+#   bash qb31.sh ... --from 12                   # the ONE audit-only continuation, after the attempt ended FAIL, STOPPED,
+#                                                #   HELD or INTERRUPTED (or a live step is pending): step 12, the final
+#                                                #   usage/REVOKED record and evidence.md only; launches nothing, needs no
+#                                                #   key. Every other --from is refused
+#   bash qb31.sh --ref $CANDIDATE --no-agent     # rehearsal: no credential variable may be set, no sign-in, no paid task;
+#                                                #   its own evidence directory (default ~/qb31-rehearsal-evidence),
+#                                                #   never one holding a live attempt; flags optional
 #                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun);
 #                                                #   --with-checkpoint (Phase 4 Docker checkpoint) only here
 # --no-llm-context: deterministic-only L2 context in every agent run; each run record must show config.llmContext=false
 # and exactly one context.enrichment event with status skipped. --agent-model <id> is passed to every agent run.
 #
 # Mode K only (ruling 11144 #1): --mode-k is required for a live walkthrough; ANTHROPIC_API_KEY (a key from a dedicated
-# workspace with a verified $10 provider limit) must be set and CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_AUTH_TOKEN must not
-# be, or the kit refuses before any step. The kit never runs `qb auth login`. Step 4 records doctor's agent-auth row (no
+# workspace with a verified $10 provider limit, shaped sk-ant-api03-..., no whitespace, never an OAuth token) must be
+# set and CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_AUTH_TOKEN must not be, or the kit refuses before any step. One live
+# attempt per Codespace: ~/.qb31-attempt names its evidence directory; a new attempt is refused when it exists or QB
+# runs already exist. The kit never runs `qb auth login`. Step 4 records doctor's agent-auth row (no
 # API call). Install and prerequisite steps, ollama serve, the Docker restart and the proxy watcher run without the key;
 # logs are redacted. Right before each agent launch the kit re-checks Mode K and the windows: no launch more than 2 h
 # after the kit first started, or more than 90 min after step 7 started, pauses included (ruling 11144 #4).
@@ -37,13 +45,16 @@
 # --max-retries 1, no checkpoint, no retries. Each QB task runs with QB_RUN_DEADLINE_MS=1200000; a CANCELLED run
 # (deadline or cancellation) is FAIL and ends the attempt (ruling 11144 #6).
 #
-# You act at: the sudo password (step 1), re-login after joining the docker group (then --from 2), and two default-stop
-# PAUSES (ruling 11144 #4): before the recovery task (9) and before the drill (9b). At each you type the observed
+# You act at: the sudo password (step 1), re-login after joining the docker group (then --from 2), and three default-stop
+# PAUSES (ruling 11144 #4), answered on the terminal (/dev/tty, never stdin): the usage baseline before the demo (7),
+# which must read exactly 0, before the recovery task (9) and before the drill (9b). At each you type the observed
 # cumulative usage of the dedicated workspace in USD (a number: blank, "?" or anything else HOLDS; a blank dashboard is
 # never zero; $5 or more HOLDS: stop and revoke), FRESH (refreshed and reconciled), before the drill REVOKED (the real key
 # is revoked after the final real task; the kit also drops it from its own environment), and CLEAR. Anything else, or
-# end of input, holds: nothing more is launched. After the drill you type the final usage, FRESH and REVOKED again; any
-# increase over the pre-drill figure HOLDS for reconciliation (no assumption that a 401 is free). The --from 2
+# end of input, holds: nothing more is launched. A figure lower than the last recorded one holds (stale or misread).
+# After the drill you type the final usage, FRESH and REVOKED again; any increase over the pre-drill figure HOLDS for
+# reconciliation (no assumption that a 401 is free). If the attempt ends earlier after any real launch (a stop, a hold
+# or an interruption), the same final usage and REVOKED record is asked at the end. The --from 2
 # continuation asks for the usage too (it must be 0) and rechecks prerequisites, pins and flags; the original PENDING row
 # is kept in logs/01-pending-original.tsv.
 # Each real run's proxy logs are captured into logs/proxy/<step>/ and checked against that run's own sandbox run ids:
@@ -55,10 +66,14 @@
 #   stops every later launch; baseline volumes are reported, not failed; unknown ownership or a missing step 6
 #   baseline never gives a clean verdict.
 # A step 6 baseline volume removed during a run holds acceptance (ruling 11144 #1): the step is HELD (or stays FAIL),
-# shown under ACCEPTANCE HELD at the top of evidence.md, apart from the rc 1/2 volume verdicts. Nothing is deleted.
+# shown under ACCEPTANCE HELD at the top of evidence.md, apart from the rc 1/2 volume verdicts. Every step 6 baseline
+# volume NAME is also checked against `docker volume ls -q` at each pause, before each launch and in step 12 (names
+# only; no volume is inspected or removed). Nothing is deleted.
+# INT, TERM or HUP: the step in flight is recorded INTERRUPTED (a stop: nothing more is launched), the proxy watcher is
+# stopped, step 12, the final usage record and evidence.md still run.
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
-# Stop-on-failure (rulings 11072 #3, 11144): once a step records FAIL or HELD, no later step runs except the read-only
+# Stop-on-failure (rulings 11072 #3, 11144): once a step records FAIL, HELD or INTERRUPTED, no later step runs except the read-only
 # step 12 listing, and the evidence is still written. Step 9 launches its rerun only after the expected Docker-down
 # doctor failure and a successful post-restart doctor. Bash 5 or later is required (checked at start).
 
@@ -112,26 +127,34 @@ no_other_creds() {
   done
   return 0
 }
-# mode_k_env: Mode K holds: ANTHROPIC_API_KEY is set and no conflicting credential variable is (ruling 11144 #1).
+# mode_k_env: Mode K holds: ANTHROPIC_API_KEY is set, has the shape of an Anthropic API key (sk-ant-api03-..., no
+# whitespace; an OAuth token or a stray blank is refused) and no conflicting credential variable is set (ruling 11144
+# #1). The value is never printed.
 mode_k_env() {
   no_other_creds || return 1
   [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: Mode K needs the dedicated workspace key exported in this shell (ruling 11144 #1)"; return 1; }
+  [[ $ANTHROPIC_API_KEY =~ ^sk-ant-api03-[A-Za-z0-9_-]{20,}$ ]] || { echo "ANTHROPIC_API_KEY does not look like an API key (sk-ant-api03-..., no whitespace; not an OAuth token): export the dedicated workspace key"; return 1; }
   return 0
 }
 # preflight_mode_k (ruling 11144 #1, #5): refuse (print why, return 1) before ANY action. A live walkthrough needs
-# --mode-k, Mode K credentials (mode_k_env), no --with-checkpoint, and --from 1 or 2 only (2 is checked further by
-# attempt_preflight). A --no-agent rehearsal takes no --mode-k.
+# --mode-k, Mode K credentials (mode_k_env), no --with-checkpoint, and --from 1, 2 or 12 only (checked further by
+# attempt_preflight). --from 12 is the audit-only continuation: it launches nothing, so the (revoked) key is not
+# needed, but no conflicting credential may be set. A --no-agent rehearsal takes no --mode-k and no credential at all.
 preflight_mode_k() {
+  local v
   if [ "$NO_AGENT" -eq 1 ]; then
     [ "$MODE_K" -eq 0 ] || { echo "--mode-k and --no-agent exclude each other: a rehearsal launches no agent"; return 1; }
+    for v in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN; do
+      [ -z "${!v:-}" ] || { echo "a --no-agent rehearsal runs with no credential: unset $v (ruling 11144 #1)"; return 1; }
+    done
     return 0
   fi
   [ "$MODE_K" -eq 1 ] || { echo "--mode-k is required for a live walkthrough (ruling 11144 #1: Mode K only; the kit never runs the subscription sign-in)"; return 1; }
-  mode_k_env || return 1
   [ "$WITH_CHECKPOINT" -eq 0 ] || { echo "--with-checkpoint is refused in Mode K (ruling 11144 #1: no checkpoint or retries)"; return 1; }
   case "$FROM" in
-    1|2) ;;
-    *) echo "--from $FROM is refused in Mode K: the only continuation is --from 2, after step 1 ended PENDING for the docker group re-login (ruling 11144 #5)"; return 1 ;;
+    1|2) mode_k_env || return 1 ;;
+    12) no_other_creds || return 1 ;;
+    *) echo "--from $FROM is refused in Mode K: the only continuations are --from 2 (after step 1 PENDING for the docker group re-login) and the audit-only --from 12 (ruling 11144 #5)"; return 1 ;;
   esac
   return 0
 }
@@ -150,8 +173,12 @@ CONTEXT_ARGS=""; [ $NO_LLM_CONTEXT -eq 1 ] && CONTEXT_ARGS="--no-llm-context"
 REPO_URL="https://github.com/arshad8049/quarterback.git"
 CHECKPOINT_REF="99682a6e83dc61ddcc4fbef99942b4ecde890970"
 WORK="$HOME/qb31"; QBDIR="$WORK/quarterback"; DEMO="$WORK/qb-demo"
-EV="${QB31_EVIDENCE:-$HOME/qb31-evidence}"; LOGS="$EV/logs"; STEPS="$EV/steps.tsv"; RUNS="$EV/run-ids.txt"
+EV="${QB31_EVIDENCE:-$HOME/$([ "$NO_AGENT" -eq 1 ] && echo qb31-rehearsal-evidence || echo qb31-evidence)}"; LOGS="$EV/logs"; STEPS="$EV/steps.tsv"; RUNS="$EV/run-ids.txt"
 QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"; QB_RUNS="${QB_RUNS_DIR:-$HOME/.qb/runs}"
+ATTEMPT_MARKER="$HOME/.qb31-attempt"   # one live attempt per Codespace: holds the attempt's evidence directory (11144 #1)
+# PAUSE_TTY: the operator's terminal; every pause answer is read from it (fd 9), never from stdin (ruling 11144 #4).
+readonly PAUSE_TTY=/dev/tty
+CURRENT_STEP=""                        # the step in flight, for on_signal
 
 # T-POLICY (Mode K, ruling 11065 #1(a) and #4): one run's proxy capture, checked against that run's sandbox run ids.
 # Args: <capture dir> <sandbox run id>... The dir holds <container>.log per followed proxy container and capture.tsv
@@ -401,20 +428,30 @@ outcome_of() { (cd "$WORK" && qb show "$1" 2>/dev/null) | node -e "let s='';proc
 # real key stays out of installation, persistent services and logs). A subshell: the kit's own key is untouched.
 nokey() { ( unset ANTHROPIC_API_KEY; "$@" ); }
 now() { date +%s; }
-# ask <prompt>: one line typed by the operator (stdin: the terminal). The prompt goes to stderr; end of input fails.
-ask() { local a; printf '%s ' "$1" >&2; IFS= read -r a || return 1; printf '%s' "$a"; }
+# ask <prompt>: one line typed by the operator on the terminal (ruling 11144 #4): fd 9, opened on PAUSE_TTY
+# (/dev/tty) at start, never the kit's stdin. If fd 9 is not open, ask opens PAUSE_TTY; if that fails, or at end of
+# input, it fails and the caller holds. The prompt goes to stderr.
+ask() {
+  local a
+  { : <&9; } 2>/dev/null || exec 9<"${PAUSE_TTY:-/dev/tty}" 2>/dev/null || { echo "  cannot read the operator's terminal (${PAUSE_TTY:-/dev/tty}): no answer" >&2; return 1; }
+  printf '%s ' "$1" >&2; IFS= read -r a <&9 || return 1; printf '%s' "$a"
+}
+# last_usd: the last cumulative usage figure recorded (logs/usage.tsv), or nothing.
+last_usd() { awk -F'\t' 'NF >= 2 { v = $2 } END { print v }' "$LOGS/usage.tsv" 2>/dev/null; }
 is_usd() { [[ ${1:-} =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
 usd_ge() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 >= b + 0) }'; }
 usd_gt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 > b + 0) }'; }
 # usage_answers <revoke 0|1> (ruling 11144 #4): the typed checks every pause shares. The observed cumulative usage of
 # the dedicated workspace in USD must be a plain number (blank, "?", text or a sign holds: a blank dashboard is never
-# zero) below 5 ($5 observed: stop and revoke); then FRESH (refreshed now and reconciled); with <revoke>=1, REVOKED.
+# zero) below 5 ($5 observed: stop and revoke) and not lower than the last recorded figure (a cumulative figure never
+# falls: lower means stale or misread); then FRESH (refreshed now and reconciled); with <revoke>=1, REVOKED.
 # Sets USD (the figure) and WHY (why it holds; empty when every answer is right). The raw answer is never echoed.
 usage_answers() {
-  local a; USD=""; WHY=""
-  if ! a=$(ask "Observed cumulative usage of the dedicated workspace, in USD (a number, e.g. 0.42):"); then WHY="no answer (end of input)"
+  local a prev; USD=""; WHY=""; prev=$(last_usd)
+  if ! a=$(ask "Observed cumulative usage of the dedicated workspace, in USD (a number, e.g. 0.42):"); then WHY="no answer (end of input or no terminal)"
   elif ! is_usd "$a"; then WHY="the usage answer is not a number: never treat a blank or unreadable dashboard as zero"
   elif usd_ge "$a" 5; then USD=$a; WHY="usage $a USD reached the \$5 stop: stop here and revoke the key"
+  elif is_usd "$prev" && usd_gt "$prev" "$a"; then USD=$a; WHY="usage $a USD is lower than the last recorded $prev USD: a cumulative figure never falls (stale or misread)"
   else
     USD=$a
     if ! a=$(ask "Type FRESH if that figure was refreshed just now and reconciled with the runs so far:") || [ "$a" != FRESH ]; then WHY="usage freshness not confirmed (FRESH was not typed)"
@@ -439,13 +476,15 @@ pause_record() {
   echo "RESULT CLEAR" >> "$log"
   return 0
 }
-# operator_pause <tag> <next launch> <previous run's volume tag> <revoke 0|1> (ruling 11144 #4): a default-stop pause.
-# Shows what to check and the previous run's volume_check RESULT, then needs usage_answers and CLEAR. A volume result
-# other than "complete; cleanup clean" (or a baseline volume removed), any other answer, end of input or usage >= 5
-# holds (return 1). The answers go to logs/pause-<tag>.log.
+# operator_pause <tag> <next launch> <previous run's volume tag, or - before the first run> <revoke 0|1> [zero]
+# (ruling 11144 #4): a default-stop pause. Shows what to check and the previous run's volume_check RESULT, then needs
+# usage_answers and CLEAR. A volume result other than "complete; cleanup clean" (or a baseline volume removed), any
+# step 6 baseline volume missing from the name listing, any other answer, end of input, usage >= 5, a falling figure,
+# or with "zero" (the baseline before step 7: no usage before the first task) a figure above 0, holds (return 1).
+# The answers go to logs/pause-<tag>.log.
 operator_pause() {
-  local log="$LOGS/pause-$1.log" vol a
-  vol=$(tail -1 "$LOGS/$3-volumes.log" 2>/dev/null)
+  local log="$LOGS/pause-$1.log" vol="RESULT complete; cleanup clean" a b
+  [ "$3" = - ] || vol=$(tail -1 "$LOGS/$3-volumes.log" 2>/dev/null)
   bold "PAUSE before $2 (ruling 11144 #4). The default is STOP: only the exact answers asked for continue."
   echo "  Check now, in the provider console of the dedicated workspace (one key, verified \$10 provider limit):"
   echo "  - the cumulative usage, refreshed and reconciled with the runs so far (blank, stale or ambiguous is NOT zero);"
@@ -456,8 +495,10 @@ operator_pause() {
   USD=""; WHY=""
   if [ "$vol" != "RESULT complete; cleanup clean" ] || grep -q 'baseline volume removed during run' "$LOGS/$3-volumes.log" 2>/dev/null; then
     WHY="the previous run's volume status is not complete and clean (${vol:-missing})"
+  elif b=$(baseline_missing); then WHY="$b"
   elif usage_answers "$4"; then
-    { a=$(ask "Type CLEAR to launch $2 (anything else stops):") && [ "$a" = CLEAR ]; } || WHY="not cleared (CLEAR was not typed)"
+    if [ "${5:-}" = zero ] && usd_gt "$USD" 0; then WHY="usage is $USD USD before step 7: the dedicated workspace must read exactly 0 before the first task"
+    else { a=$(ask "Type CLEAR to launch $2 (anything else stops):") && [ "$a" = CLEAR ]; } || WHY="not cleared (CLEAR was not typed)"; fi
   fi
   pause_record "$1" "operator pause before $2"
 }
@@ -484,9 +525,40 @@ baseline_hold() {
   printf '%s\t%s\n' "$1" "step 6 baseline volume(s) removed during the run: $v" >> "$LOGS/acceptance-held.tsv"
   return 0
 }
+# baseline_missing (ruling 11144 #1): any step 6 baseline volume (logs/volumes-before.txt) no longer in the current
+# volume NAME listing (docker volume ls -q: names only, read-only; no volume is inspected or removed). Prints what is
+# missing, or why it cannot be checked (no valid baseline, the listing failed), and returns 0; returns 1 when every
+# baseline volume is still listed (new volumes are fine).
+baseline_missing() {
+  local cur m
+  [ "$(cat "$LOGS/resources-before.status" 2>/dev/null)" = ok ] && [ -f "$LOGS/volumes-before.txt" ] || { echo "no valid step 6 volume baseline to compare with"; return 0; }
+  cur=$(docker volume ls -q 2>/dev/null) || { echo "the volume name listing failed: the step 6 baseline cannot be checked"; return 0; }
+  m=$(printf '%s\n' "$cur" | grep -v '^$' | LC_ALL=C sort | LC_ALL=C comm -23 "$LOGS/volumes-before.txt" - | paste -sd' ' -)
+  [ -n "$m" ] || return 1
+  echo "step 6 baseline volume(s) no longer listed: $m"
+  return 0
+}
+# launched_any: a real agent task was launched from this evidence directory (a run-ids.txt line with a run id, "none"
+# or "pending"; "not run (...)" lines are not launches).
+launched_any() { awk '/^(demo|rerun after recovery|invalid-key drill): / && !/: not run/ { f = 1 } END { exit !f }' "$RUNS" 2>/dev/null; }
+# attempt_end (ruling 11144 #4, #6): the final attributable usage and revocation evidence (usage_answers with REVOKED)
+# whenever a real task was launched and the drill's own final record (pause-09b-final.log) did not run: after a stop,
+# a hold or an interruption. Once per run of the kit (logs/pause-final.log; the audit-only --from 12 writes
+# pause-final-12.log). A hold goes to ACCEPTANCE HELD.
+attempt_end() {
+  local tag=final
+  [ "$NO_AGENT" -eq 0 ] && launched_any || return 0
+  if [ "$FROM" = 12 ]; then tag=final-12; else [ -s "$LOGS/pause-09b-final.log" ] && return 0; fi
+  [ -s "$LOGS/pause-$tag.log" ] && return 0
+  bold "FINAL USAGE (ruling 11144 #4, #6): refresh the dedicated workspace's usage and revoke the real key (it must show revoked)."
+  echo "final usage at the end of the attempt at $(date -u +%Y-%m-%dT%H:%M:%SZ); last recorded figure: $(last_usd)" > "$LOGS/pause-$tag.log"
+  usage_answers 1
+  pause_record "$tag" "final usage at the end of the attempt"
+}
 # launch_ok <demo|rerun|drill> (ruling 11144 #1, #4), right before an agent launch; prints why when it refuses.
 # rc 1 (HELD): more than 2 h since the kit first started (logs/window-start), or more than 90 min since step 7 started
-# (logs/window-step7, recorded by the demo's own check), pauses included, or either time is missing.
+# (logs/window-step7, recorded by the demo's own check), pauses included, or either time is missing; or a step 6
+# baseline volume is no longer listed (baseline_missing).
 # rc 2 (FAIL): Mode K no longer holds: a conflicting credential variable, or for a real task no ANTHROPIC_API_KEY, or
 # for the drill the real key still set in the kit's own environment.
 launch_ok() {
@@ -498,6 +570,7 @@ launch_ok() {
   s=$(cat "$LOGS/window-step7" 2>/dev/null)
   [[ $s =~ ^[0-9]+$ ]] || { echo "no recorded step 7 start (logs/window-step7)"; return 1; }
   [ $((t - s)) -le 5400 ] || { echo "the 90-minute window from step 7 has closed ($(( (t - s) / 60 )) min since step 7 started)"; return 1; }
+  if s=$(baseline_missing); then echo "$s"; return 1; fi
   if [ "$1" = drill ]; then
     no_other_creds || return 2
     [ -z "${ANTHROPIC_API_KEY:-}" ] || { echo "the real key is still set in the kit's environment: the drill uses the dummy key only"; return 2; }
@@ -524,20 +597,47 @@ prereqs_missing() {
   docker info >/dev/null 2>&1 || m="$m docker-without-sudo"
   printf '%s' "$m"
 }
-# attempt_preflight (ruling 11144 #1, #5), before any step; prints why and returns 1 to refuse. One logical attempt per
-# evidence directory: --from 1 needs one with no step row and no run id. --from 2 is the one continuation: steps.tsv
-# holds only step 1, PENDING (docker group re-login); no run id, live proxy capture or step 7 start; not used before;
-# the same pins, flags and machine (logs/pins.txt); prerequisites met; the operator types usage 0 and FRESH. The
-# original PENDING row is then kept in logs/01-pending-original.tsv, BEFORE step 2 rewrites it.
+# attempt_preflight (ruling 11144 #1, #5), before any step; prints why and returns 1 to refuse.
+# A --no-agent rehearsal refuses an evidence directory that holds a live attempt (run ids, pins, a window start, or a
+# row of steps 4, 7, 8, 9b, 10 or 11 that a rehearsal never writes).
+# One live attempt per Codespace and per evidence directory: --from 1 needs no Codespace marker (ATTEMPT_MARKER), no
+# earlier QB run in QB_RUNS, and an evidence directory with no step row and no run id.
+# --from 2 is the one continuation: the marker names this evidence directory; steps.tsv holds only step 1, PENDING
+# (docker group re-login); the first run's logs/window-start exists; no run id, live proxy capture or step 7 start;
+# not used before; the same pins, flags and machine (logs/pins.txt); prerequisites met; the operator types usage 0 and
+# FRESH. The original PENDING row is then kept in logs/01-pending-original.tsv, BEFORE step 2 rewrites it.
+# --from 12 is the one audit-only continuation (launches nothing): the marker names this evidence directory, the same
+# pins, and the attempt ended FAIL, STOPPED, HELD or INTERRUPTED, or a live step is still pending; recorded in
+# logs/audit-from-12.log.
 attempt_preflight() {
-  [ "$NO_AGENT" -eq 0 ] || return 0
-  if [ "$FROM" != 2 ]; then
-    if [ -s "$STEPS" ] || [ -s "$RUNS" ]; then echo "refused: $EV already holds a walkthrough attempt (ruling 11144 #1: one logical attempt, no restart)"; return 1; fi
+  if [ "$NO_AGENT" -eq 1 ]; then
+    if [ -s "$RUNS" ] || [ -e "$LOGS/pins.txt" ] || [ -e "$LOGS/window-start" ] \
+      || awk -F'\t' '$1 ~ /^(4|7|8|9b|10|11)$/ && $5 != "SKIPPED" && $5 != "STOPPED" { f = 1 } END { exit !f }' "$STEPS" 2>/dev/null; then
+      echo "refused: $EV holds a live attempt; a rehearsal uses its own evidence directory (QB31_EVIDENCE, default ~/qb31-rehearsal-evidence)"; return 1
+    fi
     return 0
   fi
+  local here=0; [ "$(cat "$ATTEMPT_MARKER" 2>/dev/null)" = "$EV" ] && here=1
+  case "$FROM" in
+    1)
+      if [ -s "$STEPS" ] || [ -s "$RUNS" ]; then echo "refused: $EV already holds a walkthrough attempt (ruling 11144 #1: one logical attempt, no restart)"; return 1; fi
+      [ ! -e "$ATTEMPT_MARKER" ] || { echo "refused: this Codespace already holds a live attempt ($ATTEMPT_MARKER: $(head -1 "$ATTEMPT_MARKER")): one logical attempt"; return 1; }
+      [ -z "$(ls -A "$QB_RUNS" 2>/dev/null)" ] || { echo "refused: QB runs already exist in $QB_RUNS: a new attempt needs a fresh Codespace (one logical attempt)"; return 1; }
+      return 0 ;;
+    12)
+      [ -f "$STEPS" ] && [ -d "$LOGS" ] && [ $here = 1 ] || { echo "refused: --from 12 audits this Codespace's own attempt ($EV): marker or evidence missing"; return 1; }
+      [ -s "$LOGS/pins.txt" ] && [ "$(cat "$LOGS/pins.txt")" = "$(pins_line)" ] || { echo "refused: the pins, flags or machine differ from the attempt (logs/pins.txt)"; return 1; }
+      [ ! -e "$LOGS/audit-from-12.log" ] || { echo "refused: the one audit-only continuation was already used (logs/audit-from-12.log)"; return 1; }
+      awk -F'\t' '$5 ~ /^(FAIL|STOPPED|HELD|INTERRUPTED)$/ { f = 1 } END { exit !f }' "$STEPS" || grep -q ': pending$' "$RUNS" 2>/dev/null \
+        || { echo "refused: --from 12 only after an attempt ended FAIL, STOPPED, HELD or INTERRUPTED, or with a live step pending"; return 1; }
+      echo "audit-only continuation --from 12 at $(date -u +%Y-%m-%dT%H:%M:%SZ): step 12 and the final usage record only; nothing is launched" > "$LOGS/audit-from-12.log"
+      return 0 ;;
+  esac
   [ -f "$STEPS" ] && [ -d "$LOGS" ] || { echo "refused: --from 2 continues the first run's evidence directory ($EV), which is not there"; return 1; }
+  [ $here = 1 ] || { echo "refused: --from 2 continues this Codespace's own attempt: $ATTEMPT_MARKER does not name $EV"; return 1; }
   awk -F'\t' 'NF { n++; if ($1 == "1" && $5 == "PENDING") p = 1 } END { exit !(n == 1 && p) }' "$STEPS" \
     || { echo "refused: --from 2 only continues a step 1 PENDING (docker group re-login) with no other step recorded (ruling 11144 #5)"; return 1; }
+  [ -s "$LOGS/window-start" ] || { echo "refused: the first run's window start (logs/window-start) is missing: the window is never restarted"; return 1; }
   if [ -s "$RUNS" ] || [ -e "$LOGS/proxy" ] || [ -e "$LOGS/window-step7" ]; then echo "refused: an agent launch is recorded in $EV: no continuation (ruling 11144 #5)"; return 1; fi
   [ ! -e "$LOGS/01-pending-original.tsv" ] || { echo "refused: the one --from 2 continuation was already used (logs/01-pending-original.tsv)"; return 1; }
   [ -s "$LOGS/pins.txt" ] && [ "$(cat "$LOGS/pins.txt")" = "$(pins_line)" ] \
@@ -551,12 +651,32 @@ attempt_preflight() {
   echo "resume --from 2 at $(date -u +%Y-%m-%dT%H:%M:%SZ): usage $USD USD (FRESH); prerequisites met; pins unchanged" > "$LOGS/resume-from-2.log"
   return 0
 }
-# attempt_start: the kit's first start time (the windows) and, for a live walkthrough, its pins; kept on --from 2.
+# attempt_start: on a fresh live attempt (--from 1), the kit's first start time (the windows), the pins and the
+# Codespace marker (ATTEMPT_MARKER, holding this evidence directory). A continuation never re-creates any of them.
 attempt_start() {
+  [ "$NO_AGENT" -eq 0 ] && [ "$FROM" = 1 ] || return 0
   [ -s "$LOGS/window-start" ] || now > "$LOGS/window-start"
-  [ "$NO_AGENT" -eq 1 ] || [ -s "$LOGS/pins.txt" ] || pins_line > "$LOGS/pins.txt"
+  [ -s "$LOGS/pins.txt" ] || pins_line > "$LOGS/pins.txt"
+  [ -e "$ATTEMPT_MARKER" ] || echo "$EV" > "$ATTEMPT_MARKER"
   return 0
 }
+# on_signal <INT|TERM|HUP> (ruling 11144 #1, #5): the kit was interrupted. The step in flight is recorded INTERRUPTED
+# (a stop like FAIL: nothing more is launched, no retry), the proxy watcher is stopped, the read-only step 12 audit runs
+# (once a step 6 baseline was taken), then the final usage and revocation record (attempt_end) and evidence.md. Exit 130.
+on_signal() {
+  trap '' INT TERM HUP
+  echo >&2; bold "Interrupted ($1): recording the attempt as INTERRUPTED; nothing more is launched."
+  [ -z "${PROXY_WATCH:-}" ] || proxy_watch_stop
+  if [ -n "${CURRENT_STEP:-}" ]; then
+    step "$CURRENT_STEP" "$(step_title "$CURRENT_STEP")" "-" "INTERRUPTED by $1 during this step: no recorded outcome; the attempt ends (ruling 11144 #5)" INTERRUPTED 0
+  fi
+  if [ "${CURRENT_STEP:-}" != 12 ] && [ -e "$LOGS/resources-before.status" ]; then CURRENT_STEP=12; s12; fi
+  CURRENT_STEP=""
+  attempt_end
+  write_evidence
+  exit 130
+}
+install_traps() { trap 'on_signal INT' INT; trap 'on_signal TERM' TERM; trap 'on_signal HUP' HUP; }
 
 # ── 1. Prerequisites (onboarding §1) ─────────────────────────────────────────
 s1() {
@@ -955,7 +1075,11 @@ demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "n
 s7() {
   if [ $NO_AGENT -eq 1 ]; then step 7 "Demo run with the reviewed contract (§3)" "verdict pass" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
   local t=$SECONDS id outcome why lrc
-  why=$(launch_ok demo); lrc=$?   # ruling 11144: Mode K and the windows, right before the launch
+  [ -s "$LOGS/window-step7" ] || now > "$LOGS/window-step7"   # the 90 minutes from step 7 include this pause
+  # Ruling 11144 #4: the recorded usage baseline right before the first task: exactly 0, FRESH, CLEAR.
+  operator_pause 07-pre "the demo (step 7)" - 0 zero \
+    || { step 7 "Demo run with the reviewed contract (§3)" "usage baseline 0 cleared; verdict pass" "not launched: operator pause HOLD: $WHY" HELD 0; return; }
+  why=$(launch_ok demo); lrc=$?   # ruling 11144: Mode K, the windows and the volume baseline, right before the launch
   if [ $lrc -ne 0 ]; then launch_refused 7 "Demo run with the reviewed contract (§3)" "verdict pass" "$why" $lrc; return; fi
   live_guard "demo" || { refuse_live 7 "Demo run with the reviewed contract (§3)" "verdict pass" demo; return; }
   bold "7/12 Demo run with the reviewed contract (one real Claude Code task)"
@@ -1099,9 +1223,14 @@ s12() {
       done < <(LC_ALL=C comm -13 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt")
     else echo "(no comparison: baseline ${base:-missing}, after-listing ${after:-missing})"; fi
   } > "$LOGS/12-new-volumes.log"
+  # Ruling 11144 #1: any step 6 baseline volume missing from the after-listing (names only) holds acceptance.
+  local gone=""
+  if [ "$base" = ok ] && [ "$after" = ok ]; then gone=$(LC_ALL=C comm -23 "$LOGS/volumes-before.txt" "$LOGS/volumes-after.txt" | paste -sd' ' -); fi
+  [ -z "$gone" ] || printf '%s\t%s\n' 12 "step 6 baseline volume(s) no longer listed at the final audit: $gone" >> "$LOGS/acceptance-held.tsv"
   # Ruling 11072 #4: PASS only with a good baseline, a good after-listing and every per-volume inspect.
   local ok=FAIL; [ -z "$problems" ] && ok=PASS
-  step 12 "Resource listing before deletion" "containers, volumes, networks and QB images listed; baseline present; new volumes named and inspected" "after-listing ${after:-missing}; baseline ${base:-missing}; $new new volume(s) (logs/12-new-volumes.log)${problems:+; incomplete:$problems}" $ok $((SECONDS-t))
+  [ -z "$gone" ] || [ $ok = FAIL ] || ok=HELD
+  step 12 "Resource listing before deletion" "containers, volumes, networks and QB images listed; baseline present; new volumes named and inspected; no baseline volume missing" "after-listing ${after:-missing}; baseline ${base:-missing}; $new new volume(s) (logs/12-new-volumes.log)${problems:+; incomplete:$problems}${gone:+; ACCEPTANCE HELD: baseline volume(s) missing: $gone}" $ok $((SECONDS-t))
 }
 
 # ── Optional: rerun the 2026-10-08 Phase 4 checkpoint on a host that can admit it ──
@@ -1109,7 +1238,7 @@ s12() {
 # step, it launches nothing and records why in logs/cp-skipped.log. Refused in Mode K (ruling 11144 #1): --no-agent only.
 checkpoint() {
   local f
-  f=$(awk -F'\t' '$5 == "FAIL" || $5 == "HELD" || $5 == "STOPPED" { print $1 " (" $5 ")"; exit }' "$STEPS" 2>/dev/null)
+  f=$(awk -F'\t' '$5 == "FAIL" || $5 == "HELD" || $5 == "INTERRUPTED" || $5 == "STOPPED" { print $1 " (" $5 ")"; exit }' "$STEPS" 2>/dev/null)
   [ -n "$f" ] || { f=$(interrupted_before 99) && f="$f (interrupted)"; } || f=""
   if [ -n "$f" ]; then
     echo "checkpoint not run: stop-on-failure after step $f" | tee "$LOGS/cp-skipped.log"
@@ -1179,11 +1308,11 @@ step_title() {
     12) echo "Resource listing before deletion" ;; *) echo "step $1" ;;
   esac
 }
-# first_fail <n>: the first step before <n> recorded FAIL or HELD (ruling 11144) in steps.tsv (rows from before a
+# first_fail <n>: the first step before <n> recorded FAIL, HELD or INTERRUPTED (ruling 11144) in steps.tsv (rows from before a
 # continuation count too); prints "<its number> (<FAIL|HELD>)", or nothing (exit 1).
 first_fail() {
   local lim="${1/b/.5}" f
-  f=$(sort -t"$(printf '\t')" -k1,1n "$STEPS" | awk -F'\t' -v lim="$lim" '$5 == "FAIL" || $5 == "HELD" { o = $1; sub(/b$/, ".5", o); if (o + 0 < lim + 0) { print $1 " (" $5 ")"; exit } }')
+  f=$(sort -t"$(printf '\t')" -k1,1n "$STEPS" | awk -F'\t' -v lim="$lim" '$5 == "FAIL" || $5 == "HELD" || $5 == "INTERRUPTED" { o = $1; sub(/b$/, ".5", o); if (o + 0 < lim + 0) { print $1 " (" $5 ")"; exit } }')
   [ -n "$f" ] && { echo "$f"; return 0; }
   return 1
 }
@@ -1192,6 +1321,7 @@ first_fail() {
 # Docker restart), except the read-only step 12 resource listing (the final resource audit).
 run_steps() {
   local n f
+  [ "$FROM" != 12 ] || interrupted_before 99 >/dev/null || true   # the audit-only continuation records a pending live step
   for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do
     awk -v a="${n/b/.5}" -v b="${FROM/b/.5}" 'BEGIN { exit !(a + 0 >= b + 0) }' || continue   # --from 9b orders 9 < 9b < 10
     if [ "$n" != 12 ] && f=$(interrupted_before "$n"); then
@@ -1202,13 +1332,17 @@ run_steps() {
       step "$n" "$(step_title "$n")" "-" "not run: stop-on-failure after step $f" STOPPED 0
       continue
     fi
-    "s$n"
+    CURRENT_STEP=$n; "s$n"; CURRENT_STEP=""
   done
 }
 
+# Ruling 11144 #4: every pause answer comes from the operator's terminal (fd 9), never from stdin.
+if [ "$NO_AGENT" -eq 0 ]; then exec 9<"$PAUSE_TTY" 2>/dev/null || { echo "the operator pauses need a terminal ($PAUSE_TTY): run the kit interactively"; exit 2; }; fi
 attempt_preflight || exit 2
 mkdir -p "$WORK" "$LOGS"; touch "$STEPS" "$RUNS"
 attempt_start
+install_traps
 run_steps
+attempt_end
 [ "$WITH_CHECKPOINT" -eq 1 ] && checkpoint
 write_evidence

@@ -141,7 +141,8 @@ describe('K2-1/K2-9/K2-10: the whole kit refuses before any action', () => {
     ['K2-8: --mode-k --from 4', [...LIVE, '--mode-k', '--from', '4'], { ANTHROPIC_API_KEY: KEY }, /--from 4 is refused/],
     ['K2-8: --mode-k --from 7', [...LIVE, '--mode-k', '--from', '7'], { ANTHROPIC_API_KEY: KEY }, /--from 7 is refused/],
     ['K2-8: --mode-k --from 9b', [...LIVE, '--mode-k', '--from', '9b'], { ANTHROPIC_API_KEY: KEY }, /--from 9b is refused/],
-    ['K2-8: --mode-k --from 12', [...LIVE, '--mode-k', '--from', '12'], { ANTHROPIC_API_KEY: KEY }, /--from 12 is refused/],
+    // --from 12 is now the audit-only continuation (11144 round 2 R1, kan44-kit-k2r2-11144); --from 11 stays refused
+    ['K2-8: --mode-k --from 11', [...LIVE, '--mode-k', '--from', '11'], { ANTHROPIC_API_KEY: KEY }, /--from 11 is refused/],
     ['--mode-k with --no-agent', ['--ref', CAND, '--no-agent', '--mode-k'], { ANTHROPIC_API_KEY: KEY }, /--mode-k and --no-agent/],
   ]) test(`refused: ${name}`, () => refused(kit(args, env), re));
 
@@ -593,8 +594,10 @@ describe('K2-8: one attempt per evidence directory; --from 2 only after step 1 P
     const d = tmp('kan44-k2-resume-');
     fs.mkdirSync(path.join(d, 'logs'), { recursive: true });
     fs.writeFileSync(path.join(d, 'steps.tsv'), steps); fs.writeFileSync(path.join(d, 'run-ids.txt'), runs);
-    fs.mkdirSync(path.join(d, 'home'), { recursive: true }); fs.writeFileSync(path.join(d, 'home', '.qb31-attempt'), `${d}\n`);   // round 2 R6/R7
-    fs.writeFileSync(path.join(d, 'logs', 'window-start'), '1\n');
+    if (from === 2 && !extra.includes('NO_AGENT=1')) {   // round 2 R6/R7: a --from 2 continuation has the marker and the first window start
+      fs.mkdirSync(path.join(d, 'home'), { recursive: true }); fs.writeFileSync(path.join(d, 'home', '.qb31-attempt'), `${d}\n`);
+      fs.writeFileSync(path.join(d, 'logs', 'window-start'), '1\n');
+    }
     const r = bash(`${vars(d)}; FROM=${from}
 ${ALLF()}
 bold() { :; }
