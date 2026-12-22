@@ -118,13 +118,13 @@ describe('(a) supervisorEnv: allowlist by construction, credential names dropped
 
   test('unknown names are dropped (allowlist, not denylist); missing names are not invented', () => {
     const env = lease.supervisorEnv({ PATH: '/bin', SOME_NEW_TOOL_VAR: 'x', NODE_TEST_CONTEXT: 'child-v8', SSH_AUTH_SOCK: '/tmp/qb-11147-agent.sock' });
-    assert.deepEqual(env, { PATH: '/bin' });
+    assert.deepEqual(env, { PATH: '/bin', QB_OFFLINE: '1' }, 'QB_OFFLINE=1 is added because this test process is offline (review M1)');
   });
 
   test('the defensive filter drops a credential-looking name even if it matches an allowlisted pattern', () => {
     // LC_* is allowlisted as a family; a credential-looking LC_ name must still be dropped
     const env = lease.supervisorEnv({ LC_ALL: 'C', LC_API_KEY: 'SENTINEL-lc-key', LC_SESSION_TOKEN: 'SENTINEL-lc-token' });
-    assert.deepEqual(env, { LC_ALL: 'C' });
+    assert.deepEqual(env, { LC_ALL: 'C', QB_OFFLINE: '1' }, 'QB_OFFLINE=1 is added because this test process is offline (review M1)');
   });
 
   test('the default reads process.env without mutating it', () => withSentinels(() => {
