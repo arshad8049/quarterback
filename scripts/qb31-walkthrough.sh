@@ -181,7 +181,8 @@ QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"; QB_RUNS="${QB_RUNS_DIR:-$HOME/.qb/runs}"
 ATTEMPT_MARKER="$HOME/.qb31-attempt"   # one live attempt per Codespace: holds the attempt's evidence directory (11144 #1)
 LOCK_FILE="$HOME/.qb31-attempt.lock"
 PROMPT_TAG=""                          # the pause or usage record being asked, for on_signal
-LOCK_HOLDER=""                         # the process holding the run lock for this kit (take_lock)
+LOCK_HOLDER=""                         # the flock process of this kit's run-lock holder (take_lock)
+LOCK_HOLDER_SH=""                      # its sh child, which holds the lock descriptor (take_lock, lock_release)
 # PAUSE_TTY: the operator's terminal; every pause answer is read from it (fd 9), never from stdin (ruling 11144 #4).
 readonly PAUSE_TTY=/dev/tty
 CURRENT_STEP=""                        # the step in flight, for on_signal
@@ -712,30 +713,49 @@ proxy_watch_kill() {
 }
 # on_exit: the EXIT trap: the watcher (verified) and the run lock's holder.
 on_exit() { proxy_watch_kill; lock_release; }
-# take_lock (rounds 3, 4): one copy of the kit at a time, for every live run (--from 1, 2 and 12): an exclusive,
+# take_lock (rounds 3-5): one copy of the kit at a time, for every live run (--from 1, 2 and 12): an exclusive,
 # non-blocking flock on LOCK_FILE (next to ATTEMPT_MARKER). The kit itself never opens the lock file: a dedicated
 # holder, `flock -n LOCK_FILE sh -c '<wait while the kit lives>'`, holds it (its stdin/stdout/stderr and fd 9 are not
 # the kit's), so no other child of the kit (ollama serve, the proxy watcher, qb and its supervisor) can inherit it.
-# The holder exits within a second of the kit, and the EXIT trap kills it at once (lock_release). Refused when the
-# holder cannot take the lock (another copy holds it), or when flock (util-linux) is missing.
+# The holder's sh (which inherits the lock descriptor from flock) ignores HUP, TERM and INT, so a signal to the kit's
+# process group (an SSH drop, a kill) cannot free the lock while the kit is still in its handler (round 5, H6); it
+# exits within a second of the kit, and the EXIT trap stops its whole process group at once (lock_release, H3). Refused, each with its own
+# message (H1), when the lock file cannot be opened, when the holder does not start, when another copy holds the
+# lock, or when flock (util-linux) is missing.
 take_lock() {
-  local me="${BASHPID:-$$}" ready="$LOCK_FILE.ready.$$" i=0
+  local me="${BASHPID:-$$}" ready="$LOCK_FILE.ready.$$" i=0 h
   command -v flock >/dev/null 2>&1 || { echo "refused: flock (util-linux) is required for a live run (one copy of the kit at a time)"; return 1; }
+  ( : >>"$LOCK_FILE" ) 2>/dev/null || { echo "refused: cannot open the run lock file $LOCK_FILE"; return 1; }
   rm -f "$ready"
-  flock -n "$LOCK_FILE" sh -c 'echo held > "$1"; while kill -0 "$2" 2>/dev/null; do sleep 1; done' qb31-lock "$ready" "$me" </dev/null >/dev/null 2>&1 9<&- &
-  LOCK_HOLDER=$!
+  set -m   # the holder gets its own process group: a signal to the kit's group never reaches it, and lock_release
+           # stops flock, its sh and any sleep (all of which hold the inherited lock descriptor) together
+  flock -n "$LOCK_FILE" sh -c 'trap "" HUP TERM INT; echo $$ > "$1"; while kill -0 "$2" 2>/dev/null; do sleep 1; done' qb31-lock "$ready" "$me" </dev/null >/dev/null 2>&1 9<&- &
+  h=$!
+  disown "$h" 2>/dev/null   # no job notice on the operator's terminal when lock_release stops it
+  set +m
   while [ $i -lt 100 ]; do
-    [ -s "$ready" ] && { rm -f "$ready"; return 0; }
-    kill -0 "$LOCK_HOLDER" 2>/dev/null || break
+    [ -s "$ready" ] && break
+    kill -0 "$h" 2>/dev/null || break
     sleep 0.1; i=$((i + 1))
   done
-  [ -s "$ready" ] && { rm -f "$ready"; return 0; }
-  kill "$LOCK_HOLDER" 2>/dev/null; LOCK_HOLDER=""; rm -f "$ready"
-  echo "refused: another copy of the kit holds $LOCK_FILE: one run at a time (wait for it, or for its --from 12)"
+  if [ -s "$ready" ]; then LOCK_HOLDER=$h; LOCK_HOLDER_SH=$(cat "$ready"); rm -f "$ready"; return 0; fi
+  rm -f "$ready"
+  if kill -0 "$h" 2>/dev/null; then
+    kill -KILL -- "-$h" 2>/dev/null || kill -KILL "$h" 2>/dev/null
+    echo "refused: the run lock holder did not start within 10 s ($LOCK_FILE); nothing was changed"
+    return 1
+  fi
+  echo "refused: another copy of the kit holds $LOCK_FILE (or one exited in the last few seconds: retry): one run at a time (wait for it, or for its --from 12)"
   return 1
 }
-# lock_release: kill the lock holder this kit started (it would otherwise exit within a second of the kit).
-lock_release() { [ -z "${LOCK_HOLDER:-}" ] || kill "$LOCK_HOLDER" 2>/dev/null; LOCK_HOLDER=""; return 0; }
+# lock_release: stop the lock holder this kit started: its whole process group (flock, its sh child, which ignores
+# TERM, and any sleep; all hold the inherited lock descriptor) with KILL, so the lock is free at once; otherwise it
+# would exit within a second of the kit.
+lock_release() {
+  case "${LOCK_HOLDER:-}" in ''|*[!0-9]*) ;; *) kill -KILL -- "-$LOCK_HOLDER" 2>/dev/null || kill -KILL "$LOCK_HOLDER" 2>/dev/null ;; esac
+  case "${LOCK_HOLDER_SH:-}" in ''|*[!0-9]*) ;; *) kill -KILL "$LOCK_HOLDER_SH" 2>/dev/null ;; esac
+  LOCK_HOLDER=""; LOCK_HOLDER_SH=""; return 0
+}
 
 # ── 1. Prerequisites (onboarding §1) ─────────────────────────────────────────
 s1() {

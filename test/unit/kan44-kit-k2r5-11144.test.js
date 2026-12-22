@@ -72,6 +72,20 @@ take_lock; echo "b=$?"; lock_release`], { encoding: 'utf8', timeout: 60_000, env
 });
 
 describe('H1: the refusal names the real cause', () => {
+  test('a refused second take_lock in the same kit does not lose the lock it already holds', () => {
+    need('take_lock', 'lock_release');
+    const d = tmp('kan44-k2r5-keep-');
+    try {
+      const r = spawnSync('bash', ['-c', `${prelude(d)}take_lock; echo "a=$?"; take_lock >/dev/null; echo "again=$?"
+( bash -c "$(declare -f take_lock lock_release); LOCK_FILE='$LOCK_FILE'; take_lock >/dev/null; echo other=\\$?" )
+lock_release; take_lock; echo "after=$?"; lock_release`], { encoding: 'utf8', timeout: 60_000, env: env() });
+      assert.match(r.stdout, /a=0/, r.stdout + r.stderr);
+      assert.match(r.stdout, /again=1/, r.stdout);
+      assert.match(r.stdout, /other=1/, `another process took the lock after a refused retry: ${r.stdout}`);
+      assert.match(r.stdout, /after=0/, `the held lock was lost track of, so release did not free it: ${r.stdout}`);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+
   test('an unopenable lock file is refused as such, not as "another copy of the kit"', () => {
     need('take_lock');
     const d = tmp('kan44-k2r5-open-');
