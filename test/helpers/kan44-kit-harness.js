@@ -64,13 +64,13 @@ const bash = (script, { env = {}, input = '' } = {}) =>
 const vars = (d) => `EV='${d}'; LOGS='${d}/logs'; STEPS='${d}/steps.tsv'; RUNS='${d}/run-ids.txt'; WORK='${d}/work'; QBDIR='${d}/work/quarterback'; DEMO='${d}/work/qb-demo'
 QB_RUNS='${d}/runs'; QB_MODEL=deepseek-r1:7b; REF=${CAND}; FROM=1; NO_AGENT=0; MODE_K=1; WITH_CHECKPOINT=0; NO_LLM_CONTEXT=1; HAVE_MODEL=1
 AGENT_MODEL=claude-opus-5-5; KIT_SHA256=${KIT_SHA}; KIT_FILE='${KIT}'; MODEL_ARGS="--agent-model $AGENT_MODEL"; CONTEXT_ARGS=--no-llm-context
-REPO_URL=x; CHECKPOINT_REF=0123456789abcdef; PROXY_HOSTS_JS=''; ATTEMPT_MARKER='${d}/home/.qb31-attempt'; PAUSE_TTY='${d}/no-tty'; CURRENT_STEP=''
+REPO_URL=x; CHECKPOINT_REF=0123456789abcdef; PROXY_HOSTS_JS=''; ATTEMPT_MARKER='${d}/home/.qb31-attempt'; LOCK_FILE='${d}/home/.qb31-attempt.lock'; PAUSE_TTY='${d}/no-tty'; CURRENT_STEP=''
 mkdir -p "$LOGS" "$WORK" "$QBDIR" "$QB_RUNS" '${d}/home'; touch "$STEPS" "$RUNS"
 [ -e "$LOGS/volumes-before.txt" ] || : > "$LOGS/volumes-before.txt"; [ -e "$LOGS/resources-before.status" ] || echo ok > "$LOGS/resources-before.status"
 [ -e "$LOGS/volumes-now.txt" ] || : > "$LOGS/volumes-now.txt"
 dockr() { case "$1 \${2:-}" in "volume ls") cat "$LOGS/volumes-now.txt" ;; esac; return 0; }
 # guards: a harness never reaches a real installer, service or agent (a stray call fails loudly instead)
-for c in sudo apt-get curl ollama npm script git nohup systemctl pkill dockerd; do eval "$c() { echo \"harness guard: $c \$*\" >&2; return 97; }"; done`;
+for c in sudo apt-get curl ollama npm script git nohup systemctl pkill dockerd node; do eval "$c() { echo \"harness guard: $c \$*\" >&2; return 97; }"; done`;
 
 const rows = (list) => list.map(([n, res]) => `${n}\tstub\tx\ty\t${res}\t1s\n`).join('');
 const CLEAN = (tag) => `${tag}: 2 captured volume(s): 2 gone, 0 remain (0 in the step 6 baseline, 0 new run-owned)\nRESULT complete; cleanup clean\n`;

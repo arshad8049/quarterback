@@ -48,12 +48,11 @@ const write = (d, f, s) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recur
 
 // ── R1 interrupted live step and the audit-only continuation ─────────────────
 describe('R1: an interrupted live step', () => {
-  test('TERM during the demo: step 7 INTERRUPTED, nothing later launched, watcher stopped, step 12, final usage and evidence.md run; exit 130', () => {
+  test('TERM during the demo: step 7 INTERRUPTED, nothing later launched, step 12, final usage and evidence.md run; exit 130', () => {
     need('on_signal', 'install_traps', 'attempt_end');
     const stubs = ALL.filter((n) => n !== '7' && n !== '12').map((n) => `s${n}() { echo s${n} >> "$EV/trace"; step ${n} stub x y PASS 0; }`).join('\n');
     const o = harness(`${stubs}
-s7() { echo s7 >> "$EV/trace"; echo "demo: pending" >> "$RUNS"; PROXY_DIR="$LOGS/proxy/07"; mkdir -p "$PROXY_DIR"; : > "$PROXY_DIR/followers.tsv"
-  sleep 60 & PROXY_WATCH=$!; echo $PROXY_WATCH > "$EV/watch.pid"; kill -TERM $$; sleep 1; echo s7-continued >> "$EV/trace"; }
+s7() { echo s7 >> "$EV/trace"; echo "demo: pending" >> "$RUNS"; kill -TERM $$; sleep 1; echo s7-continued >> "$EV/trace"; }
 s12() { echo s12 >> "$EV/trace"; step 12 stub x y PASS 0; }
 machine_table() { echo '| m | stub |'; }
 install_traps
@@ -68,19 +67,8 @@ run_steps; echo "not reached" >> "$EV/trace"`, { input: '0.40\nFRESH\nREVOKED\n'
     assert.doesNotMatch(o.trace, /s7-continued|not reached|^s(8|9|9b|10|11)$/m, o.trace);
     assert.match(o.trace, /^s7$/m);
   });
-  test('the watcher started by the interrupted step is stopped', () => {
-    need('on_signal', 'install_traps');
-    const d = tmp('kan44-k2r2-watch-');
-    const r = bash(`${vars(d)}\n${allFns()}\nbold() { :; }\nmachine_table() { :; }\ns12() { :; }
-s7() { echo "demo: pending" >> "$RUNS"; PROXY_DIR="$LOGS/proxy/07"; mkdir -p "$PROXY_DIR"; : > "$PROXY_DIR/followers.tsv"; sleep 60 & PROXY_WATCH=$!; echo $PROXY_WATCH > '${d}/watch.pid'; kill -TERM $$; sleep 1; }
-install_traps; FROM=7; run_steps`, { input: '0\nFRESH\nREVOKED\n' });
-    const pid = Number(read(path.join(d, 'watch.pid')));
-    fs.rmSync(d, { recursive: true, force: true });
-    assert.ok(pid > 0, r.stdout + r.stderr);
-    let alive = true; try { process.kill(pid, 0); } catch { alive = false; }
-    if (alive) process.kill(pid, 'SIGKILL');
-    assert.equal(alive, false, 'the watcher process is gone');
-  });
+  // Round 3: the watcher test that set PROXY_WATCH in the main shell is replaced by kan44-kit-k2r3-11144 (N1), which
+  // drives the real s7 -> demo_run path, where the watcher is started inside a command substitution.
   test('an INTERRUPTED row stops every later step (stop-on-failure) and blocks the rehearsal checkpoint', () => {
     const o = harness(`${ALL.map((n) => `s${n}() { echo "s${n}" >> "$EV/t"; step ${n} stub x y PASS 0; }`).join('\n')}
 FROM=8; run_steps; git() { :; }; rec() { :; }; checkpoint; cat "$EV/t"`, { setup: (d) => write(d, 'steps.tsv', rows([['7', 'INTERRUPTED']])) });
