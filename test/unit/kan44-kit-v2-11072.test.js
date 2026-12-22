@@ -208,7 +208,7 @@ describe('11072 #3: stop on failure before any later live action', () => {
     assert.equal(trace.length, 13);
   });
   test('the kit ends with run_steps, then evidence is written', () => {
-    assert.match(SRC, /\nrun_steps\n(\[ "\$WITH_CHECKPOINT" -eq 1 \] && checkpoint\n)?write_evidence\n/);
+    assert.match(SRC, /\nrun_steps\n(attempt_end\n)?(\[ "\$WITH_CHECKPOINT" -eq 1 \] && checkpoint\n)?write_evidence\n/);   // 11144 round 2: attempt_end (final usage) after run_steps
   });
 
   // s9 names docker only in the doctor lines it greps for (docker_stop/docker_start are stubbed): the word is renamed

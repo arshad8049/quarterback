@@ -234,6 +234,7 @@ ${['step', 'step_title', 'first_fail', 'interrupted_before', 'run_steps', 'volum
 bold() { :; }
 live_guard() { echo "$1: pending" >> "$RUNS"; }
 launch_ok() { return 0; }   # ruling 11144 Mode K/window check: tested in kan44-kit-k2-11144
+operator_pause() { return 0; }   # 11144 round 2: the usage baseline pause before step 7 (kan44-kit-k2r2-11144)
 live_done() { sed "s|^$1: pending\\$|$1: $2|" "$RUNS" > "$RUNS.tmp" && mv "$RUNS.tmp" "$RUNS"; }
 demo_run() { mkdir -p '${px}'
   printf '%s\\t1\\n' '${PI}' > '${px}/followers.tsv'

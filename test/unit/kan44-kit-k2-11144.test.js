@@ -40,11 +40,12 @@ const fn = (name) => { const i = SRC.indexOf(`\n${name}() {`); assert.ok(i >= 0,
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 const CAND = 'a9a221a3d34be482c2f5357c9a027535e120fabf';
-const KEY = 'sk-ant-FAKE-test-k2-0123456789abcdef';
+const KEY = 'sk-ant-api03-FAKE-test-k2-0123456789abcdef';   // the shape 11144 round 2 requires (R8)
 const CRED_VARS = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN'];
 
 /** process.env without any credential variable, plus `extra`. */
-function cleanEnv(extra = {}) { const e = { ...process.env }; for (const k of CRED_VARS) delete e[k]; return { ...e, ...extra }; }
+/** process.env without credential variables, plus `extra`; GNU sed first on PATH where sed is BSD (test/helpers/kan44-kit-harness.js). */
+const cleanEnv = (extra = {}) => require('../helpers/kan44-kit-harness').cleanEnv(extra);
 
 /** Every top-level function definition of the kit (one-liners and multi-line), in order: definitions only. */
 function allFns() {
@@ -93,14 +94,17 @@ ${body}
   return bin;
 }
 const bash = (script, { env = {}, input = '' } = {}) =>
-  spawnSync('bash', ['-c', `set -uo pipefail\n${script}`], { encoding: 'utf8', env: cleanEnv(env), input, timeout: 90_000 });
+  spawnSync('bash', ['-c', `set -uo pipefail\nexec 9<&0\n${script}`], { encoding: 'utf8', env: cleanEnv(env), input, timeout: 90_000 });
 
 /** Kit variables for a harness in dir d (evidence dir d, logs d/logs). */
 const vars = (d) => `EV='${d}'; LOGS='${d}/logs'; STEPS='${d}/steps.tsv'; RUNS='${d}/run-ids.txt'; WORK='${d}/work'; QBDIR='${d}/work/quarterback'; DEMO='${d}/work/qb-demo'
 QB_RUNS='${d}/runs'; QB_MODEL=deepseek-r1:7b; REF=${CAND}; FROM=1; NO_AGENT=0; MODE_K=1; WITH_CHECKPOINT=0; NO_LLM_CONTEXT=1; HAVE_MODEL=1
 AGENT_MODEL=claude-opus-5-5; KIT_SHA256=${KIT_SHA}; KIT_FILE='${KIT}'; MODEL_ARGS="--agent-model $AGENT_MODEL"; CONTEXT_ARGS=--no-llm-context
-REPO_URL=x; CHECKPOINT_REF=0123456789abcdef; PROXY_HOSTS_JS=''
-mkdir -p "$LOGS" "$WORK" "$QBDIR" "$QB_RUNS"; touch "$STEPS" "$RUNS"`;
+REPO_URL=x; CHECKPOINT_REF=0123456789abcdef; PROXY_HOSTS_JS=''; ATTEMPT_MARKER='${d}/home/.qb31-attempt'; PAUSE_TTY='${d}/no-tty'; CURRENT_STEP=''
+mkdir -p "$LOGS" "$WORK" "$QBDIR" "$QB_RUNS" '${d}/home'; touch "$STEPS" "$RUNS"
+[ -e "$LOGS/volumes-before.txt" ] || : > "$LOGS/volumes-before.txt"; [ -e "$LOGS/resources-before.status" ] || echo ok > "$LOGS/resources-before.status"
+# round 2: a fake for the names-only baseline check (no comment may end this line: harnesses append "; FROM=n")
+dockr() { case "$1 \${2:-}" in "volume ls") cat "$LOGS/volumes-now.txt" 2>/dev/null ;; esac; return 0; }`;
 const NOW = 1_800_000_000;
 const ALL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '9b', '10', '11', '12'];
 const rows = (list) => list.map(([n, res]) => `${n}\tstub\tx\ty\t${res}\t1s\n`).join('');
@@ -240,6 +244,7 @@ ${ALLF()}
 bold() { :; }
 now() { echo ${NOW}; }
 echo ${NOW - 7300} > "$LOGS/window-start"
+operator_pause() { return 0; }   # the 07-pre usage baseline (round 2 R4): kan44-kit-k2r2-11144
 demo_run() { echo LAUNCH >> '${T}'; echo run-7; }
 ${stubs}
 run_steps`, { env: { ANTHROPIC_API_KEY: KEY } });
@@ -328,6 +333,7 @@ demo_run 07-demo-run 07 >/dev/null`);
 ${ALLF()}
 bold() { :; }
 launch_ok() { return 0; }
+operator_pause() { return 0; }   # the 07-pre usage baseline (round 2 R4): kan44-kit-k2r2-11144
 demo_run() { echo LAUNCH >> '${T}'; echo run-7; }
 outcome_of() { echo CANCELLED; }
 proxy_check() { echo ok > "$LOGS/$1-proxy-hosts.log"; }
@@ -368,6 +374,7 @@ describe('K2-4: a baseline volume removed during a run holds acceptance and stop
 ${ALLF()}
 bold() { :; }
 launch_ok() { return 0; }
+operator_pause() { return 0; }
 live_guard() { echo "$1: pending" >> "$RUNS"; }
 demo_run() { echo run-7; }
 outcome_of() { echo VERIFIED; }
@@ -586,6 +593,8 @@ describe('K2-8: one attempt per evidence directory; --from 2 only after step 1 P
     const d = tmp('kan44-k2-resume-');
     fs.mkdirSync(path.join(d, 'logs'), { recursive: true });
     fs.writeFileSync(path.join(d, 'steps.tsv'), steps); fs.writeFileSync(path.join(d, 'run-ids.txt'), runs);
+    fs.mkdirSync(path.join(d, 'home'), { recursive: true }); fs.writeFileSync(path.join(d, 'home', '.qb31-attempt'), `${d}\n`);   // round 2 R6/R7
+    fs.writeFileSync(path.join(d, 'logs', 'window-start'), '1\n');
     const r = bash(`${vars(d)}; FROM=${from}
 ${ALLF()}
 bold() { :; }
