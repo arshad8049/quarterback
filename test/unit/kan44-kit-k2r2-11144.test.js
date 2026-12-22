@@ -299,7 +299,7 @@ describe('R8/R10: credential shape and the rehearsal\'s empty environment (the w
   for (const [name, key] of [['a blank', ' '], ['a tab', '\t'], ['an OAuth token', 'sk-ant-oat01-FAKE-test-0123456789abcdef'], ['a short key', 'sk-ant-api03-short'], ['a key with a space', `${KEY} x`], ['a key with a newline', `${KEY}\n`]]) {
     test(`R8: ${name} as ANTHROPIC_API_KEY is refused, never printed`, () => {
       const o = kit(LIVE, { ANTHROPIC_API_KEY: key });
-      refused(o, /does not look like an API key/);
+      refused(o, /ANTHROPIC_API_KEY is in the kit's environment: unset it/);   // 11147 §2: an exported key is refused whatever its shape; read_key checks the shape (k2r6)
       if (key.trim().length > 4) assert.ok(!o.out.includes(key.trim()));
     });
   }

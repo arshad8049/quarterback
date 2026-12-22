@@ -13,8 +13,9 @@
 #   KIT_COMMIT=<full kit commit sha>; KIT_SHA256=<kit sha256>; CANDIDATE=<full candidate sha>
 #   curl -fsSL https://raw.githubusercontent.com/arshad8049/quarterback/$KIT_COMMIT/scripts/qb31-walkthrough.sh -o qb31.sh
 #   echo "$KIT_SHA256  qb31.sh" | sha256sum -c - || { echo "kit checksum mismatch: do not run it"; exit 1; }
-#   export ANTHROPIC_API_KEY=<the dedicated workspace key>     # typed in, never recorded; nothing else credential-shaped
+#   unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN   # nothing credential-shaped in the shell
 #   bash qb31.sh --ref $CANDIDATE --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model <id> --mode-k
+#                                                # the kit asks for the key on the terminal (input hidden); never export it
 #                                                # a live walkthrough: --ref is the candidate only; --no-llm-context,
 #                                                #   an explicit --agent-model, --kit-sha256 and --mode-k are all required
 #                                                #   (rulings 11132 D2/D5, 11144 #1), on the one continuation too
@@ -33,14 +34,21 @@
 # --no-llm-context: deterministic-only L2 context in every agent run; each run record must show config.llmContext=false
 # and exactly one context.enrichment event with status skipped. --agent-model <id> is passed to every agent run.
 #
-# Mode K only (ruling 11144 #1): --mode-k is required for a live walkthrough; ANTHROPIC_API_KEY (a key from a dedicated
-# workspace with a verified $10 provider limit, shaped sk-ant-api03-..., no whitespace, never an OAuth token) must be
-# set and CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_AUTH_TOKEN must not be, or the kit refuses before any step. One live
+# Mode K only (ruling 11144 #1): --mode-k is required for a live walkthrough. The key (from a dedicated workspace with
+# a verified $10 provider limit, shaped sk-ant-api03-..., no whitespace, never an OAuth token) is NOT exported (ruling
+# 11147 §2): the kit refuses ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_AUTH_TOKEN in its environment, then
+# asks for the key on the terminal (input hidden) into an unexported variable. It is handed, for that one command only,
+# to the QB commands that need it: the demo, the recovery task and doctor (no API call). The lock holder, ollama serve,
+# the proxy watcher, docker, the install steps, the pauses and the drill never see it; the kit drops it after REVOKED and
+# on exit or a signal, and the operator's shell never held it. One live
 # attempt per Codespace: ~/.qb31-attempt names its evidence directory; a new attempt is refused when it exists or QB
 # runs already exist. The kit never runs `qb auth login`. Step 4 records doctor's agent-auth row (no
 # API call). Install and prerequisite steps, ollama serve, the Docker restart and the proxy watcher run without the key;
-# logs are redacted. Right before each agent launch the kit re-checks Mode K and the windows: no launch more than 2 h
-# after the kit first started, or more than 90 min after step 7 started, pauses included (ruling 11144 #4).
+# logs are redacted. Right before each agent launch the kit re-checks Mode K and the windows: no launch with less than
+# its 20-minute bound left in the 2 h from the kit's first start or the 90 min from step 7, pauses included (rulings
+# 11144 #4, 11147 §3). The kit checks admission only: the owner keeps timers for in-flight stops and revocation,
+# including while a prompt waits. The read-only step 12 audit and the final usage reconciliation may finish after the
+# cutoff.
 # One logical attempt per evidence directory: one demo (7), one recovery task (9), one dummy-key drill (9b), each
 # --max-retries 1, no checkpoint, no retries. Each QB task runs with QB_RUN_DEADLINE_MS=1200000; a CANCELLED run
 # (deadline or cancellation) is FAIL and ends the attempt (ruling 11144 #6).
@@ -129,19 +137,45 @@ no_other_creds() {
   done
   return 0
 }
-# mode_k_env: Mode K holds: ANTHROPIC_API_KEY is set, has the shape of an Anthropic API key (sk-ant-api03-..., no
-# whitespace; an OAuth token or a stray blank is refused) and no conflicting credential variable is set (ruling 11144
-# #1). The value is never printed.
-mode_k_env() {
-  no_other_creds || return 1
-  [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: Mode K needs the dedicated workspace key exported in this shell (ruling 11144 #1)"; return 1; }
-  [[ $ANTHROPIC_API_KEY =~ ^sk-ant-api03-[A-Za-z0-9_-]{20,}$ ]] || { echo "ANTHROPIC_API_KEY does not look like an API key (sk-ant-api03-..., no whitespace; not an OAuth token): export the dedicated workspace key"; return 1; }
+# key_not_exported: ANTHROPIC_API_KEY is not in the kit's environment at all, not even empty (ruling 11147 §2: the
+# operator never exports the key; the kit asks for it). Names only, never values.
+key_not_exported() {
+  [ -z "${ANTHROPIC_API_KEY+x}" ] || { echo "ANTHROPIC_API_KEY is in the kit's environment: unset it; the kit asks for the key on the terminal and never exports it (ruling 11147 §2)"; return 1; }
   return 0
 }
+# mode_k_env: Mode K holds: the key the kit read on the terminal (QB31_KEY, an unexported shell variable) is there and
+# has the shape of an Anthropic API key (sk-ant-api03-..., no whitespace; an OAuth token or a stray blank is refused);
+# no credential variable is in the environment (rulings 11144 #1, 11147 §2). The value is never printed.
+mode_k_env() {
+  no_other_creds || return 1
+  key_not_exported || return 1
+  [ -n "${QB31_KEY:-}" ] || { echo "no API key: the kit reads the dedicated workspace key on the terminal at start (ruling 11147 §2)"; return 1; }
+  [[ $QB31_KEY =~ ^sk-ant-api03-[A-Za-z0-9_-]{20,}$ ]] || { echo "the key entered does not look like an API key (sk-ant-api03-..., no whitespace; not an OAuth token)"; return 1; }
+  return 0
+}
+# read_key (ruling 11147 §2): for --from 1 and 2, the dedicated workspace key is typed (or pasted) on the operator's
+# terminal (fd 9, not echoed) into QB31_KEY, an UNEXPORTED shell variable, and checked (mode_k_env). No child of the
+# kit inherits it; with_key hands it to one QB command at a time. Refused (nothing kept) on end of input or a bad shape.
+read_key() {
+  local k=""
+  unset QB31_KEY   # never an inherited, exported QB31_KEY
+  { : <&9; } 2>/dev/null || { echo "refused: the key is read on the operator's terminal ($PAUSE_TTY), which is not open"; return 1; }
+  printf 'Dedicated workspace API key (input hidden; kept only inside this kit, never exported): ' >&2
+  IFS= read -rs k <&9 || { echo >&2; echo "refused: no key was entered"; return 1; }
+  echo >&2
+  QB31_KEY=$k; k=""
+  mode_k_env || { unset QB31_KEY; return 1; }
+  return 0
+}
+# with_key <command...>: run ONE QB command that needs the key (a task launch; doctor, which reports agent-auth from it
+# without an API call and otherwise falls back to the stored subscription login) with ANTHROPIC_API_KEY in that
+# command's environment only: a subshell exports it, so neither the kit nor any other child holds it (ruling 11147 §2).
+# Never on a command line, so never in argv or a log.
+with_key() { ( [ -z "${QB31_KEY:-}" ] || export ANTHROPIC_API_KEY="$QB31_KEY"; "$@" ); }
 # preflight_mode_k (ruling 11144 #1, #5): refuse (print why, return 1) before ANY action. A live walkthrough needs
-# --mode-k, Mode K credentials (mode_k_env), no --with-checkpoint, and --from 1, 2 or 12 only (checked further by
-# attempt_preflight). --from 12 is the audit-only continuation: it launches nothing, so the (revoked) key is not
-# needed, but no conflicting credential may be set. A --no-agent rehearsal takes no --mode-k and no credential at all.
+# --mode-k, no --with-checkpoint, --from 1, 2 or 12 only (checked further by attempt_preflight), and no credential
+# variable in the kit's environment (ruling 11147 §2: for --from 1 and 2 the key is read on the terminal later,
+# read_key). --from 12 is the audit-only continuation: it launches nothing and asks for no key. A --no-agent rehearsal takes no --mode-k and no credential at all.
 preflight_mode_k() {
   local v
   if [ "$NO_AGENT" -eq 1 ]; then
@@ -154,10 +188,11 @@ preflight_mode_k() {
   [ "$MODE_K" -eq 1 ] || { echo "--mode-k is required for a live walkthrough (ruling 11144 #1: Mode K only; the kit never runs the subscription sign-in)"; return 1; }
   [ "$WITH_CHECKPOINT" -eq 0 ] || { echo "--with-checkpoint is refused in Mode K (ruling 11144 #1: no checkpoint or retries)"; return 1; }
   case "$FROM" in
-    1|2) mode_k_env || return 1 ;;
-    12) no_other_creds || return 1 ;;
+    1|2|12) ;;
     *) echo "--from $FROM is refused in Mode K: the only continuations are --from 2 (after step 1 PENDING for the docker group re-login) and the audit-only --from 12 (ruling 11144 #5)"; return 1 ;;
   esac
+  no_other_creds || return 1
+  key_not_exported || return 1   # the key itself is read later, on the terminal (read_key)
   return 0
 }
 # bash_ok <major>: Bash 5 or later (ruling 11138: Bash 5 is the supported shell); called at start with the running
@@ -169,6 +204,7 @@ bash_ok() {
 [ -n "$REF" ] || { echo "--ref <commit> is required: the candidate QB commit you were given"; exit 2; }
 preflight_args || exit 2
 preflight_mode_k || exit 2
+unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN QB31_KEY   # nothing credential-shaped is exported (11147 §2)
 bash_ok "${BASH_VERSINFO[0]}" || { echo "Bash 5 or later is required (this is Bash ${BASH_VERSION:-unknown}); run the kit with Bash 5"; exit 2; }
 MODEL_ARGS=""; [ $HAVE_MODEL -eq 1 ] && MODEL_ARGS="--agent-model $AGENT_MODEL"
 CONTEXT_ARGS=""; [ $NO_LLM_CONTEXT -eq 1 ] && CONTEXT_ARGS="--no-llm-context"
@@ -498,6 +534,7 @@ operator_pause() {
   echo "  - the cumulative usage, refreshed and reconciled with the runs so far (blank, stale or ambiguous is NOT zero);"
   echo "  - at \$5 observed, or any unexpected spend: do not continue; revoke the key;"
   echo "  - the previous run's volume status (logs/$3-volumes.log): ${vol:-missing}"
+  [ ! -s "$LOGS/window-start" ] || echo "  - time left: $(( (7200 - ($(now) - $(cat "$LOGS/window-start"))) / 60 )) min of the 2-hour window; keep your own timer: stopping a run in flight and revoking the key are yours, also while this prompt waits (ruling 11147 §3)"
   [ "$4" != 1 ] || echo "  - revoke the real key NOW: the drill uses a dummy key only (the kit drops the real key from its own environment)"
   [ "${5:-}" != zero ] || echo "  - before the first task: the Console usage for the dedicated workspace must show a real \$0.00; a blank or still-loading dashboard is NOT zero: answer anything else to hold"
   { echo "pause before $2 at $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "previous run volume status ($3): ${vol:-missing}"; } > "$log"
@@ -525,6 +562,7 @@ final_usage() {
     elif usd_gt "$USD" "$pre"; then WHY="usage increased during the drill ($pre to $USD USD): hold for reconciliation (delayed earlier charges included; a 401 is not assumed free)"
     fi
   fi
+  unset QB31_KEY
   pause_record 09b-final "final usage after the drill"
 }
 # baseline_hold <tag> (ruling 11144 #1): a step 6 baseline volume that volume_check noted as removed during the run
@@ -567,11 +605,13 @@ attempt_end() {
   echo "final usage at the end of the attempt at $(date -u +%Y-%m-%dT%H:%M:%SZ); last recorded figure: $(last_usd)" > "$LOGS/pause-$tag.log"
   PROMPT_TAG=$tag
   usage_answers 1
+  unset QB31_KEY   # the key is revoked: the kit drops it (ruling 11147 §2)
   pause_record "$tag" "final usage at the end of the attempt"
 }
 # launch_ok <demo|rerun|drill> (ruling 11144 #1, #4), right before an agent launch; prints why when it refuses.
-# rc 1 (HELD): more than 2 h since the kit first started (logs/window-start), or more than 90 min since step 7 started
-# (logs/window-step7, recorded by the demo's own check), pauses included, or either time is missing; or a step 6
+# rc 1 (HELD): less than the launch's 20-minute bound left in the 2 h since the kit first started (logs/window-start) or
+# in the 90 min since step 7 started (logs/window-step7, recorded by the demo's own check), pauses included (ruling
+# 11147 §3), or either time is missing; or a step 6
 # baseline volume is no longer listed (baseline_missing).
 # rc 2 (FAIL): Mode K no longer holds: a conflicting credential variable, or for a real task no ANTHROPIC_API_KEY, or
 # for the drill the real key still set in the kit's own environment.
@@ -580,14 +620,14 @@ launch_ok() {
   [ "$1" != demo ] || [ -s "$LOGS/window-step7" ] || echo "$t" > "$LOGS/window-step7"
   s=$(cat "$LOGS/window-start" 2>/dev/null)
   [[ $s =~ ^[0-9]+$ ]] || { echo "no recorded kit start time (logs/window-start)"; return 1; }
-  [ $((t - s)) -le 7200 ] || { echo "the two-hour window has closed ($(( (t - s) / 60 )) min since the kit first started)"; return 1; }
+  [ $((7200 - (t - s))) -ge 1200 ] || { echo "the two-hour window has $(( (7200 - (t - s)) / 60 )) min left: a launch needs its 20-minute bound (QB_RUN_DEADLINE_MS=1200000; ruling 11147 §3)"; return 1; }
   s=$(cat "$LOGS/window-step7" 2>/dev/null)
   [[ $s =~ ^[0-9]+$ ]] || { echo "no recorded step 7 start (logs/window-step7)"; return 1; }
-  [ $((t - s)) -le 5400 ] || { echo "the 90-minute window from step 7 has closed ($(( (t - s) / 60 )) min since step 7 started)"; return 1; }
+  [ $((5400 - (t - s))) -ge 1200 ] || { echo "the 90-minute window from step 7 has $(( (5400 - (t - s)) / 60 )) min left: a launch needs its 20-minute bound (ruling 11147 §3)"; return 1; }
   if s=$(baseline_missing); then echo "$s"; return 1; fi
   if [ "$1" = drill ]; then
     no_other_creds || return 2
-    [ -z "${ANTHROPIC_API_KEY:-}" ] || { echo "the real key is still set in the kit's environment: the drill uses the dummy key only"; return 2; }
+    [ -z "${QB31_KEY:-}" ] && [ -z "${ANTHROPIC_API_KEY:-}" ] || { echo "the real key is still held by the kit: the drill uses the dummy key only"; return 2; }
   else
     mode_k_env || return 2
   fi
@@ -679,6 +719,7 @@ attempt_start() {
 # (once a step 6 baseline was taken), then the final usage and revocation record (attempt_end) and evidence.md. Exit 130.
 on_signal() {
   trap '' INT TERM HUP
+  unset QB31_KEY   # ruling 11147 §2: the kit drops the key at once
   echo >&2; bold "Interrupted ($1): recording the attempt as INTERRUPTED; nothing more is launched."
   proxy_watch_stop   # also a watcher started inside demo_run's command substitution (logs/proxy-watch.pid)
   # Round 3: interrupted at a usage prompt (a pause or a final record): the record holds.
@@ -712,7 +753,7 @@ proxy_watch_kill() {
   return 0
 }
 # on_exit: the EXIT trap: the watcher (verified) and the run lock's holder.
-on_exit() { proxy_watch_kill; lock_release; }
+on_exit() { unset QB31_KEY; proxy_watch_kill; lock_release; }
 # take_lock (rounds 3-5): one copy of the kit at a time, for every live run (--from 1, 2 and 12): an exclusive,
 # non-blocking flock on LOCK_FILE (next to ATTEMPT_MARKER). The kit itself never opens the lock file: a dedicated
 # holder, `flock -n LOCK_FILE sh -c '<wait while the kit lives>'`, holds it (its stdin/stdout/stderr and fd 9 are not
@@ -729,7 +770,8 @@ take_lock() {
   rm -f "$ready"
   set -m   # the holder gets its own process group: a signal to the kit's group never reaches it, and lock_release
            # stops flock, its sh and any sleep (all of which hold the inherited lock descriptor) together
-  flock -n "$LOCK_FILE" sh -c 'trap "" HUP TERM INT; echo $$ > "$1"; while kill -0 "$2" 2>/dev/null; do sleep 1; done' qb31-lock "$ready" "$me" </dev/null >/dev/null 2>&1 9<&- &
+  env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_AUTH_TOKEN -u QB31_KEY \
+    flock -n "$LOCK_FILE" sh -c 'trap "" HUP TERM INT; echo $$ > "$1"; while kill -0 "$2" 2>/dev/null; do sleep 1; done' qb31-lock "$ready" "$me" </dev/null >/dev/null 2>&1 9<&- &
   h=$!
   disown "$h" 2>/dev/null   # no job notice on the operator's terminal when lock_release stops it
   set +m
@@ -786,7 +828,7 @@ s1() {
   if [ $rc -ne 0 ]; then step 1 "Prerequisites (§1)" "all installed" "install failed (exit $rc; logs/01-prereqs.log)" FAIL $((SECONDS-t)); exit 1; fi
   if ! docker info >/dev/null 2>&1; then
     step 1 "Prerequisites (§1)" "git, Node 24, Docker, Ollama installed; docker works without sudo after re-login" "installed; docker needs re-login" "PENDING" $((SECONDS-t))
-    bold "Log out and back in (so 'docker' works without sudo), then, in the same Codespace with ANTHROPIC_API_KEY exported again, run once:  ${QB31_EVIDENCE:+QB31_EVIDENCE=$QB31_EVIDENCE }bash $0 --ref $REF --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model $AGENT_MODEL --mode-k --from 2"
+    bold "Log out and back in (so 'docker' works without sudo), then, in the same Codespace (the kit asks for the key again; do not export it), run once:  ${QB31_EVIDENCE:+QB31_EVIDENCE=$QB31_EVIDENCE }bash $0 --ref $REF --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model $AGENT_MODEL --mode-k --from 2"
     exit 0
   fi
   step 1 "Prerequisites (§1)" "git, Node 24, Docker, Ollama installed; docker works without sudo after re-login" "installed; $(node --version); docker without sudo OK${have:+; preinstalled:$have}" PASS $((SECONDS-t))
@@ -819,9 +861,9 @@ s3() {
 s4() {
   if [ $NO_AGENT -eq 1 ]; then step 4 "qb auth login (§1)" "signed in; qb auth status shows an expiry" "rehearsal (--no-agent): not signed in" SKIPPED 0; return; fi
   if [ $MODE_K -eq 1 ]; then
-    bold "4/12 Mode K: ANTHROPIC_API_KEY is set, so the subscription sign-in is skipped. Recording doctor's agent-auth row (no API call)."
+    bold "4/12 Mode K: the key you entered is given to doctor for this one command (no API call); no subscription sign-in. Recording doctor's agent-auth row."
     local t=$SECONDS
-    rec 04-auth-status "cd '$QBDIR' && node qb.js doctor"
+    with_key rec 04-auth-status "cd '$QBDIR' && node qb.js doctor"
     local row; row=$(grep -m1 'agent-auth' "$LOGS/04-auth-status.log" | tr -s ' ')
     local ok=FAIL; echo "$row" | grep -q 'validity not verified' && ok=PASS
     step 4 "Mode K sign-in: ANTHROPIC_API_KEY (§1)" "agent-auth: set; validity not verified (no API call)" "${row:-no agent-auth row}" $ok $((SECONDS-t))
@@ -837,7 +879,7 @@ s4() {
 s5() {
   bold "5/12 qb doctor"
   local t=$SECONDS
-  rec 05-doctor "cd '$QBDIR' && node qb.js doctor"; local rc=$?
+  with_key rec 05-doctor "cd '$QBDIR' && node qb.js doctor"; local rc=$?
   local mem; mem=$(grep -o 'memory.*' "$LOGS/05-doctor.log" | head -1 | tr -s ' ')
   local ok=FAIL fails; fails=$(grep -o '✗ [a-z-]*' "$LOGS/05-doctor.log" | tr '\n' ' ')
   if [ $NO_AGENT -eq 1 ]; then
@@ -863,7 +905,7 @@ s6() {
     printf "const { test } = require('node:test');\ntest('placeholder', () => {});\n" > test/utils.test.js
     echo '{ "name": "qb-demo", "version": "1.0.0", "scripts": { "test": "node --test" } }' > package.json
     npm install --package-lock-only >/dev/null 2>&1 && git add -A && git commit -qm "demo base" )
-  nokey rec 06-doctor-repo "cd '$WORK' && node '$QBDIR/qb.js' doctor --repo qb-demo"; local rc=$?
+  with_key rec 06-doctor-repo "cd '$WORK' && node '$QBDIR/qb.js' doctor --repo qb-demo"; local rc=$?
   local ok=FAIL; grep -q '✓ repository' "$LOGS/06-doctor-repo.log" && grep -q '✓ test-runner.*node-test' "$LOGS/06-doctor-repo.log" && [ "$base" = ok ] && ok=PASS
   step 6 "Demo repo + qb doctor --repo qb-demo (§3)" "repository ✓, test-runner ✓ node-test; baseline resource listing ok" "doctor exit $rc; baseline resource listing ${base:-missing}" $ok $((SECONDS-t))
 }
@@ -1153,7 +1195,7 @@ proxy_check() {
 demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "none"; QB_RUN_DEADLINE_MS=1200000 (11144 #6)
   local before; before=$(newest_run)
   proxy_watch_start "$2"
-  rec "$1" "cd '$WORK' && QB_RUN_DEADLINE_MS=1200000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
+  with_key rec "$1" "cd '$WORK' && QB_RUN_DEADLINE_MS=1200000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
   proxy_watch_stop
   proxy_volumes_after "$PROXY_DIR"   # ruling 11132 D1: the run's cleanup is done
   local after; after=$(newest_run)
@@ -1205,9 +1247,9 @@ s9() {
   bold "9/12 Recovery drill: stop Docker → qb doctor → start → qb doctor → rerun the demo (needs sudo)"
   local t=$SECONDS
   nokey docker_stop
-  rec 09a-doctor-docker-down "cd '$QBDIR' && node qb.js doctor"; local down=$?
+  with_key rec 09a-doctor-docker-down "cd '$QBDIR' && node qb.js doctor"; local down=$?
   nokey docker_start   # dockerd keeps running: never with the key (ruling 11144 #1)
-  rec 09b-doctor-docker-up "cd '$QBDIR' && node qb.js doctor"; local up=$?
+  with_key rec 09b-doctor-docker-up "cd '$QBDIR' && node qb.js doctor"; local up=$?
   if [ $NO_AGENT -eq 1 ]; then
     local ok=FAIL; grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log" && grep -q '✓ docker' "$LOGS/09b-doctor-docker-up.log" && ok=PASS
     step 9 "Docker stop → doctor → start → doctor (§4)" "✗ docker, then ✓ docker (rehearsal: no rerun)" "doctor exit $down then $up" $ok $((SECONDS-t)); return
@@ -1248,7 +1290,8 @@ s9b() {
   # Ruling 11144 #4: a default-stop pause; the real key must be revoked (REVOKED) after the final real task.
   operator_pause 09b-pre "the invalid-credential drill (step 9b)" 09c 1 \
     || { step 9b "Invalid-credential drill (Mode K)" "operator pause cleared; ends without VERIFIED; agent_auth_failed" "not launched: operator pause HOLD: $WHY" HELD 0; return; }
-  unset ANTHROPIC_API_KEY   # the kit drops the real key from its own environment: only the dummy key below is used
+  unset QB31_KEY            # REVOKED (ruling 11147 §2): the kit drops the real key; only the dummy key below is used
+  unset ANTHROPIC_API_KEY
   local t=$SECONDS before after id outcome reason attempts why lrc
   why=$(launch_ok drill); lrc=$?
   if [ $lrc -ne 0 ]; then launch_refused 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; agent_auth_failed" "$why" $lrc; return; fi
@@ -1427,6 +1470,8 @@ run_steps() {
 
 # Ruling 11144 #4: every pause answer comes from the operator's terminal (fd 9), never from stdin.
 if [ "$NO_AGENT" -eq 0 ]; then exec 9<"$PAUSE_TTY" 2>/dev/null || { echo "the operator pauses need a terminal ($PAUSE_TTY): run the kit interactively"; exit 2; }; fi
+# Ruling 11147 §2: the key is typed on the terminal into an unexported variable (--from 12 launches nothing: no key).
+[ "$NO_AGENT" -eq 1 ] || [ "$FROM" = 12 ] || read_key || exit 2
 [ "$NO_AGENT" -eq 1 ] || take_lock || exit 2   # every live run, whatever --from
 attempt_preflight || exit 2
 mkdir -p "$WORK" "$LOGS"; touch "$STEPS" "$RUNS"

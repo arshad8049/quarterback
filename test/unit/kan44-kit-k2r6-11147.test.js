@@ -70,7 +70,7 @@ if [ -r "/proc/$LOCK_HOLDER_SH/environ" ]; then tr '\\0' '\\n' < "/proc/$LOCK_HO
 lock_release`);
       assert.match(o.r.stdout, /took=0/, o.out);
       absent(o.entry, /^flock /, 'the lock holder (flock)');
-      absent(o.entry, /^sleep /, 'the holder\'s sleep');
+      absent(o.entry, /^sleep +\S* *1$/, 'the holder\'s sleep 1');   // (sleep 0.1 is take_lock's own poll in the kit, which here was given the key on purpose)
       if (fs.existsSync('/proc/self/environ')) assert.equal(read(path.join(d, 'proc-env')).trim(), '0', 'the holder sh environment (/proc/<pid>/environ) carries the key');
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });

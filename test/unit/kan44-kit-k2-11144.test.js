@@ -93,8 +93,9 @@ ${body}
   w('node', `case "$1 $2" in *qb.js\\ doctor*) printf '%s\\n' '✓ memory  ok' '! agent-auth   set; validity not verified' '✓ repository' '✓ test-runner  node-test'; exit 0 ;; esac\nexec '${node}' "$@"`);
   return bin;
 }
-const bash = (script, { env = {}, input = '' } = {}) =>
-  spawnSync('bash', ['-c', `set -uo pipefail\nexec 9<&0\n${script}`], { encoding: 'utf8', env: cleanEnv(env), input, timeout: 90_000 });
+// 11147 §2: a key given here is the kit's unexported QB31_KEY, never an exported variable (test/helpers/kan44-kit-harness.js keyed)
+const bash = (script, { env = {}, input = '' } = {}) => { const k = require('../helpers/kan44-kit-harness').keyed(script, env);
+  return spawnSync('bash', ['-c', `set -uo pipefail\nexec 9<&0\n${k.script}`], { encoding: 'utf8', env: cleanEnv(k.env), input, timeout: 90_000 }); };
 
 /** Kit variables for a harness in dir d (evidence dir d, logs d/logs). */
 const vars = (d) => `EV='${d}'; LOGS='${d}/logs'; STEPS='${d}/steps.tsv'; RUNS='${d}/run-ids.txt'; WORK='${d}/work'; QBDIR='${d}/work/quarterback'; DEMO='${d}/work/qb-demo'
@@ -133,8 +134,9 @@ describe('K2-1/K2-9/K2-10: the whole kit refuses before any action', () => {
   };
   for (const [name, args, env, re] of [
     ['a live walkthrough without --mode-k (key exported)', LIVE, { ANTHROPIC_API_KEY: KEY }, /--mode-k is required/],
-    ['--mode-k without ANTHROPIC_API_KEY', [...LIVE, '--mode-k'], {}, /ANTHROPIC_API_KEY is not set/],
-    ['--mode-k with an empty ANTHROPIC_API_KEY', [...LIVE, '--mode-k'], { ANTHROPIC_API_KEY: '' }, /ANTHROPIC_API_KEY is not set/],
+    // 11147 §2 supersedes "--mode-k without ANTHROPIC_API_KEY → refused": the key is no longer exported (the kit asks for it)
+    ['--mode-k with ANTHROPIC_API_KEY exported', [...LIVE, '--mode-k'], { ANTHROPIC_API_KEY: KEY }, /ANTHROPIC_API_KEY is in the kit's environment: unset it/],
+    ['--mode-k with an empty ANTHROPIC_API_KEY exported', [...LIVE, '--mode-k'], { ANTHROPIC_API_KEY: '' }, /ANTHROPIC_API_KEY is in the kit's environment: unset it/],
     ['--mode-k with CLAUDE_CODE_OAUTH_TOKEN also set', [...LIVE, '--mode-k'], { ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-FAKE-test' }, /conflicting credentials: CLAUDE_CODE_OAUTH_TOKEN/],
     ['--mode-k with ANTHROPIC_AUTH_TOKEN also set', [...LIVE, '--mode-k'], { ANTHROPIC_API_KEY: KEY, ANTHROPIC_AUTH_TOKEN: 'FAKE-test-token' }, /conflicting credentials: ANTHROPIC_AUTH_TOKEN/],
     ['K2-9: --mode-k with --with-checkpoint', [...LIVE, '--mode-k', '--with-checkpoint'], { ANTHROPIC_API_KEY: KEY }, /--with-checkpoint is refused/],
@@ -239,7 +241,8 @@ launch_ok rerun; echo "rc=$?"`, { env: { ANTHROPIC_API_KEY: KEY } });
   test('more than 90 min since step 7 started → refused (rc 1)', () => { const o = lo(NOW - 5500, NOW - 5401); assert.equal(o.rc, 1, o.out); assert.match(o.out, /90-minute/); });
   test('no recorded start time → refused', () => assert.equal(lo(null, NOW - 60).rc, 1));
   test('no recorded step 7 start for a later launch → refused', () => assert.equal(lo(NOW - 60, null).rc, 1));
-  test('control: inside both windows (exactly 2 h and 90 min) → allowed', () => assert.equal(lo(NOW - 7200, NOW - 5400).rc, 0));
+  // 11147 §3 supersedes "exactly 2 h and 90 min → allowed": a launch needs its 20-minute bound left in both windows
+  test('control: exactly 20 minutes left in both windows → allowed', () => assert.equal(lo(NOW - 6000, NOW - 4200).rc, 0));
 
   test('s7 refused by a closed window: nothing launched, step 7 HELD, every later launch stopped, step 12 runs', () => {
     need('launch_ok');
@@ -309,7 +312,9 @@ proxy_watch_start 07; sleep 2; kill "$PROXY_WATCH" 2>/dev/null; wait "$PROXY_WAT
   test('s9 wraps docker_stop and docker_start without the key; s1–s3 and s6 use nokey', () => {
     need('nokey');
     assert.match(fn('s9'), /nokey docker_stop/); assert.match(fn('s9'), /nokey docker_start/);
-    for (const s of ['s1', 's2', 's3', 's6']) assert.match(fn(s), /nokey /, s);
+    for (const s of ['s1', 's2', 's3']) assert.match(fn(s), /nokey /, s);
+    // 11147 §2: step 6's demo repo setup runs without the key; its doctor --repo gets it for that command (with_key)
+    assert.match(fn('s6'), /unset ANTHROPIC_API_KEY; cd "\$DEMO"/); assert.match(fn('s6'), /with_key rec 06-doctor-repo/);
   });
 });
 

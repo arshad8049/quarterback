@@ -227,6 +227,7 @@ bold() { :; }
 docker_stop() { :; }
 docker_start() { :; }
 nokey() { "$@"; }
+with_key() { "$@"; }   # 11147 §2: doctor gets the key for that one command (kan44-kit-k2r6-11147)
 operator_pause() { return 0; }   # ruling 11144 #4 pause and Mode K/window check: tested in kan44-kit-k2-11144
 launch_ok() { return 0; }
 rec() { case "$1" in 09a-*) printf '%s\\n' '${downText}' > "$LOGS/$1.log"; return ${downRc} ;; 09b-*) printf '%s\\n' '${upText}' > "$LOGS/$1.log"; return ${upRc} ;; esac; }

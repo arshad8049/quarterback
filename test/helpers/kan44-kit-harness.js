@@ -58,8 +58,17 @@ function cleanEnv(extra = {}) {
   if (s && extra.PATH) out.PATH = `${s}:${extra.PATH}`;
   return out;
 }
-const bash = (script, { env = {}, input = '' } = {}) =>
-  spawnSync('bash', ['-c', `set -uo pipefail\nexec 9<&0\n${script}`], { encoding: 'utf8', env: cleanEnv(env), input, timeout: 90_000 });
+/** Ruling 11147 §2: the kit holds the key in an unexported shell variable (QB31_KEY), never in its environment. A
+ *  harness given env.ANTHROPIC_API_KEY ("the key is present in the kit") gets it that way: unexported, as QB31_KEY. */
+function keyed(script, env) {
+  if (!Object.prototype.hasOwnProperty.call(env, 'ANTHROPIC_API_KEY')) return { script, env };
+  const { ANTHROPIC_API_KEY: k, ...rest } = env;
+  return { script: `QB31_KEY='${String(k).replace(/'/g, "'\\''")}'\n${script}`, env: rest };
+}
+const bash = (script, { env = {}, input = '' } = {}) => {
+  const k = keyed(script, env);
+  return spawnSync('bash', ['-c', `set -uo pipefail\nexec 9<&0\n${k.script}`], { encoding: 'utf8', env: cleanEnv(k.env), input, timeout: 90_000 });
+};
 
 const vars = (d) => `EV='${d}'; LOGS='${d}/logs'; STEPS='${d}/steps.tsv'; RUNS='${d}/run-ids.txt'; WORK='${d}/work'; QBDIR='${d}/work/quarterback'; DEMO='${d}/work/qb-demo'
 QB_RUNS='${d}/runs'; QB_MODEL=deepseek-r1:7b; REF=${CAND}; FROM=1; NO_AGENT=0; MODE_K=1; WITH_CHECKPOINT=0; NO_LLM_CONTEXT=1; HAVE_MODEL=1
@@ -75,4 +84,4 @@ for c in sudo apt-get curl ollama npm script git nohup systemctl pkill dockerd n
 const rows = (list) => list.map(([n, res]) => `${n}\tstub\tx\ty\t${res}\t1s\n`).join('');
 const CLEAN = (tag) => `${tag}: 2 captured volume(s): 2 gone, 0 remain (0 in the step 6 baseline, 0 new run-owned)\nRESULT complete; cleanup clean\n`;
 
-module.exports = { KIT, SRC, KIT_SHA, CAND, KEY, CRED_VARS, has, tmp, read, allFns, cleanEnv, bash, vars, rows, CLEAN, gnuSedShim };
+module.exports = { keyed, KIT, SRC, KIT_SHA, CAND, KEY, CRED_VARS, has, tmp, read, allFns, cleanEnv, bash, vars, rows, CLEAN, gnuSedShim };
