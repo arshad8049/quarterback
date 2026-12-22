@@ -88,6 +88,10 @@
 # doctor failure and a successful post-restart doctor. Bash 5 or later is required (checked at start).
 
 set -uo pipefail
+# Round-6 review M1: an inherited allexport or xtrace (SHELLOPTS, BASH_ENV, bash -x) must never export the key to
+# children or trace it to stderr; and no child bash may source an operator startup file.
+set +a +x
+unset BASH_ENV ENV BASH_XTRACEFD
 
 REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; MODE_K=0; AGENT_MODEL=""; HAVE_MODEL=0; NO_LLM_CONTEXT=0; KIT_SHA256=""
 KIT_FILE="${BASH_SOURCE[0]:-$0}"
@@ -163,7 +167,8 @@ read_key() {
   printf 'Dedicated workspace API key (input hidden; kept only inside this kit, never exported): ' >&2
   IFS= read -rs k <&9 || { echo >&2; echo "refused: no key was entered"; return 1; }
   echo >&2
-  QB31_KEY=$k; k=""
+  { set +a +x; } 2>/dev/null
+  QB31_KEY=$k; k=""; export -n QB31_KEY
   mode_k_env || { unset QB31_KEY; return 1; }
   return 0
 }
@@ -171,7 +176,7 @@ read_key() {
 # without an API call and otherwise falls back to the stored subscription login) with ANTHROPIC_API_KEY in that
 # command's environment only: a subshell exports it, so neither the kit nor any other child holds it (ruling 11147 §2).
 # Never on a command line, so never in argv or a log.
-with_key() { ( [ -z "${QB31_KEY:-}" ] || export ANTHROPIC_API_KEY="$QB31_KEY"; "$@" ); }
+with_key() { ( { set +x; } 2>/dev/null; [ -z "${QB31_KEY:-}" ] || export ANTHROPIC_API_KEY="$QB31_KEY"; "$@" ); }
 # preflight_mode_k (ruling 11144 #1, #5): refuse (print why, return 1) before ANY action. A live walkthrough needs
 # --mode-k, no --with-checkpoint, --from 1, 2 or 12 only (checked further by attempt_preflight), and no credential
 # variable in the kit's environment (ruling 11147 §2: for --from 1 and 2 the key is read on the terminal later,

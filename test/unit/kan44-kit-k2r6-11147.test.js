@@ -137,6 +137,7 @@ describe('11147 §2: the key reaches only the QB commands that need it', () => {
     const d = tmp('kan44-k2r6-scope-');
     try {
       const o = run(d, `read_key || exit 9
+has_systemd() { return 1; }   # force the nohup ollama serve path (CI runners have systemd)
 take_lock
 s1; s2; s3; s4; s5; s6
 echo ${NOW - 600} > "$LOGS/window-start"; echo ${NOW - 300} > "$LOGS/window-step7"; printf '%s' '07: x\nRESULT complete; cleanup clean\n' > "$LOGS/07-volumes.log"
@@ -237,7 +238,7 @@ describe('round-6 review M1: inherited allexport / xtrace / BASH_ENV cannot leak
       run(d, `read_key >/dev/null 2>&1\nbash -c 'env' > "$EV/child-env"`, { input: `${SENT}\n`, env: { SHELLOPTS: 'allexport' } });
       const e = read(path.join(d, 'child-env'));
       assert.ok(e.length > 0, 'the child ran');
-      assert.doesNotMatch(e, /QB31_KEY/);
+      assert.doesNotMatch(e, /^QB31_KEY=/m, 'QB31_KEY exported as a variable (exported function bodies under allexport mention the name only)');
       assert.ok(!e.includes(SENT), 'the key value reached a child through allexport');
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
