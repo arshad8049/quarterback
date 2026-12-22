@@ -31,7 +31,7 @@ This guide takes you from a fresh machine to a verified demo run and an applied 
 
 | | Dry run (step 6) | Claude Code run (steps 7–10) |
 |---|---|---|
-| OS | Needs only Node.js and git (no Docker). The platform scope is the same as in the next column. | **Ubuntu 24.04 LTS on x86_64 with Docker Engine** is the only validated profile: a walkthrough passed there at `54c2f24`. The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: **unvalidated** (host memory admission is not measured or validated there by the current Linux-oriented check, and the Docker Desktop route has no walkthrough evidence). Windows is not supported. |
+| OS | Needs only Node.js and git (no Docker). The platform scope is the same as in the next column. | **Ubuntu 24.04 LTS on x86_64 with Docker Engine** is the only historically tested profile: a walkthrough passed there at `54c2f24`. The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: **unvalidated** (host memory admission is not measured or validated there by the current Linux-oriented check, and the Docker Desktop route has no walkthrough evidence). Windows is not supported. |
 | Node.js 20 or newer, git | ✓ | ✓ |
 | Docker Engine | — | ✓, with live-restore **disabled** (step 1) |
 | Memory | — | **16 GB RAM**. A run starts only with about 11.1 GiB free (the sandbox's peak plus a 2 GiB reserve), so an 8 GB machine cannot run it. QB unloads the local model before the sandbox starts, so its memory is not counted on top. |
@@ -67,7 +67,7 @@ There are two ways to approve one:
 
 ## 1. Install the prerequisites
 
-Run in: any folder. These commands are for Ubuntu 24.04 on x86_64, the only validated profile. macOS is unvalidated, so this guide gives no macOS steps.
+Run in: any folder. These commands are for Ubuntu 24.04 on x86_64, the only historically tested profile. macOS is unvalidated, so this guide gives no macOS steps.
 
 ```bash
 # git, curl; zstd is needed by the Ollama installer
