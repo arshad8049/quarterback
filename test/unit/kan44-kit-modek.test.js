@@ -32,8 +32,11 @@ test('the kit is valid bash', () => {
 });
 
 describe('(a) Mode K route', () => {
-  test('MODE_K is decided from ANTHROPIC_API_KEY being set (its value is never printed)', () => {
-    assert.match(SRC, /MODE_K=0; \[ -n "\$\{ANTHROPIC_API_KEY:-\}" \] && MODE_K=1/);
+  // Superseded by ruling 11144 #1: Mode K is chosen explicitly with --mode-k (never inferred from the environment);
+  // the key and conflicting credentials are checked by preflight_mode_k (test/unit/kan44-kit-k2-11144.test.js).
+  test('MODE_K is chosen with --mode-k only, not from ANTHROPIC_API_KEY being set (its value is never printed)', () => {
+    assert.match(SRC, /--mode-k\) MODE_K=1;/);
+    assert.doesNotMatch(SRC, /\] && MODE_K=1/);
     assert.doesNotMatch(SRC, /echo[^\n]*\$ANTHROPIC_API_KEY|printf[^\n]*\$ANTHROPIC_API_KEY/);
   });
   test('step 4 in Mode K records doctor\'s agent-auth row and does not run qb auth login', () => {
@@ -73,11 +76,14 @@ describe('(b) INFERENCE proxy log capture and host check', () => {
 });
 
 describe('(c) invalid-credential drill (step 9b) and bounded runs', () => {
+  // Superseded by ruling 11144 #4: the real key is revoked after the final real task and the kit unsets it in its own
+  // environment before the drill (after the operator pause), so only the dummy key reaches the drill; never exported.
   test('9b uses a dummy key only for that one command, and runs only in Mode K', () => {
     const s9b = fn('s9b');
     assert.match(s9b, /\[ \$MODE_K -eq 1 \]/);
     assert.match(s9b, /ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000/);
-    assert.doesNotMatch(s9b, /export ANTHROPIC_API_KEY|unset ANTHROPIC_API_KEY/);
+    assert.doesNotMatch(s9b, /export ANTHROPIC_API_KEY/);
+    assert.ok(s9b.indexOf('operator_pause') < s9b.indexOf('unset ANTHROPIC_API_KEY') && s9b.indexOf('unset ANTHROPIC_API_KEY') < s9b.indexOf('09d-invalid-key'), 'unset after the pause, before the drill');
     assert.match(s9b, /VERIFIED/);
     assert.match(s9b, /patch/);
   });

@@ -261,6 +261,7 @@ describe('K2-2: the real key stays out of installation, persistent services and 
 ${ALLF(bin)}
 bold() { :; }
 s1; s2; s3; s4; s5; s6
+echo '--- write_evidence (version queries only)' >> "$TRACE"
 echo 1 > "$LOGS/window-start"
 write_evidence`, { env: { ANTHROPIC_API_KEY: KEY, TRACE: T, PATH: `${fb}:${process.env.PATH}` } });
     const tr = read(T);
@@ -269,7 +270,7 @@ write_evidence`, { env: { ANTHROPIC_API_KEY: KEY, TRACE: T, PATH: `${fb}:${proce
     const leaks = files.filter((f) => f !== T && !f.startsWith(`${T}.`) && fs.readFileSync(f, 'utf8').includes(KEY));
     const ev = read(path.join(d, 'evidence.md'));
     fs.rmSync(d, { recursive: true, force: true });
-    const lines = tr.split('\n').filter(Boolean);
+    const lines = tr.split('--- write_evidence')[0].split('\n').filter(Boolean);
     const installs = lines.filter((l) => /^(sudo|curl|apt-get|npm|ollama|git) /.test(l));
     assert.ok(installs.length >= 5, `the install steps ran their (fake) commands: ${tr}\n${r.stderr}`);
     assert.ok(lines.some((l) => /^ollama KEY=\w+ serve/.test(l)) || lines.some((l) => /^sudo KEY=\w+ .*ollama/.test(l)), 'ollama was started');

@@ -226,6 +226,9 @@ ${fn('live_done')}
 bold() { :; }
 docker_stop() { :; }
 docker_start() { :; }
+nokey() { "$@"; }
+operator_pause() { return 0; }   # ruling 11144 #4 pause and Mode K/window check: tested in kan44-kit-k2-11144
+launch_ok() { return 0; }
 rec() { case "$1" in 09a-*) printf '%s\\n' '${downText}' > "$LOGS/$1.log"; return ${downRc} ;; 09b-*) printf '%s\\n' '${upText}' > "$LOGS/$1.log"; return ${upRc} ;; esac; }
 demo_run() { echo LAUNCH >> '${launches}'; echo run-1; }
 outcome_of() { echo VERIFIED; }

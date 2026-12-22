@@ -233,6 +233,7 @@ describe('11134 #70.2: a new leftover fails the live step and stops later launch
 ${['step', 'step_title', 'first_fail', 'interrupted_before', 'run_steps', 'volume_check', 's7'].map(fn).join('\n')}
 bold() { :; }
 live_guard() { echo "$1: pending" >> "$RUNS"; }
+launch_ok() { return 0; }   # ruling 11144 Mode K/window check: tested in kan44-kit-k2-11144
 live_done() { sed "s|^$1: pending\\$|$1: $2|" "$RUNS" > "$RUNS.tmp" && mv "$RUNS.tmp" "$RUNS"; }
 demo_run() { mkdir -p '${px}'
   printf '%s\\t1\\n' '${PI}' > '${px}/followers.tsv'

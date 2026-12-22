@@ -6,33 +6,46 @@
 #   evidence.md   machine table, expected-vs-actual step table, run ids
 #   logs/         one redacted log per step
 #
-# Usage (on the fresh VM, as a normal user with sudo). You are given three values, each from the review, never from
-# the kit itself: KIT_COMMIT (the kit's own full commit SHA), KIT_SHA256 (the kit file's SHA-256) and CANDIDATE (the
-# full QB commit SHA to test). The kit is fetched by ITS OWN commit and verified BEFORE it runs (ruling 11132 D5):
+# Usage (on the fresh VM, as a normal user with sudo, in Bash 5 or later). You are given three values, each from the
+# review, never from the kit itself: KIT_COMMIT (the kit's own full commit SHA), KIT_SHA256 (the kit file's SHA-256) and
+# CANDIDATE (the full QB commit SHA to test). The kit is fetched by ITS OWN commit and verified BEFORE it runs (ruling
+# 11132 D5):
 #   KIT_COMMIT=<full kit commit sha>; KIT_SHA256=<kit sha256>; CANDIDATE=<full candidate sha>
 #   curl -fsSL https://raw.githubusercontent.com/arshad8049/quarterback/$KIT_COMMIT/scripts/qb31-walkthrough.sh -o qb31.sh
 #   echo "$KIT_SHA256  qb31.sh" | sha256sum -c - || { echo "kit checksum mismatch: do not run it"; exit 1; }
-#   bash qb31.sh --ref $CANDIDATE --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model <id>
+#   export ANTHROPIC_API_KEY=<the dedicated workspace key>     # typed in, never recorded; nothing else credential-shaped
+#   bash qb31.sh --ref $CANDIDATE --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model <id> --mode-k
 #                                                # a live walkthrough: --ref is the candidate only; --no-llm-context,
-#                                                #   an explicit --agent-model and --kit-sha256 are all required
-#                                                #   (ruling 11132 D2/D5), on every resume too
-#   bash qb31.sh ... --from 4                    # resume at step 4 (e.g. after re-login for docker), same flags
-#   bash qb31.sh ... --with-checkpoint           # also rerun the Phase 4 Docker checkpoint (skipped after any failure)
-#   bash qb31.sh --ref $CANDIDATE --no-agent     # rehearsal: no sign-in, no paid agent task, flags optional
-#                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun)
+#                                                #   an explicit --agent-model, --kit-sha256 and --mode-k are all required
+#                                                #   (rulings 11132 D2/D5, 11144 #1), on the one continuation too
+#   bash qb31.sh ... --from 2                    # the ONE continuation: only after step 1 ended PENDING for the docker
+#                                                #   group re-login, before any agent launch; same Codespace, evidence
+#                                                #   directory and flags (ruling 11144 #5); every other --from is refused
+#   bash qb31.sh --ref $CANDIDATE --no-agent     # rehearsal: no key, no sign-in, no paid agent task, flags optional
+#                                                #   (steps 4, 7, 8, 10, 11 SKIPPED; 9 without the rerun);
+#                                                #   --with-checkpoint (Phase 4 Docker checkpoint) only here
 # --no-llm-context: deterministic-only L2 context in every agent run; each run record must show config.llmContext=false
 # and exactly one context.enrichment event with status skipped. --agent-model <id> is passed to every agent run.
 #
-# You act in three places: the sudo password (step 1), re-login after joining the docker group,
-# and `qb auth login` (step 4: open the URL, sign in, paste the code). That step is NOT recorded.
-# Every log is redacted (keys, tokens, codes) before evidence.md is written. Review before sharing.
+# Mode K only (ruling 11144 #1): --mode-k is required for a live walkthrough; ANTHROPIC_API_KEY (a key from a dedicated
+# workspace with a verified $10 provider limit) must be set and CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_AUTH_TOKEN must not
+# be, or the kit refuses before any step. The kit never runs `qb auth login`. Step 4 records doctor's agent-auth row (no
+# API call). Install and prerequisite steps, ollama serve, the Docker restart and the proxy watcher run without the key;
+# logs are redacted. Right before each agent launch the kit re-checks Mode K and the windows: no launch more than 2 h
+# after the kit first started, or more than 90 min after step 7 started, pauses included (ruling 11144 #4).
+# One logical attempt per evidence directory: one demo (7), one recovery task (9), one dummy-key drill (9b), each
+# --max-retries 1, no checkpoint, no retries. Each QB task runs with QB_RUN_DEADLINE_MS=1200000; a CANCELLED run
+# (deadline or cancellation) is FAIL and ends the attempt (ruling 11144 #6).
 #
-# It spends one real Claude Code task on your subscription per demo run (two: the demo, and the
-# rerun after the Docker recovery). It never uses an API key unless you set one yourself.
-#
-# Mode K (KAN-44, plan 11060, ruling 11065): export ANTHROPIC_API_KEY yourself before running (a key from a dedicated
-# workspace with a spend limit). Step 4 then skips `qb auth login` and records doctor's agent-auth row; step 9b runs an
-# invalid-credential drill with a dummy key and passes only on agent_auth_failed. Every agent run is --max-retries 1.
+# You act at: the sudo password (step 1), re-login after joining the docker group (then --from 2), and two default-stop
+# PAUSES (ruling 11144 #4): before the recovery task (9) and before the drill (9b). At each you type the observed
+# cumulative usage of the dedicated workspace in USD (a number: blank, "?" or anything else HOLDS; a blank dashboard is
+# never zero; $5 or more HOLDS: stop and revoke), FRESH (refreshed and reconciled), before the drill REVOKED (the real key
+# is revoked after the final real task; the kit also drops it from its own environment), and CLEAR. Anything else, or
+# end of input, holds: nothing more is launched. After the drill you type the final usage, FRESH and REVOKED again; any
+# increase over the pre-drill figure HOLDS for reconciliation (no assumption that a 401 is free). The --from 2
+# continuation asks for the usage too (it must be 0) and rechecks prerequisites, pins and flags; the original PENDING row
+# is kept in logs/01-pending-original.tsv.
 # Each real run's proxy logs are captured into logs/proxy/<step>/ and checked against that run's own sandbox run ids:
 # fail closed unless the capture is complete and every allowed tunnel is exactly api.anthropic.com:443 (T-POLICY).
 # While each proxy exists its image Config.Volumes, mounts and volume references are captured; after the run's cleanup
@@ -41,15 +54,17 @@
 #   a new run-owned anonymous volume still present after cleanup fails the step, even with complete evidence, and
 #   stops every later launch; baseline volumes are reported, not failed; unknown ownership or a missing step 6
 #   baseline never gives a clean verdict.
+# A step 6 baseline volume removed during a run holds acceptance (ruling 11144 #1): the step is HELD (or stays FAIL),
+# shown under ACCEPTANCE HELD at the top of evidence.md, apart from the rc 1/2 volume verdicts. Nothing is deleted.
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
-# Stop-on-failure (ruling 11072 #3): once a step records FAIL, no later step runs except the read-only step 12 listing,
-# and the evidence is still written. Step 9 launches its rerun only after the expected Docker-down doctor failure and
-# a successful post-restart doctor.
+# Stop-on-failure (rulings 11072 #3, 11144): once a step records FAIL or HELD, no later step runs except the read-only
+# step 12 listing, and the evidence is still written. Step 9 launches its rerun only after the expected Docker-down
+# doctor failure and a successful post-restart doctor. Bash 5 or later is required (checked at start).
 
 set -uo pipefail
 
-REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; AGENT_MODEL=""; HAVE_MODEL=0; NO_LLM_CONTEXT=0; KIT_SHA256=""
+REF=""; FROM=1; WITH_CHECKPOINT=0; NO_AGENT=0; MODE_K=0; AGENT_MODEL=""; HAVE_MODEL=0; NO_LLM_CONTEXT=0; KIT_SHA256=""
 KIT_FILE="${BASH_SOURCE[0]:-$0}"
 # An option that takes a value consumes it only when one is there (a value-less option at the end no longer loops).
 while [ $# -gt 0 ]; do
@@ -58,6 +73,7 @@ while [ $# -gt 0 ]; do
     --from) FROM="${2:-1}"; shift; [ $# -gt 0 ] && shift ;;
     --with-checkpoint) WITH_CHECKPOINT=1; shift ;;
     --no-agent) NO_AGENT=1; shift ;;
+    --mode-k) MODE_K=1; shift ;;   # ruling 11144 #1: Mode K is chosen explicitly, never inferred from the environment
     --agent-model) AGENT_MODEL="${2:-}"; HAVE_MODEL=1; shift; [ $# -gt 0 ] && shift ;;
     --no-llm-context) NO_LLM_CONTEXT=1; shift ;;
     --kit-sha256) KIT_SHA256="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
@@ -87,8 +103,47 @@ preflight_args() {
   return 0
 }
 
+# no_other_creds: none of the credential variables that select another route is set: lib/credential-mode.js MODE_K_VARS
+# (CLAUDE_CODE_OAUTH_TOKEN beside ANTHROPIC_API_KEY) and Claude Code's ANTHROPIC_AUTH_TOKEN. Names only, never values.
+no_other_creds() {
+  local v
+  for v in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN; do
+    [ -z "${!v:-}" ] || { echo "conflicting credentials: $v is set; unset it (Mode K uses ANTHROPIC_API_KEY only, ruling 11144 #1)"; return 1; }
+  done
+  return 0
+}
+# mode_k_env: Mode K holds: ANTHROPIC_API_KEY is set and no conflicting credential variable is (ruling 11144 #1).
+mode_k_env() {
+  no_other_creds || return 1
+  [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: Mode K needs the dedicated workspace key exported in this shell (ruling 11144 #1)"; return 1; }
+  return 0
+}
+# preflight_mode_k (ruling 11144 #1, #5): refuse (print why, return 1) before ANY action. A live walkthrough needs
+# --mode-k, Mode K credentials (mode_k_env), no --with-checkpoint, and --from 1 or 2 only (2 is checked further by
+# attempt_preflight). A --no-agent rehearsal takes no --mode-k.
+preflight_mode_k() {
+  if [ "$NO_AGENT" -eq 1 ]; then
+    [ "$MODE_K" -eq 0 ] || { echo "--mode-k and --no-agent exclude each other: a rehearsal launches no agent"; return 1; }
+    return 0
+  fi
+  [ "$MODE_K" -eq 1 ] || { echo "--mode-k is required for a live walkthrough (ruling 11144 #1: Mode K only; the kit never runs the subscription sign-in)"; return 1; }
+  mode_k_env || return 1
+  [ "$WITH_CHECKPOINT" -eq 0 ] || { echo "--with-checkpoint is refused in Mode K (ruling 11144 #1: no checkpoint or retries)"; return 1; }
+  case "$FROM" in
+    1|2) ;;
+    *) echo "--from $FROM is refused in Mode K: the only continuation is --from 2, after step 1 ended PENDING for the docker group re-login (ruling 11144 #5)"; return 1 ;;
+  esac
+  return 0
+}
+# bash_ok [<major>]: Bash 5 or later (ruling 11138: Bash 5 is the supported shell); fail closed at start.
+bash_ok() {
+  [ "${1:-${BASH_VERSINFO[0]}}" -ge 5 ] 2>/dev/null
+}
+
 [ -n "$REF" ] || { echo "--ref <commit> is required: the candidate QB commit you were given"; exit 2; }
 preflight_args || exit 2
+preflight_mode_k || exit 2
+bash_ok || { echo "Bash 5 or later is required (this is Bash ${BASH_VERSION:-unknown}); run the kit with Bash 5"; exit 2; }
 MODEL_ARGS=""; [ $HAVE_MODEL -eq 1 ] && MODEL_ARGS="--agent-model $AGENT_MODEL"
 CONTEXT_ARGS=""; [ $NO_LLM_CONTEXT -eq 1 ] && CONTEXT_ARGS="--no-llm-context"
 
@@ -97,8 +152,6 @@ CHECKPOINT_REF="99682a6e83dc61ddcc4fbef99942b4ecde890970"
 WORK="$HOME/qb31"; QBDIR="$WORK/quarterback"; DEMO="$WORK/qb-demo"
 EV="${QB31_EVIDENCE:-$HOME/qb31-evidence}"; LOGS="$EV/logs"; STEPS="$EV/steps.tsv"; RUNS="$EV/run-ids.txt"
 QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"; QB_RUNS="${QB_RUNS_DIR:-$HOME/.qb/runs}"
-mkdir -p "$WORK" "$LOGS"; touch "$STEPS" "$RUNS"
-MODE_K=0; [ -n "${ANTHROPIC_API_KEY:-}" ] && MODE_K=1   # the value itself is never printed or recorded
 
 # T-POLICY (Mode K, ruling 11065 #1(a) and #4): one run's proxy capture, checked against that run's sandbox run ids.
 # Args: <capture dir> <sandbox run id>... The dir holds <container>.log per followed proxy container and capture.tsv
@@ -314,9 +367,13 @@ context_note() {
   [ "$NO_LLM_CONTEXT" -eq 1 ] && printf '; L2 context deterministic only: config.llmContext=%s, context.enrichment %s' "$(run_field "$1" config.llmContext)" "$(enrichment_evidence "$1")"
   return 0
 }
-# drill_verdict <outcome> <outcome_reason> <attempts> <patch exit> <proxy check exit>: PASS only on explicit evidence.
+# drill_verdict <outcome> <outcome_reason> <attempts> <patch exit> <proxy check exit>: PASS only on explicit evidence
+# (ruling 11144 #5): an outcome that was read (an upper-case word) and is neither VERIFIED nor CANCELLED (a deadline or
+# cancellation ends the attempt, #6), exactly agent_auth_failed, exactly 1 attempt, a nonzero patch exit, proxy check 0.
+# An unmatched auth error or any missing or unreadable value is FAIL.
 drill_verdict() {
-  if [ "$1" != VERIFIED ] && [ "$2" = agent_auth_failed ] && [ "$3" = 1 ] && [ "$4" != 0 ] && [ "$5" = 0 ]; then echo PASS; else echo FAIL; fi
+  if [[ ${1:-} =~ ^[A-Z_]+$ ]] && [ "$1" != VERIFIED ] && [ "$1" != CANCELLED ] && [ "${2:-}" = agent_auth_failed ] && [ "${3:-}" = 1 ] \
+    && [[ ${4:-} =~ ^[1-9][0-9]*$ ]] && [ "${5:-}" = 0 ]; then echo PASS; else echo FAIL; fi
 }
 # resources_snapshot <before|after>: Docker containers, volumes, networks and QB images, plus the volume names alone.
 # Every command's failure counts (ruling 11072 #4): logs/resources-<x>.status is "ok" only when all of them succeeded,
@@ -339,6 +396,168 @@ resources_snapshot() {
 # The run's final outcome, from the manifest `qb show` prints (VERIFIED, FAILED, …).
 outcome_of() { (cd "$WORK" && qb show "$1" 2>/dev/null) | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s.slice(0,s.lastIndexOf('}')+1)).outcome)}catch{console.log('unknown')}})"; }
 
+# ── Ruling 11144: key hygiene, operator pauses, windows, holds, one attempt ─────────────────────────────────
+# nokey <command or kit function> [args]: run it without ANTHROPIC_API_KEY in its environment (ruling 11144 #1: the
+# real key stays out of installation, persistent services and logs). A subshell: the kit's own key is untouched.
+nokey() { ( unset ANTHROPIC_API_KEY; "$@" ); }
+now() { date +%s; }
+# ask <prompt>: one line typed by the operator (stdin: the terminal). The prompt goes to stderr; end of input fails.
+ask() { local a; printf '%s ' "$1" >&2; IFS= read -r a || return 1; printf '%s' "$a"; }
+is_usd() { [[ ${1:-} =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
+usd_ge() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 >= b + 0) }'; }
+usd_gt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 > b + 0) }'; }
+# usage_answers <revoke 0|1> (ruling 11144 #4): the typed checks every pause shares. The observed cumulative usage of
+# the dedicated workspace in USD must be a plain number (blank, "?", text or a sign holds: a blank dashboard is never
+# zero) below 5 ($5 observed: stop and revoke); then FRESH (refreshed now and reconciled); with <revoke>=1, REVOKED.
+# Sets USD (the figure) and WHY (why it holds; empty when every answer is right). The raw answer is never echoed.
+usage_answers() {
+  local a; USD=""; WHY=""
+  if ! a=$(ask "Observed cumulative usage of the dedicated workspace, in USD (a number, e.g. 0.42):"); then WHY="no answer (end of input)"
+  elif ! is_usd "$a"; then WHY="the usage answer is not a number: never treat a blank or unreadable dashboard as zero"
+  elif usd_ge "$a" 5; then USD=$a; WHY="usage $a USD reached the \$5 stop: stop here and revoke the key"
+  else
+    USD=$a
+    if ! a=$(ask "Type FRESH if that figure was refreshed just now and reconciled with the runs so far:") || [ "$a" != FRESH ]; then WHY="usage freshness not confirmed (FRESH was not typed)"
+    elif [ "$1" = 1 ] && { ! a=$(ask "Type REVOKED once the real key shows revoked in the provider console:") || [ "$a" != REVOKED ]; }; then WHY="real key revocation not confirmed (REVOKED was not typed)"
+    fi
+  fi
+  [ -z "$WHY" ]
+}
+# pause_record <tag> <what>: the outcome of a pause in logs/pause-<tag>.log. A hold (WHY set) is also written to
+# logs/acceptance-held.tsv (shown under ACCEPTANCE HELD in evidence.md) and returns 1; a clearance adds USD to
+# logs/usage.tsv.
+pause_record() {
+  local log="$LOGS/pause-$1.log"
+  [ -z "${USD:-}" ] || echo "usage typed: $USD USD" >> "$log"
+  if [ -n "${WHY:-}" ]; then
+    echo "RESULT HOLD: $WHY" >> "$log"
+    printf '%s\t%s\n' "$1" "$2: $WHY" >> "$LOGS/acceptance-held.tsv"
+    bold "HOLD ($2): $WHY. Nothing more is launched; acceptance is held."
+    return 1
+  fi
+  printf '%s\t%s\n' "$1" "$USD" >> "$LOGS/usage.tsv"
+  echo "RESULT CLEAR" >> "$log"
+  return 0
+}
+# operator_pause <tag> <next launch> <previous run's volume tag> <revoke 0|1> (ruling 11144 #4): a default-stop pause.
+# Shows what to check and the previous run's volume_check RESULT, then needs usage_answers and CLEAR. A volume result
+# other than "complete; cleanup clean" (or a baseline volume removed), any other answer, end of input or usage >= 5
+# holds (return 1). The answers go to logs/pause-<tag>.log.
+operator_pause() {
+  local log="$LOGS/pause-$1.log" vol a
+  vol=$(tail -1 "$LOGS/$3-volumes.log" 2>/dev/null)
+  bold "PAUSE before $2 (ruling 11144 #4). The default is STOP: only the exact answers asked for continue."
+  echo "  Check now, in the provider console of the dedicated workspace (one key, verified \$10 provider limit):"
+  echo "  - the cumulative usage, refreshed and reconciled with the runs so far (blank, stale or ambiguous is NOT zero);"
+  echo "  - at \$5 observed, or any unexpected spend: do not continue; revoke the key;"
+  echo "  - the previous run's volume status (logs/$3-volumes.log): ${vol:-missing}"
+  [ "$4" != 1 ] || echo "  - revoke the real key NOW: the drill uses a dummy key only (the kit drops the real key from its own environment)"
+  { echo "pause before $2 at $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "previous run volume status ($3): ${vol:-missing}"; } > "$log"
+  USD=""; WHY=""
+  if [ "$vol" != "RESULT complete; cleanup clean" ] || grep -q 'baseline volume removed during run' "$LOGS/$3-volumes.log" 2>/dev/null; then
+    WHY="the previous run's volume status is not complete and clean (${vol:-missing})"
+  elif usage_answers "$4"; then
+    { a=$(ask "Type CLEAR to launch $2 (anything else stops):") && [ "$a" = CLEAR ]; } || WHY="not cleared (CLEAR was not typed)"
+  fi
+  pause_record "$1" "operator pause before $2"
+}
+# final_usage (ruling 11144 #4, #6): after the drill, the final attributable usage and the revocation evidence: the
+# usage_answers with REVOKED. Any increase over the pre-drill figure (logs/usage.tsv 09b-pre), a missing pre-drill
+# figure or any other answer holds (return 1): reconcile, delayed earlier charges included; a 401 is not assumed free.
+final_usage() {
+  local pre; pre=$(awk -F'\t' '$1 == "09b-pre" { v = $2 } END { print v }' "$LOGS/usage.tsv" 2>/dev/null)
+  bold "FINAL USAGE after the drill (ruling 11144 #4, #6): refresh the dedicated workspace's usage; the real key must show revoked."
+  echo "final usage after the drill at $(date -u +%Y-%m-%dT%H:%M:%SZ); pre-drill figure: ${pre:-none}" > "$LOGS/pause-09b-final.log"
+  if usage_answers 1; then
+    if ! is_usd "$pre"; then WHY="no pre-drill usage figure to compare with"
+    elif usd_gt "$USD" "$pre"; then WHY="usage increased during the drill ($pre to $USD USD): hold for reconciliation (delayed earlier charges included; a 401 is not assumed free)"
+    fi
+  fi
+  pause_record 09b-final "final usage after the drill"
+}
+# baseline_hold <tag> (ruling 11144 #1): a step 6 baseline volume that volume_check noted as removed during the run
+# holds acceptance, apart from its rc 1/2 verdicts: written to logs/acceptance-held.tsv; the caller makes the step HELD
+# (a FAIL stays FAIL). Returns 0 when held. Read-only: nothing is inspected again or removed.
+baseline_hold() {
+  local v; v=$(sed -n 's/^note: \(.*\): baseline volume removed during run$/\1/p' "$LOGS/$1-volumes.log" 2>/dev/null | paste -sd' ' -)
+  [ -n "$v" ] || return 1
+  printf '%s\t%s\n' "$1" "step 6 baseline volume(s) removed during the run: $v" >> "$LOGS/acceptance-held.tsv"
+  return 0
+}
+# launch_ok <demo|rerun|drill> (ruling 11144 #1, #4), right before an agent launch; prints why when it refuses.
+# rc 1 (HELD): more than 2 h since the kit first started (logs/window-start), or more than 90 min since step 7 started
+# (logs/window-step7, recorded by the demo's own check), pauses included, or either time is missing.
+# rc 2 (FAIL): Mode K no longer holds: a conflicting credential variable, or for a real task no ANTHROPIC_API_KEY, or
+# for the drill the real key still set in the kit's own environment.
+launch_ok() {
+  local t s; t=$(now)
+  [ "$1" != demo ] || [ -s "$LOGS/window-step7" ] || echo "$t" > "$LOGS/window-step7"
+  s=$(cat "$LOGS/window-start" 2>/dev/null)
+  [[ $s =~ ^[0-9]+$ ]] || { echo "no recorded kit start time (logs/window-start)"; return 1; }
+  [ $((t - s)) -le 7200 ] || { echo "the two-hour window has closed ($(( (t - s) / 60 )) min since the kit first started)"; return 1; }
+  s=$(cat "$LOGS/window-step7" 2>/dev/null)
+  [[ $s =~ ^[0-9]+$ ]] || { echo "no recorded step 7 start (logs/window-step7)"; return 1; }
+  [ $((t - s)) -le 5400 ] || { echo "the 90-minute window from step 7 has closed ($(( (t - s) / 60 )) min since step 7 started)"; return 1; }
+  if [ "$1" = drill ]; then
+    no_other_creds || return 2
+    [ -z "${ANTHROPIC_API_KEY:-}" ] || { echo "the real key is still set in the kit's environment: the drill uses the dummy key only"; return 2; }
+  else
+    mode_k_env || return 2
+  fi
+  return 0
+}
+# launch_refused <n> <title> <expected> <why> <launch_ok rc>: rc 1 (a window) is HELD (also in acceptance-held.tsv),
+# anything else FAIL; either way stop-on-failure blocks every later launch.
+launch_refused() {
+  local st=FAIL
+  [ "$5" != 1 ] || { st=HELD; printf '%s\t%s\n' "$1" "not launched: $4" >> "$LOGS/acceptance-held.tsv"; }
+  step "$1" "$2" "$3" "not launched: $4" "$st" 0
+}
+# pins_line: the pins and flags of this attempt, and the machine (ruling 11144 #5: same Codespace, pins and flags).
+pins_line() { printf 'ref=%s kit=%s model=%s no-llm-context=%s mode-k=%s host=%s evidence=%s\n' "$REF" "$KIT_SHA256" "$AGENT_MODEL" "$NO_LLM_CONTEXT" "$MODE_K" "${CODESPACE_NAME:-$(hostname)}" "$EV"; }
+# prereqs_missing: what of step 1's result is missing now (node 24, git, ollama, docker without sudo); empty when none.
+prereqs_missing() {
+  local m=""
+  [ "$(node --version 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/')" = 24 ] || m="$m node24"
+  command -v git >/dev/null || m="$m git"
+  command -v ollama >/dev/null || m="$m ollama"
+  docker info >/dev/null 2>&1 || m="$m docker-without-sudo"
+  printf '%s' "$m"
+}
+# attempt_preflight (ruling 11144 #1, #5), before any step; prints why and returns 1 to refuse. One logical attempt per
+# evidence directory: --from 1 needs one with no step row and no run id. --from 2 is the one continuation: steps.tsv
+# holds only step 1, PENDING (docker group re-login); no run id, live proxy capture or step 7 start; not used before;
+# the same pins, flags and machine (logs/pins.txt); prerequisites met; the operator types usage 0 and FRESH. The
+# original PENDING row is then kept in logs/01-pending-original.tsv, BEFORE step 2 rewrites it.
+attempt_preflight() {
+  [ "$NO_AGENT" -eq 0 ] || return 0
+  if [ "$FROM" != 2 ]; then
+    if [ -s "$STEPS" ] || [ -s "$RUNS" ]; then echo "refused: $EV already holds a walkthrough attempt (ruling 11144 #1: one logical attempt, no restart)"; return 1; fi
+    return 0
+  fi
+  [ -f "$STEPS" ] && [ -d "$LOGS" ] || { echo "refused: --from 2 continues the first run's evidence directory ($EV), which is not there"; return 1; }
+  awk -F'\t' 'NF { n++; if ($1 == "1" && $5 == "PENDING") p = 1 } END { exit !(n == 1 && p) }' "$STEPS" \
+    || { echo "refused: --from 2 only continues a step 1 PENDING (docker group re-login) with no other step recorded (ruling 11144 #5)"; return 1; }
+  if [ -s "$RUNS" ] || [ -e "$LOGS/proxy" ] || [ -e "$LOGS/window-step7" ]; then echo "refused: an agent launch is recorded in $EV: no continuation (ruling 11144 #5)"; return 1; fi
+  [ ! -e "$LOGS/01-pending-original.tsv" ] || { echo "refused: the one --from 2 continuation was already used (logs/01-pending-original.tsv)"; return 1; }
+  [ -s "$LOGS/pins.txt" ] && [ "$(cat "$LOGS/pins.txt")" = "$(pins_line)" ] \
+    || { echo "refused: the pins, flags or machine differ from the first run (logs/pins.txt): same Codespace, evidence directory and flags only"; return 1; }
+  local miss; miss=$(prereqs_missing)
+  [ -z "$miss" ] || { echo "refused: prerequisites not met:$miss"; return 1; }
+  bold "--from 2 continuation (ruling 11144 #5): confirm the dedicated workspace's usage is still zero"
+  if usage_answers 0 && usd_gt "$USD" 0; then WHY="usage is $USD USD, not zero: no continuation"; fi
+  [ -z "$WHY" ] || { echo "refused: $WHY"; return 1; }
+  grep -m1 $'^1\t' "$STEPS" > "$LOGS/01-pending-original.tsv"
+  echo "resume --from 2 at $(date -u +%Y-%m-%dT%H:%M:%SZ): usage $USD USD (FRESH); prerequisites met; pins unchanged" > "$LOGS/resume-from-2.log"
+  return 0
+}
+# attempt_start: the kit's first start time (the windows) and, for a live walkthrough, its pins; kept on --from 2.
+attempt_start() {
+  [ -s "$LOGS/window-start" ] || now > "$LOGS/window-start"
+  [ "$NO_AGENT" -eq 1 ] || [ -s "$LOGS/pins.txt" ] || pins_line > "$LOGS/pins.txt"
+  return 0
+}
+
 # ── 1. Prerequisites (onboarding §1) ─────────────────────────────────────────
 s1() {
   bold "1/12 Prerequisites: git, Node 24, Docker Engine, Ollama (needs sudo)"
@@ -348,7 +567,7 @@ s1() {
   command -v docker >/dev/null && have="$have docker"
   command -v ollama >/dev/null && have="$have ollama"
   [ -n "$have" ] && echo "  already installed, skipped:$have"
-  rec 01-prereqs "set -e
+  nokey rec 01-prereqs "set -e
     sudo apt-get update && sudo apt-get install -y git curl ca-certificates zstd
     if ! echo '$have' | grep -q node24; then
       curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
@@ -368,7 +587,7 @@ s1() {
   if [ $rc -ne 0 ]; then step 1 "Prerequisites (§1)" "all installed" "install failed (exit $rc; logs/01-prereqs.log)" FAIL $((SECONDS-t)); exit 1; fi
   if ! docker info >/dev/null 2>&1; then
     step 1 "Prerequisites (§1)" "git, Node 24, Docker, Ollama installed; docker works without sudo after re-login" "installed; docker needs re-login" "PENDING" $((SECONDS-t))
-    bold "Log out and back in (so 'docker' works without sudo), then run:  ${QB31_EVIDENCE:+QB31_EVIDENCE=$QB31_EVIDENCE }bash $0 --ref $REF --from 2"
+    bold "Log out and back in (so 'docker' works without sudo), then, in the same Codespace with ANTHROPIC_API_KEY exported again, run once:  ${QB31_EVIDENCE:+QB31_EVIDENCE=$QB31_EVIDENCE }bash $0 --ref $REF --kit-sha256 $KIT_SHA256 --no-llm-context --agent-model $AGENT_MODEL --mode-k --from 2"
     exit 0
   fi
   step 1 "Prerequisites (§1)" "git, Node 24, Docker, Ollama installed; docker works without sudo after re-login" "installed; $(node --version); docker without sudo OK${have:+; preinstalled:$have}" PASS $((SECONDS-t))
@@ -381,9 +600,9 @@ s2() {
   if docker info >/dev/null 2>&1; then :; else echo "docker still needs sudo: log out and back in first"; exit 1; fi
   # Step 1 ended PENDING (re-login for the docker group); docker now works without sudo.
   grep -q $'^1\t.*\tPENDING\t' "$STEPS" && sed -i -E $'s/^(1\t[^\t]*\t[^\t]*\t)[^\t]*\tPENDING/\\1installed; docker without sudo OK after re-login\tPASS/' "$STEPS"
-  [ -d "$QBDIR/.git" ] || git clone -q "$REPO_URL" "$QBDIR"
-  rec 02-install "set -e; cd '$QBDIR'; git fetch -q origin; git checkout -q '$REF'; git rev-parse HEAD; npm ci"
-  local rc=$? head; head=$(git -C "$QBDIR" rev-parse HEAD 2>/dev/null)
+  [ -d "$QBDIR/.git" ] || nokey git clone -q "$REPO_URL" "$QBDIR"
+  nokey rec 02-install "set -e; cd '$QBDIR'; git fetch -q origin; git checkout -q '$REF'; git rev-parse HEAD; npm ci"
+  local rc=$? head; head=$(nokey git -C "$QBDIR" rev-parse HEAD 2>/dev/null)
   step 2 "QB install at the given SHA, npm ci (§1)" "succeeds" "HEAD $head; npm ci exit $rc" "$([ $rc -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
 }
 
@@ -391,8 +610,8 @@ s2() {
 s3() {
   bold "3/12 Local model: ollama pull $QB_MODEL"
   local t=$SECONDS
-  ensure_ollama
-  rec 03-model "set -e; ollama pull '$QB_MODEL'; ollama list"
+  nokey ensure_ollama   # ollama serve, if started here, keeps running: never with the key (ruling 11144 #1)
+  nokey rec 03-model "set -e; ollama pull '$QB_MODEL'; ollama list"
   if grep -q "${QB_MODEL%%:*}" "$LOGS/03-model.log"; then step 3 "ollama pull $QB_MODEL (§1)" "model listed by ollama list" "listed" PASS $((SECONDS-t))
   else step 3 "ollama pull $QB_MODEL (§1)" "model listed by ollama list" "not listed (logs/03-model.log)" FAIL $((SECONDS-t)); fi
 }
@@ -407,20 +626,12 @@ s4() {
     local row; row=$(grep -m1 'agent-auth' "$LOGS/04-auth-status.log" | tr -s ' ')
     local ok=FAIL; echo "$row" | grep -q 'validity not verified' && ok=PASS
     step 4 "Mode K sign-in: ANTHROPIC_API_KEY (§1)" "agent-auth: set; validity not verified (no API call)" "${row:-no agent-auth row}" $ok $((SECONDS-t))
-    [ $ok = PASS ] || { bold "agent-auth does not show the key. Export ANTHROPIC_API_KEY in this shell and rerun from step 4."; write_evidence; exit 1; }
+    [ $ok = PASS ] || { bold "agent-auth does not show the key: the attempt ends here (ruling 11144 #5: no resume after a FAIL)."; write_evidence; exit 1; }
     return
   fi
-  bold "4/12 qb auth login: open the URL it prints, sign in, paste the code back. This step is not recorded."
-  local t=$SECONDS
-  (cd "$QBDIR" && qb auth login); local rc=$?
-  rec 04-auth-status "cd '$QBDIR' && node qb.js auth status"; local st=$?
-  local said; said=$(grep -m1 -E 'signed in|not signed in' "$LOGS/04-auth-status.log")
-  if [ $rc -ne 0 ] || [ $st -ne 0 ]; then
-    step 4 "qb auth login (§1)" "signed in; qb auth status shows an expiry" "login exit $rc; status exit $st: $said" FAIL $((SECONDS-t))
-    bold "Sign-in did not complete, so a demo run cannot authenticate. Rerun from step 4 and, after signing in in the browser, paste the code into this terminal and press Enter:  ${QB31_EVIDENCE:+QB31_EVIDENCE=$QB31_EVIDENCE }bash $0 --ref $REF --from 4"
-    write_evidence; exit 1
-  fi
-  step 4 "qb auth login (§1)" "signed in; qb auth status shows an expiry" "login exit $rc; $said" PASS $((SECONDS-t))
+  # Ruling 11144 #1: Mode K only. The subscription sign-in is never run by this kit (preflight_mode_k refuses earlier).
+  step 4 "Sign-in (§1)" "Mode K (--mode-k, ANTHROPIC_API_KEY)" "refused: not Mode K; this kit never runs the subscription sign-in (ruling 11144 #1)" FAIL 0
+  write_evidence; exit 1
 }
 
 # ── 5. qb doctor (§2) ────────────────────────────────────────────────────────
@@ -448,12 +659,12 @@ s6() {
   [ "$(cat "$LOGS/resources-before.status" 2>/dev/null)" = ok ] || resources_snapshot before
   local base; base=$(cat "$LOGS/resources-before.status" 2>/dev/null)
   rm -rf "$DEMO"; mkdir -p "$DEMO/src" "$DEMO/test"
-  ( cd "$DEMO" && git init -q && git config user.name "QB Demo" && git config user.email "demo@example.invalid"
+  ( unset ANTHROPIC_API_KEY; cd "$DEMO" && git init -q && git config user.name "QB Demo" && git config user.email "demo@example.invalid"
     echo "module.exports = {};" > src/utils.js
     printf "const { test } = require('node:test');\ntest('placeholder', () => {});\n" > test/utils.test.js
     echo '{ "name": "qb-demo", "version": "1.0.0", "scripts": { "test": "node --test" } }' > package.json
     npm install --package-lock-only >/dev/null 2>&1 && git add -A && git commit -qm "demo base" )
-  rec 06-doctor-repo "cd '$WORK' && node '$QBDIR/qb.js' doctor --repo qb-demo"; local rc=$?
+  nokey rec 06-doctor-repo "cd '$WORK' && node '$QBDIR/qb.js' doctor --repo qb-demo"; local rc=$?
   local ok=FAIL; grep -q '✓ repository' "$LOGS/06-doctor-repo.log" && grep -q '✓ test-runner.*node-test' "$LOGS/06-doctor-repo.log" && [ "$base" = ok ] && ok=PASS
   step 6 "Demo repo + qb doctor --repo qb-demo (§3)" "repository ✓, test-runner ✓ node-test; baseline resource listing ok" "doctor exit $rc; baseline resource listing ${base:-missing}" $ok $((SECONDS-t))
 }
@@ -670,7 +881,8 @@ volume_check() {
 # run ends) into logs/proxy/<tag>/<container>.log; each follower's pid is kept for proxy_watch_stop.
 proxy_watch_start() {
   PROXY_DIR="$LOGS/proxy/$1"; mkdir -p "$PROXY_DIR"; : > "$PROXY_DIR/followers.tsv"
-  ( while :; do
+  ( unset ANTHROPIC_API_KEY   # ruling 11144 #1: a background process, never with the key
+    while :; do
       for p in $(docker ps --filter 'name=-proxy-' --format '{{.Names}}' 2>/dev/null); do
         if [ ! -e "$LOGS/proxy/$1/$p.log" ]; then
           follow "$p" "$LOGS/proxy/$1" &
@@ -729,10 +941,10 @@ proxy_check() {
   sed 's/^/    /' "$LOGS/$1-proxy-hosts.log"; return $rc
 }
 
-demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "none" if no run record was created
+demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "none"; QB_RUN_DEADLINE_MS=1200000 (11144 #6)
   local before; before=$(newest_run)
   proxy_watch_start "$2"
-  rec "$1" "cd '$WORK' && node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
+  rec "$1" "cd '$WORK' && QB_RUN_DEADLINE_MS=1200000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json" >&2   # show progress and any question on the terminal; stdout carries only the id
   proxy_watch_stop
   proxy_volumes_after "$PROXY_DIR"   # ruling 11132 D1: the run's cleanup is done
   local after; after=$(newest_run)
@@ -742,9 +954,11 @@ demo_run() {  # demo_run <log name> <proxy tag> → prints the new run id, or "n
 # ── 7. Demo run (§3) ─────────────────────────────────────────────────────────
 s7() {
   if [ $NO_AGENT -eq 1 ]; then step 7 "Demo run with the reviewed contract (§3)" "verdict pass" "rehearsal (--no-agent): needs a real agent run" SKIPPED 0; return; fi
+  local t=$SECONDS id outcome why lrc
+  why=$(launch_ok demo); lrc=$?   # ruling 11144: Mode K and the windows, right before the launch
+  if [ $lrc -ne 0 ]; then launch_refused 7 "Demo run with the reviewed contract (§3)" "verdict pass" "$why" $lrc; return; fi
   live_guard "demo" || { refuse_live 7 "Demo run with the reviewed contract (§3)" "verdict pass" demo; return; }
   bold "7/12 Demo run with the reviewed contract (one real Claude Code task)"
-  local t=$SECONDS id outcome
   id=$(demo_run 07-demo-run 07); live_done "demo" "$id"
   outcome=$(outcome_of "$id")
   local hosts=skipped hok=0
@@ -753,7 +967,10 @@ s7() {
     volume_check 07 || hok=1; hosts="$hosts; volumes: $(head -1 "$LOGS/07-volumes.log") ($(tail -1 "$LOGS/07-volumes.log"))"
   fi
   context_ok "$id" || hok=1
-  step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "run $id; outcome ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")" "$([ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && echo PASS || echo FAIL)" $((SECONDS-t))
+  local st=FAIL note=""; [ "$outcome" = VERIFIED ] && [ $hok -eq 0 ] && st=PASS
+  [ "$outcome" != CANCELLED ] || note="; CANCELLED: the run deadline (QB_RUN_DEADLINE_MS=1200000) or a cancellation ended the run, which ends the attempt"
+  if [ $MODE_K -eq 1 ] && baseline_hold 07; then [ $st = FAIL ] || st=HELD; note="$note; ACCEPTANCE HELD: a step 6 baseline volume was removed during the run"; fi
+  step 7 "Demo run with the reviewed contract (§3)" "authenticated agent call succeeds; checks pass; verdict pass; run id printed; Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "run $id; outcome ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")$note" $st $((SECONDS-t))
 }
 
 # ── 8. Checkout unchanged (§3) ───────────────────────────────────────────────
@@ -767,13 +984,16 @@ s8() {
 # ── 9. Recovery: stop Docker, doctor, start, doctor, rerun (§4) ──────────────
 s9() {
   if [ $NO_AGENT -eq 0 ]; then
+    # Ruling 11144 #4: a default-stop operator pause before the recovery task (usage, freshness, volume status, CLEAR).
+    operator_pause 09-pre "the recovery task (step 9)" 07 0 \
+      || { step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "operator pause cleared; the rerun completes" "not launched: operator pause HOLD: $WHY" HELD 0; return; }
     live_guard "rerun after recovery" || { refuse_live 9 "Docker stop → doctor → start → doctor → rerun (§4)" "the rerun completes" "rerun after recovery"; return; }
   fi
   bold "9/12 Recovery drill: stop Docker → qb doctor → start → qb doctor → rerun the demo (needs sudo)"
   local t=$SECONDS
-  docker_stop
+  nokey docker_stop
   rec 09a-doctor-docker-down "cd '$QBDIR' && node qb.js doctor"; local down=$?
-  docker_start
+  nokey docker_start   # dockerd keeps running: never with the key (ruling 11144 #1)
   rec 09b-doctor-docker-up "cd '$QBDIR' && node qb.js doctor"; local up=$?
   if [ $NO_AGENT -eq 1 ]; then
     local ok=FAIL; grep -q '✗ docker' "$LOGS/09a-doctor-docker-down.log" && grep -q '✓ docker' "$LOGS/09b-doctor-docker-up.log" && ok=PASS
@@ -789,6 +1009,11 @@ s9() {
     step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED)" "recovery preflight failed: $pre; the rerun was not launched" FAIL $((SECONDS-t))
     return
   fi
+  local why lrc; why=$(launch_ok rerun); lrc=$?   # ruling 11144: Mode K and the windows, right before the launch
+  if [ $lrc -ne 0 ]; then
+    live_done "rerun after recovery" "not run (launch refused)"
+    launch_refused 9 "Docker stop → doctor → start → doctor → rerun (§4)" "the rerun completes" "$why" $lrc; return
+  fi
   local id outcome; id=$(demo_run 09c-demo-rerun 09c); live_done "rerun after recovery" "$id"
   outcome=$(outcome_of "$id")
   local ok=FAIL; { [ "$outcome" = VERIFIED ] || [ "$outcome" = FAILED ]; } && ok=PASS   # the rerun must complete, not be BLOCKED
@@ -798,18 +1023,27 @@ s9() {
     volume_check 09c || ok=FAIL; hosts="$hosts; volumes: $(head -1 "$LOGS/09c-volumes.log") ($(tail -1 "$LOGS/09c-volumes.log"))"
   fi
   context_ok "$id" || ok=FAIL
-  step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")" $ok $((SECONDS-t))
+  local note=""
+  [ "$outcome" != CANCELLED ] || note="; CANCELLED: the run deadline (QB_RUN_DEADLINE_MS=1200000) or a cancellation ended the run, which ends the attempt"
+  if [ $MODE_K -eq 1 ] && baseline_hold 09c; then [ $ok = FAIL ] || ok=HELD; note="$note; ACCEPTANCE HELD: a step 6 baseline volume was removed during the run"; fi
+  step 9 "Docker stop → doctor → start → doctor → rerun (§4)" "✗ docker, then ✓; the rerun completes (VERIFIED or FAILED, not BLOCKED); Mode K: allowed tunnels only api.anthropic.com:443, complete capture" "doctor exit $down then $up; rerun $id ${outcome:-unknown}; proxy (this run): $hosts$(context_note "$id")$note" $ok $((SECONDS-t))
 }
 
-# ── 9b. Invalid-credential drill (Mode K only): a dummy key for ONE command; the real key is untouched ─────────
+# ── 9b. Invalid-credential drill (Mode K only): a dummy key for ONE command; the real key is revoked and unset ─
 s9b() {
   [ $MODE_K -eq 1 ] && [ $NO_AGENT -eq 0 ] || { step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; no exportable patch" "not Mode K: skipped" SKIPPED 0; return; }
+  # Ruling 11144 #4: a default-stop pause; the real key must be revoked (REVOKED) after the final real task.
+  operator_pause 09b-pre "the invalid-credential drill (step 9b)" 09c 1 \
+    || { step 9b "Invalid-credential drill (Mode K)" "operator pause cleared; ends without VERIFIED; agent_auth_failed" "not launched: operator pause HOLD: $WHY" HELD 0; return; }
+  unset ANTHROPIC_API_KEY   # the kit drops the real key from its own environment: only the dummy key below is used
+  local t=$SECONDS before after id outcome reason attempts why lrc
+  why=$(launch_ok drill); lrc=$?
+  if [ $lrc -ne 0 ]; then launch_refused 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; agent_auth_failed" "$why" $lrc; return; fi
   live_guard "invalid-key drill" || { refuse_live 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; agent_auth_failed" "invalid-key drill"; return; }
-  bold "9b Invalid-credential drill: one run with a dummy key (rejected by the API; no spend). Your real key is not changed."
-  local t=$SECONDS before after id outcome reason attempts
+  bold "9b Invalid-credential drill: one run with a dummy key, once, no retry. The real key is revoked and not in the kit's environment."
   before=$(newest_run)
   proxy_watch_start 09d
-  rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json"
+  rec 09d-invalid-key "cd '$WORK' && ANTHROPIC_API_KEY=sk-ant-qb31-invalid-drill-0000 QB_RUN_DEADLINE_MS=1200000 node '$QBDIR/qb.js' 'Add a clamp(n, min, max) function to src/utils.js that bounds n to [min, max]' --repo qb-demo --agent claude-code --max-retries 1 $MODEL_ARGS $CONTEXT_ARGS --contract-file quarterback/docs/demo/clamp-contract.json"
   proxy_watch_stop
   proxy_volumes_after "$PROXY_DIR"   # ruling 11132 D1
   after=$(newest_run); id=none; [ -n "$after" ] && [ "$after" != "$before" ] && id=$after
@@ -821,7 +1055,11 @@ s9b() {
   volume_check 09d || pxc=1   # ruling 11132 D1: incomplete volume evidence fails the drill
   local ok; ok=$(drill_verdict "$outcome" "$reason" "$attempts" "$prc" "$pxc")
   context_ok "$id" || ok=FAIL
-  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc; volumes: $(head -1 "$LOGS/09d-volumes.log") ($(tail -1 "$LOGS/09d-volumes.log"))$(context_note "$id"); $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)" $ok $((SECONDS-t))
+  # Ruling 11144 #4, #6: the final attributable usage and revocation evidence; any increase during the drill holds.
+  local note=""
+  if final_usage; then note="; final usage $USD USD (unchanged), key revoked"; else note="; final usage HOLD: $WHY"; [ $ok = FAIL ] || ok=HELD; fi
+  if baseline_hold 09d; then [ $ok = FAIL ] || ok=HELD; note="$note; ACCEPTANCE HELD: a step 6 baseline volume was removed during the run"; fi
+  step 9b "Invalid-credential drill (Mode K)" "ends without VERIFIED; outcome_reason agent_auth_failed (sign-in hint); 1 attempt; qb patch refuses; complete proxy capture; usage unchanged" "run $id; outcome $outcome; reason $reason; attempts $attempts; patch exit $prc; proxy check exit $pxc; volumes: $(head -1 "$LOGS/09d-volumes.log") ($(tail -1 "$LOGS/09d-volumes.log"))$(context_note "$id"); $(grep -m1 -iE 'auth|sign|401|api key' "$LOGS/09d-invalid-key.log" | tr -s ' ' | cut -c1-160)$note" $ok $((SECONDS-t))
 }
 
 # ── 10. Inspect (§5) ─────────────────────────────────────────────────────────
@@ -867,11 +1105,11 @@ s12() {
 }
 
 # ── Optional: rerun the 2026-10-08 Phase 4 checkpoint on a host that can admit it ──
-# Stop-on-failure (ruling 11134 #70.2) covers it too: after any FAIL or STOPPED step, or an interrupted live step, it
-# launches nothing and records why in logs/cp-skipped.log.
+# Stop-on-failure (ruling 11134 #70.2) covers it too: after any FAIL, HELD or STOPPED step, or an interrupted live
+# step, it launches nothing and records why in logs/cp-skipped.log. Refused in Mode K (ruling 11144 #1): --no-agent only.
 checkpoint() {
   local f
-  f=$(awk -F'\t' '$5 == "FAIL" || $5 == "STOPPED" { print $1 " (" $5 ")"; exit }' "$STEPS" 2>/dev/null)
+  f=$(awk -F'\t' '$5 == "FAIL" || $5 == "HELD" || $5 == "STOPPED" { print $1 " (" $5 ")"; exit }' "$STEPS" 2>/dev/null)
   [ -n "$f" ] || { f=$(interrupted_before 99) && f="$f (interrupted)"; } || f=""
   if [ -n "$f" ]; then
     echo "checkpoint not run: stop-on-failure after step $f" | tee "$LOGS/cp-skipped.log"
@@ -908,7 +1146,12 @@ EOF
 write_evidence() {
   {
     echo "# QB-31 fresh-machine walkthrough: evidence (generated by scripts/qb31-walkthrough.sh)"
-    echo; echo "Logs are redacted automatically; review them before sharing. The sign-in step was not recorded."
+    if [ -s "$LOGS/acceptance-held.tsv" ]; then
+      echo; echo "## ACCEPTANCE HELD (ruling 11144)"; echo
+      echo "Acceptance is held, separately from any FAIL row and from the volume verdicts (rc 1 incomplete, rc 2 run-owned leftover): no agent was launched after the hold. Reconcile each item before any decision."
+      echo; awk -F'\t' '{ print "- step/pause " $1 ": " $2 }' "$LOGS/acceptance-held.tsv"
+    fi
+    echo; echo "Logs are redacted automatically; review them before sharing. No sign-in is run or recorded (Mode K)."
     [ $NO_AGENT -eq 1 ] && { echo; echo "**Rehearsal (--no-agent):** no sign-in and no agent task; this is not the QB-31 acceptance walkthrough."; }
     [ $NO_LLM_CONTEXT -eq 1 ] && { echo; echo "**Context: deterministic only.** \`--no-llm-context\` was selected before any run: retrieval, symbols, test associations, the test plan and git context are built, with no model enrichment. Each live step checks its own run record: config.llmContext=false and exactly one context.enrichment event with status skipped (the candidate's enrichment event, ruling 11125)."; }
     echo; echo "## Machine"; echo; machine_table
@@ -916,6 +1159,10 @@ write_evidence() {
     echo "| # | Step (onboarding §) | Expected | Actual | Result | Elapsed |"; echo "|---|---|---|---|---|---|"
     sort -t$'\t' -k1,1n "$STEPS" | awk -F'\t' '{printf "| %s | %s | %s | %s | %s | %s |\n",$1,$2,$3,$4,$5,$6}'
     echo; echo "**Run ids:**"; sed 's/^/- /' "$RUNS"
+    echo; echo "## Operator pauses, usage and continuation (ruling 11144 #4, #5)"
+    for f in "$LOGS"/resume-from-2.log "$LOGS"/01-pending-original.tsv "$LOGS"/pause-*.log; do
+      [ -s "$f" ] && { echo; echo "\`logs/$(basename "$f")\`:"; echo; sed 's/^/    /' "$f"; }
+    done
     echo; echo "## Documentation gaps found"; echo; echo "(fill in: each gap, and where the docs were unclear)"
   } > "$EV/evidence.md"
   bold "Evidence written to $EV/evidence.md (logs in $LOGS). Review it, then send it with the logs."
@@ -932,17 +1179,17 @@ step_title() {
     12) echo "Resource listing before deletion" ;; *) echo "step $1" ;;
   esac
 }
-# first_fail <n>: the first step before <n> recorded FAIL in steps.tsv (rows from before a resume count too); prints its
-# number, or nothing (exit 1). A failed step itself may be rerun with --from <it>, as its own message says.
+# first_fail <n>: the first step before <n> recorded FAIL or HELD (ruling 11144) in steps.tsv (rows from before a
+# continuation count too); prints "<its number> (<FAIL|HELD>)", or nothing (exit 1).
 first_fail() {
   local lim="${1/b/.5}" f
-  f=$(sort -t"$(printf '\t')" -k1,1n "$STEPS" | awk -F'\t' -v lim="$lim" '$5 == "FAIL" { o = $1; sub(/b$/, ".5", o); if (o + 0 < lim + 0) { print $1; exit } }')
+  f=$(sort -t"$(printf '\t')" -k1,1n "$STEPS" | awk -F'\t' -v lim="$lim" '$5 == "FAIL" || $5 == "HELD" { o = $1; sub(/b$/, ".5", o); if (o + 0 < lim + 0) { print $1 " (" $5 ")"; exit } }')
   [ -n "$f" ] && { echo "$f"; return 0; }
   return 1
 }
-# run_steps: steps from --from on, with the plan's stop-on-failure rule (ruling 11072 #3): once a step has recorded
-# FAIL, or an earlier live step was interrupted (11125 #70.2), no later step runs (no live action, no Docker restart),
-# except the read-only step 12 resource listing.
+# run_steps: steps from --from on, with the plan's stop-on-failure rule (rulings 11072 #3, 11144): once a step has
+# recorded FAIL or HELD, or an earlier live step was interrupted (11125 #70.2), no later step runs (no live action, no
+# Docker restart), except the read-only step 12 resource listing (the final resource audit).
 run_steps() {
   local n f
   for n in 1 2 3 4 5 6 7 8 9 9b 10 11 12; do
@@ -952,13 +1199,16 @@ run_steps() {
       continue
     fi
     if [ "$n" != 12 ] && f=$(first_fail "$n"); then
-      step "$n" "$(step_title "$n")" "-" "not run: stop-on-failure after step $f (FAIL)" STOPPED 0
+      step "$n" "$(step_title "$n")" "-" "not run: stop-on-failure after step $f" STOPPED 0
       continue
     fi
     "s$n"
   done
 }
 
+attempt_preflight || exit 2
+mkdir -p "$WORK" "$LOGS"; touch "$STEPS" "$RUNS"
+attempt_start
 run_steps
 [ "$WITH_CHECKPOINT" -eq 1 ] && checkpoint
 write_evidence
