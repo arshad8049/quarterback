@@ -1,0 +1,38 @@
+#!/usr/bin/perl
+# TEST ONLY (KAN-44 11144 round 4): a stand-in for util-linux flock(1) on hosts without it (macOS), using flock(2), so
+# a lock is held per open file description exactly like the real one. Lock tests use it where flock is absent.
+# Fake util-linux flock(1) for macOS review harnesses, using flock(2) (per open file description, like the real one).
+#   flock [-n|-x|-e|-s|-u|-o|-w N|-E N|--nonblock|--exclusive|--shared|--unlock|--timeout N] FD
+#   flock [opts] FILE [-c CMD | CMD ARGS...]
+# Logs each call to $FAKEFLOCK_TRACE when set. Conflict: exit 1 (or -E value).
+use strict; use warnings; use Fcntl qw(:flock);
+my ($nb, $mode, $conf, @rest) = (0, LOCK_EX, 1);
+my @a = @ARGV;
+if ($ENV{FAKEFLOCK_TRACE}) { open(my $t, '>>', $ENV{FAKEFLOCK_TRACE}); print $t "flock @a\n"; close $t; }
+while (@a && $a[0] =~ /^-/) {
+  my $o = shift @a;
+  if ($o eq '--nonblock' || $o eq '--nb') { $nb = 1; next }
+  if ($o eq '--exclusive') { $mode = LOCK_EX; next }
+  if ($o eq '--shared') { $mode = LOCK_SH; next }
+  if ($o eq '--unlock') { $mode = LOCK_UN; next }
+  if ($o eq '--timeout' || $o eq '--wait') { my $w = shift @a; $nb = 1 if $w == 0; next }
+  if ($o eq '--conflict-exit-code') { $conf = shift @a; next }
+  if ($o eq '-c' || $o eq '--command') { unshift @a, $o; last }
+  for my $c (split //, substr($o, 1)) {
+    if ($c eq 'n') { $nb = 1 } elsif ($c eq 'x' || $c eq 'e') { $mode = LOCK_EX } elsif ($c eq 's') { $mode = LOCK_SH }
+    elsif ($c eq 'u') { $mode = LOCK_UN } elsif ($c eq 'o') { } elsif ($c eq 'w') { my $w = shift @a; $nb = 1 if $w == 0 }
+    elsif ($c eq 'E') { $conf = shift @a } else { print STDERR "fake flock: unknown option -$c\n"; exit 64 }
+  }
+}
+my $target = shift @a; defined $target or do { print STDERR "fake flock: no target\n"; exit 64 };
+my $fh;
+if ($target =~ /^\d+$/) {
+  open($fh, "+<&=", $target) or open($fh, ">&=", $target) or open($fh, "<&=", $target) or do { print STDERR "fake flock: bad fd $target: $!\n"; exit 1 };
+} else {
+  open($fh, '>>', $target) or open($fh, '<', $target) or do { print STDERR "fake flock: cannot open $target: $!\n"; exit 1 };
+}
+my $op = $mode; $op |= LOCK_NB if $nb && $mode != LOCK_UN;
+flock($fh, $op) or exit $conf;
+exit 0 unless @a;
+if ($a[0] eq '-c' || $a[0] eq '--command') { exit(system('/bin/sh', '-c', $a[1]) >> 8) }
+exit(system(@a) >> 8);

@@ -146,14 +146,20 @@ describe('K2-1/K2-9/K2-10: the whole kit refuses before any action', () => {
     ['--mode-k with --no-agent', ['--ref', CAND, '--no-agent', '--mode-k'], { ANTHROPIC_API_KEY: KEY }, /--mode-k and --no-agent/],
   ]) test(`refused: ${name}`, () => refused(kit(args, env), re));
 
-  const localBash = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
-  test('K2-10: on Bash < 5 a fully valid live command line is refused at start (run only where bash < 5)', { skip: localBash >= 5 && 'local bash is 5+: never run a valid live command line' }, () => {
-    refused(kit([...LIVE, '--mode-k'], { ANTHROPIC_API_KEY: KEY }), /Bash 5 or later is required/);
-  });
-  test('K2-10: bash_ok refuses a major version below 5 and accepts 5', () => {
+  // CI (E5) forbids skipped tests: the round-1 full-kit Bash<5 test (skipped where bash is 5+) is replaced by bash_ok
+  // with explicit majors and the source-order check below (11144 round 4).
+  test('K2-10: bash_ok refuses a major version below 5 and accepts 5 and 6', () => {
     need('bash_ok');
-    const r = bash(`${ALLF()}\nbash_ok 4; echo "four=$?"; bash_ok 3; echo "three=$?"; bash_ok 5; echo "five=$?"`);
-    assert.match(r.stdout, /four=1/); assert.match(r.stdout, /three=1/); assert.match(r.stdout, /five=0/);
+    const r = bash(`${ALLF()}\nfor v in 3 4 5 6 ''; do bash_ok "$v"; echo "v$v=$?"; done`);
+    assert.match(r.stdout, /v3=1/); assert.match(r.stdout, /v4=1/); assert.match(r.stdout, /v5=0/); assert.match(r.stdout, /v6=0/);
+    assert.match(r.stdout, /v=1/, 'an empty version is refused (fail closed)');
+  });
+  test('K2-10: the kit checks the running shell\'s own major version at top level, refusing with exit 2, before any step', () => {
+    assert.match(SRC, /\nbash_ok "\$\{BASH_VERSINFO\[0\]\}" \|\| \{ echo "Bash 5 or later is required[^\n]*exit 2; \}\n/);
+    const at = (x) => SRC.indexOf(x);
+    const call = at('\nbash_ok "${BASH_VERSINFO[0]}"');
+    for (const later of ['mkdir -p "$WORK"', '\nattempt_preflight ', '\ntake_lock', 'exec 9<"$PAUSE_TTY"']) assert.ok(call < at(later), `before ${later.trim()}`);
+    assert.ok(call < SRC.lastIndexOf('\nrun_steps'));
   });
   test('the start-up order: preflights and the Bash check before any directory or step; one attempt checked before steps', () => {
     const at = (s) => SRC.indexOf(s);

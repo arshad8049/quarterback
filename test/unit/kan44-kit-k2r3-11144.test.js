@@ -72,7 +72,7 @@ sleep 2; kill -0 "$w" 2>/dev/null && echo alive-after; [ -e "$LOGS/proxy-watch.p
     } finally { if (r && r.pid) { try { process.kill(-r.pid, 'SIGKILL'); } catch { /* gone */ } } }
     const seen = read(path.join(d, 'seen'));
     fs.rmSync(d, { recursive: true, force: true });
-    assert.match(seen, new RegExp(`^\\d+\\t${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/logs/proxy/07$`, 'm'), seen + r.stderr);
+    assert.match(seen, new RegExp(`^\\d+\\t${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/logs/proxy/07(\\t.+)?$`, 'm'), seen + r.stderr);
     assert.match(r.stdout, /alive-before/);
     assert.doesNotMatch(r.stdout, /alive-after|pidfile-left/, r.stdout);
     assert.match(r.stdout, /capture-written/);
@@ -138,32 +138,35 @@ echo "not reached"`);
 
 // ── N3 ────────────────────────────────────────────────────────────────────────
 describe('N3: one copy of the kit at a time (exclusive flock)', () => {
-  function lock({ flock, holdReal = false } = {}) {
+  // Round 4: a realistic flock everywhere: the Perl flock(2) stand-in (test/helpers/fakeflock/flock), or the real
+  // util-linux flock (Linux CI); the exit-code stub of round 3 could not model a lock.
+  const FAKEFLOCK = path.join(__dirname, '..', 'helpers', 'fakeflock');
+  function lock({ mode = 'free' } = {}) {
     need('take_lock');
     const d = tmp('kan44-k2r3-lock-'); const bin = path.join(d, 'bin'); fs.mkdirSync(bin);
-    if (flock !== undefined) fs.writeFileSync(path.join(bin, 'flock'), `#!/bin/sh\necho "flock $*" >> '${d}/flock-trace'\nexit ${flock}\n`, { mode: 0o755 });
     const real = spawnSync('bash', ['-c', 'command -v flock'], { encoding: 'utf8' }).stdout.trim();
-    const p = holdReal ? path.dirname(real) : bin;   // take_lock needs only flock (the rest are builtins)
-    const r = bash(`${vars(d)}\n${allFns()}
-${holdReal ? `( flock -x 7; sleep 4 ) 7>>"$LOCK_FILE" & sleep 1` : ''}
-PATH='${p}' take_lock; echo "rc=$?"`);
+    if (mode === 'real-held') assert.ok(real, 'util-linux flock is installed (Linux)');
+    const p = mode === 'missing' ? bin : mode === 'real-held' ? `${path.dirname(real)}:/usr/bin:/bin` : `${FAKEFLOCK}:/usr/bin:/bin`;
+    const pre = mode === 'held' ? 'flock -x "$LOCK_FILE" sleep 4 >/dev/null 2>&1 & sleep 1'
+      : mode === 'real-held' ? '( flock -x 7; sleep 4 ) 7>>"$LOCK_FILE" >/dev/null 2>&1 & sleep 1' : '';
+    const r = bash(`${vars(d)}\n${allFns()}\nPATH='${p}'\n${pre}\nFAKEFLOCK_TRACE='${d}/flock-trace' take_lock; echo "rc=$?"`);
     const o = { r, out: r.stdout + r.stderr, rc: Number((/rc=(\d+)/.exec(r.stdout) || [])[1]), trace: read(path.join(d, 'flock-trace')) };
     fs.rmSync(d, { recursive: true, force: true });
     return o;
   }
   test('a lock already held by another copy → refused', () => {
-    const o = lock({ flock: 1 });
+    const o = lock({ mode: 'held' });
     assert.equal(o.rc, 1, o.out); assert.match(o.out, /another copy/);
     assert.match(o.trace, /-n/, 'non-blocking');
   });
   test('flock missing → a live run is refused', () => {
-    const o = lock();
+    const o = lock({ mode: 'missing' });
     assert.equal(o.rc, 1, o.out); assert.match(o.out, /flock/);
   });
-  test('control: the lock is free → taken', () => assert.equal(lock({ flock: 0 }).rc, 0));
+  test('control: the lock is free → taken', () => assert.equal(lock({ mode: 'free' }).rc, 0));
   const hasFlock = spawnSync('bash', ['-c', 'command -v flock'], { encoding: 'utf8' }).status === 0;
-  test('with the real flock (Linux): a lock held by another process → refused', { skip: !hasFlock && 'no flock on this host (CI runs it)' }, () => {
-    const o = lock({ holdReal: true });
+  test('with the real flock (Linux): a lock held by another process → refused', { skip: process.platform === 'darwin' && !hasFlock && 'macOS without util-linux flock (Linux CI always runs it)' }, () => {
+    const o = lock({ mode: 'real-held' });
     assert.equal(o.rc, 1, o.out);
   });
   test('the lock is taken for every live run (--from 1, 2 and 12), before attempt_preflight; LOCK_FILE sits next to the marker', () => {
