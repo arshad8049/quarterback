@@ -70,7 +70,9 @@
 # volume NAME is also checked against `docker volume ls -q` at each pause, before each launch and in step 12 (names
 # only; no volume is inspected or removed). Nothing is deleted.
 # INT, TERM or HUP: the step in flight is recorded INTERRUPTED (a stop: nothing more is launched), the proxy watcher is
-# stopped, step 12, the final usage record and evidence.md still run.
+# stopped (also on exit), step 12, the final usage record and evidence.md still run; a usage prompt interrupted holds.
+# One copy of the kit at a time: a live run takes an exclusive flock on ~/.qb31-attempt.lock (refused when held or
+# when flock is missing).
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
 # Stop-on-failure (rulings 11072 #3, 11144): once a step records FAIL, HELD or INTERRUPTED, no later step runs except the read-only
@@ -176,6 +178,8 @@ WORK="$HOME/qb31"; QBDIR="$WORK/quarterback"; DEMO="$WORK/qb-demo"
 EV="${QB31_EVIDENCE:-$HOME/$([ "$NO_AGENT" -eq 1 ] && echo qb31-rehearsal-evidence || echo qb31-evidence)}"; LOGS="$EV/logs"; STEPS="$EV/steps.tsv"; RUNS="$EV/run-ids.txt"
 QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"; QB_RUNS="${QB_RUNS_DIR:-$HOME/.qb/runs}"
 ATTEMPT_MARKER="$HOME/.qb31-attempt"   # one live attempt per Codespace: holds the attempt's evidence directory (11144 #1)
+LOCK_FILE="$HOME/.qb31-attempt.lock"
+PROMPT_TAG=""                          # the pause or usage record being asked, for on_signal
 # PAUSE_TTY: the operator's terminal; every pause answer is read from it (fd 9), never from stdin (ruling 11144 #4).
 readonly PAUSE_TTY=/dev/tty
 CURRENT_STEP=""                        # the step in flight, for on_signal
@@ -465,6 +469,7 @@ usage_answers() {
 # logs/usage.tsv.
 pause_record() {
   local log="$LOGS/pause-$1.log"
+  PROMPT_TAG=""
   [ -z "${USD:-}" ] || echo "usage typed: $USD USD" >> "$log"
   if [ -n "${WHY:-}" ]; then
     echo "RESULT HOLD: $WHY" >> "$log"
@@ -491,7 +496,9 @@ operator_pause() {
   echo "  - at \$5 observed, or any unexpected spend: do not continue; revoke the key;"
   echo "  - the previous run's volume status (logs/$3-volumes.log): ${vol:-missing}"
   [ "$4" != 1 ] || echo "  - revoke the real key NOW: the drill uses a dummy key only (the kit drops the real key from its own environment)"
+  [ "${5:-}" != zero ] || echo "  - before the first task: the Console usage for the dedicated workspace must show a real \$0.00; a blank or still-loading dashboard is NOT zero: answer anything else to hold"
   { echo "pause before $2 at $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "previous run volume status ($3): ${vol:-missing}"; } > "$log"
+  PROMPT_TAG=$1   # on_signal holds this pause if it is interrupted at a prompt
   USD=""; WHY=""
   if [ "$vol" != "RESULT complete; cleanup clean" ] || grep -q 'baseline volume removed during run' "$LOGS/$3-volumes.log" 2>/dev/null; then
     WHY="the previous run's volume status is not complete and clean (${vol:-missing})"
@@ -509,6 +516,7 @@ final_usage() {
   local pre; pre=$(awk -F'\t' '$1 == "09b-pre" { v = $2 } END { print v }' "$LOGS/usage.tsv" 2>/dev/null)
   bold "FINAL USAGE after the drill (ruling 11144 #4, #6): refresh the dedicated workspace's usage; the real key must show revoked."
   echo "final usage after the drill at $(date -u +%Y-%m-%dT%H:%M:%SZ); pre-drill figure: ${pre:-none}" > "$LOGS/pause-09b-final.log"
+  PROMPT_TAG=09b-final
   if usage_answers 1; then
     if ! is_usd "$pre"; then WHY="no pre-drill usage figure to compare with"
     elif usd_gt "$USD" "$pre"; then WHY="usage increased during the drill ($pre to $USD USD): hold for reconciliation (delayed earlier charges included; a 401 is not assumed free)"
@@ -538,20 +546,23 @@ baseline_missing() {
   echo "step 6 baseline volume(s) no longer listed: $m"
   return 0
 }
+# has_result <pause log>: the pause or usage record finished (a RESULT line); a header alone is not a record.
+has_result() { grep -q '^RESULT ' "$1" 2>/dev/null; }
 # launched_any: a real agent task was launched from this evidence directory (a run-ids.txt line with a run id, "none"
 # or "pending"; "not run (...)" lines are not launches).
 launched_any() { awk '/^(demo|rerun after recovery|invalid-key drill): / && !/: not run/ { f = 1 } END { exit !f }' "$RUNS" 2>/dev/null; }
 # attempt_end (ruling 11144 #4, #6): the final attributable usage and revocation evidence (usage_answers with REVOKED)
-# whenever a real task was launched and the drill's own final record (pause-09b-final.log) did not run: after a stop,
+# whenever a real task was launched and the drill's own final record (pause-09b-final.log with a RESULT) did not run: after a stop,
 # a hold or an interruption. Once per run of the kit (logs/pause-final.log; the audit-only --from 12 writes
 # pause-final-12.log). A hold goes to ACCEPTANCE HELD.
 attempt_end() {
   local tag=final
   [ "$NO_AGENT" -eq 0 ] && launched_any || return 0
-  if [ "$FROM" = 12 ]; then tag=final-12; else [ -s "$LOGS/pause-09b-final.log" ] && return 0; fi
-  [ -s "$LOGS/pause-$tag.log" ] && return 0
+  if [ "$FROM" = 12 ]; then tag=final-12; else has_result "$LOGS/pause-09b-final.log" && return 0; fi
+  has_result "$LOGS/pause-$tag.log" && return 0   # a log without a RESULT line (the kit died at the prompt) is no record
   bold "FINAL USAGE (ruling 11144 #4, #6): refresh the dedicated workspace's usage and revoke the real key (it must show revoked)."
   echo "final usage at the end of the attempt at $(date -u +%Y-%m-%dT%H:%M:%SZ); last recorded figure: $(last_usd)" > "$LOGS/pause-$tag.log"
+  PROMPT_TAG=$tag
   usage_answers 1
   pause_record "$tag" "final usage at the end of the attempt"
 }
@@ -666,7 +677,13 @@ attempt_start() {
 on_signal() {
   trap '' INT TERM HUP
   echo >&2; bold "Interrupted ($1): recording the attempt as INTERRUPTED; nothing more is launched."
-  [ -z "${PROXY_WATCH:-}" ] || proxy_watch_stop
+  proxy_watch_stop   # also a watcher started inside demo_run's command substitution (logs/proxy-watch.pid)
+  # Round 3: interrupted at a usage prompt (a pause or a final record): the record holds.
+  if [ -n "${PROMPT_TAG:-}" ] && ! has_result "$LOGS/pause-$PROMPT_TAG.log"; then
+    echo "RESULT HOLD: interrupted ($1) at the prompt: no answer recorded" >> "$LOGS/pause-$PROMPT_TAG.log"
+    printf '%s\t%s\n' "$PROMPT_TAG" "interrupted ($1) at the usage prompt: no answer recorded" >> "$LOGS/acceptance-held.tsv"
+  fi
+  PROMPT_TAG=""
   if [ -n "${CURRENT_STEP:-}" ]; then
     step "$CURRENT_STEP" "$(step_title "$CURRENT_STEP")" "-" "INTERRUPTED by $1 during this step: no recorded outcome; the attempt ends (ruling 11144 #5)" INTERRUPTED 0
   fi
@@ -676,7 +693,23 @@ on_signal() {
   write_evidence
   exit 130
 }
-install_traps() { trap 'on_signal INT' INT; trap 'on_signal TERM' TERM; trap 'on_signal HUP' HUP; }
+install_traps() { trap 'on_signal INT' INT; trap 'on_signal TERM' TERM; trap 'on_signal HUP' HUP; trap 'proxy_watch_kill' EXIT; }
+# proxy_watch_kill: on any exit, kill a watcher still named by logs/proxy-watch.pid (read-only; it polls docker ps).
+proxy_watch_kill() {
+  local w d
+  [ -s "${LOGS:-/nonexistent}/proxy-watch.pid" ] || return 0
+  IFS=$'\t' read -r w d < "$LOGS/proxy-watch.pid"; [ -z "$w" ] || kill "$w" 2>/dev/null; rm -f "$LOGS/proxy-watch.pid"
+  return 0
+}
+# take_lock (round 3): one copy of the kit at a time, for every live run (--from 1, 2 and 12): an exclusive,
+# non-blocking flock on LOCK_FILE (next to ATTEMPT_MARKER), held on fd 8 until the kit exits. Refused when another
+# copy holds it, or when flock (util-linux) is missing.
+take_lock() {
+  command -v flock >/dev/null 2>&1 || { echo "refused: flock (util-linux) is required for a live run (one copy of the kit at a time)"; return 1; }
+  exec 8>>"$LOCK_FILE" 2>/dev/null || { echo "refused: cannot open the lock file $LOCK_FILE"; return 1; }
+  flock -n 8 || { echo "refused: another copy of the kit holds $LOCK_FILE: one run at a time (wait for it, or for its --from 12)"; return 1; }
+  return 0
+}
 
 # ── 1. Prerequisites (onboarding §1) ─────────────────────────────────────────
 s1() {
@@ -1013,8 +1046,12 @@ proxy_watch_start() {
       sleep 1
     done ) >/dev/null 2>&1 &
   PROXY_WATCH=$!
+  # Round 3: s7/s9 run demo_run in a command substitution, so the parent shell (on_signal, the EXIT trap) finds the
+  # watcher through this file, never through PROXY_WATCH.
+  printf '%s\t%s\n' "$PROXY_WATCH" "$PROXY_DIR" > "$LOGS/proxy-watch.pid"
 }
-# proxy_watch_stop: stop looking for new containers and give each follower ~15 s to end by itself. A capture is
+# proxy_watch_stop: stop looking for new containers (the watcher named by PROXY_WATCH, or by logs/proxy-watch.pid when
+# called from the parent shell) and give each follower ~15 s to end by itself. A capture is
 # "complete" only when its follower exited 0 AND docker inspect positively confirms the container exited
 # (Running=false) or was removed (No such object/container): the stream ended because the container did. A follower
 # that exits nonzero (a Docker or transport error, even after valid records) is "failed (follower exit N)"; one still
@@ -1022,9 +1059,10 @@ proxy_watch_start() {
 # answer (empty, daemon/transport/permission error, any other state) is "unknown" (ruling 11125 #70.1). Writes
 # capture.tsv, then redacts.
 proxy_watch_stop() {
-  [ -n "${PROXY_WATCH:-}" ] || return 0
-  kill "$PROXY_WATCH" 2>/dev/null; wait "$PROXY_WATCH" 2>/dev/null; PROXY_WATCH=""
-  local d="$PROXY_DIR" p pid state rc running end=$((SECONDS+15))
+  local w="${PROXY_WATCH:-}" d="${PROXY_DIR:-}" p pid state rc running end=$((SECONDS+15))
+  [ -n "$w" ] || { [ -s "$LOGS/proxy-watch.pid" ] && IFS=$'\t' read -r w d < "$LOGS/proxy-watch.pid"; } || return 0
+  [ -n "$w" ] && [ -d "$d" ] || { rm -f "$LOGS/proxy-watch.pid"; return 0; }
+  kill "$w" 2>/dev/null; wait "$w" 2>/dev/null; PROXY_WATCH=""; rm -f "$LOGS/proxy-watch.pid"
   : > "$d/capture.tsv"
   while IFS=$'\t' read -r p pid; do
     [ -n "$p" ] || continue
@@ -1338,6 +1376,7 @@ run_steps() {
 
 # Ruling 11144 #4: every pause answer comes from the operator's terminal (fd 9), never from stdin.
 if [ "$NO_AGENT" -eq 0 ]; then exec 9<"$PAUSE_TTY" 2>/dev/null || { echo "the operator pauses need a terminal ($PAUSE_TTY): run the kit interactively"; exit 2; }; fi
+[ "$NO_AGENT" -eq 1 ] || take_lock || exit 2   # every live run, whatever --from
 attempt_preflight || exit 2
 mkdir -p "$WORK" "$LOGS"; touch "$STEPS" "$RUNS"
 attempt_start
