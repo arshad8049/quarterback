@@ -4,7 +4,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 
 const { ContextPackageSchema } = require('./schema');
-const { modelCall } = require('../lib/budget');
+const { modelCall, callDeadlineMs } = require('../lib/budget');
 const { detectPatterns }       = require('./detector');
 const { buildGitContext }      = require('./git');
 const {
@@ -80,9 +80,11 @@ async function buildContext(contract, repoPath, options = {}) {
 
   let agentBrief     = null;
   let rankedFiles    = null;
+  // KAN-44 11072: record what the enrichment did; a timeout, an HTTP error and an unusable reply are no longer alike.
+  let enrichmentStatus = { status: 'skipped', reason: 'LLM enrichment off (--no-llm-context)', ms: 0, deadline_ms: null };
 
   if (!options.noLlm) {
-    const enrichment = await callLlm(contract, {
+    const result = await callLlm(contract, {
       patterns,
       relevant_files: relevantFiles.map(f => ({
         path: f.path, symbols: f.symbols, imports: f.imports, test_file: f.test_file
@@ -92,9 +94,15 @@ async function buildContext(contract, repoPath, options = {}) {
       coverage,
       git_context: gitContext,
     });
+    enrichmentStatus = result.enrichment;
+    // KAN-44 11125: validate the whole reply before using any of it; one invalid part discards it all.
+    const problem = result.enrichment.status === 'enriched'
+      ? usableEnrichmentProblem(result.data, new Set(relevantFiles.map(f => f.path))) : null;
+    if (problem) enrichmentStatus = { ...result.enrichment, status: 'unparsable', reason: problem };
+    const enrichment = enrichmentStatus.status === 'enriched' ? result.data : null;
 
-    agentBrief  = enrichment?.agent_brief  || null;
-    rankedFiles = enrichment?.ranked_files || null;
+    agentBrief  = enrichment ? enrichment.agent_brief.trim() : null;
+    rankedFiles = enrichment ? enrichment.ranked_files : null;
 
     // Re-order relevantFiles to match LLM ranking if provided
     if (rankedFiles) {
@@ -140,6 +148,7 @@ async function buildContext(contract, repoPath, options = {}) {
     test_plan: plan,
     git_context: gitContext,
     agent_brief: agentBrief,
+    enrichment: enrichmentStatus,
   };
 
   return ContextPackageSchema.parse(pkg);
@@ -274,6 +283,11 @@ async function callLlm(contract, extractedData) {
     JSON.stringify(extractedData, null, 2),
   ].join('\n');
 
+  // KAN-44 11072: an opt-in L2-only deadline; otherwise the default per-call deadline applies.
+  const optIn = contextCallMs();
+  const deadline = optIn || callDeadlineMs();
+  const t0 = Date.now();
+  const done = (status, reason, data = null) => ({ enrichment: { status, reason, ms: Date.now() - t0, deadline_ms: deadline }, data });
   try {
     // QB-21: deadline-bound, cancellable, concurrency-bounded (lib/budget.js)
     const data = await modelCall(`${OLLAMA_URL}/api/chat`, {
@@ -284,14 +298,67 @@ async function callLlm(contract, extractedData) {
       ],
       stream: false,
       options: { temperature: 0.1, num_ctx: 16384 },
-    });
-    const raw  = data.message?.content;
-    if (!raw) return null;
-
-    return parseJSON(raw);
+    }, optIn ? { callMs: optIn } : {});
+    const raw  = data?.message?.content;
+    if (!raw) return done('unparsable', 'empty reply');
+    const parsed = parseJSON(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return done('unparsable', 'reply is not a JSON object');
+    return done('enriched', null, parsed);
   } catch (e) {
     if (e && e.code === 'DEADLINE' && e.kind === 'run') throw e;   // QB-21: a run deadline stops the run (enrichment is optional otherwise)
-    return null;
+    const reason = String((e && e.message) || e).slice(0, 200);
+    return done(e && e.code === 'DEADLINE' && e.kind === 'call' ? 'timed_out' : 'failed', reason);
+  }
+}
+
+/**
+ * KAN-44 11072/11125: QB_CONTEXT_CALL_TIMEOUT_MS bounds Layer 2's model call alone. Only a whole number of ms in
+ * 1-2147483647 (the timer maximum) that is a safe integer is honoured; anything else is ignored.
+ */
+const MAX_TIMER_MS = 2147483647;
+function contextCallMs() {
+  const v = String(process.env.QB_CONTEXT_CALL_TIMEOUT_MS || '');
+  if (!/^[1-9]\d*$/.test(v)) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 1 && n <= MAX_TIMER_MS ? n : null;
+}
+
+/**
+ * KAN-44 11125: why an L2 reply is not usable, or null when it is. Usable = an object with a non-empty string
+ * agent_brief and a ranked_files array (empty allowed) whose every entry is an object with a path from the deterministic
+ * relevant_files (no duplicates), priority primary|secondary|reference and a non-empty string reason.
+ */
+const PRIORITIES = new Set(['primary', 'secondary', 'reference']);
+function usableEnrichmentProblem(data, knownPaths) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'reply is not a JSON object';
+  if (typeof data.agent_brief !== 'string' || !data.agent_brief.trim()) return 'agent_brief missing or empty';
+  if (!Array.isArray(data.ranked_files)) return 'ranked_files is not an array';
+  const seen = new Set();
+  for (let i = 0; i < data.ranked_files.length; i++) {
+    const e = data.ranked_files[i];
+    const at = `ranked_files[${i}]`;
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return `${at} is not an object`;
+    if (typeof e.path !== 'string' || !e.path) return `${at}.path is not a string`;
+    if (!knownPaths.has(e.path)) return `${at}.path is not a relevant file: ${e.path.slice(0, 120)}`;
+    if (seen.has(e.path)) return `${at}.path is a duplicate: ${e.path.slice(0, 120)}`;
+    seen.add(e.path);
+    if (!PRIORITIES.has(e.priority)) return `${at}.priority is not primary|secondary|reference`;
+    if (typeof e.reason !== 'string' || !e.reason.trim()) return `${at}.reason missing or empty`;
+  }
+  return null;
+}
+
+/** The console line for Layer 2: "Context ready" only when the enrichment ran or was deliberately skipped. */
+function describeEnrichment(e, ms) {
+  const t = `(${ms}ms)`;
+  const secs = (x) => `${Number((x / 1000).toFixed(1))}s`;
+  switch (e && e.status) {
+    case 'enriched':   return `Context ready  ${t}`;
+    case 'skipped':    return `Context ready  ${t}: deterministic only (LLM enrichment off)`;
+    case 'timed_out':  return `Context: degraded (model timed out after ${secs(e.deadline_ms)})  ${t}: deterministic context only`;
+    case 'failed':     return `Context: degraded (model call failed: ${e.reason})  ${t}: deterministic context only`;
+    case 'unparsable': return `Context: degraded (model reply unusable)  ${t}: deterministic context only`;
+    default:           return `Context: enrichment status unknown  ${t}`;
   }
 }
 
@@ -318,4 +385,4 @@ function buildReason(filePath, keywords) {
   return `Included by relevance scoring (${name})`;
 }
 
-module.exports = { buildContext, refreshContext };
+module.exports = { buildContext, refreshContext, describeEnrichment };

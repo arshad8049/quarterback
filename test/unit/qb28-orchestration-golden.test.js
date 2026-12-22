@@ -61,8 +61,10 @@ describe('QB-28 golden: ordinary qb.js behaviour is unchanged by the orchestrati
       assert.deepEqual([run.manifest.outcome, run.manifest.legacy_verdict], ['FAILED', 'fail']);
       assert.deepEqual(run.manifest.attempts.map((a) => [a.attempt, a.parent_attempt, a.repair_reason, a.verdict || a.legacy_verdict || null]),
         [[1, null, [], 'fail'], [2, 1, ['AC-1'], 'fail'], [3, 2, ['AC-1'], 'fail']]);
-      assert.deepEqual(ev.map((e) => e.type), ['run.started', 'artifact.stored', 'contract.accepted',
+      // KAN-44 11072 (deliberate addition): one context.enrichment event after L2; here deterministic only (--no-llm-context).
+      assert.deepEqual(ev.map((e) => e.type), ['run.started', 'artifact.stored', 'contract.accepted', 'context.enrichment',
         ...ATTEMPT_EVENTS, 'context.refreshed', ...ATTEMPT_EVENTS, 'context.refreshed', ...ATTEMPT_EVENTS, 'run.usage', 'run.finished']);
+      assert.equal(ev.find((e) => e.type === 'context.enrichment').data.status, 'skipped');
       assert.deepEqual(ev.filter((e) => e.type === 'attempt.routed').map((e) => [e.data.attempt, e.data.action, e.data.reason]),
         [[1, 'repair', '1 repair action(s)'], [2, 'repair', '1 repair action(s)'], [3, 'repair', '1 repair action(s)']]);
       assert.deepEqual(keys, ['1 repair action(s) — retrying with repair hints...', '1 repair action(s) — retrying with repair hints...',
