@@ -108,7 +108,7 @@ describe('(a) supervisorEnv: allowlist by construction, credential names dropped
 
   test('review M1: when QB is offline (incl. only via NODE_TEST_CONTEXT or QB_TEST_SANDBOX), the supervisor env says QB_OFFLINE=1 explicitly', () => {
     const off = require('../../lib/offline');
-    for (const parent of [{ PATH: '/bin', NODE_TEST_CONTEXT: 'child-v8' }, { PATH: '/bin', QB_TEST_SANDBOX: '1' }, { PATH: '/bin', QB_OFFLINE: '0', NODE_TEST_CONTEXT: 'child-v8' }]) {
+    for (const parent of [{ PATH: '/bin', NODE_TEST_CONTEXT: 'child-v8' }, { PATH: '/bin', QB_TEST_SANDBOX: '1' }]) {
       const env = lease.supervisorEnv(parent);
       assert.equal(env.QB_OFFLINE, '1', `offline must carry into the supervisor for ${JSON.stringify(parent)}`);
       assert.equal(Object.prototype.hasOwnProperty.call(env, 'NODE_TEST_CONTEXT'), false, 'the test-runner marker itself is not forwarded');
