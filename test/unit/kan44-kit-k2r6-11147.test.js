@@ -226,3 +226,35 @@ describe('11147 documentation', () => {
     assert.match(head, /20-minute/);
   });
 });
+
+// Round-6 re-review M1: inherited shell options or startup files (SHELLOPTS=allexport / xtrace, BASH_ENV) must not
+// export the key to children or write it to stderr.
+describe('round-6 review M1: inherited allexport / xtrace / BASH_ENV cannot leak the key', () => {
+  test('SHELLOPTS=allexport: after read_key, a plain child sees neither QB31_KEY nor the value', () => {
+    need('read_key');
+    const d = tmp('kan44-k2r6m1-ae-');
+    try {
+      run(d, `read_key >/dev/null 2>&1\nbash -c 'env' > "$EV/child-env"`, { input: `${SENT}\n`, env: { SHELLOPTS: 'allexport' } });
+      const e = read(path.join(d, 'child-env'));
+      assert.ok(e.length > 0, 'the child ran');
+      assert.doesNotMatch(e, /QB31_KEY/);
+      assert.ok(!e.includes(SENT), 'the key value reached a child through allexport');
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+  test('SHELLOPTS=xtrace: read_key and with_key never write the key to stderr', () => {
+    need('read_key', 'with_key');
+    const d = tmp('kan44-k2r6m1-xt-');
+    try {
+      const r = spawnSync('bash', ['-c', `exec 9<&0\n${vars(d)}\n${allFns()}\nbold() { :; }\nread_key; with_key true; echo done`],
+        { encoding: 'utf8', input: `${SENT}\n`, timeout: 60_000, env: cleanEnv({ PATH: '/usr/bin:/bin', SHELLOPTS: 'xtrace' }) });
+      assert.match(r.stdout, /done/, r.stdout + r.stderr);
+      assert.ok(!r.stderr.includes(SENT), 'the key was traced to stderr');
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+  test('the kit turns off allexport and xtrace and drops BASH_ENV/ENV/BASH_XTRACEFD before anything else', () => {
+    const top = SRC.split('\n').slice(0, 120).join('\n');
+    assert.match(top, /^set \+a \+x$/m);
+    assert.match(top, /^unset BASH_ENV ENV BASH_XTRACEFD$/m);
+    assert.ok(SRC.indexOf('set +a +x') < SRC.indexOf('\npreflight_mode_k ') || SRC.indexOf('set +a +x') < SRC.indexOf('read_key\n'), 'before the key is read');
+  });
+});
