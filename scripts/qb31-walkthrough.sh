@@ -72,7 +72,7 @@
 # INT, TERM or HUP: the step in flight is recorded INTERRUPTED (a stop: nothing more is launched), the proxy watcher is
 # stopped (also on exit), step 12, the final usage record and evidence.md still run; a usage prompt interrupted holds.
 # One copy of the kit at a time: a live run takes an exclusive flock on ~/.qb31-attempt.lock (refused when held or
-# when flock is missing).
+# when flock is missing), held by a dedicated holder process tied to the kit, never inherited by the kit's children.
 # A live step already started from this evidence directory is never run again (run-ids.txt). Step 12 lists Docker
 # resources and the volumes created since step 6, before anything is deleted.
 # Stop-on-failure (rulings 11072 #3, 11144): once a step records FAIL, HELD or INTERRUPTED, no later step runs except the read-only
@@ -160,15 +160,16 @@ preflight_mode_k() {
   esac
   return 0
 }
-# bash_ok [<major>]: Bash 5 or later (ruling 11138: Bash 5 is the supported shell); fail closed at start.
+# bash_ok <major>: Bash 5 or later (ruling 11138: Bash 5 is the supported shell); called at start with the running
+# shell's "${BASH_VERSINFO[0]}"; anything else (below 5, empty, not a number) is refused: fail closed.
 bash_ok() {
-  [ "${1:-${BASH_VERSINFO[0]}}" -ge 5 ] 2>/dev/null
+  [[ ${1:-} =~ ^[0-9]+$ ]] && [ "$1" -ge 5 ]
 }
 
 [ -n "$REF" ] || { echo "--ref <commit> is required: the candidate QB commit you were given"; exit 2; }
 preflight_args || exit 2
 preflight_mode_k || exit 2
-bash_ok || { echo "Bash 5 or later is required (this is Bash ${BASH_VERSION:-unknown}); run the kit with Bash 5"; exit 2; }
+bash_ok "${BASH_VERSINFO[0]}" || { echo "Bash 5 or later is required (this is Bash ${BASH_VERSION:-unknown}); run the kit with Bash 5"; exit 2; }
 MODEL_ARGS=""; [ $HAVE_MODEL -eq 1 ] && MODEL_ARGS="--agent-model $AGENT_MODEL"
 CONTEXT_ARGS=""; [ $NO_LLM_CONTEXT -eq 1 ] && CONTEXT_ARGS="--no-llm-context"
 
@@ -180,6 +181,7 @@ QB_MODEL="${QB_MODEL:-deepseek-r1:7b}"; QB_RUNS="${QB_RUNS_DIR:-$HOME/.qb/runs}"
 ATTEMPT_MARKER="$HOME/.qb31-attempt"   # one live attempt per Codespace: holds the attempt's evidence directory (11144 #1)
 LOCK_FILE="$HOME/.qb31-attempt.lock"
 PROMPT_TAG=""                          # the pause or usage record being asked, for on_signal
+LOCK_HOLDER=""                         # the process holding the run lock for this kit (take_lock)
 # PAUSE_TTY: the operator's terminal; every pause answer is read from it (fd 9), never from stdin (ruling 11144 #4).
 readonly PAUSE_TTY=/dev/tty
 CURRENT_STEP=""                        # the step in flight, for on_signal
@@ -693,23 +695,47 @@ on_signal() {
   write_evidence
   exit 130
 }
-install_traps() { trap 'on_signal INT' INT; trap 'on_signal TERM' TERM; trap 'on_signal HUP' HUP; trap 'proxy_watch_kill' EXIT; }
-# proxy_watch_kill: on any exit, kill a watcher still named by logs/proxy-watch.pid (read-only; it polls docker ps).
+install_traps() { trap 'on_signal INT' INT; trap 'on_signal TERM' TERM; trap 'on_signal HUP' HUP; trap 'on_exit' EXIT; }
+# proc_start <pid>: the process's start time as ps reports it (empty when there is no such process).
+proc_start() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'; }
+# watch_pid_ok <pid> <recorded start>: the pid is alive and started when the kit recorded it (not a reused pid).
+watch_pid_ok() { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ "$(proc_start "$1")" = "$2" ]; }
+# proxy_watch_kill: on any exit, kill the watcher still named by logs/proxy-watch.pid, only if it is the one this kit
+# started (watch_pid_ok); the file is removed either way.
 proxy_watch_kill() {
-  local w d
+  local w d st
   [ -s "${LOGS:-/nonexistent}/proxy-watch.pid" ] || return 0
-  IFS=$'\t' read -r w d < "$LOGS/proxy-watch.pid"; [ -z "$w" ] || kill "$w" 2>/dev/null; rm -f "$LOGS/proxy-watch.pid"
+  IFS=$'\t' read -r w d st < "$LOGS/proxy-watch.pid"
+  ! watch_pid_ok "$w" "$st" || kill "$w" 2>/dev/null
+  rm -f "$LOGS/proxy-watch.pid"
   return 0
 }
-# take_lock (round 3): one copy of the kit at a time, for every live run (--from 1, 2 and 12): an exclusive,
-# non-blocking flock on LOCK_FILE (next to ATTEMPT_MARKER), held on fd 8 until the kit exits. Refused when another
-# copy holds it, or when flock (util-linux) is missing.
+# on_exit: the EXIT trap: the watcher (verified) and the run lock's holder.
+on_exit() { proxy_watch_kill; lock_release; }
+# take_lock (rounds 3, 4): one copy of the kit at a time, for every live run (--from 1, 2 and 12): an exclusive,
+# non-blocking flock on LOCK_FILE (next to ATTEMPT_MARKER). The kit itself never opens the lock file: a dedicated
+# holder, `flock -n LOCK_FILE sh -c '<wait while the kit lives>'`, holds it (its stdin/stdout/stderr and fd 9 are not
+# the kit's), so no other child of the kit (ollama serve, the proxy watcher, qb and its supervisor) can inherit it.
+# The holder exits within a second of the kit, and the EXIT trap kills it at once (lock_release). Refused when the
+# holder cannot take the lock (another copy holds it), or when flock (util-linux) is missing.
 take_lock() {
+  local me="${BASHPID:-$$}" ready="$LOCK_FILE.ready.$$" i=0
   command -v flock >/dev/null 2>&1 || { echo "refused: flock (util-linux) is required for a live run (one copy of the kit at a time)"; return 1; }
-  exec 8>>"$LOCK_FILE" 2>/dev/null || { echo "refused: cannot open the lock file $LOCK_FILE"; return 1; }
-  flock -n 8 || { echo "refused: another copy of the kit holds $LOCK_FILE: one run at a time (wait for it, or for its --from 12)"; return 1; }
-  return 0
+  rm -f "$ready"
+  flock -n "$LOCK_FILE" sh -c 'echo held > "$1"; while kill -0 "$2" 2>/dev/null; do sleep 1; done' qb31-lock "$ready" "$me" </dev/null >/dev/null 2>&1 9<&- &
+  LOCK_HOLDER=$!
+  while [ $i -lt 100 ]; do
+    [ -s "$ready" ] && { rm -f "$ready"; return 0; }
+    kill -0 "$LOCK_HOLDER" 2>/dev/null || break
+    sleep 0.1; i=$((i + 1))
+  done
+  [ -s "$ready" ] && { rm -f "$ready"; return 0; }
+  kill "$LOCK_HOLDER" 2>/dev/null; LOCK_HOLDER=""; rm -f "$ready"
+  echo "refused: another copy of the kit holds $LOCK_FILE: one run at a time (wait for it, or for its --from 12)"
+  return 1
 }
+# lock_release: kill the lock holder this kit started (it would otherwise exit within a second of the kit).
+lock_release() { [ -z "${LOCK_HOLDER:-}" ] || kill "$LOCK_HOLDER" 2>/dev/null; LOCK_HOLDER=""; return 0; }
 
 # ── 1. Prerequisites (onboarding §1) ─────────────────────────────────────────
 s1() {
@@ -1048,7 +1074,8 @@ proxy_watch_start() {
   PROXY_WATCH=$!
   # Round 3: s7/s9 run demo_run in a command substitution, so the parent shell (on_signal, the EXIT trap) finds the
   # watcher through this file, never through PROXY_WATCH.
-  printf '%s\t%s\n' "$PROXY_WATCH" "$PROXY_DIR" > "$LOGS/proxy-watch.pid"
+  # Round 4: with the watcher's start time, so a stale file (the kit died without its traps) never names a reused pid.
+  printf '%s\t%s\t%s\n' "$PROXY_WATCH" "$PROXY_DIR" "$(proc_start "$PROXY_WATCH")" > "$LOGS/proxy-watch.pid"
 }
 # proxy_watch_stop: stop looking for new containers (the watcher named by PROXY_WATCH, or by logs/proxy-watch.pid when
 # called from the parent shell) and give each follower ~15 s to end by itself. A capture is
@@ -1059,9 +1086,13 @@ proxy_watch_start() {
 # answer (empty, daemon/transport/permission error, any other state) is "unknown" (ruling 11125 #70.1). Writes
 # capture.tsv, then redacts.
 proxy_watch_stop() {
-  local w="${PROXY_WATCH:-}" d="${PROXY_DIR:-}" p pid state rc running end=$((SECONDS+15))
-  [ -n "$w" ] || { [ -s "$LOGS/proxy-watch.pid" ] && IFS=$'\t' read -r w d < "$LOGS/proxy-watch.pid"; } || return 0
-  [ -n "$w" ] && [ -d "$d" ] || { rm -f "$LOGS/proxy-watch.pid"; return 0; }
+  local w="${PROXY_WATCH:-}" d="${PROXY_DIR:-}" st p pid state rc running end=$((SECONDS+15))
+  if [ -z "$w" ]; then
+    [ -s "$LOGS/proxy-watch.pid" ] || return 0
+    IFS=$'\t' read -r w d st < "$LOGS/proxy-watch.pid"
+    # Round 4: only the watcher this kit started (same pid AND start time); a stale file is removed, nothing killed.
+    watch_pid_ok "$w" "$st" && [ -d "$d" ] || { echo "  note: stale logs/proxy-watch.pid ($w) does not name this kit's watcher: removed, nothing stopped" >&2; rm -f "$LOGS/proxy-watch.pid"; return 0; }
+  fi
   kill "$w" 2>/dev/null; wait "$w" 2>/dev/null; PROXY_WATCH=""; rm -f "$LOGS/proxy-watch.pid"
   : > "$d/capture.tsv"
   while IFS=$'\t' read -r p pid; do
