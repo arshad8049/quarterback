@@ -62,7 +62,7 @@ The checkout was not touched; the change came back as a patch to read and apply.
 |---|---|
 | Coding agent | **Claude Code** only, run in Quarterback's Docker sandbox. Cursor, Codex and Gemini are not supported. |
 | Repositories | JavaScript / Node.js, tested with **node:test**, with an npm lockfile. Agent runs on repositories using another test runner (Jest, Mocha, Vitest, …) are refused before any model call. |
-| Platform | **Ubuntu 24.04 LTS on x86_64 with Docker Engine and 16 GB RAM** is the only validated profile: a walkthrough passed there at `54c2f24`. The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: unvalidated. Windows is not supported. Docker live-restore must be disabled. |
+| Platform | **Ubuntu 24.04 LTS on x86_64 with Docker Engine and 16 GB RAM** is the only historically tested profile: a walkthrough passed there at `54c2f24`. The current version has not completed beta validation. Other Linux: unqualified. macOS with Docker Desktop: unvalidated. Windows is not supported. Docker live-restore must be disabled. |
 | Also needed | Node 20+, git, [Ollama](https://ollama.com) with `deepseek-r1:7b`, and an Anthropic API key or `claude setup-token` token, or a Claude subscription. Neither sign-in mode is qualified yet. |
 
 No route, platform or sign-in mode is qualified for the private beta yet, and no release SHA is approved. The full matrix is in [support.md](docs/support.md).
