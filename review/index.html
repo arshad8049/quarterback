@@ -144,15 +144,15 @@ function runPanel(run){
   ${run.patch_withheld?'<div class="callout wrap">'+esc(run.patch_withheld)+'</div>':''}
   <small>Automated means QB executed a check in its sandbox. Not verified means no executed check. Unknown means the files disagree, so no automated result is shown.</small></article>`;
 }
-function loadRun(run){
+function runReview(run){
   if(!run||run.schema!=='qb-review-evidence/1'||!run.binding||!Array.isArray(run.criteria)||!Array.isArray(run.negatives))
     throw Error('Choose a qb-review-evidence/1 file made by review/bridge.cjs.');
   const b=run.binding;
-  review=create({diff:run.patch,run,goal:String(run.request||''),scope:run.allowed_paths||[],tests:false,
+  return create({diff:run.patch,run,goal:String(run.request||''),scope:run.allowed_paths||[],tests:false,
     source:'QB run '+String(b.run_id).slice(0,8)+' · '+(b.status==='bound'?'bound':'not bound'),
     criteria:run.criteria.map(c=>({title:String(c.id)+' · '+String(c.title),automated:c.automated}))});
-  render();
 }
+function loadRun(run){review=runReview(run);render()}
 function summary(){
   const open=review.items.filter(i=>i.state==='Open').length;
   const gaps=review.items.filter(i=>i.state==='Gap').length;
@@ -233,9 +233,9 @@ $('runFile').onchange=async e=>{
   $('err').textContent='';
   try{
     if(f.size>limit*4)throw Error('File exceeds 4 MiB.');
-    const run=JSON.parse(await f.text());
+    const next=runReview(JSON.parse(await f.text()));
     if(review.items.some(c=>c.note)&&!confirm('Replace this review and discard its notes?'))return;
-    loadRun(run);$('modal').close();
+    review=next;$('modal').close();render();
   }catch(err){$('err').textContent=(err instanceof SyntaxError?'Not a JSON file.':err.message)+' No review was replaced.'}
   finally{e.target.value=''}
 };
