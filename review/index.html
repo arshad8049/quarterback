@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Quarterback · Change review</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#19243b;font:14px/1.55 system-ui,sans-serif;--blue:#473bcc;--line:#dfe4ef;--muted:#5e6d85}header,nav,.row,.spread,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.spread,header{justify-content:space-between}header{padding:16px max(4%,calc((100% - 1240px)/2));background:#101b32;color:white}.brand{font-size:19px;font-weight:680;letter-spacing:-.6px}.logo{border:4px solid #83e4cc;width:25px;height:25px;border-radius:9px;transform:rotate(-12deg);position:relative}.logo:after{content:"";position:absolute;right:-7px;bottom:-4px;background:#83e4cc;width:14px;height:4px;transform:rotate(45deg)}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #cdd5e4;border-radius:8px;background:white;padding:9px 13px}button{font-weight:600;cursor:pointer;transition:.15s}button:hover{border-color:#7168dc;background:#f0efff;color:#3526b4}button:focus-visible,:focus-visible{outline:3px solid #65bdfc;outline-offset:2px}button.primary{background:var(--blue);border-color:var(--blue);color:white}button.primary:hover{background:#3627ab}header button{background:#27344e;border-color:#48536b;color:white}main{max-width:1280px;margin:auto;padding:32px 20px 50px}.muted,small{color:var(--muted)}small{font-size:12px}.label{font-size:11px;font-weight:720;letter-spacing:1.25px;text-transform:uppercase;color:var(--muted)}h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,33px);line-height:1.2;letter-spacing:-1px;margin:8px 0}h2{font-size:16px;letter-spacing:-.3px}p{margin:8px 0}article,.panel{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #17243b04;min-width:0;overflow:hidden}article,.pad{padding:20px}.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);gap:18px;align-items:start;margin-top:18px}.stack{display:grid;gap:16px;min-width:0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0;margin-top:22px}.metric{padding:0 22px;border-right:1px solid var(--line)}.metric:last-child{border:0}.num{font-size:23px;font-weight:650;letter-spacing:-.7px;margin-top:4px}.good{color:#087359}.bad{color:#b13748}.pill{display:inline-block;background:#efedff;color:#5342bc;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:650}.pill.good{background:#def7ed;color:#08644e}.pill.warn{background:#fff1d7;color:#884800}.callout{border-left:3px solid #e5a53a;padding:10px 14px;background:#fff8e9;color:#714716;border-radius:4px;font-size:13px;margin-top:12px}.criterion{padding:15px 0;border-top:1px solid var(--line);margin-top:10px}.criterion:last-child{padding-bottom:0}code,pre,.mono{font:12.5px/1.75 ui-monospace,Consolas,monospace}pre{margin:0;overflow:auto;max-height:470px;padding:8px 0}pre span{display:block;padding:0 15px;min-width:max-content}.add{background:#e3f8ed;color:#115542}.del{background:#ffedee;color:#8e2036}.hunk{background:#eef2ff;color:#51598b}.file{border-top:1px solid var(--line);background:#fafbfe}summary{padding:12px 18px;font-weight:650;cursor:pointer;overflow-wrap:anywhere}details[open] summary{border-bottom:1px solid var(--line)}.wrap{overflow-wrap:anywhere}.chip{font-size:12px;padding:5px 9px}.bar{border-radius:8px;background:#e9edf6;height:6px;margin:14px 0}.bar div{background:#199676;border-radius:8px;height:100%}textarea,input:not([type=checkbox]){width:100%}textarea{resize:vertical;min-height:74px}label{display:block;font-weight:600;margin:13px 0 5px}dialog{color:inherit;border:0;border-radius:18px;width:min(650px,96%);max-height:92vh;padding:24px}dialog::backdrop{background:#0d1837a6}nav{margin:20px 0;gap:6px}nav button[aria-pressed=true]{background:#eae8ff;color:var(--blue);border-color:#9e98ec}#err{color:#a42a37;font-weight:600}a{color:var(--blue)}footer{padding-top:22px;font-size:12px;color:var(--muted)}.item{padding:8px 0;border-bottom:1px solid var(--line)}.item:last-child{border:none}#msg{color:#9ff1db;font-size:13px}.light{color:#c1c9de;font-size:12px}button:disabled{opacity:.5;cursor:wait}
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#19243b;font:14px/1.55 system-ui,sans-serif;--blue:#473bcc;--line:#dfe4ef;--muted:#5e6d85}header,nav,.row,.spread,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.spread,header{justify-content:space-between}header{padding:16px max(4%,calc((100% - 1240px)/2));background:#101b32;color:white}.brand{font-size:19px;font-weight:680;letter-spacing:-.6px}.logo{border:4px solid #83e4cc;width:25px;height:25px;border-radius:9px;transform:rotate(-12deg);position:relative}.logo:after{content:"";position:absolute;right:-7px;bottom:-4px;background:#83e4cc;width:14px;height:4px;transform:rotate(45deg)}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #cdd5e4;border-radius:8px;background:white;padding:9px 13px}button{font-weight:600;cursor:pointer;transition:.15s}button:hover{border-color:#7168dc;background:#f0efff;color:#3526b4}button:focus-visible,:focus-visible{outline:3px solid #65bdfc;outline-offset:2px}button.primary{background:var(--blue);border-color:var(--blue);color:white}button.primary:hover{background:#3627ab}header button{background:#27344e;border-color:#48536b;color:white}main{max-width:1280px;margin:auto;padding:32px 20px 50px}.muted,small{color:var(--muted)}small{font-size:12px}.label{font-size:11px;font-weight:720;letter-spacing:1.25px;text-transform:uppercase;color:var(--muted)}h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,33px);line-height:1.2;letter-spacing:-1px;margin:8px 0}h2{font-size:16px;letter-spacing:-.3px}p{margin:8px 0}article,.panel{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #17243b04;min-width:0;overflow:hidden}article,.pad{padding:20px}.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);gap:18px;align-items:start;margin-top:18px}.stack{display:grid;gap:16px;min-width:0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0;margin-top:22px}.metric{padding:0 22px;border-right:1px solid var(--line)}.metric:last-child{border:0}.num{font-size:23px;font-weight:650;letter-spacing:-.7px;margin-top:4px}.good{color:#087359}.bad{color:#b13748}.pill{display:inline-block;background:#efedff;color:#5342bc;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:650}.pill.good{background:#def7ed;color:#08644e}.pill.warn{background:#fff1d7;color:#884800}.callout{border-left:3px solid #e5a53a;padding:10px 14px;background:#fff8e9;color:#714716;border-radius:4px;font-size:13px;margin-top:12px}.criterion{padding:15px 0;border-top:1px solid var(--line);margin-top:10px}.criterion:last-child{padding-bottom:0}code,pre,.mono{font:12.5px/1.75 ui-monospace,Consolas,monospace}pre{margin:0;overflow:auto;max-height:470px;padding:8px 0}pre span{display:block;padding:0 15px;min-width:max-content}.add{background:#e3f8ed;color:#115542}.del{background:#ffedee;color:#8e2036}.hunk{background:#eef2ff;color:#51598b}.file{border-top:1px solid var(--line);background:#fafbfe}summary{padding:12px 18px;font-weight:650;cursor:pointer;overflow-wrap:anywhere}details[open] summary{border-bottom:1px solid var(--line)}.wrap{overflow-wrap:anywhere}.chip{font-size:12px;padding:5px 9px}.bar{border-radius:8px;background:#e9edf6;height:6px;margin:14px 0}.bar div{background:#199676;border-radius:8px;height:100%}textarea,input:not([type=checkbox]){width:100%}textarea{resize:vertical;min-height:74px}.criterion textarea{min-height:52px}label{display:block;font-weight:600;margin:13px 0 5px}dialog{color:inherit;border:0;border-radius:18px;width:min(650px,96%);max-height:92vh;padding:24px}dialog::backdrop{background:#0d1837a6}nav{margin:20px 0;gap:6px}nav button[aria-pressed=true]{background:#eae8ff;color:var(--blue);border-color:#9e98ec}#err{color:#a42a37;font-weight:600}a{color:var(--blue)}footer{padding-top:22px;font-size:12px;color:var(--muted)}.item{padding:8px 0;border-bottom:1px solid var(--line)}.item:last-child{border:none}#msg{color:#9ff1db;font-size:13px}.light{color:#c1c9de;font-size:12px}button:disabled{opacity:.5;cursor:wait}
 @media(max-width:850px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr;row-gap:14px}.metric:nth-child(2){border:none}main{padding:22px 12px}.metric{padding:0 13px}article,.pad{padding:15px}.num{font-size:20px}header{padding:14px}.light{display:none}}
 </style></head>
 <body spellcheck="false"><header><div class="brand"><i class="logo"></i>Quarterback <span class="light">/ &nbsp; Review desk · Preview</span></div><div class="row"><span id="msg" role="status"></span><button id="example">Example</button><button id="export">Export review ↓</button></div></header>
@@ -33,6 +33,7 @@ const exampleData = {"diff":"diff --git a/src/duration.js b/src/duration.js\nind
 const $ = id => document.getElementById(id);
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let review, remote=false;
+const plural=(n,one,many)=>n+' '+(n===1?one:many);
 const limit=1048576;
 function compareFiles(path,before,after){
   if(!path||/[\r\n\t]/.test(path)||path.startsWith('/')||path.endsWith('/'))throw Error('Enter a relative file path.');
@@ -92,7 +93,8 @@ async function fromGitHub(url){
     if(Number(r.headers.get('content-length'))>limit)throw Error('Response too large. Use a local diff.');
     const data=await r.text();
     if(data.length>limit)throw Error('Response too large. Use a local diff.');
-    return type==='diff'?data:JSON.parse(data);
+    if(type==='diff')return data;
+    try{return JSON.parse(data)}catch{throw Error('GitHub returned unreadable data. Try a local diff.')}
   }
   const before=await get('v3+json');
   const diff=await get('diff'), after=await get('v3+json');
@@ -159,7 +161,7 @@ function summary(){
 function refresh(){
   const s=summary();
   $('status').textContent=s.status;
-  $('count').textContent=s.open+' open · '+s.gaps+' gaps';
+  $('count').textContent=s.open+' open · '+plural(s.gaps,'gap','gaps');
   $('progress').style.width=(100*(1-s.open/review.items.length))+'%';
 }
 function render(){
@@ -179,9 +181,9 @@ function render(){
     <div class="panel"><div class="pad spread"><h2>Patch</h2><button class="chip" id="fold">Collapse all</button></div>
     ${!r.files.length&&r.run?'<p class="pad muted">'+esc(r.run.patch_withheld||'QB produced no patch in this run.')+'</p>':''}${r.files.map((f,i)=>`<details class="file" ${i<3?'open':''}><summary>${esc(f.path)} &nbsp; <span class="good">+${f.plus}</span> <span class="bad">−${f.minus}</span></summary><pre>${f.body.map(l=>'<span class="'+({'+':'add','-':'del','@':'hunk'}[l[0]]||'')+'">'+esc(l||' ')+'</span>').join('')}</pre></details>`).join('')}
     </div>
-    <article><div class="spread"><h2>Scope &amp; test signals</h2><span class="pill ${r.flags.length?'warn':''}">${r.flags.length} flags</span></div>
+    <article><div class="spread"><h2>Scope &amp; test signals</h2><span class="pill ${r.flags.length?'warn':''}">${plural(r.flags.length,'flag','flags')}</span></div>
     ${r.flags.map(f=>'<div class="callout wrap">'+esc(f)+'</div>').join('')}
-    <p>${r.testFiles} paths with test-like names have added lines.</p><small>Path and text heuristics only. A clean list does not prove correctness or test coverage.</small></article>
+    <p>${r.testFiles===1?'1 path with a test-like name has':r.testFiles+' paths with test-like names have'} added lines.</p><small>Path and text heuristics only. A clean list does not prove correctness or test coverage.</small></article>
   </div>
   <div class="stack">
   <article><div class="spread"><h2>Requirement review</h2><small id="count"></small></div><div class="bar"><div id="progress"></div></div>
@@ -190,7 +192,7 @@ function render(){
     <select id="state${i}" aria-label="Review requirement ${i+1}"><option>Open</option><option>Supported</option><option>Gap</option></select></div>
     <p class="wrap"><strong>${esc(c.title)}</strong></p>
     ${c.automated?autoLine(c.automated):c.record?'<p class="'+(i<2?'good':'callout')+'">'+esc(c.record)+'</p>':''}
-    <input id="note${i}" aria-label="Evidence for requirement ${i+1}" placeholder="Evidence, test result or missing case…" maxlength="1000"></div>`).join('')}
+    <textarea id="note${i}" rows="2" aria-label="Evidence for requirement ${i+1}" placeholder="Evidence, test result or missing case…" maxlength="1000"></textarea></div>`).join('')}
   </article>
   ${r.run?runPanel(r.run):''}<article><h2>${r.example?'Where the evidence came from':'Review handoff'}</h2>
   ${r.example?'<p>Recorded QB verdict · <strong>VERIFIED</strong> · 1 suite test passed. The third question comes from a constraint outside the two checked criteria.</p><a rel="noreferrer" target="_blank" href="https://github.com/arshad8049/quarterback/tree/b174302ba44ef49241e67ca18f9811065d970430/landing_page/evidence/2026-10-15-hero-run">Inspect the original run ↗</a>':(r.run?'<p>QB results above are automated evidence from the run. Your Supported or Gap decisions are a separate human review. Export keeps both.</p>':'<p>No QB verdict for an imported patch. Export a text review with your decisions, flags and patch fingerprint. Check notes and paths for sensitive details before sharing.</p>')}
@@ -202,6 +204,7 @@ function render(){
   };
   r.items.forEach((c,i)=>{
     const sel=$('state'+i),note=$('note'+i);
+    note.value=c.note;sel.value=c.state;
     sel.onchange=()=>{
       if(sel.value!=='Open'&&!note.value.trim()){
         sel.value='Open';note.focus();note.setCustomValidity('Add evidence or explain the gap first.');note.reportValidity();
@@ -262,8 +265,9 @@ $('newReview').onsubmit=async e=>{
     if(!goal||!criteria.length||criteria.length>30)throw Error('Enter a request and 1–30 requirements.');
     const patch=remote?await fromGitHub($('url').value):pair?{diff:compareFiles($('path').value.trim(),$('before').value,$('after').value),source:'Local file comparison'}:{diff:$('diff').value,source:'Local Git diff'};
     if(id!==sequence||!$('modal').open)return;
+    const next=create({...patch,goal,criteria,scope,tests});
     if(review.items.some(c=>c.note)&&!confirm('Replace this review and discard its notes?'))return;
-    review=create({...patch,goal,criteria,scope,tests});$('modal').close();render();
+    review=next;$('modal').close();render();
   }catch(err){$('err').textContent=err.message+' No review was replaced.'}
   finally{if(id===sequence){$('go').disabled=false;fields.forEach(f=>f.disabled=false);$('url').disabled=!remote}}
 };

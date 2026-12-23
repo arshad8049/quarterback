@@ -18,7 +18,7 @@ For a first example use path `cart.py`, before `return price - discount`, after 
 - For tracked changes use `git diff --no-ext-diff --no-textconv HEAD --`. To include newly created files, use before/after or explicitly stage only the files you intend to share. Before/after normalizes line endings and displays one combined change block, including any unchanged middle lines. Use a Git diff for accurate separated edits.
 - The diff reader accepts ordinary Git text hunks up to 1 MiB, 100 files and 12,000 lines. Use a smaller diff for binary, renamed, quoted or mode-only paths. Never include credentials. Avoid private code unless your organization permits this preview.
 - Local input is processed in browser memory. Only the public PR flow requests data from api.github.com, without authentication. It checks base/head stability and file and line counts around the diff request. Browser policy and GitHub public limits may block it. Use a local diff instead. There is no persistent GitHub integration.
-- Run `node --test review/review.test.cjs` on Node 20+ from the repository root. These tests use a minimal DOM stub and mocked GitHub responses. Also exercise the three input modes, cancellation, narrow-screen layout and download in a real browser before broader distribution.
+- Run `npm run test:review` (or `node --test review/review.test.cjs`) on Node 20+ from the repository root. CI runs it in the unit job on Node 20, 22 and 24, as a separate step from `npm run test:ci`. These tests use a minimal DOM stub and mocked GitHub responses. Also exercise the four input modes, cancellation, narrow-screen layout and download in a real browser before broader distribution.
 
 ## Load a finished QB run
 
