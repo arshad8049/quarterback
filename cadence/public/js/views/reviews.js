@@ -6,8 +6,11 @@ import {
 } from '../ui.js';
 import { parseDiff, renderDiff, anchorId } from '../diff.js';
 import { prDescriptionFor, retroCallout } from './requests.js';
+import { plainPrText } from '../text.js';
 
-export const AI_DISABLED = 'Not enabled on staging — paid inference awaiting owner approval';
+export const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
+export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
+const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
 const STATE_TEXT = { open: 'Open', supported: 'Supported', gap: 'Gap', 'not-applicable': 'N.A.' };
 
 function counts(v) {
@@ -16,7 +19,8 @@ function counts(v) {
   (v.items || []).forEach((i) => { const s = (i.human && i.human.state) || 'open'; c[s] = (c[s] || 0) + 1; });
   return c;
 }
-function coverageBar(c) {
+function coverageBar(c, stale = false) {
+  if (stale) return h('span', { class: 'cov cov-stale' }, h('span', { class: 'cov-text', text: 'coverage not counted (stale)' }));
   const total = (c.open || 0) + (c.supported || 0) + (c.gap || 0) + (c['not-applicable'] || 0);
   const seg = (k, cls) => (c[k] ? h('span', { class: `cov-seg ${cls}`, 'data-n': String(c[k]), title: `${STATE_TEXT[k]}: ${c[k]}` }) : null);
   const bar = h('span', { class: 'cov-bar', 'aria-hidden': 'true' }, seg('supported', 'cov-ok'), seg('gap', 'cov-gap'), seg('not-applicable', 'cov-na'), seg('open', 'cov-open'));
@@ -40,7 +44,7 @@ export async function reviewsListView(ctx) {
     body = card({ class: 'card-empty' }, emptyState({
       icon: 'reviews', title: 'No reviews yet',
       body: 'A review opens when you link a PR to an approved request and press Start review.',
-      actions: [linkButton('Go to Requests', '/requests', { kind: 'secondary' }), linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus' })],
+      actions: [linkButton('Go to Requests', '/requests', { kind: 'secondary' }), linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' })],
     }));
   } else if (!shown.length) {
     body = card({ class: 'card-empty' }, emptyState({ icon: 'search', title: 'Nothing matches this filter', actions: linkButton('Show all reviews', '/reviews', { kind: 'secondary' }) }));
@@ -50,7 +54,7 @@ export async function reviewsListView(ctx) {
       h('span', { class: 'row-main' },
         h('span', { class: 'row-title' }, v.request_title || v.id),
         h('span', { class: 'row-meta' }, h('span', { class: 'mono', text: `v${v.version}` }), h('code', { class: 'sha', text: shortSha(v.head_sha) }), time(v.created_at))),
-      h('span', { class: 'row-cov' }, coverageBar(counts(v))),
+      h('span', { class: 'row-cov' }, coverageBar(counts(v), v.stale)),
       h('span', { class: 'row-tags' },
         v.mode === 'retrospective' ? retroLabel(true) : null,
         v.fixture ? fixturePill() : null,
@@ -96,6 +100,7 @@ function decisionForm(review, item, ctx, locked) {
   });
   const note = h('textarea', { id: noteId, class: 'input textarea textarea-sm', rows: '2', placeholder: 'Why? Cite a file, line or test.', disabled: locked });
   note.value = human.note || '';
+  autosize(note);
   const err = h('p', { class: 'field-error', role: 'alert' });
   const status = h('span', { class: 'dec-status', 'aria-live': 'polite' }, human.at ? ['Saved ', time(human.at), human.by ? ` by ${human.by}` : ''] : 'Not decided yet');
   const save = button('Save decision', { kind: 'secondary', size: 'sm', type: 'submit', attrs: { disabled: locked } });
@@ -129,6 +134,14 @@ function decisionForm(review, item, ctx, locked) {
   });
   return form;
 }
+// Notes grow with their content: CSS field-sizing where supported, else measure on load and input.
+function autosize(t) {
+  t.classList.add('input-autogrow-note');
+  if (window.CSS && CSS.supports && CSS.supports('field-sizing', 'content')) return;
+  const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
+  t.addEventListener('input', fit);
+  requestAnimationFrame(fit);
+}
 function stateTag(st) {
   const kind = { open: 'neutral', supported: 'ok', gap: 'danger', 'not-applicable': 'muted' }[st] || 'neutral';
   return pill(STATE_TEXT[st] || st, kind, { class: `pill pill-${kind} pill-sm pill-dot` });
@@ -153,17 +166,21 @@ function criterionCard(review, item, crit, ctx, locked) {
   }
   // AI
   const ai = item.ai;
+  const isFx = (f) => f.fixture || f.kind === 'fixture';
+  const findingEl = (f) => h('div', { class: ['finding', isFx(f) ? 'finding-fixture' : null], 'data-testid': 'finding' },
+    h('div', { class: 'ev-line' },
+      isFx(f) ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : pill('AI', 'info', { class: 'pill pill-info pill-sm' }),
+      lineRef(f.file, f.line)),
+    h('p', { class: 'ev-text', text: f.text }));
+  const fxFindings = aiFindings.filter(isFx);
   const aiContent = h('div', {},
     ai && ai.status ? h('div', {}, h('div', { class: 'ev-line' }, pill(ai.status, 'info', { class: 'pill pill-info pill-sm' }), ai.line_ref ? h('span', { class: 'ev-src mono', text: ai.line_ref }) : null), ai.finding ? h('p', { class: 'ev-text', text: ai.finding }) : null)
       : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value ev-disabled' }, icon('lock'), h('span', { text: AI_DISABLED }))),
-    aiFindings.map((f) => h('div', { class: ['finding', f.fixture || f.kind === 'fixture' ? 'finding-fixture' : null], 'data-testid': 'finding' },
-      h('div', { class: 'ev-line' },
-        f.fixture || f.kind === 'fixture' ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : pill('AI', 'info', { class: 'pill pill-info pill-sm' }),
-        lineRef(f.file, f.line)),
-      h('p', { class: 'ev-text', text: f.text }))));
+    aiFindings.filter((f) => !isFx(f)).map(findingEl),
+    fxFindings.length ? h('div', { class: 'fixture-example' }, h('h4', { class: 'fixture-example-title', text: FIXTURE_EXAMPLE }), fxFindings.map(findingEl)) : null);
   // Rules
   const ruleContent = ruleFindings.length
-    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill('Rule', 'warn', { class: 'pill pill-warn pill-sm' }), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
+    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
     : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? ' is' : 's are'} listed above for the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
 
   const st = (item.human && item.human.state) || 'open';
@@ -193,8 +210,11 @@ export async function reviewView(ctx) {
   const locked = !!review.stale;
 
   const annotations = [
-    ...(review.flags || []).map((f) => ({ file: f.file, line: f.line, kind: 'rule', label: `Rule · ${f.kind}`, text: f.text })),
-    ...(review.findings || []).map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
+    ...(review.flags || []).map((f) => {
+      const tied = (review.findings || []).filter((x) => x.kind === 'rule' && x.file === f.file && x.line === f.line && x.text === f.text).map((x) => x.criterion_id);
+      return { file: f.file, line: f.line, kind: 'rule', label: `Rule · ${f.kind}`, text: f.text, criterion_id: tied.join(', ') || null };
+    }),
+    ...(review.findings || []).filter((f) => f.kind !== 'rule').map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
   ];
   const files = parseDiff(diffText);
 
@@ -225,7 +245,7 @@ export async function reviewView(ctx) {
     h('span', { class: 'meta-chip' }, icon('lock'), 'Against ', h('strong', { class: 'mono', text: `v${review.version}` }), h('span', { class: 'mono muted', title: version.digest || '', text: ` ${shortDigest(version.digest)}` })),
     h('span', { class: 'meta-chip' }, 'head ', h('code', { class: 'sha', title: review.head_sha || '', text: shortSha(review.head_sha) })),
     pr.additions != null ? h('span', { class: 'meta-chip diffstat' }, h('span', { class: 'add', text: `+${pr.additions}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions}` })) : null,
-    coverageBar(c));
+    coverageBar(c, review.stale));
 
   const staleBanner = review.stale ? h('div', { class: 'stale-banner', 'data-testid': 'stale-banner', role: 'alert' },
     h('span', { class: 'stale-icon' }, icon('alert')),
@@ -249,7 +269,11 @@ export async function reviewView(ctx) {
   const flags = review.flags || [];
   const flagsCard = h('div', { class: 'flags' },
     h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-rule' }, icon('rule')), h('strong', { text: 'Review Desk flags' }), h('span', { class: 'muted small', text: ' · whole diff' })),
-    flags.length ? h('ul', { class: 'flags-list' }, flags.map((f) => h('li', {}, pill(f.kind, 'warn', { class: 'pill pill-warn pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line))))
+    flags.length ? h('ul', { class: 'flags-list' }, flags.map((f) => {
+      const tied = (review.findings || []).filter((x) => x.kind === 'rule' && x.file === f.file && x.line === f.line && x.text === f.text).map((x) => x.criterion_id);
+      return h('li', {}, pill(f.kind, 'warn', { class: 'pill pill-warn pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line),
+        tied.length ? h('span', { class: 'flag-tied small muted', title: RULE_LABEL, text: `→ ${tied.join(', ')} (heuristic)` }) : null);
+    }))
       : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }));
 
   const items = review.items || [];
@@ -266,11 +290,16 @@ export async function reviewView(ctx) {
         h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = true; }) }, 'Expand all'),
         h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = false; }) }, 'Collapse all')) : null),
     renderDiff(files, annotations));
+  const diffEl = diffPanel.querySelector('.diff');
+  if (diffEl && files.length) {
+    const wrapBox = h('input', { type: 'checkbox', id: 'diff-wrap', checked: true, onchange: (e) => diffEl.classList.toggle('is-nowrap', !e.target.checked) });
+    diffPanel.querySelector('.panel-head').append(h('label', { class: 'wrap-toggle small', for: 'diff-wrap' }, wrapBox, ' Wrap lines'));
+  }
 
   ctx.onDecision = () => state.invalidateSearch();
   return h('div', { class: 'page page-review' },
     pageHeader({
-      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, icon('chevron', 'crumb-back'), 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb' }, 'Request')),
+      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, icon('chevron', 'crumb-back'), 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', title: request.title }, request.title.length > 60 ? request.title.slice(0, 59) + '…' : request.title)),
       title: request.title,
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null,
         review.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(review.status === 'done' ? 'Done' : 'Open', review.status === 'done' ? 'ok' : 'info', { class: `pill pill-${review.status === 'done' ? 'ok' : 'info'} pill-dot` })],
@@ -279,6 +308,6 @@ export async function reviewView(ctx) {
     summary,
     staleBanner,
     isRetro ? retroCallout() : null,
-    isRetro ? (() => { const t = prDescriptionFor(request, link); return t ? h('details', { class: 'pr-desc' }, h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: "PR description (author's, not pre-change intent)" })), h('div', { class: 'pr-desc-body' }, h('pre', { class: 'pr-desc-text', text: t }))) : null; })() : null,
+    isRetro ? (() => { const t = prDescriptionFor(request, link); return t ? h('details', { class: 'pr-desc' }, h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: "PR description (author's, not pre-change intent)" })), h('div', { class: 'pr-desc-body' }, h('div', { class: 'pr-desc-text', text: plainPrText(t) }))) : null; })() : null,
     h('div', { class: 'review-split' }, diffPanel, critPanel));
 }

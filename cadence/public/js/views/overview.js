@@ -1,14 +1,15 @@
 import { h, icon, time } from '../dom.js';
+import { plural } from '../text.js';
 import { api, latestVersion, requestState, STATE_LABEL } from '../api.js';
 import { state } from '../state.js';
 import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill } from '../ui.js';
 
-const STEPS = [
+export const STEPS = [
   ['Save requirements', 'Write the request and acceptance criteria before any code exists.'],
   ['Approve', 'Pin a version. It becomes the yardstick, immutable.'],
   ['Code with your agent', 'Use any agent or editor. Cadence stays out of the way.'],
   ['Link PR', 'Bind the pull request to the approved version.'],
-  ['Review', 'Check the diff criterion by criterion, evidence kept separate.'],
+  ['Review', 'Record at least one decision per review, criterion by criterion, evidence kept separate.'],
 ];
 
 export function stateBadge(r) {
@@ -25,7 +26,7 @@ export function requestRow(r) {
       h('span', { class: 'row-title' }, r.title),
       h('span', { class: 'row-meta' },
         l ? h('span', { class: 'mono' }, `v${l.n}`) : null,
-        l && l.criteria ? h('span', {}, `${l.criteria.length} criteria`) : null,
+        l && l.criteria ? h('span', {}, plural(l.criteria.length, 'criterion', 'criteria')) : null,
         h('span', {}, time(r.created_at)))),
     h('span', { class: 'row-tags' },
       r.mode === 'retrospective' ? retroLabel(true) : null,
@@ -61,7 +62,7 @@ export async function overviewView(ctx) {
     requests.some((r) => r.approved_version != null),
     requests.some((r) => (r.links_count || (r.links && r.links.length) || 0) > 0),
     requests.some((r) => (r.links_count || (r.links && r.links.length) || 0) > 0),
-    reviews.length > 0,
+    reviews.some((v) => { const c = v.counts || {}; return (c.items || 0) - (c.open || 0) > 0; }),
   ];
   const nextIdx = done.findIndex((d) => !d);
   const doneCount = done.filter(Boolean).length;
@@ -89,7 +90,7 @@ export async function overviewView(ctx) {
     h('ol', { class: 'steps' }, STEPS.map(([t, d], i) => h('li', { class: ['step', done[i] && 'is-done', i === nextIdx && 'is-next'] },
       h('span', { class: 'step-num', 'aria-hidden': 'true' }, done[i] ? icon('check') : String(i + 1)),
       h('span', { class: 'step-text' }, h('span', { class: 'step-title' }, t, done[i] ? h('span', { class: 'sr-only', text: ' (done)' }) : null), h('span', { class: 'step-desc', text: d })),
-      i === 0 && !done[0] ? linkButton('Start', '/requests/new', { kind: 'primary', size: 'sm' }) : null))));
+      i === 0 && !done[0] ? linkButton('New request', '/requests/new', { kind: 'primary', size: 'sm' }) : null))));
 
   const stat = (key, label, value, hint, href, tone) => h('a', { class: ['stat', tone && `stat-${tone}`], href, 'data-link': '', 'data-testid': `count-${key}` },
     h('span', { class: 'stat-label', text: label }),
@@ -107,7 +108,7 @@ export async function overviewView(ctx) {
     mainCol = card({ class: 'card-empty' }, emptyState({
       icon: 'requests', title: 'No requests yet',
       body: 'Start by writing down what the change must do, before you open your editor. Or explore a complete example first.',
-      actions: [linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus' }), fixturesEnabled ? seedBtn : null],
+      actions: [linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }), fixturesEnabled ? seedBtn : null],
       note: fixturesEnabled ? h('span', {}, icon('flask'), ' The demo loads labelled fixture data: a sample invoice-js PR. No repository is contacted and no model is called.') : 'Fixture data is disabled in this environment.',
     }));
   } else {

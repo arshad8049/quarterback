@@ -1,7 +1,7 @@
 import { h, icon, nextId } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { pageHeader, card, cardHeader, button, linkButton, busy, toast, field, retroLabel, RETRO_TEXT } from '../ui.js';
+import { pageHeader, card, cardHeader, button, linkButton, busy, toast, field, retroLabel, inlineError, RETRO_TEXT } from '../ui.js';
 
 export async function importView(ctx) {
   ctx.setTitle('Import a PR');
@@ -9,7 +9,7 @@ export async function importView(ctx) {
   const titleId = nextId('t');
   const url = h('input', { id: urlId, class: 'input mono-input', type: 'text', placeholder: 'https://github.com/owner/repo/pull/123', autocomplete: 'off', spellcheck: 'false' });
   const title = h('input', { id: titleId, class: 'input', type: 'text', placeholder: 'Defaults to the PR title', autocomplete: 'off', maxlength: '200' });
-  const err = h('p', { class: 'field-error', role: 'alert' });
+  const err = h('p', { class: 'field-error', role: 'alert', 'data-testid': 'import-error' });
   const submit = button('Import as retrospective', { kind: 'primary', type: 'submit', icon: 'import' });
   const fixturesOn = !state.session || state.session.fixtures_enabled !== false;
   const form = h('form', { class: 'editor', novalidate: true },
@@ -35,13 +35,13 @@ export async function importView(ctx) {
       state.invalidateSearch();
       toast('Imported. Labelled Retrospective everywhere it appears.', 'success');
       ctx.navigate(`/requests/${res.request.id}`);
-    });
+    }, (e2) => { inlineError(err, e2, url); url.focus(); });
   });
   return h('div', { class: 'page page-narrow' },
     pageHeader({ title: 'Import a PR', subtitle: 'For work that already exists. The requirements you add are written after the change.', badges: retroLabel() }),
     h('div', { class: 'callout callout-retro' }, h('span', { class: 'callout-icon' }, icon('clock')),
       h('div', { class: 'callout-text' }, h('strong', { class: 'callout-title', text: RETRO_TEXT }),
         h('div', { class: 'callout-body' }, 'Imported requests start with no criteria and are labelled Retrospective everywhere. The PR description is shown separately as the author’s summary; it is never treated as pre-change intent. For new work, ',
-          h('a', { href: '/requests/new', 'data-link': '' }, 'start a review before coding'), '.'))),
+          h('a', { href: '/requests/new', 'data-link': '' }, 'write a new request before coding'), '.'))),
     card({}, cardHeader('Pull request', { icon: 'pr' }), form));
 }

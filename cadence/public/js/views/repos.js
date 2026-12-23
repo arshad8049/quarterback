@@ -1,6 +1,6 @@
 import { h, icon, time, nextId } from '../dom.js';
 import { api } from '../api.js';
-import { pageHeader, card, cardHeader, emptyState, button, busy, toast, fixturePill, pill, confirmModal } from '../ui.js';
+import { pageHeader, card, cardHeader, emptyState, button, busy, toast, fixturePill, pill, confirmModal, inlineError } from '../ui.js';
 
 export async function reposView(ctx) {
   ctx.setTitle('Repositories');
@@ -24,7 +24,7 @@ export async function reposView(ctx) {
       const res = await api.addRepo(v);
       toast(`Added ${(res.repo && res.repo.full_name) || v}.`, 'success');
       ctx.rerender();
-    });
+    }, (e2) => { inlineError(err, e2, input); input.focus(); });
   });
 
   const list = repos.length

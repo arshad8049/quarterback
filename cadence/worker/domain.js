@@ -12,6 +12,7 @@ export const RETRO_LABEL = 'Retrospective — written after the change';
 export const PR_BODY_LABEL = "PR description (author's, not pre-change intent)";
 export const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
 export const AI_DISABLED = 'AI review is disabled until paid inference is approved.';
+export const RULE_FINDING_LABEL = 'Rule (heuristic) — matched by keywords';
 const EVENTS_CAP = 200;
 const HUMAN_STATES = ['open', 'supported', 'gap', 'not-applicable'];
 const AUTO_STATUSES = ['passed', 'failed', 'not-verified', 'unknown', 'none'];
@@ -406,6 +407,28 @@ function fixtureFinding(deps, diff, items) {
     fixture: true, label: FIXTURE_FINDING_LABEL,
   };
 }
+// Ties deterministic rule flags to criteria by keywords in the criterion text. A heuristic, labelled
+// as such: a flag with no matching criterion stays diff-wide only (it is always kept in review.flags).
+const RULE_KEYWORDS = [
+  { kinds: ['disabled-test', 'no-tests'], re: /\b(tests?|skip|skips|skipped|skipping)\b/i },
+  { kinds: ['sensitive-path'], re: /\b(ci|workflows?|pipelines?)\b/i },
+  { kinds: ['outside-scope'], re: /\b(scope|files?|only)\b/i },
+];
+export function ruleFindings(deps, flags, items) {
+  const out = [];
+  for (const f of flags || []) {
+    const group = RULE_KEYWORDS.find(g => g.kinds.includes(f.kind));
+    if (!group) continue;
+    for (const i of items) {
+      if (!group.re.test(i.text || '')) continue;
+      out.push({
+        id: 'fnd_' + deps.randomId(), kind: 'rule', criterion_id: i.criterion_id, file: f.file ?? null, line: f.line ?? null,
+        flag_kind: f.kind, text: f.text, fixture: false, label: RULE_FINDING_LABEL,
+      });
+    }
+  }
+  return out;
+}
 function analyzeLines(diff, path, re) {
   try {
     const f = parsePatch(diff).find(x => x.path === path);
@@ -441,7 +464,10 @@ async function createReview(state, deps, b) {
     items, flags: analysis.flags, findings: [], qb_evidence: null,
     diff_sha256: 'sha256:' + diffSha, diff_stats: { files: analysis.files.length, additions: analysis.plus, deletions: analysis.minus },
   };
-  if (link.fixture) { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }
+  r.findings.push(...ruleFindings(deps, r.flags, items));
+  // The illustrative AI-format finding belongs to the seeded fixture scenario only, never to a
+  // user's own request that happens to link the fixture PR (seed is the only pre-coding fixture request).
+  if (link.fixture && q.fixture && q.mode === 'pre-coding') { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }
   state.reviews.unshift(r);
   state.diffs[r.id] = diff;
   event(state, deps, 'review.created', r.id, `${link.pr.url} against version ${link.version}`);
@@ -559,7 +585,7 @@ async function exportReview(state, deps, id) {
   for (const f of r.flags) L.push(`  - [${f.kind}] ${f.text}${f.line ? ' (line ' + f.line + ')' : ''}`);
   L.push('', 'Findings');
   if (!r.findings.length) L.push('  none');
-  for (const f of r.findings) L.push(`  - ${f.fixture ? '[' + FIXTURE_FINDING_LABEL + '] ' : ''}${f.criterion_id ?? '-'} ${f.file}:${f.line} ${f.text}`);
+  for (const f of r.findings) L.push(`  - ${f.fixture ? '[' + FIXTURE_FINDING_LABEL + '] ' : f.label ? '[' + f.label + '] ' : ''}${f.criterion_id ?? '-'} ${f.file}${f.line != null ? ':' + f.line : ''} ${f.text}`);
   if (r.qb_evidence) {
     const e = r.qb_evidence;
     L.push('', `QB evidence: run ${e.binding.run_id ?? '-'} ${e.binding.status}; ${e.matches_link ? 'bound to this PR' : 'NOT bound to this PR: ' + e.mismatch.join(' ')}`);

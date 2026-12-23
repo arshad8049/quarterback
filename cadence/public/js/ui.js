@@ -12,13 +12,27 @@ export function toast(message, kind = 'info', { timeout } = {}) {
   const region = kind === 'error' ? alertRegion : toastRegion;
   const ic = kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info';
   const close = h('button', { class: 'toast-close', type: 'button', 'aria-label': 'Dismiss notification' }, icon('close'));
-  const el = h('div', { class: `toast toast-${kind}` }, h('span', { class: 'toast-icon' }, icon(ic)), h('span', { class: 'toast-msg', text: message }), close);
+  const el = h('div', { class: `toast toast-${kind}`, 'data-at': String(Date.now()) }, h('span', { class: 'toast-icon' }, icon(ic)), h('span', { class: 'toast-msg', text: message }), close);
   const remove = () => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 160); };
   close.addEventListener('click', remove);
   region.append(el);
   while (region.children.length > 3) region.firstElementChild.remove();
   setTimeout(remove, timeout || (kind === 'error' ? 7000 : 3800));
   return el;
+}
+// On navigation: drop toasts shown more than `maxAge` ms ago so they do not carry onto the next page.
+export function clearOldToasts(maxAge = 1000) {
+  const now = Date.now();
+  document.querySelectorAll('.toast').forEach((t) => { if (now - Number(t.dataset.at || 0) > maxAge) t.remove(); });
+}
+// Text for an inline (persistent) API error next to the field that caused it.
+export const RATE_LIMIT_HELP = "GitHub's public API limit for this server was reached; try again in a few minutes.";
+export function inlineError(errEl, e, input) {
+  const msg = (e && e.message) || String(e);
+  errEl.textContent = '';
+  errEl.append(document.createTextNode(msg));
+  if (e && e.code === 'github_rate_limited') errEl.append(' ', h('span', { class: 'field-error-help', text: RATE_LIMIT_HELP }));
+  if (input) input.setAttribute('aria-invalid', 'true');
 }
 export function toastError(e) { toast(e && e.message ? e.message : String(e), 'error'); }
 
@@ -45,12 +59,12 @@ export function linkButton(label, href, { kind = 'secondary', icon: ic, kbd, att
     ic ? icon(ic) : null, h('span', { class: 'btn-label', text: label }), kbd ? h('kbd', { class: 'kbd-hint', text: kbd }) : null);
 }
 // Runs an async action with the button in a busy state; errors become toasts.
-export async function busy(btn, fn) {
+export async function busy(btn, fn, onError) {
   if (btn.disabled) return undefined;
   btn.disabled = true;
   btn.classList.add('is-busy');
   btn.setAttribute('aria-busy', 'true');
-  try { return await fn(); } catch (e) { toastError(e); return undefined; } finally {
+  try { return await fn(); } catch (e) { if (onError) onError(e); else toastError(e); return undefined; } finally {
     if (btn.isConnected) { btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }
   }
 }

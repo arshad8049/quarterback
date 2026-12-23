@@ -1,7 +1,7 @@
 // Quarterback Cadence — buildless SPA entry. History-API routing; same-origin /api/*.
 import { h, icon, mount } from './js/dom.js';
 import { api, ApiError } from './js/api.js';
-import { initToasts, toastError, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton } from './js/ui.js';
+import { initToasts, toastError, clearOldToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton } from './js/ui.js';
 import { state } from './js/state.js';
 import { overviewView } from './js/views/overview.js';
 import { requestsListView, requestEditorView, requestDetailView } from './js/views/requests.js';
@@ -96,6 +96,7 @@ function notFoundView(ctx) {
 
 async function render() {
   const token = ++renderToken;
+  if (!state.firstRender) clearOldToasts(1000);
   const main = els.main;
   const m = match(location.pathname);
   const view = m ? m.route.view : notFoundView;
@@ -200,7 +201,7 @@ function buildSearch() {
 
 // ---------------------------------------------------------------- shortcuts
 const SHORTCUTS = [
-  ['C', 'Start a review'], ['I', 'Import a PR'], ['/', 'Search'], ['G then O', 'Go to Overview'], ['G then R', 'Go to Requests'],
+  ['C', 'New request'], ['I', 'Import a PR'], ['/', 'Search'], ['G then O', 'Go to Overview'], ['G then R', 'Go to Requests'],
   ['G then V', 'Go to Reviews'], ['G then P', 'Go to Repositories'], ['G then S', 'Go to Settings'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus'],
 ];
 function showHelp() {
@@ -248,7 +249,7 @@ function buildShell() {
       h('button', { class: 'icon-btn drawer-close', type: 'button', 'aria-label': 'Close menu', onclick: () => { closeDrawer(); els.menuBtn.focus(); } }, icon('close'))),
     h('div', { class: 'sidebar-section' }, nav),
     h('div', { class: 'sidebar-section sidebar-cta' },
-      linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus', attrs: { class: 'btn btn-primary btn-block' } }),
+      linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', attrs: { class: 'btn btn-primary btn-block', title: 'Write down what the change must do — before any code exists' } }),
       linkButton('Import a PR', '/import', { kind: 'ghost', icon: 'import', attrs: { class: 'btn btn-ghost btn-block' } })),
     h('div', { class: 'sidebar-foot' },
       h('div', { class: 'user-chip' }, h('span', { class: 'user-avatar', 'aria-hidden': 'true' }, icon('user')), h('span', { class: 'user-name', 'data-user-name': '', text: 'Guest (staging)' })),
@@ -267,7 +268,7 @@ function buildShell() {
     h('div', { class: 'topbar-actions' },
       themeBtn(),
       linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import', attrs: { class: 'btn btn-secondary topbar-import' } }),
-      linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus', kbd: 'C', attrs: { class: 'btn btn-primary btn-command topbar-start' } })));
+      linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', kbd: 'C', attrs: { class: 'btn btn-primary btn-command topbar-start', title: 'Write down what the change must do — before any code exists (C)' } })));
   const main = h('main', { id: 'main', class: 'main', tabindex: '-1', 'data-ready': 'false' });
   const scrim = h('div', { class: 'drawer-scrim', onclick: closeDrawer, 'aria-hidden': 'true' });
   const shell = h('div', { class: 'shell' }, sidebar, scrim, h('div', { class: 'main-col' }, topbar, main));

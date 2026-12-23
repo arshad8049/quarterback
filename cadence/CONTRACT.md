@@ -5,7 +5,7 @@ Owner of this file: integration (junior). Backend (`cadence/worker/`) and fronte
 
 ## Product rules (from KAN-131 / 134 / 136)
 - Name everywhere: **Quarterback Cadence**. Staging shows a visible "Staging" badge.
-- Primary path: **Start a review** = save the original request *before* any PR exists,
+- Primary path: **New request** = write down what the change must do *before* any code exists (save the original request),
   edit criteria + exclusions, **approve a version**, later **link a PR** to that approved version.
 - Secondary path: **Import a PR** for existing work. Such requests have `mode: "retrospective"` and are
   always labelled "Retrospective — written after the change". A PR description is never used as
@@ -45,7 +45,10 @@ Review     { id, request_id, link_id, version, head_sha, created_at, status:"ope
                       ai:{status, finding, line_ref}|null,
                       human:{state:"open"|"supported"|"gap"|"not-applicable", note, by, at} }],
              flags:[{kind, file, line?, text}],   // rule evidence, from Review Desk heuristics
-             findings:[{ id, kind:"ai"|"rule"|"fixture", criterion_id|null, file, line, text, fixture }],
+             findings:[{ id, kind:"ai"|"rule"|"fixture", criterion_id|null, file, line, text, fixture, label? }],
+             // kind "rule": a flag tied to a criterion by keywords in its text, label "Rule (heuristic) — matched by keywords"
+             // (disabled/focused or missing tests -> test/tests/skip/skipped; sensitive path or CI config -> CI/workflow/pipeline;
+             // outside allowed paths -> scope/files/only). Unmatched flags stay diff-wide only; every flag stays in `flags`.
              qb_evidence:null|{ ...qb-review-evidence/1 summary } }
 Event      { at, type, ref, detail }   // activity feed, newest first, cap 200
 ```
@@ -87,4 +90,10 @@ Request "Add shipping without changing tax rounding" on fixture repo `fixture/in
 - Exclusion: no change to currency formatting.
 Fixture PR `fixture:invoice-js#1` = the invoice-js diff (Math.round → Math.floor, adds shipping, adds test.skip).
 Fixture finding (kind "fixture", labelled "Fixture — shows the AI finding format; no model was called"):
-C2 at-risk, cites the `Math.floor` line.
+C2 at-risk, cites the `Math.floor` line. Attached only to the review of the seeded fixture request (fixture:true, pre-coding),
+never to a user's own request or a retrospective import that links the fixture PR. The UI shows it under
+"Example of the finding format (fixture — no model was called)", after "AI review not enabled on staging".
+
+## Static responses
+`public/_headers` gives every non-API response Content-Security-Policy (the page's meta CSP plus `frame-ancestors 'none'`),
+X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-referrer. `/api/*` responses set their own headers in the Worker.

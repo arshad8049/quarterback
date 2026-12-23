@@ -332,7 +332,7 @@ a.row:hover { background: var(--hover); }
 .row-tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
 .row-chev { color: var(--faint); }
 .row.is-stale .row-title { color: var(--text-2); }
-.row-cov { flex: none; width: 200px; }
+.row-cov { flex: none; min-width: 200px; display: flex; justify-content: flex-end; }
 .sha { font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-3); border: 1px solid var(--border); color: var(--text-2); }
 
 /* tabs */
@@ -397,9 +397,9 @@ a.row:hover { background: var(--hover); }
   box-shadow: var(--shadow); transition: border-color .15s, background .15s; min-width: 0;
 }
 .stat:hover { border-color: var(--border-strong); background: var(--surface-2); }
-.stat-label { font-size: 12px; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-label { font-size: 12px; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
 .stat-value { font-size: 26px; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.stat-hint { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-hint { font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }
 .stat-warn .stat-value { color: var(--warn); }
 .stat-danger .stat-value { color: var(--danger); }
 
@@ -560,7 +560,7 @@ details > summary::-webkit-details-marker { display: none; }
 .pr-desc[open] .details-chev { transform: rotate(90deg); }
 .pr-desc-body { padding: 0 var(--s4) var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
 .pr-desc-note { font-size: 12px; color: var(--muted); }
-.pr-desc-text { font-family: var(--font); font-size: 13px; color: var(--text-2); background: var(--bg-sunken); border: 1px dashed var(--border-strong); border-radius: var(--r); padding: var(--s3); margin: 0; }
+.pr-desc-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font); font-size: 13px; color: var(--text-2); background: var(--bg-sunken); border: 1px dashed var(--border-strong); border-radius: var(--r); padding: var(--s3); margin: 0; }
 
 /* ------------------------------------------------------------------ review */
 .page-review { gap: var(--s4); }
@@ -845,3 +845,21 @@ details > summary::-webkit-details-marker { display: none; }
 .onb-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 4px; border-radius: 999px; font-size: 12px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); }
 .onb-chip .mono { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: var(--ok-soft); color: var(--ok); }
 @media (max-width: 640px) { .onb-chips { display: none; } }
+
+/* KAN-134 QA: wrapped diff lines by default ("Wrap lines" toggle turns it off) */
+.diff:not(.is-nowrap) .diff-table { min-width: 0; }
+.diff:not(.is-nowrap) .diff-table .ln { width: 44px; min-width: 44px; box-sizing: border-box; }
+.diff:not(.is-nowrap) .diff-table .code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.diff:not(.is-nowrap) .diff-table .code .sign { vertical-align: top; }
+.diff:not(.is-nowrap) .diff-table .diff-hunk .code { white-space: normal; }
+.wrap-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+.panel-tools + .wrap-toggle { margin-left: var(--s3); }
+.panel-head > .muted + .wrap-toggle { margin-left: auto; }
+/* decision notes grow with their content */
+.input-autogrow-note { field-sizing: content; min-height: 56px; max-height: 480px; resize: vertical; }
+/* fixture example kept apart from the AI-disabled notice */
+.fixture-example { margin-top: var(--s3); padding-top: var(--s2); border-top: 1px dashed var(--fixture-line); display: flex; flex-direction: column; gap: var(--s2); }
+.fixture-example-title { font-size: 12px; font-weight: 600; color: var(--fixture); }
+.flag-tied { margin-left: 6px; }
+.crumb-title { max-width: 40ch; }
+.field-error-help { display: inline; color: var(--text-2); }

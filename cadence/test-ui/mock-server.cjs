@@ -15,6 +15,19 @@ const crypto = require('node:crypto');
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const FIXTURE_DIFF = fs.readFileSync(path.join(__dirname, 'fixtures', 'invoice-js.diff'), 'utf8');
 
+// Static responses get the same headers as the Worker's public/_headers ("/*" block).
+const STATIC_HEADERS = (() => {
+  const out = {};
+  let inAll = false;
+  for (const line of fs.readFileSync(path.join(PUBLIC_DIR, '_headers'), 'utf8').split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    if (!/^\s/.test(line)) { inAll = line.trim() === '/*'; continue; }
+    const i = line.indexOf(':');
+    if (inAll && i > 0) out[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim();
+  }
+  return out;
+})();
+
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -146,7 +159,7 @@ function ruleFlags(diff) {
     if (m) { line = Number(m[1]); continue; }
     if (raw.startsWith('+')) {
       added.push({ file, line, text: raw.slice(1) });
-      if (/\b(test|it|describe)\.skip\(|\bxit\(/.test(raw)) flags.push({ kind: 'skipped-test', file, line, text: 'A test was added as skipped; it will not run.' });
+      if (/\b(test|it|describe)\.skip\(|\bxit\(/.test(raw)) flags.push({ kind: 'disabled-test', file, line, text: 'Potential disabled or focused test · ' + file });
       line++;
     } else if (raw.startsWith('-')) {
       removed.push({ file, text: raw.slice(1) });
@@ -156,6 +169,25 @@ function ruleFlags(diff) {
   const addFloor = added.find((a) => /Math\.floor\(/.test(a.text));
   if (rmRound && addFloor) flags.push({ kind: 'rounding-change', file: addFloor.file, line: addFloor.line, text: 'Rounding changed from Math.round to Math.floor.' });
   return flags;
+}
+
+// Same keyword heuristic as worker/domain.js ruleFindings(): flags tied to criteria by their text.
+const RULE_FINDING_LABEL = 'Rule (heuristic) — matched by keywords';
+const RULE_KEYWORDS = [
+  { kinds: ['disabled-test', 'no-tests'], re: /\b(tests?|skip|skips|skipped|skipping)\b/i },
+  { kinds: ['sensitive-path'], re: /\b(ci|workflows?|pipelines?)\b/i },
+  { kinds: ['outside-scope'], re: /\b(scope|files?|only)\b/i },
+];
+function ruleFindings(flags, items) {
+  const out = [];
+  for (const f of flags) {
+    const group = RULE_KEYWORDS.find((g) => g.kinds.includes(f.kind));
+    if (!group) continue;
+    for (const i of items) {
+      if (group.re.test(i.text || '')) out.push({ id: rid('fnd_'), kind: 'rule', criterion_id: i.criterion_id, file: f.file || null, line: f.line ?? null, flag_kind: f.kind, text: f.text, fixture: false, label: RULE_FINDING_LABEL });
+    }
+  }
+  return out;
 }
 
 function createReview(ws, r, link, opts = {}) {
@@ -175,6 +207,7 @@ function createReview(ws, r, link, opts = {}) {
     })),
     flags: ruleFlags(diff), findings: [], qb_evidence: null,
   };
+  v.findings.push(...ruleFindings(v.flags, v.items));
   if (opts.fixtureFinding) {
     const floor = v.flags.find((f) => f.kind === 'rounding-change');
     v.findings.push({
@@ -423,15 +456,15 @@ function serveStatic(req, res, url) {
   let file = path.join(PUBLIC_DIR, rel);
   if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
   let ok = false;
-  try { ok = fs.statSync(file).isFile(); } catch { ok = false; }
+  try { ok = fs.statSync(file).isFile() && path.basename(file) !== '_headers'; } catch { ok = false; }
   if (!ok) {
     // SPA fallback only for extension-less paths; missing assets stay 404.
-    if (path.extname(rel)) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+    if (path.extname(rel)) { res.writeHead(404, { ...STATIC_HEADERS, 'content-type': 'text/plain' }); return res.end('Not found'); }
     file = path.join(PUBLIC_DIR, 'index.html');
   }
   let body;
   try { body = fs.readFileSync(file); } catch { res.writeHead(404); return res.end('Not found'); }
-  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+  res.writeHead(200, { ...STATIC_HEADERS, 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   res.end(body);
 }
 
