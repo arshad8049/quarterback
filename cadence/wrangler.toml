@@ -1,0 +1,35 @@
+# Quarterback Cadence (KAN-131/134). Separate Worker from the marketing site ("quarterback").
+# Staging only for now: deploy by hand with `npx wrangler deploy --env staging` from cadence/.
+# Production (cadence.quarterbackdev.com) is NOT configured here until the owner approves (KAN-146).
+name               = "cadence-dev"
+main               = "worker/index.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory          = "public"
+binding            = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first   = ["/api/*"]
+
+[[durable_objects.bindings]]
+name       = "WORKSPACE"
+class_name = "Workspace"
+
+[[migrations]]
+tag                = "v1"
+new_sqlite_classes = ["Workspace"]
+
+[vars]
+CADENCE_ENV = "dev"
+FIXTURES    = "on"
+
+[env.staging]
+name = "cadence-staging"
+
+[env.staging.vars]
+CADENCE_ENV = "staging"
+FIXTURES    = "on"
+
+[[env.staging.durable_objects.bindings]]
+name       = "WORKSPACE"
+class_name = "Workspace"
