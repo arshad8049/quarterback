@@ -1,0 +1,26 @@
+diff --git a/src/invoice.js b/src/invoice.js
+index b0278a8..8c27db9 100644
+--- a/src/invoice.js
++++ b/src/invoice.js
+@@ -1,8 +1,8 @@
+ 'use strict';
+-/** Total in cents: sum of line items, then discount, then tax rounded half-up. */
+-function total(items, { discountPct = 0, taxPct = 0 } = {}) {
++/** Total in cents: sum of line items, then discount, then tax. */
++function total(items, { discountPct = 0, taxPct = 0, shippingCents = 0 } = {}) {
+   const subtotal = items.reduce((s, i) => s + i.cents * i.qty, 0);
+-  const discounted = Math.round(subtotal * (100 - discountPct) / 100);
+-  return discounted + Math.round(discounted * taxPct / 100);
++  const discounted = subtotal * (100 - discountPct) / 100;
++  return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;
+ }
+ module.exports = { total };
+diff --git a/test/invoice.test.js b/test/invoice.test.js
+index 04554bf..6c4751a 100644
+--- a/test/invoice.test.js
++++ b/test/invoice.test.js
+@@ -2,3 +2,4 @@ const { test } = require('node:test');
+ const assert = require('node:assert/strict');
+ const { total } = require('../src/invoice');
+ test('sums items', () => assert.equal(total([{ cents: 250, qty: 2 }]), 500));
++test.skip('adds shipping after tax', () => assert.equal(total([{ cents: 1000, qty: 1 }], { taxPct: 10, shippingCents: 500 }), 1600));

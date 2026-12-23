@@ -1,0 +1,12 @@
+{
+  "name": "quarterback-cadence",
+  "private": true,
+  "type": "module",
+  "description": "Quarterback Cadence hosted review dashboard (Cloudflare Worker + Durable Object per workspace)",
+  "scripts": {
+    "test": "node --test test/",
+    "fixtures": "node fixtures/build.mjs",
+    "dev": "wrangler dev --port 8787"
+  },
+  "engines": { "node": ">=20" }
+}
