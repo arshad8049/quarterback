@@ -1,0 +1,28 @@
+name: cadence
+
+# Quarterback Cadence (KAN-134): Worker domain/API tests. No secrets, no network (fake GitHub),
+# no deploy. Staging deploys are manual (cadence/README.md); production is owner-gated (KAN-146).
+on:
+  push:
+    paths: ['cadence/**', '.github/workflows/cadence.yml']
+  pull_request:
+    paths: ['cadence/**', '.github/workflows/cadence.yml']
+
+jobs:
+  api:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cadence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Fixture module matches the archived diff, and API tests
+        run: node --test --test-reporter=spec test/*.test.js
