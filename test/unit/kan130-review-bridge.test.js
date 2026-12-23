@@ -246,3 +246,32 @@ test('desk: a run with no executed checks says none ran, not "0 fail"', () => {
   assert.match(d.$('view').innerHTML, /None ran/);
   assert.doesNotMatch(d.$('view').innerHTML, /0 pass · 0 fail/);
 });
+
+// KAN-133: the QB run input follows the desk's rules: a file is checked before the discard-notes prompt, a refused
+// file replaces nothing, and an accepted run starts with empty notes and open decisions.
+test('desk (KAN-133): a QB run file is validated before the discard-notes prompt; loading one resets notes', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'review', 'index.html'), 'utf8');
+  const script = html.split('<script>')[1].split('</script>')[0];
+  const elements = new Map(), confirms = [];
+  const document = { getElementById(id) {
+    if (!elements.has(id)) elements.set(id, { style: {}, querySelectorAll() { return []; }, setCustomValidity() {}, setAttribute() {}, value: '', close() { this.open = false; }, showModal() { this.open = true; } });
+    return elements.get(id);
+  } };
+  const d = vm.runInNewContext(script + '\n;({$,summary,getReview:()=>review})',
+    { window: { scrollTo() {} }, document, TextEncoder, AbortSignal, fetch: null, confirm: (m) => { confirms.push(m); return true; } });
+  const load = (text) => d.$('runFile').onchange({ target: { files: [{ size: text.length, text: async () => text }], value: '' } });
+  d.$('note0').value = 'example note'; d.$('note0').oninput();
+  const good = JSON.parse(JSON.stringify(buildEvidence(HERO)));
+  for (const bad of ['{"schema":', JSON.stringify({ schema: 'other' }), JSON.stringify({ ...good, patch: 'diff --git a/x b/x\ngarbage\n' })]) {
+    await load(bad);
+    assert.match(d.$('err').textContent, /No review was replaced\.$/);
+    assert.ok(d.getReview().example, 'the example review is still loaded');
+    assert.equal(d.getReview().items[0].note, 'example note');
+  }
+  assert.equal(confirms.length, 0, 'no discard prompt for a file that is refused');
+  await load(JSON.stringify(good));
+  assert.equal(confirms.length, 1);
+  assert.ok(d.getReview().run);
+  assert.ok(d.getReview().items.every((c) => c.note === '' && c.state === 'Open'));
+  assert.equal(d.$('note0').value, '');
+});
