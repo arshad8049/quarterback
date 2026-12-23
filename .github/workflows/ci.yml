@@ -34,6 +34,10 @@ jobs:
           for d in intent agent context verify memory bench; do (cd "$d" && npm ci); done
       - name: Unit tests
         run: npm run test:ci
+      - name: Review desk UI tests (review/review.test.cjs, KAN-133)
+        # Not part of test:ci, so the unit TAP, the E5 skip gate and the Gate 1 suite are unchanged.
+        if: ${{ !cancelled() }}
+        run: npm run test:review
       - name: Evidence (runtime, timeouts, models, cost, counts, known defects)
         if: always()
         run: node scripts/ci-evidence.js unit-node${{ matrix.node }} unit.tap ci-evidence.json
