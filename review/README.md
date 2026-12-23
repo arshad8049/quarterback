@@ -19,3 +19,12 @@ For a first example use path `cart.py`, before `return price - discount`, after 
 - The diff reader accepts ordinary Git text hunks up to 1 MiB, 100 files and 12,000 lines. Use a smaller diff for binary, renamed, quoted or mode-only paths. Never include credentials. Avoid private code unless your organization permits this preview.
 - Local input is processed in browser memory. Only the public PR flow requests data from api.github.com, without authentication. It checks base/head stability and file and line counts around the diff request. Browser policy and GitHub public limits may block it. Use a local diff instead. There is no persistent GitHub integration.
 - Run `node --test review/review.test.cjs` on Node 20+ from the repository root. These tests use a minimal DOM stub and mocked GitHub responses. Also exercise the three input modes, cancellation, narrow-screen layout and download in a real browser before broader distribution.
+
+## Load a finished QB run
+
+`node review/bridge.cjs .qb/runs/<run-id> --out run.json` turns one finished run folder into a review file. It only reads that folder and never runs QB, Docker, a model or the network. In the desk, choose **QB run** and load `run.json`.
+
+- Each requirement shows QB's result next to your own decision. **Automated · passed** or **failed** means QB executed a check in its sandbox. **Not verified** means there was no executed check, including model-only judgments and advisory constraints. **Unknown** means the run's files disagree. Your Supported or Gap decision is separate, and it starts Open even when QB passed.
+- The file is **bound** only when the manifest, the event log and the artifact bytes agree on the run ID, the base commit and the patch digest. Otherwise every automated result reads Unknown, and the reasons are listed.
+- Failed outcomes, failed attempts, missing patches, tests that did not pass and out-of-scope changes are listed as negatives.
+- Local paths are replaced by `<path>` and secret-like strings by `<secret>`. A patch that contains a secret-like string is withheld, and its digest is still shown. Repository paths, config, process IDs and agent transcripts are never copied.
