@@ -241,6 +241,8 @@ export async function requestDetailView(ctx) {
   // ---- link PR box
   const prId = nextId('pr');
   const linkInput = h('input', { id: prId, class: 'input mono-input', type: 'text', placeholder: 'https://github.com/owner/repo/pull/123', autocomplete: 'off', spellcheck: 'false', disabled: approved == null, 'aria-describedby': `${prId}-hint` });
+  // Retrospective: after criteria are approved, the imported PR has to be linked again to bind it to that version.
+  if (isRetro && approved != null && (r.links || []).length && !(r.links || []).some((l) => l.version === approved)) linkInput.value = r.links[0].pr && r.links[0].pr.url || '';
   const linkBtn = button('Link PR', { kind: 'primary', type: 'submit', icon: 'link', attrs: { disabled: approved == null } });
   const linkErr = h('p', { class: 'field-error', role: 'alert' });
   const fixturesOn = !state.session || state.session.fixtures_enabled !== false;
@@ -335,7 +337,6 @@ export async function requestDetailView(ctx) {
         h('span', { class: 'tl-digest mono', title: v.digest || '', text: shortDigest(v.digest) }),
         h('span', { class: 'tl-meta' }, `${(v.criteria || []).length} criteria · `, time(v.created_at), v.approved_at ? h('span', { title: fullDate(v.approved_at) }, ' · approved') : null))))),
     h('div', { class: 'tl-edit' },
-      linkButton(`Edit → creates v${latest.n + 1}`, `/requests/${r.id}/edit`, { kind: 'secondary', icon: 'layers', attrs: { class: 'btn btn-secondary btn-block' } }),
       h('p', { class: 'field-hint', text: (r.links || []).length || reviews.length ? 'Linked PRs stay bound to their version; reviews of older versions become stale.' : 'Earlier versions stay exactly as saved.' })));
 
   const details = card({ class: 'details-card' },

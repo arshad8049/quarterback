@@ -73,11 +73,11 @@ export function renderDiff(files, annotations = []) {
           ln.type === 'add' ? h('span', { class: 'sr-only', text: ' (added)' }) : ln.type === 'del' ? h('span', { class: 'sr-only', text: ' (removed)' }) : null)));
         if (notes) {
           rows.push(h('tr', { class: 'diff-note-row' }, h('td', { class: 'ln', colspan: '2' }),
-            h('td', { class: 'diff-notes' }, notes.map((n) => h('div', { class: ['diff-note', `diff-note-${n.kind}`] },
+            h('td', { class: 'diff-notes' }, h('div', { class: 'diff-notes-inner' }, notes.map((n) => h('div', { class: ['diff-note', `diff-note-${n.kind}`] },
               h('span', { class: 'diff-note-kind' }, icon(n.kind === 'rule' ? 'rule' : 'sparkle'), n.label),
               n.kind === 'fixture' ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : null,
               n.criterion_id ? h('span', { class: 'crit-id mono', text: n.criterion_id }) : null,
-              h('span', { class: 'diff-note-text', text: n.text }))))));
+              h('span', { class: 'diff-note-text', text: n.text })))))));
         }
       });
     });

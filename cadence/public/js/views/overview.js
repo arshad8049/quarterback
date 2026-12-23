@@ -74,7 +74,11 @@ export async function overviewView(ctx) {
     ctx.rerender();
   }));
 
-  const checklist = card({ class: 'onboarding', 'aria-labelledby': 'onb-title' },
+  const checklist = doneCount === 5 ? card({ class: 'onboarding onboarding-done', 'aria-labelledby': 'onb-title' },
+    h('div', { class: 'onb-done-row' },
+      h('span', { class: 'onb-done-icon' }, icon('check')),
+      h('div', { class: 'onb-done-text' }, h('h2', { class: 'card-title', id: 'onb-title' }, 'Getting started complete'), h('p', { class: 'card-sub' }, 'You have run the whole loop once. Start the next one before you code.')),
+      h('ol', { class: 'onb-chips' }, STEPS.map(([t], i) => h('li', { class: 'onb-chip' }, h('span', { class: 'mono', text: String(i + 1) }), t))))) : card({ class: 'onboarding', 'aria-labelledby': 'onb-title' },
     h('div', { class: 'onboarding-head' },
       h('div', {},
         h('h2', { class: 'card-title', id: 'onb-title' }, 'Getting started'),
