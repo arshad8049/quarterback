@@ -239,3 +239,10 @@ test('desk: unbound run labels its outcome untrusted and explains the empty patc
   assert.match(html, /Patch withheld/);
   assert.match(html, /This page executes nothing/);
 });
+
+test('desk: a run with no executed checks says none ran, not "0 fail"', () => {
+  const d = desk();
+  d.loadRun(JSON.parse(JSON.stringify(buildEvidence(ERROR_RUN))));
+  assert.match(d.$('view').innerHTML, /None ran/);
+  assert.doesNotMatch(d.$('view').innerHTML, /0 pass · 0 fail/);
+});

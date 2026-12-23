@@ -130,7 +130,7 @@ function autoLine(a){
 function runChecks(run){
   if(run.binding.status!=='bound')return 'Unknown';
   const n=s=>run.criteria.filter(c=>c.automated.status===s).length;
-  return n('passed')+' pass · '+n('failed')+' fail';
+  return n('passed')+n('failed')?n('passed')+' pass · '+n('failed')+' fail':'None ran';
 }
 function runPanel(run){
   const b=run.binding,bound=b.status==='bound';
