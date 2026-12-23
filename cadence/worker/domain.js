@@ -1,0 +1,682 @@
+// Quarterback Cadence domain logic (CONTRACT.md, schema v1). Pure and storage-agnostic:
+// route(state, {method, path, body}, deps) mutates `state` in place and returns a response
+// description ({status, json} or {status, text, contentType}). deps = {now(), randomId(),
+// fetchGitHub(url, accept), fixtures:boolean, env}. No secrets, no PR code execution.
+
+import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
+import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
+
+export const SCHEMA_VERSION = 1;
+export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
+export const RETRO_LABEL = 'Retrospective — written after the change';
+export const PR_BODY_LABEL = "PR description (author's, not pre-change intent)";
+export const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
+export const AI_DISABLED = 'AI review is disabled until paid inference is approved.';
+const EVENTS_CAP = 200;
+const HUMAN_STATES = ['open', 'supported', 'gap', 'not-applicable'];
+const AUTO_STATUSES = ['passed', 'failed', 'not-verified', 'unknown', 'none'];
+const AUTO_SOURCES = ['executed-check', 'test-suite', 'rule', 'model-judgment', 'none'];
+const EXECUTED_SOURCES = ['executed-check', 'test-suite', 'rule'];
+const ID_RE = { req: /^req_[a-z2-7]{12}$/, rev: /^rev_[a-z2-7]{12}$/, lnk: /^lnk_[a-z2-7]{12}$/, repo: /^repo_[a-z2-7]{12}$/ };
+const SHA40 = /^[0-9a-f]{40}$/;
+
+// ---------- errors / responses ----------
+class HttpError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+const fail = (status, code, message) => { throw new HttpError(status, code, message); };
+const ok = (json, status = 200) => ({ status, json });
+export const errorBody = (code, message) => ({ error: { code, message } });
+
+// ---------- small utils ----------
+export function canonicalJson(v) {
+  if (Array.isArray(v)) return '[' + v.map(canonicalJson).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + canonicalJson(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+export async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+export async function versionDigest({ description, criteria, exclusions }) {
+  return 'sha256:' + await sha256Hex(canonicalJson({ description, criteria: criteria.map(c => ({ id: c.id, text: c.text })), exclusions }));
+}
+
+const SECRET = [
+  /sk-ant-[A-Za-z0-9_-]{8,}/g, /\bsk-[A-Za-z0-9]{20,}/g, /\bgh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_[A-Za-z0-9_]{20,}/g,
+  /\bAKIA[0-9A-Z]{16}\b/g, /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, /Bearer\s+[A-Za-z0-9._~+/=-]{12,}/g,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+];
+const PATHS = [
+  /(?:\/Users|\/home|\/root|\/workspaces|\/private\/var|\/tmp|\/var\/folders)\/[^\s"'`<>)\]]*/g,
+  /~\/[^\s"'`<>)\]]*/g, /\b[A-Za-z]:\\[^\s"'`<>]*/g,
+];
+export function scrub(value, max = 2000) {
+  if (value == null) return null;
+  let s = String(value);
+  for (const re of SECRET) s = s.replace(re, '<secret>');
+  for (const re of PATHS) s = s.replace(re, '<path>');
+  return s.length > max ? s.slice(0, max) + '…' : s;
+}
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+function str(v, field, { min = 0, max = 20000, optional = false } = {}) {
+  if (v === undefined || v === null) {
+    if (optional) return undefined;
+    fail(400, 'invalid_input', `${field} is required.`);
+  }
+  if (typeof v !== 'string') fail(400, 'invalid_input', `${field} must be a string.`);
+  const t = v.trim();
+  if (t.length < min) fail(400, 'invalid_input', min === 1 ? `${field} must not be empty.` : `${field} must be at least ${min} characters.`);
+  if (t.length > max) fail(400, 'invalid_input', `${field} must be at most ${max} characters.`);
+  return t;
+}
+function body(b) { if (!isObj(b)) fail(400, 'invalid_input', 'Send a JSON object body.'); return b; }
+function findOr404(list, id, kind, label) {
+  const x = ID_RE[kind].test(String(id)) ? list.find(e => e.id === id) : null;
+  if (!x) fail(404, `${label}_not_found`, `No ${label.replace('_', ' ')} with id ${String(id).slice(0, 40)} in this workspace.`);
+  return x;
+}
+const short = sha => String(sha || '').slice(0, 7);
+
+// ---------- state ----------
+export function newState(workspaceId, createdAt) {
+  return {
+    schema_version: SCHEMA_VERSION,
+    workspace: { schema_version: SCHEMA_VERSION, id: workspaceId, name: 'Workspace', created_at: createdAt },
+    repos: [], requests: [], reviews: [], events: [], diffs: {},
+  };
+}
+function event(state, deps, type, ref, detail) {
+  state.events.unshift({ at: deps.now(), type, ref, detail: scrub(detail, 300) });
+  if (state.events.length > EVENTS_CAP) state.events.length = EVENTS_CAP;
+}
+const newId = (deps, prefix) => prefix + '_' + deps.randomId();
+
+// ---------- PR URLs ----------
+export function parsePrUrl(s) {
+  if (typeof s !== 'string' || s.length > 500) return null;
+  const t = s.trim();
+  let m = t.match(/^fixture:([a-z0-9][a-z0-9-]{0,49})#([1-9]\d{0,8})$/);
+  if (m) return { kind: 'fixture', name: m[1], number: Number(m[2]), url: `fixture:${m[1]}#${m[2]}` };
+  m = t.match(/^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9]\d{0,9})(?:\/(?:files|commits|checks))?\/?(?:[?#][^\s]*)?$/);
+  if (!m || m[2] === '.' || m[2] === '..') return null;
+  const number = Number(m[3]);
+  if (!Number.isSafeInteger(number) || number > 2147483647) return null;
+  return { kind: 'github', owner: m[1], repo: m[2], number, url: `https://github.com/${m[1]}/${m[2]}/pull/${number}` };
+}
+
+// ---------- GitHub (public, unauthenticated) ----------
+const GH_JSON = 'application/vnd.github+json';
+const GH_DIFF = 'application/vnd.github.diff';
+
+async function ghFetch(deps, url, accept, notFoundCode, what) {
+  let r;
+  try { r = await deps.fetchGitHub(url, accept); }
+  catch { fail(502, 'github_unreachable', 'Could not reach api.github.com. Try again shortly.'); }
+  const remaining = r.headers.get('x-ratelimit-remaining');
+  if (r.status === 429 || (r.status === 403 && (remaining === '0' || r.headers.get('retry-after')))) {
+    const reset = Number(r.headers.get('x-ratelimit-reset'));
+    const when = Number.isFinite(reset) && reset > 0 ? ' after ' + new Date(reset * 1000).toISOString().slice(11, 16) + ' UTC' : ' later';
+    fail(503, 'github_rate_limited', `GitHub's public API rate limit is exhausted for this server (unauthenticated access only). Try again${when}.`);
+  }
+  if (r.status === 404 || r.status === 410 || r.status === 451)
+    fail(404, notFoundCode, `GitHub has no public ${what}. Private repositories are not supported yet.`);
+  if (r.status === 403) fail(502, 'github_forbidden', `GitHub refused access to the ${what} (403).`);
+  if (r.status === 406 || r.status === 422) fail(422, 'github_unprocessable', `GitHub could not produce the ${what} (${r.status}); it may be too large.`);
+  if (r.status < 200 || r.status >= 300) fail(502, 'github_error', `GitHub returned ${r.status} for the ${what}.`);
+  const len = Number(r.headers.get('content-length'));
+  if (len > DIFF_LIMIT) fail(413, 'github_too_large', `The ${what} is larger than 1 MiB.`);
+  const text = await r.text();
+  if (text.length > DIFF_LIMIT) fail(413, 'github_too_large', `The ${what} is larger than 1 MiB.`);
+  if (accept === GH_DIFF) return text;
+  try { return JSON.parse(text); } catch { fail(502, 'github_error', `GitHub returned unreadable JSON for the ${what}.`); }
+}
+
+const ghPullUrl = p => `https://api.github.com/repos/${p.owner}/${p.repo}/pulls/${p.number}`;
+
+async function fetchGitHubPr(deps, p) {
+  const j = await ghFetch(deps, ghPullUrl(p), GH_JSON, 'pr_not_found', `pull request ${p.owner}/${p.repo}#${p.number}`);
+  const head = j?.head?.sha, base = j?.base?.sha;
+  if (!SHA40.test(head || '') || !SHA40.test(base || '')) fail(502, 'github_error', 'GitHub returned a pull request without head/base commits.');
+  const int = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  return {
+    pr: {
+      owner: p.owner, repo: p.repo, number: p.number, url: p.url,
+      title: scrub(typeof j.title === 'string' ? j.title : `PR #${p.number}`, 300),
+      head_sha: head, base_sha: base,
+      state: j.merged || j.merged_at ? 'merged' : (j.state === 'closed' ? 'closed' : 'open'),
+      additions: int(j.additions), deletions: int(j.deletions), changed_files: int(j.changed_files),
+      author_login: typeof j?.user?.login === 'string' ? j.user.login.slice(0, 100) : null,
+    },
+    body: typeof j.body === 'string' ? j.body.slice(0, 65536) : '',
+  };
+}
+
+// ---------- fixtures ----------
+const FIXTURE_FILES = parsePatch(INVOICE_JS_DIFF);
+const FIXTURE_PRS = {
+  'invoice-js#1': {
+    pr: {
+      owner: 'fixture', repo: 'invoice-js', number: 1, url: 'fixture:invoice-js#1',
+      title: 'Add shipping to invoice totals (fixture)',
+      head_sha: '8c27db94e1f0a3b5c6d7e8f90a1b2c3d4e5f6a7b', base_sha: 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13',
+      state: 'open',
+      additions: FIXTURE_FILES.reduce((n, f) => n + f.plus, 0),
+      deletions: FIXTURE_FILES.reduce((n, f) => n + f.minus, 0),
+      changed_files: FIXTURE_FILES.length,
+      author_login: 'fixture-author',
+    },
+    body: 'Adds a shipping charge to invoice totals. (Fixture PR description.)',
+    diff: INVOICE_JS_DIFF,
+  },
+};
+export const FIXTURE_REQUEST = {
+  title: 'Add shipping without changing tax rounding',
+  description: 'Add a shipping charge to invoice totals without changing how tax is computed or rounded. (Fixture scenario.)',
+  criteria: [
+    'Orders over $50 ship free; otherwise shipping is $5.99.',
+    'Tax is computed on the item subtotal only and rounded half-up to the cent (unchanged behaviour).',
+    'Existing tests keep running; none are skipped.',
+  ],
+  exclusions: ['No change to currency formatting.'],
+};
+
+async function resolvePr(deps, p) {
+  if (p.kind === 'fixture') {
+    if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture data is disabled in this environment.');
+    const f = FIXTURE_PRS[`${p.name}#${p.number}`];
+    if (!f) fail(404, 'fixture_not_found', `No fixture pull request ${p.url}.`);
+    return { pr: { ...f.pr }, body: f.body, source: 'fixture', fixture: true };
+  }
+  const g = await fetchGitHubPr(deps, p);
+  return { ...g, source: 'github-public', fixture: false };
+}
+const prKey = pr => `${pr.owner}/${pr.repo}#${pr.number}`.toLowerCase();
+
+// ---------- requests ----------
+function maxCriterionNumber(request) {
+  let n = 0;
+  for (const v of request?.versions || []) for (const c of v.criteria) n = Math.max(n, Number(c.id.slice(1)));
+  return n;
+}
+function normCriteria(input, request) {
+  if (!Array.isArray(input)) fail(400, 'invalid_input', 'criteria must be an array.');
+  if (input.length < 1) fail(400, 'invalid_input', 'Add at least one criterion.');
+  if (input.length > 50) fail(400, 'invalid_input', 'At most 50 criteria.');
+  const known = new Set((request?.versions || []).flatMap(v => v.criteria.map(c => c.id)));
+  let next = maxCriterionNumber(request);
+  const seen = new Set();
+  const out = [];
+  for (const c of input) {
+    let id = null, text;
+    if (typeof c === 'string') text = c;
+    else if (isObj(c)) {
+      text = c.text;
+      if (c.id !== undefined && c.id !== null) {
+        if (typeof c.id !== 'string' || !/^C[1-9]\d{0,3}$/.test(c.id) || !known.has(c.id)) fail(400, 'invalid_input', `Unknown criterion id ${String(c.id).slice(0, 20)}.`);
+        id = c.id;
+      }
+    } else fail(400, 'invalid_input', 'Each criterion must be a string or {id, text}.');
+    text = str(text, 'Criterion text', { min: 1, max: 1000 });
+    if (id && seen.has(id)) fail(400, 'invalid_input', `Criterion id ${id} appears twice.`);
+    out.push({ id, text });
+    if (id) seen.add(id);
+  }
+  for (const c of out) if (!c.id) { do next++; while (seen.has('C' + next)); c.id = 'C' + next; seen.add(c.id); }
+  return out;
+}
+function normExclusions(input) {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) fail(400, 'invalid_input', 'exclusions must be an array of strings.');
+  if (input.length > 50) fail(400, 'invalid_input', 'At most 50 exclusions.');
+  return input.map(e => { if (typeof e !== 'string') fail(400, 'invalid_input', 'exclusions must be strings.'); return e.trim(); })
+    .filter(Boolean).map(e => { if (e.length > 500) fail(400, 'invalid_input', 'Each exclusion must be at most 500 characters.'); return e; });
+}
+async function makeVersion(deps, n, description, criteria, exclusions) {
+  const v = { n, description, criteria, exclusions, author: USER.id, created_at: deps.now(), digest: null, approved_at: null, approved_by: null };
+  v.digest = await versionDigest(v);
+  return v;
+}
+const latest = q => q.versions[q.versions.length - 1];
+function requestStatus(q) {
+  const l = latest(q);
+  if (q.approved_version == null) return 'awaiting-approval';
+  if (q.approved_version < l.n) return 'edited-since-approval';
+  return q.links.length ? 'linked' : 'approved';
+}
+function requestSummary(state, q) {
+  return {
+    id: q.id, title: q.title, repo_id: q.repo_id, mode: q.mode, label: q.label, fixture: q.fixture,
+    created_at: q.created_at, created_by: q.created_by, approved_version: q.approved_version, archived: q.archived,
+    latest_version: latest(q), version_count: q.versions.length, links_count: q.links.length,
+    reviews_count: state.reviews.filter(r => r.request_id === q.id).length, status: requestStatus(q),
+  };
+}
+function markStale(state, deps, pred, reason) {
+  for (const r of state.reviews) if (!r.stale && pred(r)) {
+    r.stale = true; r.stale_reason = typeof reason === 'function' ? reason(r) : reason;
+    event(state, deps, 'review.stale', r.id, r.stale_reason);
+  }
+}
+
+async function createRequest(state, deps, b, { fixture = false } = {}) {
+  b = body(b);
+  const title = str(b.title, 'title', { min: 1, max: 200 });
+  const description = str(b.description ?? '', 'description', { max: 20000 });
+  let repo_id = null;
+  if (b.repo_id !== undefined && b.repo_id !== null) repo_id = findOr404(state.repos, b.repo_id, 'repo', 'repo').id;
+  const criteria = normCriteria(b.criteria, null);
+  const exclusions = normExclusions(b.exclusions);
+  const q = {
+    id: newId(deps, 'req'), title, repo_id, mode: 'pre-coding', label: null, fixture,
+    created_at: deps.now(), created_by: USER.id,
+    versions: [await makeVersion(deps, 1, description, criteria, exclusions)],
+    approved_version: null, links: [], archived: false,
+  };
+  state.requests.unshift(q);
+  event(state, deps, 'request.created', q.id, q.title);
+  return q;
+}
+
+async function addVersion(state, deps, id, b) {
+  b = body(b);
+  const description = str(b.description ?? '', 'description', { max: 20000 });
+  const q0 = findOr404(state.requests, id, 'req', 'request');
+  const criteria = normCriteria(b.criteria, q0);
+  const exclusions = normExclusions(b.exclusions);
+  const n = latest(q0).n + 1;
+  const v = await makeVersion(deps, n, description, criteria, exclusions);
+  const q = findOr404(state.requests, id, 'req', 'request'); // re-read after await
+  if (latest(q).n + 1 !== n) fail(409, 'conflict', 'The request changed meanwhile. Reload and try again.');
+  if (v.digest === latest(q).digest) fail(409, 'no_change', 'Nothing changed: this matches the latest version.');
+  q.versions.push(v);
+  markStale(state, deps, r => r.request_id === q.id && r.version < n, `Request edited: version ${n} supersedes version ${n - 1}; coverage of the older version is invalidated.`);
+  event(state, deps, 'request.version', q.id, `Version ${n} saved (unapproved)`);
+  return q;
+}
+
+function approve(state, deps, id, b) {
+  b = body(b);
+  const q = findOr404(state.requests, id, 'req', 'request');
+  if (!Number.isInteger(b.version) || b.version < 1) fail(400, 'invalid_input', 'version must be a positive integer.');
+  const l = latest(q);
+  if (b.version > l.n) fail(404, 'version_not_found', `Version ${b.version} does not exist.`);
+  if (b.version !== l.n) fail(409, 'not_latest', `Only the latest version (${l.n}) can be approved.`);
+  if (!l.criteria.length) fail(409, 'no_criteria', 'Add at least one criterion before approving.');
+  if (q.approved_version === l.n) return q;
+  l.approved_at = deps.now();
+  l.approved_by = USER.id;
+  q.approved_version = l.n;
+  event(state, deps, 'request.approved', q.id, `Version ${l.n} approved`);
+  return q;
+}
+
+async function addLink(state, deps, id, b) {
+  b = body(b);
+  let q = findOr404(state.requests, id, 'req', 'request');
+  if (q.approved_version == null) fail(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
+  const p = parsePrUrl(b.pr_url);
+  if (!p) fail(400, 'bad_pr_url', 'Enter a public GitHub pull request URL like https://github.com/owner/repo/pull/123, or fixture:invoice-js#1.');
+  checkRepoMatch(state, q, p);
+  const resolved = await resolvePr(deps, p);
+  q = findOr404(state.requests, id, 'req', 'request');
+  if (q.approved_version == null) fail(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
+  const pr = resolved.pr;
+  const same = q.links.find(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha === pr.head_sha && l.version === q.approved_version);
+  if (same) return { q, link: same, created: false };
+  const older = q.links.filter(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha !== pr.head_sha).map(l => l.id);
+  markStale(state, deps, r => older.includes(r.link_id), r => `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(r.head_sha)}.`);
+  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: USER.id, source: resolved.source, fixture: resolved.fixture };
+  q.links.push(link);
+  event(state, deps, 'link.created', q.id, `${pr.url} @ ${short(pr.head_sha)} bound to version ${link.version}`);
+  return { q, link, created: true };
+}
+function checkRepoMatch(state, q, p) {
+  if (!q.repo_id) return;
+  const repo = state.repos.find(r => r.id === q.repo_id);
+  if (!repo) return;
+  const full = p.kind === 'fixture' ? `fixture/${p.name}` : `${p.owner}/${p.repo}`;
+  if (repo.full_name.toLowerCase() !== full.toLowerCase()) fail(409, 'repo_mismatch', `This request is for ${repo.full_name}; the PR is in ${full}.`);
+}
+
+async function importPr(state, deps, b) {
+  b = body(b);
+  const p = parsePrUrl(b.pr_url);
+  if (!p) fail(400, 'bad_pr_url', 'Enter a public GitHub pull request URL like https://github.com/owner/repo/pull/123, or fixture:invoice-js#1.');
+  const title = str(b.title, 'title', { min: 1, max: 200, optional: true });
+  const resolved = await resolvePr(deps, p);
+  const full = `${resolved.pr.owner}/${resolved.pr.repo}`.toLowerCase();
+  const repo = state.repos.find(r => r.full_name.toLowerCase() === full);
+  const v = await makeVersion(deps, 1, '', [], []);
+  const q = {
+    id: newId(deps, 'req'), title: title || (resolved.pr.title || `PR #${p.number}`).slice(0, 200), repo_id: repo ? repo.id : null,
+    mode: 'retrospective', label: RETRO_LABEL, fixture: resolved.fixture,
+    created_at: deps.now(), created_by: USER.id, versions: [v], approved_version: null, links: [], archived: false,
+  };
+  const link = { id: newId(deps, 'lnk'), version: 1, pr: resolved.pr, linked_at: deps.now(), linked_by: USER.id, source: resolved.source, fixture: resolved.fixture };
+  q.links.push(link);
+  state.requests.unshift(q);
+  event(state, deps, 'request.imported', q.id, `${resolved.pr.url} imported (retrospective)`);
+  // The PR body is returned for display only and never stored as (or in) the request.
+  return { request: q, link, pr_description: { label: PR_BODY_LABEL, text: resolved.body || '' } };
+}
+
+// ---------- reviews ----------
+function reviewSummary(state, r) {
+  const q = state.requests.find(x => x.id === r.request_id);
+  const link = q?.links.find(l => l.id === r.link_id);
+  const count = s => r.items.filter(i => i.human.state === s).length;
+  return {
+    id: r.id, request_id: r.request_id, request_title: q?.title ?? null, link_id: r.link_id, pr_url: link?.pr.url ?? null,
+    pr_title: link?.pr.title ?? null, version: r.version, head_sha: r.head_sha, created_at: r.created_at, status: r.status,
+    stale: r.stale, stale_reason: r.stale_reason, fixture: r.fixture,
+    counts: { items: r.items.length, open: count('open'), supported: count('supported'), gap: count('gap'), not_applicable: count('not-applicable'), flags: r.flags.length },
+  };
+}
+
+async function loadDiff(deps, state, link) {
+  if (link.source === 'fixture') {
+    if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture data is disabled in this environment.');
+    const f = FIXTURE_PRS[`${link.pr.repo}#${link.pr.number}`];
+    if (!f) fail(404, 'fixture_not_found', 'Fixture pull request not found.');
+    return f.diff;
+  }
+  const p = { owner: link.pr.owner, repo: link.pr.repo, number: link.pr.number, url: link.pr.url };
+  const headMoved = now => {
+    markStale(state, deps, r => r.link_id === link.id, `PR head moved to ${short(now)}; this review covered head ${short(link.pr.head_sha)}.`);
+    fail(409, 'head_moved', `The PR head moved since it was linked (now ${short(now)}, linked ${short(link.pr.head_sha)}). Link the PR again to bind the new head.`);
+  };
+  const before = await fetchGitHubPr(deps, p);
+  if (before.pr.head_sha !== link.pr.head_sha) headMoved(before.pr.head_sha);
+  const diff = await ghFetch(deps, ghPullUrl(p), GH_DIFF, 'pr_not_found', `diff for ${p.owner}/${p.repo}#${p.number}`);
+  const after = await fetchGitHubPr(deps, p);
+  if (after.pr.head_sha !== link.pr.head_sha) headMoved(after.pr.head_sha);
+  if (!diff) fail(422, 'empty_diff', 'GitHub returned an empty diff for this pull request.');
+  return diff;
+}
+
+function fixtureFinding(deps, diff, items) {
+  const m = analyzeLines(diff, 'src/invoice.js', /Math\.floor/);
+  if (!m) return null;
+  return {
+    id: 'fnd_' + deps.randomId(), kind: 'fixture', criterion_id: items.some(i => i.criterion_id === 'C2') ? 'C2' : null,
+    file: 'src/invoice.js', line: m.line, status: 'at-risk',
+    text: 'At risk: tax is now floored with Math.floor instead of rounded half-up to the cent, so totals can drop by a cent. Cited line: ' + m.text.trim(),
+    fixture: true, label: FIXTURE_FINDING_LABEL,
+  };
+}
+function analyzeLines(diff, path, re) {
+  try {
+    const f = parsePatch(diff).find(x => x.path === path);
+    return f?.added.find(a => re.test(a.text)) || null;
+  } catch { return null; }
+}
+
+async function createReview(state, deps, b) {
+  b = body(b);
+  let q = findOr404(state.requests, b.request_id, 'req', 'request');
+  let link = q.links.find(l => l.id === b.link_id);
+  if (!link || !ID_RE.lnk.test(String(b.link_id))) fail(404, 'link_not_found', 'No such link on this request.');
+  const diff = await loadDiff(deps, state, link);
+  if (new TextEncoder().encode(diff).length > DIFF_LIMIT) fail(413, 'diff_too_large', 'The diff is larger than 1 MiB.');
+  const diffSha = await sha256Hex(diff);
+  q = findOr404(state.requests, b.request_id, 'req', 'request');
+  link = q.links.find(l => l.id === b.link_id);
+  if (!link) fail(404, 'link_not_found', 'No such link on this request.');
+  const version = q.versions[link.version - 1];
+  let analysis;
+  try { analysis = analyzeDiff(diff, { scope: [], tests: true }); }
+  catch (e) { analysis = { files: [], plus: 0, minus: 0, flags: [{ kind: 'unparsed-file', file: null, text: 'Diff could not be checked by rules: ' + e.message }] }; }
+  const items = version.criteria.map(c => ({
+    criterion_id: c.id, text: c.text, automated: null, ai: null,
+    human: { state: 'open', note: '', by: null, at: null },
+  }));
+  const l = latest(q);
+  const r = {
+    id: newId(deps, 'rev'), request_id: q.id, link_id: link.id, version: link.version,
+    head_sha: link.pr.head_sha, base_sha: link.pr.base_sha, created_at: deps.now(), status: 'open',
+    stale: l.n > link.version, stale_reason: l.n > link.version ? `Request has a newer version (${l.n}) than the reviewed version ${link.version}.` : null,
+    fixture: !!link.fixture, ai_status: 'disabled', ai_note: AI_DISABLED,
+    items, flags: analysis.flags, findings: [], qb_evidence: null,
+    diff_sha256: 'sha256:' + diffSha, diff_stats: { files: analysis.files.length, additions: analysis.plus, deletions: analysis.minus },
+  };
+  if (link.fixture) { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }
+  state.reviews.unshift(r);
+  state.diffs[r.id] = diff;
+  event(state, deps, 'review.created', r.id, `${link.pr.url} against version ${link.version}`);
+  return r;
+}
+
+function reviewParts(state, id) {
+  const r = findOr404(state.reviews, id, 'rev', 'review');
+  const q = state.requests.find(x => x.id === r.request_id) || null;
+  const link = q?.links.find(l => l.id === r.link_id) || null;
+  return { r, q, link };
+}
+
+function setDecision(state, deps, id, cid, b) {
+  b = body(b);
+  const { r } = reviewParts(state, id);
+  const item = r.items.find(i => i.criterion_id === cid);
+  if (!item) fail(404, 'criterion_not_found', `No criterion ${String(cid).slice(0, 20)} in this review.`);
+  if (!HUMAN_STATES.includes(b.state)) fail(400, 'invalid_input', `state must be one of ${HUMAN_STATES.join(', ')}.`);
+  const note = str(b.note ?? '', 'note', { max: 5000 });
+  if ((b.state === 'supported' || b.state === 'gap') && note.length < 3) fail(400, 'note_required', 'A note of at least 3 characters is required for "supported" and "gap".');
+  if (r.stale) fail(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
+  item.human = { state: b.state, note, by: USER.id, at: deps.now() };
+  r.status = r.items.length && r.items.every(i => i.human.state !== 'open') ? 'done' : 'open';
+  event(state, deps, 'review.decision', r.id, `${cid}: ${b.state}`);
+  return r;
+}
+
+function cleanAutomated(a) {
+  if (!isObj(a)) return { status: 'unknown', source: 'none', evidence: 'QB evidence item has no automated result.' };
+  let status = AUTO_STATUSES.includes(a.status) ? a.status : 'unknown';
+  const source = AUTO_SOURCES.includes(a.source) ? a.source : 'none';
+  // Only independently executed evidence may pass or fail; model judgment is never upgraded.
+  if ((status === 'passed' || status === 'failed') && !EXECUTED_SOURCES.includes(source)) status = 'not-verified';
+  const out = { status, source, evidence: scrub(a.evidence ?? '', 2000) };
+  if (Array.isArray(a.checks)) out.checks = a.checks.slice(0, 50).filter(isObj).map(k => ({ id: scrub(k.id, 200), status: scrub(k.status, 40), detail: scrub(k.detail, 1000) }));
+  return out;
+}
+const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+function addEvidence(state, deps, id, b) {
+  if (!isObj(b)) fail(400, 'invalid_input', 'Send qb-review-evidence/1 JSON.');
+  if (b.schema !== 'qb-review-evidence/1') fail(400, 'invalid_input', 'schema must be "qb-review-evidence/1".');
+  if (!isObj(b.binding) || typeof b.binding.status !== 'string') fail(400, 'invalid_input', 'binding must be an object with a status.');
+  if (!Array.isArray(b.criteria) || b.criteria.length > 500) fail(400, 'invalid_input', 'criteria must be an array (at most 500).');
+  const { r, link } = reviewParts(state, id);
+  if (r.stale) fail(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
+  if (!link) fail(409, 'link_missing', 'The link for this review no longer exists.');
+  const bd = b.binding;
+  const mismatch = [];
+  if (bd.status !== 'bound') mismatch.push(`QB run evidence is ${scrub(bd.status, 40)}, not bound.`);
+  if (bd.base_sha !== link.pr.base_sha) mismatch.push(`QB base commit ${short(scrub(bd.base_sha, 64)) || '(none)'} does not match the PR base ${short(link.pr.base_sha)}.`);
+  const hasHead = typeof bd.head_sha === 'string' && bd.head_sha;
+  const headOk = hasHead ? bd.head_sha === link.pr.head_sha : ('sha256:' + bd.patch_sha256) === r.diff_sha256;
+  if (!headOk) mismatch.push(hasHead
+    ? `QB head commit ${short(bd.head_sha)} does not match the PR head ${short(link.pr.head_sha)}.`
+    : 'QB patch digest does not match the reviewed PR diff, so the run is not bound to this head.');
+  const matches = mismatch.length === 0;
+  const crit = b.criteria.filter(isObj);
+  for (const item of r.items) {
+    if (!matches) { item.automated = { status: 'unknown', source: 'none', evidence: 'QB evidence is not bound to this PR: ' + mismatch[0] }; continue; }
+    const c = crit.find(x => x.id === item.criterion_id) || crit.find(x => norm(x.title) && norm(x.title) === norm(item.text));
+    item.automated = c ? cleanAutomated(c.automated) : { status: 'none', source: 'none', evidence: 'No QB criterion maps to this item.' };
+  }
+  const strs = (a, n, max) => (Array.isArray(a) ? a.slice(0, n).map(x => scrub(x, max)) : []);
+  r.qb_evidence = {
+    schema: b.schema,
+    binding: {
+      status: scrub(bd.status, 40), run_id: scrub(bd.run_id, 64), base_sha: scrub(bd.base_sha, 64), head_sha: hasHead ? scrub(bd.head_sha, 64) : null,
+      patch_sha256: scrub(bd.patch_sha256, 64), problems: strs(bd.problems, 50, 500),
+    },
+    matches_link: matches, mismatch,
+    qb_revision: scrub(b.qb_revision, 64), agent: scrub(b.agent, 200), started_at: scrub(b.started_at, 40), finished_at: scrub(b.finished_at, 40),
+    outcome: scrub(b.outcome, 40), allowed_paths: strs(b.allowed_paths, 200, 300), negatives: strs(b.negatives, 100, 1000),
+    patch_withheld: scrub(b.patch_withheld, 300), criteria_count: crit.length,
+    unmapped: crit.filter(c => !r.items.some(i => i.criterion_id === c.id || (norm(c.title) && norm(c.title) === norm(i.text)))).slice(0, 50)
+      .map(c => ({ id: scrub(c.id, 100), title: scrub(c.title, 500), automated: matches ? cleanAutomated(c.automated) : null })),
+    received_at: deps.now(),
+  };
+  event(state, deps, 'review.evidence', r.id, matches ? 'QB evidence bound' : 'QB evidence not bound: ' + mismatch[0]);
+  return r;
+}
+
+async function exportReview(state, deps, id) {
+  const { r, q, link } = reviewParts(state, id);
+  const v = q?.versions[r.version - 1];
+  const diff = state.diffs[r.id] ?? '';
+  const L = [];
+  L.push('Quarterback Cadence — review export', `schema_version: ${SCHEMA_VERSION}`, `exported_at: ${deps.now()}`, '');
+  if (r.fixture) L.push('FIXTURE DATA — this review uses the labelled fixture pull request; it is not a real change.', '');
+  L.push(`Review: ${r.id} (${r.status}${r.stale ? ', STALE' : ''})`);
+  if (r.stale) L.push(`Stale: ${r.stale_reason}`);
+  L.push(`Request: ${q?.title ?? '(deleted)'} [${q?.id ?? '-'}] mode=${q?.mode ?? '-'}`);
+  if (q?.mode === 'retrospective') L.push(RETRO_LABEL);
+  if (v) {
+    L.push(`Request version: ${v.n}  digest ${v.digest}`);
+    L.push(`Approved: ${v.approved_at ? v.approved_at + ' by ' + v.approved_by : 'not approved'}`);
+    if (v.description) L.push('Description:', ...v.description.split('\n').map(s => '  ' + s));
+    if (v.exclusions.length) L.push('Exclusions:', ...v.exclusions.map(e => '  - ' + e));
+  }
+  if (link) {
+    L.push(`Pull request: ${link.pr.url}  "${link.pr.title}"${link.fixture ? ' (Fixture)' : ''}`);
+    L.push(`Head: ${link.pr.head_sha}  Base: ${link.pr.base_sha}  Source: ${link.source}`);
+  }
+  L.push(`Diff: sha256:${await sha256Hex(diff)}  (${r.diff_stats?.files ?? 0} files, +${r.diff_stats?.additions ?? 0} -${r.diff_stats?.deletions ?? 0})`, '');
+  L.push('Criteria');
+  for (const i of r.items) {
+    L.push(`${i.criterion_id}  ${i.text}`);
+    L.push(`  Human: ${i.human.state}${i.human.note ? ' — ' + i.human.note : ''}${i.human.at ? ` (${i.human.by}, ${i.human.at})` : ''}`);
+    L.push(`  Automated: ${i.automated ? `${i.automated.status} (${i.automated.source})${i.automated.evidence ? ' — ' + i.automated.evidence : ''}` : 'no QB evidence'}`);
+    L.push(`  AI: ${i.ai ? `${i.ai.status} — ${i.ai.finding}` : 'disabled'}`);
+  }
+  L.push('', 'Rule flags (path and text heuristics only; a clean list proves nothing)');
+  if (!r.flags.length) L.push('  none');
+  for (const f of r.flags) L.push(`  - [${f.kind}] ${f.text}${f.line ? ' (line ' + f.line + ')' : ''}`);
+  L.push('', 'Findings');
+  if (!r.findings.length) L.push('  none');
+  for (const f of r.findings) L.push(`  - ${f.fixture ? '[' + FIXTURE_FINDING_LABEL + '] ' : ''}${f.criterion_id ?? '-'} ${f.file}:${f.line} ${f.text}`);
+  if (r.qb_evidence) {
+    const e = r.qb_evidence;
+    L.push('', `QB evidence: run ${e.binding.run_id ?? '-'} ${e.binding.status}; ${e.matches_link ? 'bound to this PR' : 'NOT bound to this PR: ' + e.mismatch.join(' ')}`);
+    for (const n of e.negatives) L.push('  ! ' + n);
+  }
+  return L.join('\n') + '\n';
+}
+
+// ---------- repos ----------
+async function addRepo(state, deps, b) {
+  b = body(b);
+  const full = typeof b.full_name === 'string' ? b.full_name.trim() : '';
+  const m = full.match(/^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/);
+  if (!m || m[2] === '.' || m[2] === '..') fail(400, 'invalid_input', 'full_name must look like owner/name.');
+  const existing = state.repos.find(r => r.full_name.toLowerCase() === full.toLowerCase());
+  if (existing) return { repo: existing, created: false };
+  const j = await ghFetch(deps, `https://api.github.com/repos/${m[1]}/${m[2]}`, GH_JSON, 'repo_not_found', `repository ${full}`);
+  if (j.private) fail(404, 'repo_not_found', `GitHub has no public repository ${full}.`);
+  const fullName = typeof j.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(j.full_name) ? j.full_name : full;
+  const again = state.repos.find(r => r.full_name.toLowerCase() === fullName.toLowerCase());
+  if (again) return { repo: again, created: false };
+  const repo = {
+    id: newId(deps, 'repo'), full_name: fullName, source: 'github-public', fixture: false, added_at: deps.now(),
+    html_url: `https://github.com/${fullName}`, default_branch: typeof j.default_branch === 'string' ? j.default_branch.slice(0, 200) : null,
+  };
+  state.repos.push(repo);
+  event(state, deps, 'repo.added', repo.id, repo.full_name);
+  return { repo, created: true };
+}
+
+// ---------- fixtures ----------
+async function seed(state, deps) {
+  if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture seeding is disabled in this environment (FIXTURES is not "on").');
+  const existing = state.requests.find(q => q.fixture && q.title === FIXTURE_REQUEST.title);
+  if (existing) return { ok: true, seeded: false, request_id: existing.id };
+  let repo = state.repos.find(r => r.full_name === 'fixture/invoice-js');
+  if (!repo) {
+    repo = { id: newId(deps, 'repo'), full_name: 'fixture/invoice-js', source: 'fixture', fixture: true, added_at: deps.now(), html_url: null, default_branch: 'main' };
+    state.repos.push(repo);
+  }
+  const q = await createRequest(state, deps, { ...FIXTURE_REQUEST, repo_id: repo.id }, { fixture: true });
+  approve(state, deps, q.id, { version: 1 });
+  const { link } = await addLink(state, deps, q.id, { pr_url: 'fixture:invoice-js#1' });
+  const r = await createReview(state, deps, { request_id: q.id, link_id: link.id });
+  event(state, deps, 'fixtures.seeded', q.id, 'Fixture scenario seeded');
+  return { ok: true, seeded: true, request_id: q.id, review_id: r.id };
+}
+
+// ---------- router ----------
+const ROUTES = [
+  ['GET', /^\/api\/session$/, (s, d) => ok({ workspace: s.workspace, user: USER, fixtures_enabled: !!d.fixtures })],
+  ['GET', /^\/api\/overview$/, s => {
+    const active = s.requests.filter(q => !q.archived);
+    return ok({
+      counts: {
+        requests: active.length,
+        awaiting_approval: active.filter(q => q.approved_version !== latest(q).n).length,
+        approved_unlinked: active.filter(q => q.approved_version != null && !q.links.length).length,
+        reviews_open: s.reviews.filter(r => r.status === 'open' && !r.stale).length,
+        stale: s.reviews.filter(r => r.stale).length,
+      },
+      recent: s.events.slice(0, 20),
+    });
+  }],
+  ['GET', /^\/api\/repos$/, s => ok({ repos: s.repos })],
+  ['POST', /^\/api\/repos$/, async (s, d, b) => { const { repo, created } = await addRepo(s, d, b); return ok({ repo }, created ? 201 : 200); }],
+  ['DELETE', /^\/api\/repos\/([^/]+)$/, (s, d, b, [id]) => {
+    const repo = findOr404(s.repos, id, 'repo', 'repo');
+    s.repos = s.repos.filter(r => r !== repo);
+    for (const q of s.requests) if (q.repo_id === repo.id) q.repo_id = null;
+    event(s, d, 'repo.removed', repo.id, repo.full_name);
+    return ok({ ok: true });
+  }],
+  ['GET', /^\/api\/requests$/, s => ok({ requests: s.requests.map(q => requestSummary(s, q)) })],
+  ['POST', /^\/api\/requests$/, async (s, d, b) => ok({ request: await createRequest(s, d, b) }, 201)],
+  ['GET', /^\/api\/requests\/([^/]+)$/, (s, d, b, [id]) => {
+    const q = findOr404(s.requests, id, 'req', 'request');
+    return ok({ request: q, reviews: s.reviews.filter(r => r.request_id === q.id).map(r => reviewSummary(s, r)) });
+  }],
+  ['POST', /^\/api\/requests\/([^/]+)\/versions$/, async (s, d, b, [id]) => ok({ request: await addVersion(s, d, id, b) })],
+  ['POST', /^\/api\/requests\/([^/]+)\/approve$/, (s, d, b, [id]) => ok({ request: approve(s, d, id, b) })],
+  ['POST', /^\/api\/requests\/([^/]+)\/links$/, async (s, d, b, [id]) => { const { q, link, created } = await addLink(s, d, id, b); return ok({ request: q, link }, created ? 201 : 200); }],
+  ['POST', /^\/api\/imports$/, async (s, d, b) => ok(await importPr(s, d, b), 201)],
+  ['GET', /^\/api\/reviews$/, s => ok({ reviews: s.reviews.map(r => reviewSummary(s, r)) })],
+  ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: await createReview(s, d, b) }, 201)],
+  ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => { const { r, q, link } = reviewParts(s, id); return ok({ review: r, request: q, link }); }],
+  ['GET', /^\/api\/reviews\/([^/]+)\/diff$/, (s, d, b, [id]) => {
+    const { r } = reviewParts(s, id);
+    return { status: 200, text: s.diffs[r.id] ?? '', contentType: 'text/plain; charset=utf-8' };
+  }],
+  ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
+  ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
+  ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],
+  ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
+  ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {};
+    event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
+    return ok({ ok: true });
+  }],
+];
+
+export async function route(state, { method, path, body: b }, deps) {
+  try {
+    let pathMatched = false;
+    for (const [m, re, fn] of ROUTES) {
+      const hit = re.exec(path);
+      if (!hit) continue;
+      pathMatched = true;
+      if (m !== method) continue;
+      return await fn(state, deps, b, hit.slice(1).map(decodeURIComponent));
+    }
+    if (pathMatched) return { status: 405, json: errorBody('method_not_allowed', `${method} is not allowed on ${path}.`) };
+    return { status: 404, json: errorBody('not_found', 'No such API endpoint.') };
+  } catch (e) {
+    if (e instanceof HttpError) return { status: e.status, json: errorBody(e.code, e.message) };
+    if (e instanceof URIError) return { status: 400, json: errorBody('invalid_input', 'Malformed path.') };
+    console.error('cadence internal error', e && e.stack || e);
+    return { status: 500, json: errorBody('internal', 'Unexpected server error.') };
+  }
+}

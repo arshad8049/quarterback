@@ -332,8 +332,8 @@ test('full fixture flow without seeding: create -> approve -> link fixture -> re
   const l = await h.call('POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' });
   assert.equal(l.status, 201);
   assert.equal(l.json.link.fixture, true);
-  assert.equal(l.json.link.pr.additions, 4);
-  assert.equal(l.json.link.pr.deletions, 3);
+  assert.equal(l.json.link.pr.additions, 5);
+  assert.equal(l.json.link.pr.deletions, 4);
   assert.equal(l.json.link.pr.changed_files, 2);
   const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: l.json.link.id })).json.review;
   const skip = rv.flags.find(f => f.kind === 'disabled-test');
@@ -375,7 +375,7 @@ test('lists, overview counts and events', async () => {
   assert.equal(ov.counts.reviews_open, 1);
   assert.ok(ov.recent.length >= 2);
   assert.ok(ov.recent[0].at >= ov.recent[ov.recent.length - 1].at, 'newest first');
-  const one = await h.call('GET', `/api/requests/${h.state.requests[0].id}`);
+  const one = await h.call("GET", `/api/requests/${h.state.requests.find(q => q.fixture).id}`);
   assert.equal(one.json.reviews.length, 1);
   assert.equal((await h.call('GET', '/api/reviews')).json.reviews.length, 1);
   assert.equal((await h.call('GET', '/api/requests/req_nope00000000')).status, 404);

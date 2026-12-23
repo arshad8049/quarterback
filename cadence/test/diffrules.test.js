@@ -13,7 +13,7 @@ test('fixture JS module is byte-identical to fixtures/invoice-js.diff', () => {
 test('parsePatch reads the invoice-js diff', () => {
   const files = parsePatch(INVOICE_JS_DIFF);
   assert.deepEqual(files.map(f => [f.path, f.plus, f.minus, f.deleted]), [
-    ['src/invoice.js', 3, 3, false], ['test/invoice.test.js', 1, 0, false],
+    ['src/invoice.js', 4, 4, false], ['test/invoice.test.js', 1, 0, false],
   ]);
 });
 

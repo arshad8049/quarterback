@@ -46,7 +46,7 @@ export function fakeGitHub(routes = {}) {
     const h = all[url + '|' + kind];
     if (!h) return res(404, { message: 'Not Found' });
     const r = h();
-    return r.headers ? r : res(r.status, r.body, r.headers || {});
+    return typeof r.text === 'function' ? r : res(r.status, r.body, r.headers || {});
   };
   fn.calls = calls;
   return fn;

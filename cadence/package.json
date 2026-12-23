@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Quarterback Cadence hosted review dashboard (Cloudflare Worker + Durable Object per workspace)",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "fixtures": "node fixtures/build.mjs",
     "dev": "wrangler dev --port 8787"
   },
