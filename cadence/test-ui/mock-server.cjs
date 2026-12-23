@@ -1,0 +1,473 @@
+'use strict';
+// Local dev / test mock for the Quarterback Cadence API (cadence/CONTRACT.md, schema v1).
+// Serves cadence/public with an SPA fallback and keeps every workspace in memory.
+// No network: GitHub URLs are refused with a clear error; use fixture:invoice-js#1.
+//
+//   node cadence/test-ui/mock-server.cjs [port]      (default 8787)
+//   MOCK_ENV=production node ...                     (hides the Staging badge)
+//   MOCK_FIXTURES=off node ...                       (seed refused with fixtures_disabled)
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
+const FIXTURE_DIFF = fs.readFileSync(path.join(__dirname, 'fixtures', 'invoice-js.diff'), 'utf8');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.ico': 'image/x-icon', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
+};
+
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+function rid(prefix) {
+  const bytes = crypto.randomBytes(12);
+  let s = '';
+  for (const b of bytes) s += B32[b % 32];
+  return prefix + s;
+}
+const now = () => new Date().toISOString();
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+function canonical(v) {
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+
+class HttpError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+
+const workspaces = new Map();
+function newWorkspace(id) {
+  return {
+    workspace: { schema_version: 1, id, name: 'Guest workspace', created_at: now() },
+    repos: [], requests: [], reviews: [], events: [],
+  };
+}
+function event(ws, type, ref, detail) {
+  ws.events.unshift({ at: now(), type, ref, detail });
+  if (ws.events.length > 200) ws.events.length = 200;
+}
+
+// ---------- domain helpers ----------
+function normCriteria(list) {
+  if (!Array.isArray(list)) throw new HttpError(400, 'invalid_body', 'criteria must be an array');
+  const out = [];
+  list.forEach((c) => {
+    const text = (typeof c === 'string' ? c : c && c.text || '').trim();
+    if (text) out.push({ id: 'C' + (out.length + 1), text });
+  });
+  return out;
+}
+function makeVersion(n, body, author) {
+  const description = String(body.description || '').trim();
+  const criteria = normCriteria(body.criteria || []);
+  const exclusions = (Array.isArray(body.exclusions) ? body.exclusions : []).map((e) => String(e).trim()).filter(Boolean);
+  return {
+    n, description, criteria, exclusions, author, created_at: now(),
+    digest: 'sha256:' + sha256(canonical({ description, criteria, exclusions })),
+    approved_at: null, approved_by: null,
+  };
+}
+const latest = (r) => r.versions[r.versions.length - 1];
+function requestStatus(r) {
+  const l = latest(r);
+  if (r.approved_version == null || r.approved_version !== l.n) return 'awaiting_approval';
+  return r.links.length ? 'linked' : 'approved';
+}
+function requestSummary(ws, r) {
+  return {
+    id: r.id, title: r.title, repo_id: r.repo_id, mode: r.mode, fixture: r.fixture,
+    created_at: r.created_at, approved_version: r.approved_version, links_count: r.links.length,
+    reviews_count: ws.reviews.filter((v) => v.request_id === r.id).length,
+    latest_version: latest(r), status: requestStatus(r),
+  };
+}
+function reviewSummary(ws, v) {
+  const r = ws.requests.find((x) => x.id === v.request_id);
+  const counts = { open: 0, supported: 0, gap: 0, 'not-applicable': 0 };
+  v.items.forEach((i) => { counts[i.human.state] = (counts[i.human.state] || 0) + 1; });
+  return {
+    id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
+    link_id: v.link_id, version: v.version, head_sha: v.head_sha, created_at: v.created_at,
+    status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
+  };
+}
+function findRequest(ws, id) {
+  const r = ws.requests.find((x) => x.id === id);
+  if (!r) throw new HttpError(404, 'not_found', 'Request not found');
+  return r;
+}
+function findReview(ws, id) {
+  const v = ws.reviews.find((x) => x.id === id);
+  if (!v) throw new HttpError(404, 'not_found', 'Review not found');
+  return v;
+}
+function hex40(seed) { return sha256(seed).slice(0, 40); }
+
+const FIXTURE_PR_BODY = 'Adds a shippingCents option to total() so checkout can pass a flat shipping fee.\n\nAlso simplifies the rounding so tax and discount are rounded once at the end.';
+function resolvePr(prUrl) {
+  const s = String(prUrl || '').trim();
+  if (s === 'fixture:invoice-js#1') {
+    return {
+      source: 'fixture', fixture: true, diff: FIXTURE_DIFF, body: FIXTURE_PR_BODY,
+      pr: {
+        owner: 'fixture', repo: 'invoice-js', number: 1, url: 'fixture:invoice-js#1',
+        title: 'Add shipping to invoice total', head_sha: hex40('invoice-js-head'), base_sha: hex40('invoice-js-base'),
+        state: 'open', additions: 4, deletions: 3, changed_files: 2, author_login: 'fixture-dev',
+      },
+    };
+  }
+  if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(s)) {
+    throw new HttpError(502, 'github_unreachable', 'The local mock has no network access. Use fixture:invoice-js#1 to try the flow.');
+  }
+  throw new HttpError(400, 'invalid_pr_url', 'Use https://github.com/<owner>/<repo>/pull/<n> or fixture:invoice-js#1');
+}
+const DIFFS = new Map(); // link id -> diff text
+
+// Review Desk style heuristics over the unified diff (new-side line numbers).
+function ruleFlags(diff) {
+  const flags = [];
+  let file = null; let line = 0;
+  const removed = []; const added = [];
+  for (const raw of diff.split('\n')) {
+    if (raw.startsWith('+++ ')) { file = raw.slice(4).replace(/^b\//, ''); continue; }
+    if (raw.startsWith('--- ') || raw.startsWith('diff ') || raw.startsWith('index ')) continue;
+    const m = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(raw);
+    if (m) { line = Number(m[1]); continue; }
+    if (raw.startsWith('+')) {
+      added.push({ file, line, text: raw.slice(1) });
+      if (/\b(test|it|describe)\.skip\(|\bxit\(/.test(raw)) flags.push({ kind: 'skipped-test', file, line, text: 'A test was added as skipped; it will not run.' });
+      line++;
+    } else if (raw.startsWith('-')) {
+      removed.push({ file, text: raw.slice(1) });
+    } else if (raw.startsWith(' ')) { line++; }
+  }
+  const rmRound = removed.some((r) => /Math\.round\(/.test(r.text));
+  const addFloor = added.find((a) => /Math\.floor\(/.test(a.text));
+  if (rmRound && addFloor) flags.push({ kind: 'rounding-change', file: addFloor.file, line: addFloor.line, text: 'Rounding changed from Math.round to Math.floor.' });
+  return flags;
+}
+
+function createReview(ws, r, link, opts = {}) {
+  const versionN = r.mode === 'retrospective' ? (r.approved_version || latest(r).n) : link.version;
+  const ver = r.versions.find((x) => x.n === versionN);
+  const diff = DIFFS.get(link.id) || '';
+  const v = {
+    id: rid('rev_'), request_id: r.id, link_id: link.id, version: versionN, head_sha: link.pr.head_sha,
+    created_at: now(), status: 'open', stale: false, stale_reason: null, fixture: !!link.fixture,
+    items: ver.criteria.map((c) => ({
+      criterion_id: c.id,
+      automated: { status: 'none', source: null, evidence: null },
+      ai: null,
+      human: { state: 'open', note: '', by: null, at: null },
+    })),
+    flags: ruleFlags(diff), findings: [], qb_evidence: null,
+  };
+  if (opts.fixtureFinding) {
+    const floor = v.flags.find((f) => f.kind === 'rounding-change');
+    v.findings.push({
+      id: 'fnd_fixture1', kind: 'fixture', criterion_id: 'C2', file: 'src/invoice.js', line: floor ? floor.line : 6,
+      text: 'At risk: tax is now floored together with the discounted subtotal instead of being rounded half-up to the cent on the item subtotal.',
+      fixture: true,
+    });
+  }
+  ws.reviews.unshift(v);
+  event(ws, 'review.created', v.id, `Review started for "${r.title}" (v${versionN})`);
+  return v;
+}
+
+function seed(ws) {
+  let repo = ws.repos.find((x) => x.full_name === 'fixture/invoice-js');
+  if (!repo) {
+    repo = { id: rid('repo_'), full_name: 'fixture/invoice-js', source: 'fixture', fixture: true, added_at: now(), html_url: null, default_branch: 'main' };
+    ws.repos.push(repo);
+  }
+  const r = {
+    id: rid('req_'), title: 'Add shipping without changing tax rounding', repo_id: repo.id, mode: 'pre-coding', fixture: true,
+    created_at: now(), created_by: 'guest', versions: [], approved_version: null, links: [], archived: false,
+  };
+  r.versions.push(makeVersion(1, {
+    description: 'Checkout needs a flat shipping fee on invoices. Tax behaviour must not change.',
+    criteria: [
+      'Orders over $50 ship free; otherwise shipping is $5.99.',
+      'Tax is computed on the item subtotal only and rounded half-up to the cent (unchanged behaviour).',
+      'Existing tests keep running; none are skipped.',
+    ],
+    exclusions: ['No change to currency formatting.'],
+  }, 'guest'));
+  r.versions[0].approved_at = now(); r.versions[0].approved_by = 'guest'; r.approved_version = 1;
+  ws.requests.unshift(r);
+  const res = resolvePr('fixture:invoice-js#1');
+  const link = { id: rid('lnk_'), version: 1, pr: res.pr, linked_at: now(), linked_by: 'guest', source: 'fixture', fixture: true, pr_description: res.body };
+  DIFFS.set(link.id, res.diff);
+  r.links.push(link);
+  event(ws, 'fixtures.seeded', r.id, 'Fixture demo loaded (fixture data, no model was called)');
+  createReview(ws, r, link, { fixtureFinding: true });
+}
+
+// ---------- routing ----------
+async function readJson(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'invalid_json', 'Body is not valid JSON'); }
+}
+
+async function api(req, res, url, ws, opts) {
+  const p = url.pathname; const m = req.method;
+  let mm;
+  if (m === 'GET' && p === '/api/health') return { ok: true, service: 'quarterback-cadence', env: opts.env, revision: 'mock', schema_version: 1 };
+  if (m === 'GET' && p === '/api/session') return { workspace: ws.workspace, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures };
+  if (m === 'GET' && p === '/api/overview') {
+    const rs = ws.requests;
+    return {
+      counts: {
+        requests: rs.length,
+        awaiting_approval: rs.filter((r) => requestStatus(r) === 'awaiting_approval').length,
+        approved_unlinked: rs.filter((r) => requestStatus(r) === 'approved').length,
+        reviews_open: ws.reviews.filter((v) => v.status === 'open' && !v.stale).length,
+        stale: ws.reviews.filter((v) => v.stale).length,
+      },
+      recent: ws.events.slice(0, 20),
+    };
+  }
+  if (m === 'GET' && p === '/api/repos') return { repos: ws.repos };
+  if (m === 'POST' && p === '/api/repos') {
+    const body = await readJson(req);
+    const full = String(body.full_name || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(full)) throw new HttpError(400, 'invalid_repo', 'Use the owner/name form, for example octocat/hello-world');
+    if (full === 'does-not/exist') throw new HttpError(404, 'repo_not_found', `Public repository ${full} was not found on GitHub`);
+    if (ws.repos.some((x) => x.full_name.toLowerCase() === full.toLowerCase())) throw new HttpError(409, 'repo_exists', `${full} is already in this workspace`);
+    const repo = { id: rid('repo_'), full_name: full, source: 'github-public', fixture: false, added_at: now(), html_url: `https://github.com/${full}`, default_branch: 'main' };
+    ws.repos.push(repo);
+    event(ws, 'repo.added', repo.id, `Repository ${full} added`);
+    return { repo };
+  }
+  if (m === 'DELETE' && (mm = /^\/api\/repos\/([\w]+)$/.exec(p))) {
+    const i = ws.repos.findIndex((x) => x.id === mm[1]);
+    if (i < 0) throw new HttpError(404, 'not_found', 'Repository not found');
+    const [repo] = ws.repos.splice(i, 1);
+    event(ws, 'repo.removed', repo.id, `Repository ${repo.full_name} removed`);
+    return { ok: true };
+  }
+  if (m === 'GET' && p === '/api/requests') return { requests: ws.requests.map((r) => requestSummary(ws, r)) };
+  if (m === 'POST' && p === '/api/requests') {
+    const body = await readJson(req);
+    const title = String(body.title || '').trim();
+    if (!title) throw new HttpError(400, 'title_required', 'Give the request a title');
+    if (body.repo_id && !ws.repos.some((x) => x.id === body.repo_id)) throw new HttpError(400, 'unknown_repo', 'That repository is not in this workspace');
+    const r = {
+      id: rid('req_'), title, repo_id: body.repo_id || null, mode: 'pre-coding', fixture: false,
+      created_at: now(), created_by: 'guest', versions: [makeVersion(1, body, 'guest')], approved_version: null, links: [], archived: false,
+    };
+    if (!r.versions[0].criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
+    ws.requests.unshift(r);
+    event(ws, 'request.created', r.id, `Requirements saved: "${title}" (v1)`);
+    return { request: r };
+  }
+  if ((mm = /^\/api\/requests\/(\w+)$/.exec(p)) && m === 'GET') {
+    const r = findRequest(ws, mm[1]);
+    return { request: r, reviews: ws.reviews.filter((v) => v.request_id === r.id).map((v) => reviewSummary(ws, v)) };
+  }
+  if ((mm = /^\/api\/requests\/(\w+)\/versions$/.exec(p)) && m === 'POST') {
+    const r = findRequest(ws, mm[1]);
+    const body = await readJson(req);
+    const v = makeVersion(latest(r).n + 1, body, 'guest');
+    if (!v.criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
+    r.versions.push(v);
+    ws.reviews.filter((x) => x.request_id === r.id && x.version < v.n && !x.stale).forEach((x) => {
+      x.stale = true;
+      x.stale_reason = `Requirements edited: v${v.n} supersedes v${x.version}. Coverage recorded against v${x.version} no longer applies.`;
+    });
+    event(ws, 'version.created', r.id, `"${r.title}" edited: v${v.n} created (awaiting approval)`);
+    return { request: r };
+  }
+  if ((mm = /^\/api\/requests\/(\w+)\/approve$/.exec(p)) && m === 'POST') {
+    const r = findRequest(ws, mm[1]);
+    const body = await readJson(req);
+    const l = latest(r);
+    if (Number(body.version) !== l.n) throw new HttpError(409, 'not_latest', `Only the latest version (v${l.n}) can be approved`);
+    if (r.approved_version === l.n) throw new HttpError(409, 'already_approved', `v${l.n} is already approved`);
+    l.approved_at = now(); l.approved_by = 'guest'; r.approved_version = l.n;
+    event(ws, 'version.approved', r.id, `"${r.title}" v${l.n} approved`);
+    return { request: r };
+  }
+  if ((mm = /^\/api\/requests\/(\w+)\/links$/.exec(p)) && m === 'POST') {
+    const r = findRequest(ws, mm[1]);
+    const body = await readJson(req);
+    if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the requirements before linking a PR');
+    const res2 = resolvePr(body.pr_url);
+    const link = { id: rid('lnk_'), version: r.approved_version, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture };
+    DIFFS.set(link.id, res2.diff);
+    r.links.push(link);
+    event(ws, 'link.created', r.id, `PR ${res2.pr.url} linked to "${r.title}" v${link.version}`);
+    return { request: r, link };
+  }
+  if (m === 'POST' && p === '/api/imports') {
+    const body = await readJson(req);
+    const res2 = resolvePr(body.pr_url);
+    const title = String(body.title || '').trim() || res2.pr.title;
+    const r = {
+      id: rid('req_'), title, repo_id: null, mode: 'retrospective', fixture: res2.fixture,
+      created_at: now(), created_by: 'guest', versions: [makeVersion(1, { description: '', criteria: [], exclusions: [] }, 'guest')],
+      approved_version: null, links: [], archived: false,
+    };
+    const link = { id: rid('lnk_'), version: 1, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture, pr_description: res2.body };
+    DIFFS.set(link.id, res2.diff);
+    r.links.push(link);
+    ws.requests.unshift(r);
+    event(ws, 'import.created', r.id, `Retrospective import of ${res2.pr.url}`);
+    return { request: r, link, pr_description: res2.body };
+  }
+  if (m === 'POST' && p === '/api/reviews') {
+    const body = await readJson(req);
+    const r = findRequest(ws, body.request_id);
+    const link = r.links.find((l) => l.id === body.link_id);
+    if (!link) throw new HttpError(404, 'not_found', 'Link not found');
+    const versionN = r.mode === 'retrospective' ? (r.approved_version || latest(r).n) : link.version;
+    if (!r.versions.find((x) => x.n === versionN).criteria.length) throw new HttpError(409, 'no_criteria', 'Add acceptance criteria before starting a review');
+    return { review: createReview(ws, r, link) };
+  }
+  if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)) };
+  if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    return { review: v, request: r, link: r.links.find((l) => l.id === v.link_id) };
+  }
+  if ((mm = /^\/api\/reviews\/(\w+)\/diff$/.exec(p)) && m === 'GET') {
+    const v = findReview(ws, mm[1]);
+    return { __text: DIFFS.get(v.link_id) || '' };
+  }
+  if ((mm = /^\/api\/reviews\/(\w+)\/items\/(\w+)$/.exec(p)) && m === 'PUT') {
+    const v = findReview(ws, mm[1]);
+    const item = v.items.find((i) => i.criterion_id === mm[2]);
+    if (!item) throw new HttpError(404, 'not_found', 'Criterion not in this review');
+    const body = await readJson(req);
+    const states = ['open', 'supported', 'gap', 'not-applicable'];
+    if (!states.includes(body.state)) throw new HttpError(400, 'invalid_state', 'state must be open, supported, gap or not-applicable');
+    const note = String(body.note || '').trim();
+    if ((body.state === 'supported' || body.state === 'gap') && note.length < 3) throw new HttpError(400, 'note_required', 'A note of at least 3 characters is required for Supported or Gap');
+    item.human = { state: body.state, note, by: 'guest', at: now() };
+    v.status = v.items.every((i) => i.human.state !== 'open') ? 'done' : 'open';
+    event(ws, 'review.decision', v.id, `${mm[2]} marked ${body.state}`);
+    return { review: v };
+  }
+  if ((mm = /^\/api\/reviews\/(\w+)\/evidence$/.exec(p)) && m === 'POST') {
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    const link = r.links.find((l) => l.id === v.link_id);
+    const body = await readJson(req);
+    if (!body || body.schema !== 'qb-review-evidence/1') throw new HttpError(400, 'invalid_evidence', 'Expected a qb-review-evidence/1 JSON file');
+    const b = body.binding || {};
+    const problems = [];
+    if (b.base_sha !== link.pr.base_sha) problems.push('base_sha does not match the linked PR base');
+    if (b.patch_sha256 !== sha256(DIFFS.get(link.id) || '')) problems.push('patch_sha256 does not match the linked PR diff');
+    const bound = problems.length === 0;
+    v.qb_evidence = { schema: body.schema, outcome: body.outcome || null, run_id: b.run_id || null, qb_revision: body.qb_revision || null, bound, problems, attached_at: now() };
+    v.items.forEach((i) => {
+      const c = bound && Array.isArray(body.criteria) ? body.criteria.find((x) => x.id === i.criterion_id) : null;
+      i.automated = c && c.automated
+        ? { status: c.automated.status, source: c.automated.source || 'qb-review-evidence/1', evidence: c.automated.evidence || null }
+        : { status: 'unknown', source: 'qb-review-evidence/1', evidence: bound ? 'Criterion not present in the evidence file' : 'Evidence not bound to this PR: ' + problems.join('; ') };
+    });
+    event(ws, 'review.evidence', v.id, bound ? 'QB evidence attached (bound)' : 'QB evidence attached but not bound; items stay unknown');
+    return { review: v };
+  }
+  if ((mm = /^\/api\/reviews\/(\w+)\/export$/.exec(p)) && m === 'GET') {
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    const ver = r.versions.find((x) => x.n === v.version);
+    const diff = DIFFS.get(v.link_id) || '';
+    const lines = [
+      'Quarterback Cadence review export (schema v1)', `review: ${v.id}`, `request: ${r.title} (${r.mode})`,
+      `version: v${v.version} ${ver.digest}`, `head_sha: ${v.head_sha}`, `diff_sha256: ${sha256(diff)}`,
+      `stale: ${v.stale}${v.stale_reason ? ' — ' + v.stale_reason : ''}`, '',
+    ];
+    v.items.forEach((i) => {
+      const c = ver.criteria.find((x) => x.id === i.criterion_id);
+      lines.push(`${i.criterion_id} ${c ? c.text : ''}`);
+      lines.push(`  automated: ${i.automated ? i.automated.status : 'none'}`);
+      lines.push(`  ai: ${i.ai ? i.ai.status : 'disabled'}`);
+      lines.push(`  human: ${i.human.state}${i.human.note ? ' — ' + i.human.note : ''}`);
+    });
+    v.flags.forEach((f) => lines.push(`rule ${f.kind} ${f.file}:${f.line || ''} ${f.text}`));
+    return { __text: lines.join('\n') + '\n', __filename: `cadence-${v.id}.txt` };
+  }
+  if (m === 'POST' && p === '/api/fixtures/seed') {
+    if (!opts.fixtures) throw new HttpError(403, 'fixtures_disabled', 'Fixture data is disabled in this environment');
+    seed(ws);
+    return { ok: true };
+  }
+  if (m === 'POST' && p === '/api/workspace/reset') {
+    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = [];
+    return { ok: true };
+  }
+  throw new HttpError(404, 'not_found', `No route for ${m} ${p}`);
+}
+
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.pathname);
+  let file = path.join(PUBLIC_DIR, rel);
+  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
+  let ok = false;
+  try { ok = fs.statSync(file).isFile(); } catch { ok = false; }
+  if (!ok) {
+    // SPA fallback only for extension-less paths; missing assets stay 404.
+    if (path.extname(rel)) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+    file = path.join(PUBLIC_DIR, 'index.html');
+  }
+  let body;
+  try { body = fs.readFileSync(file); } catch { res.writeHead(404); return res.end('Not found'); }
+  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function createServer(opts = {}) {
+  const o = {
+    env: opts.env || process.env.MOCK_ENV || 'staging',
+    fixtures: (opts.fixtures != null ? opts.fixtures : (process.env.MOCK_FIXTURES || 'on')) !== 'off',
+    latency: opts.latency != null ? opts.latency : Number(process.env.MOCK_LATENCY || 0),
+  };
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
+    const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
+    let wsId = cookie && cookie[1];
+    const headers = { 'cache-control': 'no-store' };
+    if (!wsId || !workspaces.has(wsId)) {
+      wsId = crypto.randomBytes(16).toString('hex');
+      workspaces.set(wsId, newWorkspace(wsId));
+      // The real Worker also sets Secure; omitted here so plain-http localhost works everywhere.
+      headers['set-cookie'] = `cad_ws=${wsId}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000`;
+    }
+    const ws = workspaces.get(wsId);
+    if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
+    try {
+      const out = await api(req, res, url, ws, o);
+      if (out && out.__text != null) {
+        if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
+        res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
+        return res.end(out.__text);
+      }
+      res.writeHead(200, { ...headers, 'content-type': 'application/json' });
+      res.end(JSON.stringify(out));
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      const code = e instanceof HttpError ? e.code : 'internal';
+      if (!(e instanceof HttpError)) console.error(e);
+      res.writeHead(status, { ...headers, 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code, message: e.message } }));
+    }
+  });
+}
+
+module.exports = { createServer, ruleFlags, FIXTURE_DIFF };
+
+if (require.main === module) {
+  const port = Number(process.argv[2] || process.env.PORT || 8787);
+  createServer().listen(port, '127.0.0.1', () => console.log(`Cadence mock on http://127.0.0.1:${port}`));
+}
