@@ -14,7 +14,11 @@ const { createServer } = require('./mock-server.cjs');
 const CHROME = '/Users/Arshad_1/Library/Caches/ms-playwright/chromium-1217/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const SHOT_DIR = process.env.SHOT_DIR || '/private/tmp/claude-501/s/126874797491/scratchpad/rd/cad-shots';
 const REAL = !!process.env.CADENCE_URL;
-const AI_DISABLED = 'Not enabled on staging — paid inference awaiting owner approval';
+const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
+const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
+const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
+const RATE_MSG = "GitHub's public API rate limit is exhausted for this server (unauthenticated access only). Try again after 12:00 UTC.";
+const RATE_HELP = "GitHub's public API limit for this server was reached; try again in a few minutes";
 const RETRO = 'Retrospective — written after the change';
 const FIXTURE_TIP = 'Illustrates the finding format; no model was called';
 
@@ -80,7 +84,8 @@ test('shell: title, wordmark, staging badge, nav, primary actions', async (page)
   await page.getByText('Guest workspace').first().waitFor();
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (const n of ['Overview', 'Requests', 'Reviews', 'Repositories', 'Settings']) await nav.getByRole('link', { name: n }).waitFor();
-  await page.getByRole('link', { name: /Start a review/ }).first().waitFor();
+  await page.getByRole('link', { name: /New request/ }).first().waitFor();
+  assert.equal(await page.getByRole('link', { name: /Start a review/ }).count(), 0, 'creating a request is not called starting a review');
   await page.getByRole('link', { name: /Import a PR/ }).first().waitFor();
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   for (const d of ["default-src 'self'", "img-src 'self' data:", "style-src 'self'", "script-src 'self'", "connect-src 'self'"]) assert.ok(csp.includes(d), 'CSP missing ' + d);
@@ -99,7 +104,7 @@ test('routes: nav clicks and deep-link reloads', async (page) => {
     await h1(page).filter({ hasText: title }).waitFor();
     assert.equal(await nav.getByRole('link', { name: label }).getAttribute('aria-current'), 'page');
   }
-  const deep = [['/', 'Overview'], ['/requests', 'Requests'], ['/requests/new', 'Start a review'], ['/reviews', 'Reviews'], ['/repositories', 'Repositories'], ['/settings', 'Settings'], ['/import', 'Import a PR']];
+  const deep = [['/', 'Overview'], ['/requests', 'Requests'], ['/requests/new', 'New request'], ['/reviews', 'Reviews'], ['/repositories', 'Repositories'], ['/settings', 'Settings'], ['/import', 'Import a PR']];
   for (const [url, title] of deep) {
     await go(page, url);
     await page.reload();
@@ -162,6 +167,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
     await card.locator('[data-evidence="human"]').getByText('Your decision').first().waitFor();
   }
   assert.equal(await page.locator('[data-verdict], .verdict').count(), 0, 'no merged verdict');
+  assert.equal(await page.locator('.finding-fixture, .diff-note-fixture').count(), 0, 'fixture AI-format finding only on the seeded fixture request');
   // Diff viewer
   await page.getByTestId('diff-file').filter({ hasText: 'src/invoice.js' }).waitFor();
   // Decision with empty note is refused
@@ -194,7 +200,11 @@ test('request: create with no PR, persists across reload, approve, link refused 
   await page.getByRole('button', { name: 'Approve v2' }).waitFor();
   await page.goto(reviewUrl); await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('stale-banner').getByText(/supersedes (v|version )1/).waitFor();
+  await page.locator('.review-meta').getByText('coverage not counted (stale)').waitFor();
+  assert.equal(await page.locator('.review-meta').getByText(/supported ·/).count(), 0, 'stale coverage is not counted');
   await shot(page, 'review-stale');
+  await go(page, '/reviews');
+  await page.getByTestId('review-row').filter({ hasText: 'coverage not counted (stale)' }).first().waitFor();
 });
 
 test('fixture demo: labelled seed, fixture finding pill, highlighted lines, export', async (page) => {
@@ -351,6 +361,9 @@ test('390px: no horizontal overflow on every screen; sidebar collapses to a menu
     assert.ok(sw <= cw, `${routes[i]} overflows: scrollWidth ${sw} > ${cw}`);
     await shot(page, names[i]);
   }
+  await go(page, '/');
+  const cut = await page.$$eval('.stat-label, .stat-hint', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  assert.deepEqual(cut, [], 'stat tile text truncated at 390px');
   const nav = page.getByRole('navigation', { name: 'Main' });
   assert.equal(await nav.isVisible(), false, 'sidebar hidden at 390px');
   await page.getByRole('button', { name: 'Open menu' }).click();
@@ -359,6 +372,202 @@ test('390px: no horizontal overflow on every screen; sidebar collapses to a menu
   await nav.getByRole('link', { name: 'Requests' }).click();
   await page.waitForURL(BASE + '/requests');
   await nav.waitFor({ state: 'hidden' });
+});
+
+// ---------------------------------------------------------------- QA fixes (KAN-134)
+const rateLimited = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'github_rate_limited', message: RATE_MSG } }) });
+async function apiJson(page, method, p, body) {
+  return page.evaluate(async ([m, u, b]) => {
+    const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+    return r.json();
+  }, [method, p, body]);
+}
+async function approvedRequest(page, criteria = ['Export includes one row per invoice.']) {
+  await go(page, '/');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Export invoices as CSV', description: 'CSV export.', criteria, exclusions: [] })).request;
+  await apiJson(page, 'POST', `/api/requests/${r.id}/approve`, { version: 1 });
+  return r.id;
+}
+async function openSeededReview(page) {
+  await seed(page);
+  await go(page, '/reviews');
+  await page.getByTestId('review-row').first().click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+}
+
+test('import and link errors stay inline next to the field with the API message; input kept', async (page) => {
+  await page.route('**/api/imports', rateLimited);
+  await go(page, '/import');
+  const url = 'https://github.com/octo/demo/pull/7';
+  await page.getByLabel('Pull request URL').fill(url);
+  await page.getByRole('button', { name: 'Import as retrospective' }).click();
+  const err = page.getByTestId('import-error');
+  await err.getByText(/rate limit is exhausted/).waitFor();
+  await err.getByText(RATE_HELP).waitFor();
+  assert.equal(await page.getByLabel('Pull request URL').inputValue(), url, 'input value kept');
+  assert.equal(await page.getByLabel('Pull request URL').getAttribute('aria-invalid'), 'true');
+  assert.equal(await page.locator('.toast').count(), 0, 'not a vanishing toast');
+
+  const id = await approvedRequest(page);
+  await page.route('**/api/requests/*/links', rateLimited);
+  await go(page, `/requests/${id}`);
+  const box = page.getByTestId('link-pr');
+  await box.getByLabel('Pull request URL').fill(url);
+  await box.getByRole('button', { name: 'Link PR' }).click();
+  const lerr = page.getByTestId('link-error');
+  await lerr.getByText(/rate limit is exhausted/).waitFor();
+  await lerr.getByText(RATE_HELP).waitFor();
+  assert.equal(await box.getByLabel('Pull request URL').inputValue(), url);
+  assert.equal(await page.locator('.toast').count(), 0);
+  page.problems.length = 0; // the intercepted 503s log resource errors
+});
+
+test('PR description renders as safe plain text in the collapsed box', async (page) => {
+  const md = '<!-- template: describe -->\n## Summary\n\n\n\nAdds **shipping** to `total()`. See [the issue](https://github.com/o/r/issues/1).\n<img src=x onerror="window.__pwned=1"><b>bold</b>';
+  await page.route('**/api/imports', async (route) => {
+    const res = await route.fetch();
+    const j = await res.json();
+    j.pr_description = { label: "PR description (author's, not pre-change intent)", text: md };
+    await route.fulfill({ response: res, json: j });
+  });
+  await go(page, '/import');
+  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+  await page.getByRole('button', { name: 'Import as retrospective' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
+  const box = page.locator('details', { hasText: "PR description (author's, not pre-change intent)" });
+  assert.equal(await box.evaluate((d) => d.open), false, 'still collapsed');
+  await box.locator('summary').click();
+  const text = await box.locator('.pr-desc-text').textContent();
+  assert.equal(text, 'Summary\n\nAdds shipping to total(). See the issue.\nbold');
+  assert.equal(await box.locator('.pr-desc-text *').count(), 0, 'text only, no injected elements');
+  assert.equal(await page.evaluate(() => window.__pwned), undefined);
+});
+
+test('naming: "New request" creates a request; "Start review" opens a review', async (page) => {
+  await go(page, '/');
+  const top = page.locator('.topbar');
+  await top.getByRole('link', { name: /New request/ }).click();
+  await page.waitForURL(BASE + '/requests/new');
+  await h1(page).filter({ hasText: 'New request' }).waitFor();
+  await page.getByText('Write down what the change must do — before any code exists').first().waitFor();
+  assert.equal(await page.title(), 'New request · Quarterback Cadence');
+  for (const p of ['/', '/requests', '/reviews', '/import', '/requests/new']) {
+    await go(page, p);
+    assert.ok(!(await page.locator('body').innerText()).includes('Start a review'), `${p} still says "Start a review"`);
+  }
+  await go(page, '/');
+  await page.locator('.steps').getByRole('link', { name: 'New request' }).waitFor();
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Shift+?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await help.getByText('New request', { exact: true }).waitFor();
+});
+
+test('steps agree: "What happens next" matches the 5-step checklist; complete needs a decision that is not Open', async (page) => {
+  await go(page, '/');
+  const overviewSteps = (await page.locator('.steps .step-title').allInnerTexts()).map((t) => t.trim());
+  assert.equal(overviewSteps.length, 5);
+  await go(page, '/requests/new');
+  const next = (await page.locator('.mini-steps li').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '').trim());
+  assert.deepEqual(next, overviewSteps);
+  await seed(page);
+  await go(page, '/');
+  assert.equal(await page.getByText('Getting started complete').count(), 0, 'a review with every decision Open is not complete');
+  await page.locator('.progress-text').filter({ hasText: '4 of 5' }).waitFor();
+  const revId = (await apiJson(page, 'GET', '/api/reviews')).reviews[0].id;
+  await apiJson(page, 'PUT', `/api/reviews/${revId}/items/C1`, { state: 'not-applicable', note: '' });
+  await go(page, '/');
+  await page.getByText('Getting started complete').waitFor();
+});
+
+test('fixture review: C3 gets the test.skip rule finding; AI row says not enabled, then a separate fixture example', async (page) => {
+  await openSeededReview(page);
+  const cards = page.getByTestId('criterion-card');
+  const c3rule = cards.nth(2).locator('[data-evidence="rule"]');
+  await c3rule.getByText(RULE_LABEL).waitFor();
+  await c3rule.getByRole('button', { name: 'test/invoice.test.js:5' }).waitFor();
+  await cards.nth(0).locator('[data-evidence="rule"]').getByText('No rule tied to this criterion').waitFor();
+  const ai = cards.nth(1).locator('[data-evidence="ai"]');
+  const txt = await ai.innerText();
+  const a = txt.indexOf(AI_DISABLED); const b = txt.indexOf(FIXTURE_EXAMPLE);
+  assert.ok(a >= 0 && b > a, 'disabled notice first, then the example sub-heading:\n' + txt);
+  await ai.getByRole('heading', { name: FIXTURE_EXAMPLE }).waitFor();
+  // breadcrumb ends with the request title, not a generic "Request"
+  const crumbs = page.locator('.crumbs .crumb');
+  assert.equal((await crumbs.last().innerText()).trim(), 'Add shipping without changing tax rounding');
+});
+
+test('review page: lines wrap by default with a "Wrap lines" toggle; decision notes grow to fit', async (page) => {
+  await openSeededReview(page);
+  const wrap = page.getByRole('checkbox', { name: 'Wrap lines' });
+  assert.equal(await wrap.isChecked(), true);
+  const hidden = () => page.$$eval('.diff-scroll', (els) => els.map((e) => e.scrollWidth - e.clientWidth));
+  for (const d of await hidden()) assert.ok(d <= 1, `diff content hidden sideways by ${d}px while wrapping`);
+  const skip = page.locator('[data-testid="diff-line"]').filter({ hasText: 'test.skip' }).first();
+  const [tb, sb] = await Promise.all([skip.locator('.code-text').boundingBox(), skip.locator('xpath=ancestor::div[contains(@class,"diff-scroll")]').boundingBox()]);
+  assert.ok(tb.x + tb.width <= sb.x + sb.width + 1, 'flagged line fully readable');
+  await wrap.uncheck();
+  assert.ok((await hidden()).some((d) => d > 1), 'unwrapped long lines scroll sideways');
+  assert.equal(await page.locator('.diff-scroll').first().evaluate((e) => getComputedStyle(e).overflowX), 'auto');
+
+  const human = page.getByTestId('criterion-card').first().locator('[data-evidence="human"]');
+  const note = human.getByLabel('Note');
+  const fits = () => note.evaluate((t) => t.scrollHeight <= t.clientHeight + 2);
+  await note.fill(['Checked the shipping branch:', 'over $50 free', 'under $50 is 5.99', 'tests cover both', 'and the boundary at exactly $50', 'see src/invoice.js:6'].join('\n'));
+  assert.equal(await fits(), true, 'grows on input');
+  await human.getByRole('radio', { name: 'Supported' }).check();
+  await human.getByRole('button', { name: 'Save decision' }).click();
+  await human.getByText('Saved').waitFor();
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.waitForTimeout(100);
+  assert.equal(await page.getByTestId('criterion-card').first().locator('[data-evidence="human"]').getByLabel('Note').evaluate((t) => t.scrollHeight <= t.clientHeight + 2), true, 'sized on load');
+});
+
+test('reviews list at 1440: coverage text does not overlap the tags', async (page) => {
+  await seed(page);
+  await go(page, '/reviews');
+  const row = page.getByTestId('review-row').first();
+  const cov = await row.locator('.cov-text').boundingBox();
+  const tags = await row.locator('.row-tags').boundingBox();
+  assert.ok(cov.x + cov.width <= tags.x, `coverage text (right ${cov.x + cov.width}) overlaps tags (left ${tags.x})`);
+  await shot(page, 'reviews-fixed');
+});
+
+test('copy: singular criterion, Edit (creates v2), no toast carried onto the review page', async (page) => {
+  const id = await approvedRequest(page);
+  await go(page, '/requests');
+  const row = page.getByTestId('request-row').first();
+  await row.getByText('1 criterion', { exact: true }).waitFor();
+  assert.equal(await page.getByText(/\b1 criteria\b/).count(), 0);
+  await go(page, `/requests/${id}`);
+  await page.getByRole('link', { name: 'Edit (creates v2)' }).waitFor();
+  await page.getByTestId('version-timeline').getByText(/1 criterion\b/).waitFor();
+  const box = page.getByTestId('link-pr');
+  await box.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+  await box.getByRole('button', { name: 'Link PR' }).click();
+  await page.locator('.toast').first().waitFor();
+  await page.waitForTimeout(1200);
+  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.locator('.toast:not(.is-leaving)').count(), 0, 'toast from the request page carried over');
+});
+
+test('security headers on HTML and static responses', async (page) => {
+  for (const p of ['/', '/requests/new', '/app.js', '/styles.css']) {
+    const res = await page.request.get(BASE + p);
+    const hd = res.headers();
+    assert.equal(res.status(), 200, p);
+    assert.ok((hd['content-security-policy'] || '').includes("default-src 'self'"), `${p} CSP: ${hd['content-security-policy']}`);
+    assert.ok((hd['content-security-policy'] || '').includes("frame-ancestors 'none'"), `${p} frame-ancestors`);
+    assert.equal(hd['x-frame-options'], 'DENY', p);
+    assert.equal(hd['x-content-type-options'], 'nosniff', p);
+    assert.equal(hd['referrer-policy'], 'no-referrer', p);
+  }
+  const hf = await page.request.get(BASE + '/_headers');
+  assert.ok(!(await hf.text()).includes('X-Frame-Options:'), '_headers itself is not served');
 });
 
 // ---------------------------------------------------------------- runner
