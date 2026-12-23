@@ -3,8 +3,9 @@
 //   node cadence/test-ui/ui.test.cjs            run all tests
 //   SHOTS=1 node cadence/test-ui/ui.test.cjs     also save screenshots (see SHOT_DIR)
 //   ONLY=<substring> node ...                    run matching tests only
+//   CADENCE_URL=http://127.0.0.1:8788 node ...   run against a real Worker (wrangler dev) instead of the mock;
+//                                                 GitHub-dependent steps (adding a public repo) are skipped there
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('/Users/Arshad_1/.vscode/extensions/vscjava.migrate-java-to-azure-1.25.0-darwin-arm64/node_modules/playwright-core');
@@ -12,7 +13,7 @@ const { createServer } = require('./mock-server.cjs');
 
 const CHROME = '/Users/Arshad_1/Library/Caches/ms-playwright/chromium-1217/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const SHOT_DIR = process.env.SHOT_DIR || '/private/tmp/claude-501/s/126874797491/scratchpad/rd/cad-shots';
-const FIXTURE_HEAD7 = crypto.createHash('sha256').update('invoice-js-head').digest('hex').slice(0, 7);
+const REAL = !!process.env.CADENCE_URL;
 const AI_DISABLED = 'Not enabled on staging — paid inference awaiting owner approval';
 const RETRO = 'Retrospective — written after the change';
 const FIXTURE_TIP = 'Illustrates the finding format; no model was called';
@@ -140,7 +141,8 @@ test('request: create with no PR, persists across reload, approve, link refused 
   const linked = page.getByTestId('linked-pr').first();
   await linked.waitFor();
   await linked.getByText('Bound to v1').waitFor();
-  await linked.getByText(FIXTURE_HEAD7).waitFor();
+  const head7 = await page.evaluate(async (id) => (await (await fetch('/api/requests/' + id)).json()).request.links[0].pr.head_sha.slice(0, 7), url.split('/').pop());
+  await linked.getByText(head7).waitFor();
   await linked.getByText('Fixture').first().waitFor();
   await shot(page, 'request-linked');
   // Start review
@@ -191,7 +193,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
   await page.getByTestId('version-timeline').getByText('v2').first().waitFor();
   await page.getByRole('button', { name: 'Approve v2' }).waitFor();
   await page.goto(reviewUrl); await page.waitForSelector('[data-ready="true"]');
-  await page.getByTestId('stale-banner').getByText(/supersedes v1/).waitFor();
+  await page.getByTestId('stale-banner').getByText(/supersedes (v|version )1/).waitFor();
   await shot(page, 'review-stale');
 });
 
@@ -200,7 +202,7 @@ test('fixture demo: labelled seed, fixture finding pill, highlighted lines, expo
   await page.getByText(/fixture data/i).first().waitFor();
   await seed(page);
   await page.getByTestId('count-requests').getByText('1').waitFor();
-  await page.getByTestId('activity').getByText(/Fixture demo loaded/).waitFor();
+  await page.getByTestId('activity').getByText(/Fixture (demo loaded|scenario seeded)/).waitFor();
   await shot(page, 'overview');
   await go(page, '/requests');
   await page.getByTestId('request-row').first().getByText('Fixture').waitFor();
@@ -241,7 +243,49 @@ test('retrospective import is labelled everywhere; PR description kept separate'
   await page.getByTestId('request-row').first().getByText(RETRO).waitFor();
 });
 
+test('retrospective loop: add criteria, approve, re-link, review; unbound QB evidence stays Unknown', async (page) => {
+  await go(page, '/import');
+  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+  await page.getByRole('button', { name: 'Import as retrospective' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
+  const reqUrl = page.url();
+  assert.equal(await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).isDisabled(), true, 'no criteria yet');
+  await page.getByRole('link', { name: /Edit/ }).first().click();
+  await page.getByLabel('Criterion C1', { exact: true }).fill('Shipping is added after tax.');
+  await page.getByRole('button', { name: 'Save version 2' }).click();
+  await page.waitForURL(reqUrl);
+  await page.getByRole('button', { name: 'Approve v2' }).click();
+  const linkBox = page.getByTestId('link-pr');
+  await page.waitForFunction(() => { const i = document.querySelector('[data-testid="link-pr"] input'); return i && !i.disabled && i.value === 'fixture:invoice-js#1'; });
+  await linkBox.getByRole('button', { name: 'Link PR' }).click();
+  const v2link = page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' });
+  await v2link.getByRole('button', { name: 'Start review' }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('retro-label').first().waitFor();
+  const card = page.getByTestId('criterion-card').first();
+  await card.locator('[data-evidence="automated"]').getByText('None attached').waitFor();
+  const ev = { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: '0'.repeat(40), head_sha: '1'.repeat(40), patch_sha256: '2'.repeat(64), run_id: 'r1', problems: [] }, outcome: 'VERIFIED', criteria: [{ id: 'C1', title: 'x', automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 ok' } }] };
+  await page.locator('#qb-evidence-file').setInputFiles({ name: 'evidence.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ev)) });
+  await page.getByTestId('criterion-card').first().locator('[data-evidence="automated"]').getByText('Unknown', { exact: true }).waitFor();
+  assert.equal(await page.getByTestId('criterion-card').first().locator('[data-evidence="automated"]').getByText('Passed', { exact: true }).count(), 0, 'unbound evidence must not pass');
+  await shot(page, 'review-retro');
+});
+
 test('repositories: add and remove', async (page) => {
+  if (REAL) {
+    // No external network in tests: the real Worker validates new repos on api.github.com, so only exercise remove.
+    await seed(page);
+    await go(page, '/repositories');
+    const fx = page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' });
+    await fx.getByText('Fixture', { exact: true }).waitFor();
+    await fx.getByRole('button', { name: /Remove/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await fx.waitFor({ state: 'detached' });
+    await page.getByText(/No repositories yet/).waitFor();
+    return;
+  }
   await go(page, '/repositories');
   await page.getByText(/No repositories yet/).waitFor();
   await page.getByLabel('Repository').fill('octocat/hello-world');
@@ -320,9 +364,13 @@ test('390px: no horizontal overflow on every screen; sidebar collapses to a menu
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
-  server = createServer({ env: 'staging' });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  BASE = `http://127.0.0.1:${server.address().port}`;
+  if (REAL) {
+    BASE = process.env.CADENCE_URL.replace(/\/$/, '');
+  } else {
+    server = createServer({ env: 'staging' });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    BASE = `http://127.0.0.1:${server.address().port}`;
+  }
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const only = process.env.ONLY;
   let pass = 0; let fail = 0;
@@ -341,7 +389,7 @@ test('390px: no horizontal overflow on every screen; sidebar collapses to a menu
     }
   }
   await browser.close();
-  server.close();
+  if (server) server.close();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

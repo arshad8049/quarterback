@@ -376,7 +376,7 @@ async function api(req, res, url, ws, opts) {
     if (b.base_sha !== link.pr.base_sha) problems.push('base_sha does not match the linked PR base');
     if (b.patch_sha256 !== sha256(DIFFS.get(link.id) || '')) problems.push('patch_sha256 does not match the linked PR diff');
     const bound = problems.length === 0;
-    v.qb_evidence = { schema: body.schema, outcome: body.outcome || null, run_id: b.run_id || null, qb_revision: body.qb_revision || null, bound, problems, attached_at: now() };
+    v.qb_evidence = { schema: body.schema, binding: { status: b.status || null, run_id: b.run_id || null, base_sha: b.base_sha || null, patch_sha256: b.patch_sha256 || null }, matches_link: bound, mismatch: problems, outcome: body.outcome || null, qb_revision: body.qb_revision || null, received_at: now() };
     v.items.forEach((i) => {
       const c = bound && Array.isArray(body.criteria) ? body.criteria.find((x) => x.id === i.criterion_id) : null;
       i.automated = c && c.automated

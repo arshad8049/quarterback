@@ -16,6 +16,7 @@ export function toast(message, kind = 'info', { timeout } = {}) {
   const remove = () => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 160); };
   close.addEventListener('click', remove);
   region.append(el);
+  while (region.children.length > 3) region.firstElementChild.remove();
   setTimeout(remove, timeout || (kind === 'error' ? 7000 : 3800));
   return el;
 }
@@ -89,10 +90,11 @@ export function skeleton(kind = 'page') {
     h('div', { class: 'sk-grid' }, [1, 2, 3, 4].map(() => h('div', { class: 'sk sk-card' }))),
     h('div', { class: 'sk sk-block' }));
 }
-export function errorState(e, retry) {
+export function errorState(e, retry, notFoundTitle = 'Not found') {
+  const nf = e && e.status === 404;
   return emptyState({
-    icon: 'alert', title: e && e.status === 404 ? (e.message || 'Not found') : 'Something went wrong',
-    body: e && e.status === 404 ? 'It may have been removed, or it belongs to another workspace.' : (e && e.message) || String(e),
+    icon: nf ? 'search' : 'alert', title: nf ? notFoundTitle : 'Something went wrong',
+    body: nf ? `${e.message ? e.message + ' ' : ''}It may have been removed, or it belongs to another browser's workspace.` : (e && e.message) || String(e),
     actions: retry ? button('Try again', { onClick: retry }) : null,
   });
 }

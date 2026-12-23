@@ -16,10 +16,10 @@ const ROUTES = [
   { re: /^\/$/, view: overviewView, nav: 'overview' },
   { re: /^\/requests$/, view: requestsListView, nav: 'requests' },
   { re: /^\/requests\/new$/, view: requestEditorView, nav: 'requests' },
-  { re: /^\/requests\/(req_[a-z0-9]+)\/edit$/, view: requestEditorView, nav: 'requests', keys: ['id'] },
-  { re: /^\/requests\/([^/]+)$/, view: requestDetailView, nav: 'requests', keys: ['id'] },
+  { re: /^\/requests\/(req_[a-z0-9]+)\/edit$/, view: requestEditorView, nav: 'requests', keys: ['id'], noun: 'Request' },
+  { re: /^\/requests\/([^/]+)$/, view: requestDetailView, nav: 'requests', keys: ['id'], noun: 'Request' },
   { re: /^\/reviews$/, view: reviewsListView, nav: 'reviews' },
-  { re: /^\/reviews\/([^/]+)$/, view: reviewView, nav: 'reviews', keys: ['id'], wide: true },
+  { re: /^\/reviews\/([^/]+)$/, view: reviewView, nav: 'reviews', keys: ['id'], wide: true, noun: 'Review' },
   { re: /^\/repositories$/, view: reposView, nav: 'repositories' },
   { re: /^\/settings$/, view: settingsView, nav: 'settings' },
   { re: /^\/import$/, view: importView, nav: 'requests' },
@@ -120,8 +120,11 @@ async function render() {
     out = await view(ctx);
   } catch (e) {
     if (!(e instanceof ApiError)) console.warn(e);
-    out = h('div', { class: 'page page-narrow' }, h('h1', { class: 'sr-only', text: e.message || 'Error' }), errorState(e, () => render()));
-    ctx.setTitle(e && e.status === 404 ? 'Not found' : 'Error');
+    const nfTitle = `${(m && m.route.noun) || 'Page'} not found`;
+    const is404 = e && e.status === 404;
+    out = h('div', { class: 'page page-narrow' }, h('h1', { class: 'sr-only', text: is404 ? nfTitle : 'Error' }), errorState(e, is404 ? null : () => render(), nfTitle),
+      is404 && m && m.route.noun ? h('div', { class: 'empty-actions' }, linkButton(`All ${m.route.noun.toLowerCase()}s`, m.route.noun === 'Review' ? '/reviews' : '/requests', { kind: 'secondary' })) : null);
+    ctx.setTitle(is404 ? nfTitle : 'Error');
   }
   clearTimeout(skelTimer);
   if (token !== renderToken) return;

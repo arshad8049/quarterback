@@ -145,10 +145,10 @@ function criterionCard(review, item, crit, ctx, locked) {
   const a = item.automated;
   let autoContent;
   if (!a || !a.status || a.status === 'none') {
-    autoContent = h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'None attached' }), h('span', { class: 'ev-help', text: 'Attach a qb-review-evidence/1 file bound to this PR head.' }));
+    autoContent = h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'None attached' }), h('span', { class: 'ev-help', text: a && a.evidence ? a.evidence : 'Attach a qb-review-evidence/1 file bound to this PR head.' }));
   } else {
     const [lbl, kind] = AUTO_PILL[a.status] || [a.status, 'neutral'];
-    autoContent = h('div', {}, h('div', { class: 'ev-line' }, pill(lbl, kind, { class: `pill pill-${kind} pill-sm pill-dot` }), a.source ? h('span', { class: 'ev-src mono', text: a.source }) : null),
+    autoContent = h('div', {}, h('div', { class: 'ev-line' }, pill(lbl, kind, { class: `pill pill-${kind} pill-sm pill-dot` }), a.source && a.source !== 'none' ? h('span', { class: 'ev-src mono', text: a.source }) : null),
       a.evidence ? h('p', { class: 'ev-text', text: a.evidence }) : null);
   }
   // AI
@@ -164,7 +164,7 @@ function criterionCard(review, item, crit, ctx, locked) {
   // Rules
   const ruleContent = ruleFindings.length
     ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill('Rule', 'warn', { class: 'pill pill-warn pill-sm' }), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
-    : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? '' : 's'} listed above apply to the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
+    : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? ' is' : 's are'} listed above for the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
 
   const st = (item.human && item.human.state) || 'open';
   return h('article', { class: 'crit-card', 'data-testid': 'criterion-card', 'data-state': st, id: `crit-${cid}` },
@@ -212,7 +212,8 @@ export async function reviewView(ctx) {
       try { json = JSON.parse(await file.text()); } catch { throw new Error('That file is not valid JSON.'); }
       const res = await api.attachEvidence(review.id, json);
       const ev = res.review && res.review.qb_evidence;
-      toast(ev && ev.bound === false ? 'Evidence attached but not bound to this PR head; items stay Unknown.' : 'QB evidence attached.', ev && ev.bound === false ? 'info' : 'success');
+      const bound = ev ? (ev.bound ?? ev.matches_link) : undefined;
+      toast(bound === false ? 'Evidence attached but not bound to this PR head; items stay Unknown.' : 'QB evidence attached and bound to this PR head.', bound === false ? 'info' : 'success');
       ctx.rerender();
     });
   });
@@ -234,12 +235,16 @@ export async function reviewView(ctx) {
     h('div', { class: 'stale-actions' }, linkButton(latestN > review.version ? `Open request (v${latestN})` : 'Open request', `/requests/${request.id}`, { kind: 'secondary', size: 'sm' }))) : null;
 
   const qb = review.qb_evidence;
-  const qbCard = qb ? h('div', { class: ['qb-summary', qb.bound === false ? 'is-unbound' : 'is-bound'] },
+  const qbBound = qb ? (qb.bound ?? qb.matches_link) : null;
+  const qbProblems = qb ? (qb.problems || qb.mismatch || []) : [];
+  const qbRun = qb ? (qb.run_id || (qb.binding && qb.binding.run_id)) : null;
+  const qbCard = qb ? h('div', { class: ['qb-summary', qbBound === false ? 'is-unbound' : 'is-bound'] },
     h('div', { class: 'ev-line' }, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('strong', { text: 'QB evidence' }),
-      qb.bound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Bound', 'ok', { class: 'pill pill-ok pill-sm' }),
+      qbBound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Bound', 'ok', { class: 'pill pill-ok pill-sm' }),
       qb.outcome ? h('span', { class: 'mono small', text: qb.outcome }) : null),
-    qb.problems && qb.problems.length ? h('ul', { class: 'qb-problems' }, qb.problems.map((p) => h('li', { text: p }))) : null,
-    qb.run_id ? h('p', { class: 'small muted mono', text: `run ${qb.run_id}` }) : null) : null;
+    qbProblems.length ? h('ul', { class: 'qb-problems' }, qbProblems.map((p) => h('li', { text: p }))) : null,
+    qbRun ? h('p', { class: 'small muted mono', text: `run ${qbRun}` }) : null,
+    qbBound === false ? h('p', { class: 'small muted', text: 'Unbound evidence never upgrades a criterion: every Automated row stays Unknown.' }) : null) : null;
 
   const flags = review.flags || [];
   const flagsCard = h('div', { class: 'flags' },
