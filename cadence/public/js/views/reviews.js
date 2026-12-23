@@ -1,0 +1,279 @@
+import { h, icon, time, shortSha, shortDigest, nextId, mount } from '../dom.js';
+import { api } from '../api.js';
+import { state } from '../state.js';
+import {
+  pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, retroLabel, pill, callout, FIXTURE_TIP,
+} from '../ui.js';
+import { parseDiff, renderDiff, anchorId } from '../diff.js';
+import { prDescriptionFor, retroCallout } from './requests.js';
+
+export const AI_DISABLED = 'Not enabled on staging — paid inference awaiting owner approval';
+const STATE_TEXT = { open: 'Open', supported: 'Supported', gap: 'Gap', 'not-applicable': 'N.A.' };
+
+function counts(v) {
+  if (v.counts) return { ...v.counts, 'not-applicable': v.counts['not-applicable'] ?? v.counts.not_applicable ?? 0 };
+  const c = { open: 0, supported: 0, gap: 0, 'not-applicable': 0 };
+  (v.items || []).forEach((i) => { const s = (i.human && i.human.state) || 'open'; c[s] = (c[s] || 0) + 1; });
+  return c;
+}
+function coverageBar(c) {
+  const total = (c.open || 0) + (c.supported || 0) + (c.gap || 0) + (c['not-applicable'] || 0);
+  const seg = (k, cls) => (c[k] ? h('span', { class: `cov-seg ${cls}`, 'data-n': String(c[k]), title: `${STATE_TEXT[k]}: ${c[k]}` }) : null);
+  const bar = h('span', { class: 'cov-bar', 'aria-hidden': 'true' }, seg('supported', 'cov-ok'), seg('gap', 'cov-gap'), seg('not-applicable', 'cov-na'), seg('open', 'cov-open'));
+  // flex-grow via a class per count keeps CSP style-src 'self' (no inline styles).
+  [...bar.children].forEach((s) => s.classList.add(`grow-${Math.min(12, Number(s.dataset.n))}`));
+  return h('span', { class: 'cov' }, bar, h('span', { class: 'cov-text' }, `${c.supported || 0} supported · ${c.gap || 0} gap · ${c.open || 0} open`, h('span', { class: 'sr-only', text: ` of ${total}` })));
+}
+
+// ================================================================ list
+const FILTERS = [['all', 'All'], ['open', 'Open'], ['stale', 'Stale'], ['done', 'Done']];
+export async function reviewsListView(ctx) {
+  ctx.setTitle('Reviews');
+  const { reviews = [] } = await api.reviews();
+  const filter = ctx.query.filter || 'all';
+  const test = (v, k) => (k === 'all' ? true : k === 'stale' ? v.stale : k === 'open' ? !v.stale && v.status !== 'done' : !v.stale && v.status === 'done');
+  const shown = reviews.filter((v) => test(v, filter));
+  const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Filter reviews' }, FILTERS.map(([k, label]) =>
+    h('a', { class: ['tab', k === filter && 'is-active'], role: 'tab', 'aria-selected': String(k === filter), href: k === 'all' ? '/reviews' : `/reviews?filter=${k}`, 'data-link': '' }, label, h('span', { class: 'tab-count', text: String(reviews.filter((v) => test(v, k)).length) }))));
+  let body;
+  if (!reviews.length) {
+    body = card({ class: 'card-empty' }, emptyState({
+      icon: 'reviews', title: 'No reviews yet',
+      body: 'A review opens when you link a PR to an approved request and press Start review.',
+      actions: [linkButton('Go to Requests', '/requests', { kind: 'secondary' }), linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus' })],
+    }));
+  } else if (!shown.length) {
+    body = card({ class: 'card-empty' }, emptyState({ icon: 'search', title: 'Nothing matches this filter', actions: linkButton('Show all reviews', '/reviews', { kind: 'secondary' }) }));
+  } else {
+    body = card({ class: 'card-list' }, h('div', { class: 'rows' }, shown.map((v) => h('a', { class: ['row', v.stale && 'is-stale'], href: `/reviews/${v.id}`, 'data-link': '', 'data-testid': 'review-row' },
+      h('span', { class: 'row-icon' }, icon('reviews')),
+      h('span', { class: 'row-main' },
+        h('span', { class: 'row-title' }, v.request_title || v.id),
+        h('span', { class: 'row-meta' }, h('span', { class: 'mono', text: `v${v.version}` }), h('code', { class: 'sha', text: shortSha(v.head_sha) }), time(v.created_at))),
+      h('span', { class: 'row-cov' }, coverageBar(counts(v))),
+      h('span', { class: 'row-tags' },
+        v.mode === 'retrospective' ? retroLabel(true) : null,
+        v.fixture ? fixturePill() : null,
+        v.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(v.status === 'done' ? 'Done' : 'Open', v.status === 'done' ? 'ok' : 'info', { class: `pill pill-${v.status === 'done' ? 'ok' : 'info'} pill-dot` })),
+      icon('chevron', 'row-chev')))));
+  }
+  return h('div', { class: 'page' },
+    pageHeader({ title: 'Reviews', subtitle: 'Each review checks one PR head against one approved version. Edits never rewrite a review; they make it stale.' }),
+    tabs, body);
+}
+
+// ================================================================ review page
+function evRow(kind, label, sub, iconName, content) {
+  return h('div', { class: `ev-row ev-row-${kind}`, 'data-evidence': kind, role: 'group', 'aria-label': `${label} evidence` },
+    h('div', { class: 'ev-label' }, h('span', { class: `ev-dot ev-${kind}` }, icon(iconName)), h('span', { class: 'ev-label-text' }, h('span', { class: 'ev-name', text: label }), h('span', { class: 'ev-sub', text: sub }))),
+    h('div', { class: 'ev-content' }, content));
+}
+const AUTO_PILL = { passed: ['Passed', 'ok'], failed: ['Failed', 'danger'], 'not-verified': ['Not verified', 'warn'], unknown: ['Unknown', 'neutral'] };
+function jumpTo(file, line) {
+  const el = document.getElementById(anchorId(file, line));
+  if (!el) return;
+  const det = el.closest('details');
+  if (det) det.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('is-pulse');
+  setTimeout(() => el.classList.remove('is-pulse'), 1400);
+}
+function lineRef(file, line) {
+  if (!file) return null;
+  return h('button', { type: 'button', class: 'line-ref mono', title: 'Show in diff', onclick: () => jumpTo(file, line) }, `${file}${line != null ? ':' + line : ''}`);
+}
+
+function decisionForm(review, item, ctx, locked) {
+  const cid = item.criterion_id;
+  const human = item.human || { state: 'open', note: '' };
+  const name = nextId(`dec-${cid}`);
+  const noteId = nextId(`note-${cid}`);
+  const radios = ['open', 'supported', 'gap', 'not-applicable'].map((s) => {
+    const id = `${name}-${s}`;
+    return h('span', { class: `seg seg-${s}` },
+      h('input', { type: 'radio', id, name, value: s, checked: human.state === s, disabled: locked }),
+      h('label', { for: id, text: STATE_TEXT[s] }));
+  });
+  const note = h('textarea', { id: noteId, class: 'input textarea textarea-sm', rows: '2', placeholder: 'Why? Cite a file, line or test.', disabled: locked });
+  note.value = human.note || '';
+  const err = h('p', { class: 'field-error', role: 'alert' });
+  const status = h('span', { class: 'dec-status', 'aria-live': 'polite' }, human.at ? ['Saved ', time(human.at), human.by ? ` by ${human.by}` : ''] : 'Not decided yet');
+  const save = button('Save decision', { kind: 'secondary', size: 'sm', type: 'submit', attrs: { disabled: locked } });
+  const form = h('form', { class: 'decision', novalidate: true },
+    h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': `Decision for ${cid}` }, radios),
+    h('label', { class: 'field-label field-label-sm', for: noteId }, 'Note', h('span', { class: 'req-hint', text: ' required for Supported or Gap' })),
+    note, err,
+    h('div', { class: 'dec-foot' }, status, save));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    err.textContent = '';
+    const st = (form.querySelector('input[type=radio]:checked') || {}).value || 'open';
+    const text = note.value.trim();
+    if ((st === 'supported' || st === 'gap') && text.length < 3) {
+      err.textContent = 'A note is required for Supported or Gap (at least 3 characters).';
+      note.setAttribute('aria-invalid', 'true');
+      note.focus();
+      return;
+    }
+    note.removeAttribute('aria-invalid');
+    busy(save, async () => {
+      const res = await api.decide(review.id, cid, st, text);
+      const fresh = (res.review.items || []).find((i) => i.criterion_id === cid);
+      const hu = (fresh && fresh.human) || { at: new Date().toISOString() };
+      mount(status, 'Saved ', time(hu.at), hu.by ? ` by ${hu.by}` : '');
+      status.classList.add('is-saved');
+      const cardEl = form.closest('.crit-card');
+      if (cardEl) { cardEl.dataset.state = st; const tag = cardEl.querySelector('.crit-state'); if (tag) mount(tag, stateTag(st)); }
+      ctx.onDecision && ctx.onDecision(res.review);
+    });
+  });
+  return form;
+}
+function stateTag(st) {
+  const kind = { open: 'neutral', supported: 'ok', gap: 'danger', 'not-applicable': 'muted' }[st] || 'neutral';
+  return pill(STATE_TEXT[st] || st, kind, { class: `pill pill-${kind} pill-sm pill-dot` });
+}
+
+function criterionCard(review, item, crit, ctx, locked) {
+  const cid = item.criterion_id;
+  const findings = (review.findings || []).filter((f) => f.criterion_id === cid);
+  const aiFindings = findings.filter((f) => f.kind === 'ai' || f.kind === 'fixture');
+  const ruleFindings = findings.filter((f) => f.kind === 'rule');
+  const flags = review.flags || [];
+
+  // Automated
+  const a = item.automated;
+  let autoContent;
+  if (!a || !a.status || a.status === 'none') {
+    autoContent = h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'None attached' }), h('span', { class: 'ev-help', text: 'Attach a qb-review-evidence/1 file bound to this PR head.' }));
+  } else {
+    const [lbl, kind] = AUTO_PILL[a.status] || [a.status, 'neutral'];
+    autoContent = h('div', {}, h('div', { class: 'ev-line' }, pill(lbl, kind, { class: `pill pill-${kind} pill-sm pill-dot` }), a.source ? h('span', { class: 'ev-src mono', text: a.source }) : null),
+      a.evidence ? h('p', { class: 'ev-text', text: a.evidence }) : null);
+  }
+  // AI
+  const ai = item.ai;
+  const aiContent = h('div', {},
+    ai && ai.status ? h('div', {}, h('div', { class: 'ev-line' }, pill(ai.status, 'info', { class: 'pill pill-info pill-sm' }), ai.line_ref ? h('span', { class: 'ev-src mono', text: ai.line_ref }) : null), ai.finding ? h('p', { class: 'ev-text', text: ai.finding }) : null)
+      : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value ev-disabled' }, icon('lock'), h('span', { text: AI_DISABLED }))),
+    aiFindings.map((f) => h('div', { class: ['finding', f.fixture || f.kind === 'fixture' ? 'finding-fixture' : null], 'data-testid': 'finding' },
+      h('div', { class: 'ev-line' },
+        f.fixture || f.kind === 'fixture' ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : pill('AI', 'info', { class: 'pill pill-info pill-sm' }),
+        lineRef(f.file, f.line)),
+      h('p', { class: 'ev-text', text: f.text }))));
+  // Rules
+  const ruleContent = ruleFindings.length
+    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill('Rule', 'warn', { class: 'pill pill-warn pill-sm' }), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
+    : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? '' : 's'} listed above apply to the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
+
+  const st = (item.human && item.human.state) || 'open';
+  return h('article', { class: 'crit-card', 'data-testid': 'criterion-card', 'data-state': st, id: `crit-${cid}` },
+    h('header', { class: 'crit-head' },
+      h('span', { class: 'crit-id mono', text: cid }),
+      h('h3', { class: 'crit-title', text: crit ? crit.text : item.text || '(criterion text unavailable)' }),
+      h('span', { class: 'crit-state' }, stateTag(st))),
+    h('div', { class: 'ev-rows' },
+      evRow('automated', 'Automated', 'QB evidence', 'bolt', autoContent),
+      evRow('ai', 'AI review', 'Advisory', 'sparkle', aiContent),
+      evRow('rule', 'Rules', 'Review Desk heuristics', 'rule', ruleContent),
+      evRow('human', 'Your decision', 'Recorded with a note', 'user', decisionForm(review, item, ctx, locked))));
+}
+
+export async function reviewView(ctx) {
+  const [{ review, request, link }, diffText] = await Promise.all([
+    api.review(ctx.params.id),
+    api.diff(ctx.params.id).catch((e) => { toastError(e); return ''; }),
+  ]);
+  ctx.setTitle(`Review · ${request.title}`);
+  const version = (request.versions || []).find((v) => v.n === review.version) || {};
+  const critById = new Map((version.criteria || []).map((c) => [c.id, c]));
+  const pr = (link && link.pr) || {};
+  const isRetro = request.mode === 'retrospective';
+  const latestN = (request.versions || []).length ? request.versions[request.versions.length - 1].n : review.version;
+  const locked = !!review.stale;
+
+  const annotations = [
+    ...(review.flags || []).map((f) => ({ file: f.file, line: f.line, kind: 'rule', label: `Rule · ${f.kind}`, text: f.text })),
+    ...(review.findings || []).map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
+  ];
+  const files = parseDiff(diffText);
+
+  // Actions: attach evidence + export
+  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', id: 'qb-evidence-file', tabindex: '-1', 'aria-hidden': 'true' });
+  const attachBtn = button('Attach QB evidence', { kind: 'secondary', icon: 'upload', attrs: { disabled: locked, title: locked ? 'Stale reviews cannot take new evidence' : 'Upload a qb-review-evidence/1 JSON file' } });
+  attachBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    busy(attachBtn, async () => {
+      if (file.size > 5 * 1024 * 1024) throw new Error('That file is larger than 5 MB.');
+      let json;
+      try { json = JSON.parse(await file.text()); } catch { throw new Error('That file is not valid JSON.'); }
+      const res = await api.attachEvidence(review.id, json);
+      const ev = res.review && res.review.qb_evidence;
+      toast(ev && ev.bound === false ? 'Evidence attached but not bound to this PR head; items stay Unknown.' : 'QB evidence attached.', ev && ev.bound === false ? 'info' : 'success');
+      ctx.rerender();
+    });
+  });
+  const exportLink = h('a', { class: 'btn btn-secondary', href: api.exportUrl(review.id), download: `cadence-${review.id}.txt` }, icon('download'), h('span', { class: 'btn-label', text: 'Export' }));
+
+  const c = counts(review);
+  const summary = h('div', { class: 'review-meta' },
+    h('span', { class: 'meta-chip' }, icon('pr'), h('span', { class: 'meta-strong', text: pr.title || pr.url || 'Pull request' }), pr.number != null ? h('span', { class: 'muted', text: ` #${pr.number}` }) : null),
+    h('span', { class: 'meta-chip' }, icon('lock'), 'Against ', h('strong', { class: 'mono', text: `v${review.version}` }), h('span', { class: 'mono muted', title: version.digest || '', text: ` ${shortDigest(version.digest)}` })),
+    h('span', { class: 'meta-chip' }, 'head ', h('code', { class: 'sha', title: review.head_sha || '', text: shortSha(review.head_sha) })),
+    pr.additions != null ? h('span', { class: 'meta-chip diffstat' }, h('span', { class: 'add', text: `+${pr.additions}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions}` })) : null,
+    coverageBar(c));
+
+  const staleBanner = review.stale ? h('div', { class: 'stale-banner', 'data-testid': 'stale-banner', role: 'alert' },
+    h('span', { class: 'stale-icon' }, icon('alert')),
+    h('div', { class: 'stale-text' },
+      h('strong', { text: 'This review is stale. Its coverage no longer counts.' }),
+      h('p', { text: review.stale_reason || 'The requirements or the PR head changed after this review was opened.' })),
+    h('div', { class: 'stale-actions' }, linkButton(latestN > review.version ? `Open request (v${latestN})` : 'Open request', `/requests/${request.id}`, { kind: 'secondary', size: 'sm' }))) : null;
+
+  const qb = review.qb_evidence;
+  const qbCard = qb ? h('div', { class: ['qb-summary', qb.bound === false ? 'is-unbound' : 'is-bound'] },
+    h('div', { class: 'ev-line' }, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('strong', { text: 'QB evidence' }),
+      qb.bound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Bound', 'ok', { class: 'pill pill-ok pill-sm' }),
+      qb.outcome ? h('span', { class: 'mono small', text: qb.outcome }) : null),
+    qb.problems && qb.problems.length ? h('ul', { class: 'qb-problems' }, qb.problems.map((p) => h('li', { text: p }))) : null,
+    qb.run_id ? h('p', { class: 'small muted mono', text: `run ${qb.run_id}` }) : null) : null;
+
+  const flags = review.flags || [];
+  const flagsCard = h('div', { class: 'flags' },
+    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-rule' }, icon('rule')), h('strong', { text: 'Review Desk flags' }), h('span', { class: 'muted small', text: ' · whole diff' })),
+    flags.length ? h('ul', { class: 'flags-list' }, flags.map((f) => h('li', {}, pill(f.kind, 'warn', { class: 'pill pill-warn pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line))))
+      : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }));
+
+  const items = review.items || [];
+  const critPanel = h('section', { class: 'review-criteria', 'aria-label': 'Criteria and evidence' },
+    h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Criteria' }), h('span', { class: 'muted small', text: `${items.length} from v${review.version}` })),
+    qbCard, flagsCard,
+    items.length ? items.map((it) => criterionCard(review, it, critById.get(it.criterion_id), ctx, locked)) : emptyState({ icon: 'requests', title: 'No criteria in this version' }),
+    (version.exclusions || []).length ? h('div', { class: 'excl-box' }, h('h3', { class: 'section-label', text: 'Exclusions' }), h('ul', { class: 'excl-list' }, version.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))) : null);
+
+  const diffPanel = h('section', { class: 'review-diff', 'aria-label': 'Diff' },
+    h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Changes' }),
+      h('span', { class: 'muted small', text: `${files.length} file${files.length === 1 ? '' : 's'}${annotations.length ? ` · ${annotations.filter((a) => a.file).length} referenced lines` : ''}` }),
+      files.length > 1 ? h('span', { class: 'panel-tools' },
+        h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = true; }) }, 'Expand all'),
+        h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = false; }) }, 'Collapse all')) : null),
+    renderDiff(files, annotations));
+
+  ctx.onDecision = () => state.invalidateSearch();
+  return h('div', { class: 'page page-review' },
+    pageHeader({
+      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, icon('chevron', 'crumb-back'), 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb' }, 'Request')),
+      title: request.title,
+      badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null,
+        review.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(review.status === 'done' ? 'Done' : 'Open', review.status === 'done' ? 'ok' : 'info', { class: `pill pill-${review.status === 'done' ? 'ok' : 'info'} pill-dot` })],
+      actions: [fileInput, attachBtn, exportLink],
+    }),
+    summary,
+    staleBanner,
+    isRetro ? retroCallout() : null,
+    isRetro ? (() => { const t = prDescriptionFor(request, link); return t ? h('details', { class: 'pr-desc' }, h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: "PR description (author's, not pre-change intent)" })), h('div', { class: 'pr-desc-body' }, h('pre', { class: 'pr-desc-text', text: t }))) : null; })() : null,
+    h('div', { class: 'review-split' }, diffPanel, critPanel));
+}

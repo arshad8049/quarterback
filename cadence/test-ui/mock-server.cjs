@@ -53,18 +53,24 @@ function event(ws, type, ref, detail) {
 }
 
 // ---------- domain helpers ----------
-function normCriteria(list) {
-  if (!Array.isArray(list)) throw new HttpError(400, 'invalid_body', 'criteria must be an array');
+// Like the Worker: ids already used by the request are kept ({id,text}); new strings get C(max+1).
+function normCriteria(list, prev) {
+  if (!Array.isArray(list)) throw new HttpError(400, 'invalid_input', 'criteria must be an array');
+  const known = new Set((prev || []).flatMap((v) => v.criteria.map((c) => c.id)));
+  let next = Math.max(0, ...[...known].map((id) => Number(id.slice(1))));
   const out = [];
   list.forEach((c) => {
     const text = (typeof c === 'string' ? c : c && c.text || '').trim();
-    if (text) out.push({ id: 'C' + (out.length + 1), text });
+    const id = typeof c === 'object' && c && c.id != null ? c.id : null;
+    if (id && !known.has(id)) throw new HttpError(400, 'invalid_input', `Unknown criterion id ${id}.`);
+    if (text) out.push({ id, text });
   });
+  out.forEach((c) => { if (!c.id) { next += 1; c.id = 'C' + next; } });
   return out;
 }
-function makeVersion(n, body, author) {
+function makeVersion(n, body, author, prev) {
   const description = String(body.description || '').trim();
-  const criteria = normCriteria(body.criteria || []);
+  const criteria = normCriteria(body.criteria || [], prev);
   const exclusions = (Array.isArray(body.exclusions) ? body.exclusions : []).map((e) => String(e).trim()).filter(Boolean);
   return {
     n, description, criteria, exclusions, author, created_at: now(),
@@ -88,8 +94,8 @@ function requestSummary(ws, r) {
 }
 function reviewSummary(ws, v) {
   const r = ws.requests.find((x) => x.id === v.request_id);
-  const counts = { open: 0, supported: 0, gap: 0, 'not-applicable': 0 };
-  v.items.forEach((i) => { counts[i.human.state] = (counts[i.human.state] || 0) + 1; });
+  const n = (s) => v.items.filter((i) => i.human.state === s).length;
+  const counts = { items: v.items.length, open: n('open'), supported: n('supported'), gap: n('gap'), not_applicable: n('not-applicable'), flags: v.flags.length };
   return {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
     link_id: v.link_id, version: v.version, head_sha: v.head_sha, created_at: v.created_at,
@@ -153,15 +159,17 @@ function ruleFlags(diff) {
 }
 
 function createReview(ws, r, link, opts = {}) {
-  const versionN = r.mode === 'retrospective' ? (r.approved_version || latest(r).n) : link.version;
+  const versionN = link.version;
   const ver = r.versions.find((x) => x.n === versionN);
+  const stale = latest(r).n > versionN;
   const diff = DIFFS.get(link.id) || '';
   const v = {
     id: rid('rev_'), request_id: r.id, link_id: link.id, version: versionN, head_sha: link.pr.head_sha,
-    created_at: now(), status: 'open', stale: false, stale_reason: null, fixture: !!link.fixture,
+    created_at: now(), status: 'open', stale, stale_reason: stale ? `Request has a newer version (${latest(r).n}) than the reviewed version ${versionN}.` : null, fixture: !!link.fixture,
+    ai_status: 'disabled', ai_note: 'AI review is disabled until paid inference is approved.',
     items: ver.criteria.map((c) => ({
-      criterion_id: c.id,
-      automated: { status: 'none', source: null, evidence: null },
+      criterion_id: c.id, text: c.text,
+      automated: null,
       ai: null,
       human: { state: 'open', note: '', by: null, at: null },
     })),
@@ -202,7 +210,7 @@ function seed(ws) {
   r.versions[0].approved_at = now(); r.versions[0].approved_by = 'guest'; r.approved_version = 1;
   ws.requests.unshift(r);
   const res = resolvePr('fixture:invoice-js#1');
-  const link = { id: rid('lnk_'), version: 1, pr: res.pr, linked_at: now(), linked_by: 'guest', source: 'fixture', fixture: true, pr_description: res.body };
+  const link = { id: rid('lnk_'), version: 1, pr: res.pr, linked_at: now(), linked_by: 'guest', source: 'fixture', fixture: true };
   DIFFS.set(link.id, res.diff);
   r.links.push(link);
   event(ws, 'fixtures.seeded', r.id, 'Fixture demo loaded (fixture data, no model was called)');
@@ -276,7 +284,7 @@ async function api(req, res, url, ws, opts) {
   if ((mm = /^\/api\/requests\/(\w+)\/versions$/.exec(p)) && m === 'POST') {
     const r = findRequest(ws, mm[1]);
     const body = await readJson(req);
-    const v = makeVersion(latest(r).n + 1, body, 'guest');
+    const v = makeVersion(latest(r).n + 1, body, 'guest', r.versions);
     if (!v.criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
     r.versions.push(v);
     ws.reviews.filter((x) => x.request_id === r.id && x.version < v.n && !x.stale).forEach((x) => {
@@ -312,24 +320,23 @@ async function api(req, res, url, ws, opts) {
     const res2 = resolvePr(body.pr_url);
     const title = String(body.title || '').trim() || res2.pr.title;
     const r = {
-      id: rid('req_'), title, repo_id: null, mode: 'retrospective', fixture: res2.fixture,
+      id: rid('req_'), title, repo_id: null, mode: 'retrospective', label: 'Retrospective — written after the change', fixture: res2.fixture,
       created_at: now(), created_by: 'guest', versions: [makeVersion(1, { description: '', criteria: [], exclusions: [] }, 'guest')],
       approved_version: null, links: [], archived: false,
     };
-    const link = { id: rid('lnk_'), version: 1, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture, pr_description: res2.body };
+    const link = { id: rid('lnk_'), version: 1, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture };
     DIFFS.set(link.id, res2.diff);
     r.links.push(link);
     ws.requests.unshift(r);
     event(ws, 'import.created', r.id, `Retrospective import of ${res2.pr.url}`);
-    return { request: r, link, pr_description: res2.body };
+    return { request: r, link, pr_description: { label: "PR description (author's, not pre-change intent)", text: res2.body } };
   }
   if (m === 'POST' && p === '/api/reviews') {
     const body = await readJson(req);
     const r = findRequest(ws, body.request_id);
     const link = r.links.find((l) => l.id === body.link_id);
     if (!link) throw new HttpError(404, 'not_found', 'Link not found');
-    const versionN = r.mode === 'retrospective' ? (r.approved_version || latest(r).n) : link.version;
-    if (!r.versions.find((x) => x.n === versionN).criteria.length) throw new HttpError(409, 'no_criteria', 'Add acceptance criteria before starting a review');
+    if (!r.versions.find((x) => x.n === link.version).criteria.length) throw new HttpError(409, 'no_criteria', 'Add acceptance criteria before starting a review');
     return { review: createReview(ws, r, link) };
   }
   if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)) };
@@ -350,6 +357,7 @@ async function api(req, res, url, ws, opts) {
     const states = ['open', 'supported', 'gap', 'not-applicable'];
     if (!states.includes(body.state)) throw new HttpError(400, 'invalid_state', 'state must be open, supported, gap or not-applicable');
     const note = String(body.note || '').trim();
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
     if ((body.state === 'supported' || body.state === 'gap') && note.length < 3) throw new HttpError(400, 'note_required', 'A note of at least 3 characters is required for Supported or Gap');
     item.human = { state: body.state, note, by: 'guest', at: now() };
     v.status = v.items.every((i) => i.human.state !== 'open') ? 'done' : 'open';
@@ -358,6 +366,7 @@ async function api(req, res, url, ws, opts) {
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/evidence$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
     const r = findRequest(ws, v.request_id);
     const link = r.links.find((l) => l.id === v.link_id);
     const body = await readJson(req);

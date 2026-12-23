@@ -1,0 +1,364 @@
+import { h, icon, time, mount, shortSha, shortDigest, fullDate, nextId } from '../dom.js';
+import { api, latestVersion, requestState } from '../api.js';
+import { state } from '../state.js';
+import {
+  pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill,
+  field, callout, kv, RETRO_TEXT,
+} from '../ui.js';
+import { requestRow, stateBadge } from './overview.js';
+
+// ================================================================ list
+const FILTERS = [['all', 'All'], ['pre-coding', 'Pre-coding'], ['retrospective', 'Retrospective'], ['awaiting', 'Awaiting approval']];
+
+export async function requestsListView(ctx) {
+  ctx.setTitle('Requests');
+  const { requests = [] } = await api.requests();
+  const filter = ctx.query.filter || 'all';
+  const shown = requests.filter((r) => {
+    if (filter === 'pre-coding') return r.mode !== 'retrospective';
+    if (filter === 'retrospective') return r.mode === 'retrospective';
+    if (filter === 'awaiting') return requestState(r) === 'awaiting_approval' || requestState(r) === 'needs_criteria';
+    return true;
+  });
+  const countFor = (k) => requests.filter((r) => (k === 'all' ? true : k === 'pre-coding' ? r.mode !== 'retrospective' : k === 'retrospective' ? r.mode === 'retrospective' : ['awaiting_approval', 'needs_criteria'].includes(requestState(r)))).length;
+  const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Filter requests' }, FILTERS.map(([k, label]) =>
+    h('a', { class: ['tab', k === filter && 'is-active'], role: 'tab', 'aria-selected': String(k === filter), href: k === 'all' ? '/requests' : `/requests?filter=${k}`, 'data-link': '' }, label, h('span', { class: 'tab-count', text: String(countFor(k)) }))));
+
+  let body;
+  if (!requests.length) {
+    body = card({ class: 'card-empty' }, emptyState({
+      icon: 'requests', title: 'No requests yet',
+      body: 'A request is what the change must do, written before the code. Approve a version, code with any agent, then link the PR.',
+      actions: [linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus' }), linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import' })],
+    }));
+  } else if (!shown.length) {
+    body = card({ class: 'card-empty' }, emptyState({ icon: 'search', title: 'Nothing matches this filter', actions: linkButton('Show all requests', '/requests', { kind: 'secondary' }) }));
+  } else {
+    body = card({ class: 'card-list' }, h('div', { class: 'rows' }, shown.map(requestRow)));
+  }
+  return h('div', { class: 'page' },
+    pageHeader({
+      title: 'Requests', subtitle: 'Requirements saved before coding, and retrospective imports. Every version is immutable.',
+      actions: [linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import' }), linkButton('Start a review', '/requests/new', { kind: 'primary', icon: 'plus' })],
+    }),
+    tabs, body);
+}
+
+// ================================================================ editor
+// kind 'criteria': rows are {id|null, text}. Existing ids stay with their text when rows move
+// (the Worker keeps ids stable across versions); new rows preview the id the server will assign.
+function listEditor({ kind, items, placeholder, addLabel, minRows = 0, idPrefix, knownMax = 0 }) {
+  const wrap = h('ol', { class: `list-editor list-${kind}` });
+  const addBtn = button(addLabel, { kind: 'ghost', icon: 'plus', size: 'sm' });
+  const blank = () => (kind === 'criteria' ? { id: null, text: '' } : { text: '' });
+  let rows = items.length ? items.map((x) => (typeof x === 'string' ? { id: null, text: x } : { id: x.id || null, text: x.text })) : Array.from({ length: Math.max(1, minRows) }, blank);
+  const tags = () => { let n = knownMax; return rows.map((r, i) => (kind === 'criteria' ? (r.id || `C${(n += 1)}`) : String(i + 1))); };
+  const swap = (a, b) => { [rows[a], rows[b]] = [rows[b], rows[a]]; };
+  const draw = (focusIdx) => {
+    const t = tags();
+    mount(wrap, rows.map((row, i) => {
+      const v = row.text;
+      const label = kind === 'criteria' ? `Criterion ${t[i]}` : `Exclusion ${t[i]}`;
+      const input = h(kind === 'criteria' ? 'textarea' : 'input', {
+        class: ['input', kind === 'criteria' && 'input-autogrow'], 'aria-label': label, value: v, placeholder, rows: kind === 'criteria' ? '1' : null, type: kind === 'criteria' ? null : 'text',
+        oninput: (e) => { row.text = e.target.value; },
+        onkeydown: (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rows.splice(i + 1, 0, blank()); draw(i + 1); }
+          else if (e.key === 'Backspace' && !e.target.value && rows.length > Math.max(1, minRows)) { e.preventDefault(); rows.splice(i, 1); draw(Math.max(0, i - 1)); }
+          else if (e.altKey && e.key === 'ArrowUp' && i > 0) { e.preventDefault(); swap(i - 1, i); draw(i - 1); }
+          else if (e.altKey && e.key === 'ArrowDown' && i < rows.length - 1) { e.preventDefault(); swap(i, i + 1); draw(i + 1); }
+        },
+      });
+      return h('li', { class: ['list-row', kind === 'criteria' && !row.id && knownMax > 0 && 'is-new'] },
+        h('span', { class: ['list-tag', kind === 'criteria' && 'mono'], 'aria-hidden': 'true', title: kind === 'criteria' && !row.id && knownMax > 0 ? 'New criterion' : null, text: t[i] }),
+        input,
+        h('span', { class: 'list-tools' },
+          h('button', { class: 'icon-btn icon-btn-sm', type: 'button', 'aria-label': `Move ${label} up`, disabled: i === 0, onclick: () => { swap(i - 1, i); draw(i - 1); } }, icon('up')),
+          h('button', { class: 'icon-btn icon-btn-sm', type: 'button', 'aria-label': `Move ${label} down`, disabled: i === rows.length - 1, onclick: () => { swap(i, i + 1); draw(i + 1); } }, icon('down')),
+          h('button', { class: 'icon-btn icon-btn-sm icon-btn-danger', type: 'button', 'aria-label': `Remove ${label}`, disabled: rows.length <= minRows, onclick: () => { rows.splice(i, 1); if (!rows.length && minRows) rows.push(blank()); draw(Math.min(i, rows.length - 1)); } }, icon('trash'))));
+    }));
+    if (focusIdx != null && wrap.children[focusIdx]) wrap.children[focusIdx].querySelector('input, textarea').focus();
+  };
+  addBtn.addEventListener('click', () => { rows.push(blank()); draw(rows.length - 1); });
+  draw();
+  return {
+    el: h('div', { class: 'list-editor-wrap', id: idPrefix }, wrap, h('div', { class: 'list-add' }, addBtn)),
+    values: () => rows.filter((r) => r.text.trim()).map((r) => (kind === 'criteria' && r.id ? { id: r.id, text: r.text.trim() } : r.text.trim())),
+  };
+}
+
+export async function requestEditorView(ctx) {
+  const editing = !!ctx.params.id;
+  let request = null; let base = null;
+  const [reposRes, reqRes] = await Promise.all([api.repos(), editing ? api.request(ctx.params.id) : Promise.resolve(null)]);
+  if (editing) { request = reqRes.request; base = latestVersion(request); }
+  const nextN = editing ? base.n + 1 : 1;
+  ctx.setTitle(editing ? `Edit · ${request.title}` : 'Start a review');
+  const repos = reposRes.repos || [];
+
+  const titleId = nextId('title');
+  const titleInput = h('input', { id: titleId, class: 'input input-lg', type: 'text', placeholder: 'e.g. Add shipping without changing tax rounding', autocomplete: 'off', maxlength: '200' });
+  const titleErr = h('p', { class: 'field-error', role: 'alert' });
+  const repoId = nextId('repo');
+  const repoSelect = h('select', { id: repoId, class: 'input select' },
+    h('option', { value: '' }, 'No repository (decide later)'),
+    repos.map((r) => h('option', { value: r.id }, r.full_name + (r.fixture ? ' (fixture)' : ''))));
+  const descId = nextId('desc');
+  const desc = h('textarea', { id: descId, class: 'input textarea', rows: '5', placeholder: 'What should change, for whom, and why. Plain language is fine.' });
+  if (base) desc.value = base.description || '';
+  const knownMax = editing ? Math.max(0, ...(request.versions || []).flatMap((v) => (v.criteria || []).map((c) => Number(String(c.id).slice(1)) || 0))) : 0;
+  const crit = listEditor({ kind: 'criteria', items: base ? (base.criteria || []) : [], knownMax, placeholder: 'A checkable statement, e.g. Orders over $50 ship free', addLabel: 'Add criterion', minRows: 1, idPrefix: 'criteria' });
+  const critErr = h('p', { class: 'field-error', role: 'alert' });
+  const excl = listEditor({ kind: 'exclusions', items: base ? base.exclusions || [] : [], placeholder: 'Out of scope, e.g. No change to currency formatting', addLabel: 'Add exclusion', minRows: 0, idPrefix: 'exclusions' });
+
+  const saveBtn = button(`Save version ${nextN}`, { kind: 'primary', type: 'submit', icon: 'check' });
+  const form = h('form', { class: 'editor', novalidate: true },
+    editing ? null : field({ label: 'Title', id: titleId, input: titleInput, error: titleErr }),
+    editing ? null : field({ label: 'Repository', id: repoId, input: repoSelect, hint: repos.length ? 'Optional. You can link a PR from any repository later.' : h('span', {}, 'Optional. ', h('a', { href: '/repositories', 'data-link': '' }, 'Add a repository'), ' or leave it for later.') }),
+    field({ label: 'Description', id: descId, input: desc, hint: 'The intent in your own words. Kept verbatim in this version.' }),
+    h('fieldset', { class: 'fieldset' },
+      h('legend', { class: 'field-label' }, 'Acceptance criteria', h('span', { class: 'legend-hint', text: editing ? 'Existing IDs stay with their text; new rows get the next ID. Enter adds a row; Alt+↑/↓ reorders.' : 'IDs C1, C2… follow the order. Enter adds a row; Alt+↑/↓ reorders.' })),
+      crit.el, critErr),
+    h('fieldset', { class: 'fieldset' },
+      h('legend', { class: 'field-label' }, 'Exclusions', h('span', { class: 'legend-hint', text: 'What this change must not touch.' })),
+      excl.el),
+    h('div', { class: 'form-actions' },
+      linkButton('Cancel', editing ? `/requests/${request.id}` : '/requests', { kind: 'ghost' }),
+      saveBtn));
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    titleErr.textContent = ''; critErr.textContent = '';
+    const criteria = crit.values();
+    let bad = false;
+    if (!editing && !titleInput.value.trim()) { titleErr.textContent = 'Give the request a title.'; titleInput.setAttribute('aria-invalid', 'true'); bad = true; }
+    if (!criteria.length) { critErr.textContent = 'Add at least one acceptance criterion.'; bad = true; }
+    if (bad) { (form.querySelector('[aria-invalid="true"]') || form.querySelector('.list-criteria textarea')).focus(); return; }
+    busy(saveBtn, async () => {
+      const body = { description: desc.value.trim(), criteria, exclusions: excl.values() };
+      let r;
+      if (editing) r = (await api.newVersion(request.id, body)).request;
+      else r = (await api.createRequest({ title: titleInput.value.trim(), repo_id: repoSelect.value || undefined, ...body })).request;
+      state.invalidateSearch();
+      toast(editing ? `Saved v${nextN}. Approve it to make it the review baseline.` : 'Saved version 1. Approve it when the criteria are right.', 'success');
+      ctx.navigate(`/requests/${r.id}`);
+    });
+  });
+
+  const aside = h('div', { class: 'col col-side' },
+    editing
+      ? callout('warn', `Saving creates v${nextN}`, h('span', {}, `Versions are immutable: v${base.n} stays exactly as it is. v${nextN} starts unapproved, and coverage recorded against earlier versions becomes stale until you approve v${nextN} and review again.`))
+      : card({ class: 'tips' },
+        cardHeader('Before you code', { icon: 'info' }),
+        h('ol', { class: 'tips-list' },
+          h('li', {}, h('strong', { text: 'Write it now. ' }), 'Requirements saved before the code are the yardstick; a PR description written afterwards is not.'),
+          h('li', {}, h('strong', { text: 'One check per criterion. ' }), 'A reviewer should be able to say Supported or Gap for each.'),
+          h('li', {}, h('strong', { text: 'Say what is out. ' }), 'Exclusions catch drive-by changes.'))),
+    card({ class: 'tips' },
+      cardHeader('What happens next', { icon: 'layers' }),
+      h('ol', { class: 'mini-steps' },
+        h('li', { class: 'is-next' }, h('span', { class: 'mini-num', text: '1' }), `Save version ${nextN}`),
+        h('li', {}, h('span', { class: 'mini-num', text: '2' }), 'Approve it to pin the baseline'),
+        h('li', {}, h('span', { class: 'mini-num', text: '3' }), 'Code with your agent'),
+        h('li', {}, h('span', { class: 'mini-num', text: '4' }), 'Link the PR, then review'))));
+
+  return h('div', { class: 'page' },
+    pageHeader({
+      eyebrow: editing ? h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb' }, icon('chevron', 'crumb-back'), request.title) : 'Step 1 of 5 · Save requirements',
+      title: editing ? 'Edit requirements' : 'Start a review',
+      subtitle: editing ? `Editing creates v${nextN}. v${base.n} and its digest are kept unchanged.` : 'Describe the change before you write it. Cadence reviews the PR against the version you approve.',
+      badges: editing && request.mode === 'retrospective' ? retroLabel() : null,
+    }),
+    h('div', { class: 'grid-2 grid-editor' }, card({ class: 'card-form' }, form), aside));
+}
+
+// ================================================================ detail
+function prDescriptionBox(text) {
+  if (!text) return null;
+  return h('details', { class: 'pr-desc' },
+    h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: "PR description (author's, not pre-change intent)" })),
+    h('div', { class: 'pr-desc-body' },
+      h('p', { class: 'pr-desc-note', text: 'Written by the PR author alongside the change. Shown for context only; it is never used as the request.' }),
+      h('pre', { class: 'pr-desc-text', text })));
+}
+const descText = (d) => (d && typeof d === 'object' ? d.text : d) || null;
+export function prDescriptionFor(request, link) {
+  const fromLink = descText(link && (link.pr_description || (link.pr && link.pr.body)));
+  if (fromLink) return fromLink;
+  try { return sessionStorage.getItem(`cadence.prdesc.${request.id}`) || null; } catch { return null; }
+}
+export function retroCallout() {
+  return callout('retro', RETRO_TEXT, 'These requirements were captured after the code existed, so they cannot show what was intended before the change. Treat coverage here as a retrospective check.', { 'data-testid': 'retro-callout' });
+}
+
+function versionBody(v) {
+  return h('div', { class: 'version-body' },
+    v.description ? h('p', { class: 'version-desc', text: v.description }) : h('p', { class: 'muted-block', text: 'No description.' }),
+    h('h3', { class: 'section-label', text: 'Acceptance criteria' }),
+    (v.criteria || []).length
+      ? h('ol', { class: 'criteria-list' }, v.criteria.map((c) => h('li', {}, h('span', { class: 'crit-id mono', text: c.id }), h('span', { class: 'crit-text', text: c.text }))))
+      : h('p', { class: 'muted-block', text: 'No criteria yet.' }),
+    h('h3', { class: 'section-label', text: 'Exclusions' }),
+    (v.exclusions || []).length
+      ? h('ul', { class: 'excl-list' }, v.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))
+      : h('p', { class: 'muted-block', text: 'None.' }));
+}
+
+export async function requestDetailView(ctx) {
+  const { request: r, reviews = [] } = await api.request(ctx.params.id);
+  ctx.setTitle(r.title);
+  const versions = r.versions || [];
+  const latest = versions[versions.length - 1];
+  const viewN = Number(ctx.query.v) || latest.n;
+  const shownV = versions.find((v) => v.n === viewN) || latest;
+  const approved = r.approved_version;
+  const isRetro = r.mode === 'retrospective';
+  const repo = r.repo_id ? await api.repos().then((x) => (x.repos || []).find((p) => p.id === r.repo_id)).catch(() => null) : null;
+
+  // ---- version card
+  const canApprove = shownV.n === latest.n && approved !== latest.n && (latest.criteria || []).length > 0;
+  const approveBtn = canApprove ? button(`Approve v${latest.n}`, { kind: 'primary', icon: 'check' }) : null;
+  if (approveBtn) approveBtn.addEventListener('click', () => busy(approveBtn, async () => {
+    await api.approve(r.id, latest.n);
+    toast(`v${latest.n} approved. It is now the baseline for linked PRs.`, 'success');
+    ctx.rerender();
+  }));
+  const versionStatus = shownV.approved_at
+    ? pill(`Approved ${shownV.n === approved ? '· baseline' : ''}`.trim(), 'ok', { icon: 'check' })
+    : shownV.n === latest.n ? pill('Awaiting approval', 'warn') : pill('Superseded', 'neutral');
+  const versionCard = card({ class: 'version-card' },
+    h('div', { class: 'card-header' },
+      h('div', { class: 'card-header-text' },
+        h('h2', { class: 'card-title' }, h('span', { class: 'v-tag mono', text: `v${shownV.n}` }), shownV.n === latest.n ? 'Latest version' : `Version ${shownV.n}`, versionStatus),
+        h('p', { class: 'card-sub' }, icon('lock'), ' Immutable · ', h('span', { class: 'mono', title: shownV.digest || '', text: shortDigest(shownV.digest) }), ` · ${shownV.author || 'guest'} · `, time(shownV.created_at))),
+      h('div', { class: 'card-actions' }, approveBtn,
+        shownV.n !== latest.n ? linkButton(`View latest (v${latest.n})`, `/requests/${r.id}`, { kind: 'ghost', size: 'sm' }) : null)),
+    shownV.n === latest.n && isRetro && !(latest.criteria || []).length
+      ? callout('warn', 'Add acceptance criteria to review this PR', h('span', {}, 'Imported requests start empty. Write the criteria the change should meet, then approve them. ', h('a', { href: `/requests/${r.id}/edit`, 'data-link': '' }, `Add criteria → creates v${latest.n + 1}`)))
+      : null,
+    versionBody(shownV));
+
+  // ---- link PR box
+  const prId = nextId('pr');
+  const linkInput = h('input', { id: prId, class: 'input mono-input', type: 'text', placeholder: 'https://github.com/owner/repo/pull/123', autocomplete: 'off', spellcheck: 'false', disabled: approved == null, 'aria-describedby': `${prId}-hint` });
+  const linkBtn = button('Link PR', { kind: 'primary', type: 'submit', icon: 'link', attrs: { disabled: approved == null } });
+  const linkErr = h('p', { class: 'field-error', role: 'alert' });
+  const fixturesOn = !state.session || state.session.fixtures_enabled !== false;
+  const linkForm = h('form', { class: 'link-form', novalidate: true },
+    h('label', { class: 'field-label', for: prId, text: 'Pull request URL' }),
+    h('div', { class: 'input-row' }, linkInput, linkBtn),
+    linkErr,
+    h('p', { class: 'field-hint', id: `${prId}-hint` },
+      approved == null
+        ? h('span', { class: 'hint-locked' }, icon('lock'), h('span', { text: 'Approve a version before linking a PR' }), h('span', { class: 'hint-more', text: '. The PR is reviewed against the approved version, so that version has to exist first.' }))
+        : h('span', {}, `New links bind to v${approved}, the approved version. Public GitHub PRs only.`,
+          fixturesOn ? [' Try ', h('button', { type: 'button', class: 'link-btn mono', onclick: () => { linkInput.value = 'fixture:invoice-js#1'; linkInput.focus(); } }, 'fixture:invoice-js#1'), '.'] : null)));
+  linkForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    linkErr.textContent = '';
+    if (approved == null) return;
+    const url = linkInput.value.trim();
+    if (!url) { linkErr.textContent = 'Paste a pull request URL.'; linkInput.focus(); return; }
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(url) && !/^fixture:[\w.-]+#\d+$/.test(url)) { linkErr.textContent = 'Use https://github.com/<owner>/<repo>/pull/<number>.'; linkInput.focus(); return; }
+    busy(linkBtn, async () => {
+      const res = await api.link(r.id, url);
+      toast(`Linked ${res.link && res.link.pr ? '#' + res.link.pr.number : 'PR'} to v${res.link ? res.link.version : approved}.`, 'success');
+      ctx.rerender();
+    });
+  });
+  const linkCard = card({ class: ['link-card', approved == null && 'is-locked'], 'data-testid': 'link-pr' },
+    cardHeader('Link a pull request', { icon: 'pr', sub: isRetro ? 'Link another PR to this retrospective request.' : 'After your agent opens a PR, bind it to the approved version.' }),
+    linkForm);
+
+  // ---- linked PRs
+  const links = r.links || [];
+  const reviewsByLink = (id) => reviews.filter((v) => v.link_id === id);
+  const critCount = (n) => ((versions.find((v) => v.n === n) || {}).criteria || []).length;
+  const linkedCard = card({ class: 'card-list' },
+    cardHeader('Linked pull requests', { sub: links.length ? null : 'None yet.' }),
+    links.length ? h('ul', { class: 'pr-list' }, links.map((l) => {
+      const pr = l.pr || {};
+      const rv = reviewsByLink(l.id);
+      const live = rv.find((v) => !v.stale);
+      const superseded = approved != null && l.version < approved;
+      const startBtn = button(live ? 'Start another review' : 'Start review', { kind: live ? 'ghost' : 'primary', size: 'sm', icon: 'reviews' });
+      const noCrit = critCount(l.version) === 0;
+      if (noCrit) { startBtn.disabled = true; startBtn.title = `v${l.version} has no criteria to review against`; }
+      startBtn.addEventListener('click', () => busy(startBtn, async () => {
+        const res = await api.startReview(r.id, l.id);
+        state.invalidateSearch();
+        ctx.navigate(`/reviews/${res.review.id}`);
+      }));
+      return h('li', { class: 'pr-item', 'data-testid': 'linked-pr' },
+        h('div', { class: 'pr-head' },
+          h('span', { class: ['pr-state', `pr-state-${pr.state || 'open'}`] }, icon('pr')),
+          h('div', { class: 'pr-title-wrap' },
+            h('div', { class: 'pr-title' }, h('span', { text: pr.title || pr.url }), h('span', { class: 'pr-num', text: pr.number != null ? ` #${pr.number}` : '' })),
+            h('div', { class: 'pr-meta' },
+              h('span', { class: 'mono', text: `${pr.owner || ''}/${pr.repo || ''}` }),
+              h('span', {}, 'head ', h('code', { class: 'sha', title: pr.head_sha || '', text: shortSha(pr.head_sha) })),
+              h('span', { class: 'diffstat' }, h('span', { class: 'add', text: `+${pr.additions ?? 0}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions ?? 0}` })),
+              pr.changed_files != null ? h('span', {}, `${pr.changed_files} files`) : null,
+              pr.author_login ? h('span', {}, `by ${pr.author_login}`) : null,
+              h('span', {}, 'linked ', time(l.linked_at))))),
+        h('div', { class: 'pr-foot' },
+          h('div', { class: 'pr-tags' },
+            pill(`Bound to v${l.version}`, superseded ? 'warn' : 'info', { icon: 'lock', title: superseded ? `v${approved} is now approved; this link still points at v${l.version}` : `Reviewed against v${l.version}` }),
+            superseded ? pill(`v${approved} approved since`, 'warn') : null,
+            l.fixture ? fixturePill() : null,
+            noCrit ? h('span', { class: 'pr-note', text: approved != null && approved > l.version ? `v${l.version} has no criteria. Link the PR again to bind it to v${approved}.` : `v${l.version} has no criteria. Add criteria, approve, then link the PR again.` }) : null,
+            pr.url && /^https:/.test(pr.url) ? h('a', { class: 'link-ext', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub', icon('external')) : null),
+          h('div', { class: 'pr-actions' },
+            live ? linkButton('Open review', `/reviews/${live.id}`, { kind: 'secondary', size: 'sm' }) : null,
+            startBtn)));
+    })) : h('div', { class: 'pr-empty' }, icon('pr'), h('span', { text: approved == null ? 'Approve a version, code with your agent, then link the PR here.' : 'Waiting for a PR. Code with your agent, then paste the PR URL above.' })));
+
+  // ---- reviews
+  const reviewsCard = reviews.length ? card({ class: 'card-list' },
+    cardHeader('Reviews'),
+    h('div', { class: 'rows' }, reviews.map((v) => h('a', { class: 'row', href: `/reviews/${v.id}`, 'data-link': '' },
+      h('span', { class: 'row-icon' }, icon('reviews')),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, `Review against v${v.version}`), h('span', { class: 'row-meta' }, h('code', { class: 'sha', text: shortSha(v.head_sha) }), time(v.created_at))),
+      h('span', { class: 'row-tags' }, v.stale ? pill('Stale', 'danger') : pill(v.status === 'done' ? 'Done' : 'Open', v.status === 'done' ? 'ok' : 'info')),
+      icon('chevron', 'row-chev'))))) : null;
+
+  // ---- timeline
+  const timeline = card({ class: 'timeline-card', 'data-testid': 'version-timeline' },
+    cardHeader('Versions', { sub: 'Immutable. Editing adds a version.' }),
+    h('ol', { class: 'timeline' }, [...versions].reverse().map((v) => h('li', { class: ['tl-item', v.n === shownV.n && 'is-current', v.approved_at && 'is-approved'] },
+      h('span', { class: 'tl-dot', 'aria-hidden': 'true' }, v.approved_at ? icon('check') : null),
+      h('a', { class: 'tl-body', href: v.n === latest.n ? `/requests/${r.id}` : `/requests/${r.id}?v=${v.n}`, 'data-link': '', 'aria-current': v.n === shownV.n ? 'true' : null },
+        h('span', { class: 'tl-top' },
+          h('span', { class: 'v-tag mono', text: `v${v.n}` }),
+          v.n === latest.n ? h('span', { class: 'tl-latest', text: 'Latest' }) : null,
+          v.approved_at ? pill('Approved', 'ok', { class: 'pill pill-ok pill-sm' }) : v.n === latest.n ? pill('Awaiting approval', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Superseded', 'neutral', { class: 'pill pill-neutral pill-sm' })),
+        h('span', { class: 'tl-digest mono', title: v.digest || '', text: shortDigest(v.digest) }),
+        h('span', { class: 'tl-meta' }, `${(v.criteria || []).length} criteria · `, time(v.created_at), v.approved_at ? h('span', { title: fullDate(v.approved_at) }, ' · approved') : null))))),
+    h('div', { class: 'tl-edit' },
+      linkButton(`Edit → creates v${latest.n + 1}`, `/requests/${r.id}/edit`, { kind: 'secondary', icon: 'layers', attrs: { class: 'btn btn-secondary btn-block' } }),
+      h('p', { class: 'field-hint', text: (r.links || []).length || reviews.length ? 'Linked PRs stay bound to their version; reviews of older versions become stale.' : 'Earlier versions stay exactly as saved.' })));
+
+  const details = card({ class: 'details-card' },
+    cardHeader('Details'),
+    kv([
+      ['Mode', isRetro ? h('span', { class: 'retro-text', text: 'Retrospective' }) : 'Pre-coding'],
+      ['Repository', repo ? h('span', { class: 'mono', text: repo.full_name }) : (r.repo_id ? h('span', { class: 'mono', text: r.repo_id }) : h('span', { class: 'muted', text: 'None' }))],
+      ['Created', h('span', { title: fullDate(r.created_at), text: fullDate(r.created_at) })],
+      ['ID', h('code', { class: 'mono small', text: r.id })],
+    ]));
+
+  const prDesc = isRetro ? prDescriptionFor(r, links[0]) : null;
+  return h('div', { class: 'page' },
+    pageHeader({
+      eyebrow: h('a', { href: '/requests', 'data-link': '', class: 'crumb' }, icon('chevron', 'crumb-back'), 'Requests'),
+      title: r.title,
+      badges: [isRetro ? retroLabel() : null, r.fixture ? fixturePill() : null, stateBadge(r)],
+      actions: linkButton(`Edit → creates v${latest.n + 1}`, `/requests/${r.id}/edit`, { kind: 'secondary', icon: 'layers' }),
+    }),
+    h('div', { class: 'grid-2' },
+      h('div', { class: 'col' },
+        isRetro ? retroCallout() : null,
+        isRetro ? prDescriptionBox(prDesc) : null,
+        versionCard, linkCard, linkedCard, reviewsCard),
+      h('div', { class: 'col col-side' }, timeline, details)));
+}

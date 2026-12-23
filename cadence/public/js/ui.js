@@ -1,0 +1,173 @@
+import { h, icon, clear } from './dom.js';
+
+// ---------------- toasts (aria-live) ----------------
+let toastRegion;
+let alertRegion;
+export function initToasts() {
+  toastRegion = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite', 'aria-relevant': 'additions' });
+  alertRegion = h('div', { class: 'toasts toasts-alert', role: 'alert', 'aria-live': 'assertive' });
+  document.body.append(toastRegion, alertRegion);
+}
+export function toast(message, kind = 'info', { timeout } = {}) {
+  const region = kind === 'error' ? alertRegion : toastRegion;
+  const ic = kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info';
+  const close = h('button', { class: 'toast-close', type: 'button', 'aria-label': 'Dismiss notification' }, icon('close'));
+  const el = h('div', { class: `toast toast-${kind}` }, h('span', { class: 'toast-icon' }, icon(ic)), h('span', { class: 'toast-msg', text: message }), close);
+  const remove = () => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 160); };
+  close.addEventListener('click', remove);
+  region.append(el);
+  setTimeout(remove, timeout || (kind === 'error' ? 7000 : 3800));
+  return el;
+}
+export function toastError(e) { toast(e && e.message ? e.message : String(e), 'error'); }
+
+// ---------------- pills / badges ----------------
+export function pill(text, kind = 'neutral', attrs = {}) {
+  return h('span', { class: `pill pill-${kind}`, ...attrs }, attrs.icon ? icon(attrs.icon) : null, text);
+}
+export const FIXTURE_TIP = 'Illustrates the finding format; no model was called';
+export function fixturePill(title = 'Fixture data — illustrative, not from a real repository') {
+  return h('span', { class: 'pill pill-fixture', title }, icon('flask'), 'Fixture');
+}
+export const RETRO_TEXT = 'Retrospective — written after the change';
+export function retroLabel(compact = false) {
+  return h('span', { class: ['pill pill-retro', compact && 'pill-sm'], 'data-testid': 'retro-label', title: 'Requirements written after the code existed; not pre-change intent' }, icon('clock'), RETRO_TEXT);
+}
+
+// ---------------- buttons ----------------
+export function button(label, { kind = 'secondary', icon: ic, onClick, type = 'button', attrs = {}, kbd, size } = {}) {
+  return h('button', { class: ['btn', `btn-${kind}`, size && `btn-${size}`], type, onclick: onClick, ...attrs },
+    ic ? icon(ic) : null, h('span', { class: 'btn-label', text: label }), kbd ? h('kbd', { class: 'kbd-hint', text: kbd }) : null);
+}
+export function linkButton(label, href, { kind = 'secondary', icon: ic, kbd, attrs = {}, size } = {}) {
+  return h('a', { class: ['btn', `btn-${kind}`, size && `btn-${size}`], href, 'data-link': '', ...attrs },
+    ic ? icon(ic) : null, h('span', { class: 'btn-label', text: label }), kbd ? h('kbd', { class: 'kbd-hint', text: kbd }) : null);
+}
+// Runs an async action with the button in a busy state; errors become toasts.
+export async function busy(btn, fn) {
+  if (btn.disabled) return undefined;
+  btn.disabled = true;
+  btn.classList.add('is-busy');
+  btn.setAttribute('aria-busy', 'true');
+  try { return await fn(); } catch (e) { toastError(e); return undefined; } finally {
+    if (btn.isConnected) { btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }
+  }
+}
+
+// ---------------- layout pieces ----------------
+export function pageHeader({ title, eyebrow, subtitle, actions, badges }) {
+  return h('header', { class: 'page-header' },
+    h('div', { class: 'page-header-main' },
+      eyebrow ? h('div', { class: 'eyebrow' }, eyebrow) : null,
+      h('div', { class: 'page-title-row' }, h('h1', { class: 'page-title', text: title }), badges ? h('div', { class: 'page-badges' }, badges) : null),
+      subtitle ? h('p', { class: 'page-subtitle' }, subtitle) : null),
+    actions ? h('div', { class: 'page-actions' }, actions) : null);
+}
+export function card(attrs, ...children) {
+  return h('section', { ...attrs, class: ['card', attrs && attrs.class] }, ...children);
+}
+export function cardHeader(title, { sub, actions, icon: ic, level = 'h2' } = {}) {
+  return h('div', { class: 'card-header' },
+    h('div', { class: 'card-header-text' },
+      h(level, { class: 'card-title' }, ic ? icon(ic) : null, title),
+      sub ? h('p', { class: 'card-sub' }, sub) : null),
+    actions ? h('div', { class: 'card-actions' }, actions) : null);
+}
+export function emptyState({ icon: ic = 'layers', title, body, actions, note }) {
+  return h('div', { class: 'empty' },
+    h('div', { class: 'empty-art', 'aria-hidden': 'true' }, h('span', { class: 'empty-ring' }), icon(ic)),
+    h('h3', { class: 'empty-title', text: title }),
+    body ? h('p', { class: 'empty-body' }, body) : null,
+    actions ? h('div', { class: 'empty-actions' }, actions) : null,
+    note ? h('p', { class: 'empty-note' }, note) : null);
+}
+export function skeleton(kind = 'page') {
+  const line = (w) => h('div', { class: `sk sk-line sk-w${w}` });
+  if (kind === 'rows') return h('div', { class: 'sk-rows', 'aria-hidden': 'true' }, [1, 2, 3, 4].map(() => h('div', { class: 'sk-row' }, h('div', { class: 'sk sk-dot' }), line(60), line(20))));
+  return h('div', { class: 'sk-page', 'aria-hidden': 'true' },
+    h('div', { class: 'sk sk-title' }), line(40),
+    h('div', { class: 'sk-grid' }, [1, 2, 3, 4].map(() => h('div', { class: 'sk sk-card' }))),
+    h('div', { class: 'sk sk-block' }));
+}
+export function errorState(e, retry) {
+  return emptyState({
+    icon: 'alert', title: e && e.status === 404 ? (e.message || 'Not found') : 'Something went wrong',
+    body: e && e.status === 404 ? 'It may have been removed, or it belongs to another workspace.' : (e && e.message) || String(e),
+    actions: retry ? button('Try again', { onClick: retry }) : null,
+  });
+}
+export function kv(rows) {
+  return h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => h('div', { class: 'kv-row' }, h('dt', { text: k }), h('dd', {}, v))));
+}
+export function field({ label, id, input, hint, error }) {
+  return h('div', { class: 'field' },
+    h('label', { class: 'field-label', for: id, text: label }),
+    input,
+    hint ? h('p', { class: 'field-hint', id: id + '-hint' }, hint) : null,
+    error || null);
+}
+export function callout(kind, title, body, attrs = {}) {
+  const ic = { warn: 'alert', info: 'info', danger: 'alert', retro: 'clock', ok: 'check' }[kind] || 'info';
+  return h('div', { class: `callout callout-${kind}`, ...attrs }, h('span', { class: 'callout-icon' }, icon(ic)),
+    h('div', { class: 'callout-text' }, title ? h('strong', { class: 'callout-title', text: title }) : null, body ? h('div', { class: 'callout-body' }, body) : null));
+}
+
+// ---------------- modal ----------------
+let openModal = null;
+export function modal({ title, body, actions, label, onClose, size }) {
+  closeModal();
+  const prevFocus = document.activeElement;
+  const titleId = 'modal-title';
+  const panel = h('div', { class: ['modal', size && `modal-${size}`], role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
+    h('div', { class: 'modal-head' }, h('h2', { id: titleId, class: 'modal-title', text: title }),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, icon('close'))),
+    h('div', { class: 'modal-body' }, body),
+    actions ? h('div', { class: 'modal-foot' }, actions) : null);
+  if (label) panel.setAttribute('aria-label', label);
+  const backdrop = h('div', { class: 'modal-backdrop', onmousedown: (e) => { if (e.target === backdrop) closeModal(); } }, panel);
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+    if (e.key === 'Tab') {
+      const f = [...panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0]; const last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+  document.body.append(backdrop);
+  document.body.classList.add('has-modal');
+  openModal = { backdrop, onKey, prevFocus, onClose };
+  const auto = panel.querySelector('[autofocus], input, textarea, select') || panel.querySelector('.modal-foot .btn-primary, .modal-foot .btn-danger') || panel;
+  requestAnimationFrame(() => auto.focus());
+  return { panel, close: closeModal };
+}
+export function closeModal() {
+  if (!openModal) return;
+  const { backdrop, onKey, prevFocus, onClose } = openModal;
+  openModal = null;
+  document.removeEventListener('keydown', onKey, true);
+  backdrop.remove();
+  document.body.classList.remove('has-modal');
+  if (prevFocus && prevFocus.isConnected) prevFocus.focus();
+  if (onClose) onClose();
+}
+export function isModalOpen() { return !!openModal; }
+
+export function confirmModal({ title, body, confirmLabel, danger = true, typed, onConfirm }) {
+  const confirmBtn = button(confirmLabel, { kind: danger ? 'danger' : 'primary' });
+  const parts = [h('div', { class: 'modal-text' }, body)];
+  if (typed) {
+    const id = 'confirm-typed';
+    const input = h('input', { id, class: 'input', type: 'text', autocomplete: 'off', spellcheck: 'false', autofocus: '' });
+    confirmBtn.disabled = true;
+    input.addEventListener('input', () => { confirmBtn.disabled = input.value.trim() !== typed; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !confirmBtn.disabled) confirmBtn.click(); });
+    parts.push(field({ label: `Type ${typed} to confirm`, id, input }));
+  }
+  const m = modal({ title, body: parts, actions: [button('Cancel', { kind: 'ghost', onClick: () => closeModal() }), confirmBtn] });
+  confirmBtn.addEventListener('click', () => busy(confirmBtn, async () => { await onConfirm(); closeModal(); }));
+  return m;
+}
+
+export { clear };

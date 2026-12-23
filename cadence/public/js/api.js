@@ -1,0 +1,82 @@
+// Same-origin client for /api/* (cadence/CONTRACT.md, schema v1).
+
+export class ApiError extends Error {
+  constructor(message, code, status) { super(message); this.code = code; this.status = status; }
+}
+
+async function call(method, path, body, { text = false } = {}) {
+  const init = { method, headers: { accept: text ? 'text/plain' : 'application/json' }, credentials: 'same-origin' };
+  if (body !== undefined) {
+    init.headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new ApiError('Cannot reach the Cadence API. Check your connection and try again.', 'network', 0);
+  }
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    let code = 'http_' + res.status;
+    try {
+      const j = await res.json();
+      if (j && j.error) { message = j.error.message || message; code = j.error.code || code; }
+    } catch { /* non-JSON error body */ }
+    throw new ApiError(message, code, res.status);
+  }
+  if (text) return res.text();
+  if (res.status === 204) return {};
+  return res.json();
+}
+
+const enc = encodeURIComponent;
+export const api = {
+  health: () => call('GET', '/api/health'),
+  session: () => call('GET', '/api/session'),
+  overview: () => call('GET', '/api/overview'),
+  repos: () => call('GET', '/api/repos'),
+  addRepo: (full_name) => call('POST', '/api/repos', { full_name }),
+  removeRepo: (id) => call('DELETE', `/api/repos/${enc(id)}`),
+  requests: () => call('GET', '/api/requests'),
+  createRequest: (body) => call('POST', '/api/requests', body),
+  request: (id) => call('GET', `/api/requests/${enc(id)}`),
+  newVersion: (id, body) => call('POST', `/api/requests/${enc(id)}/versions`, body),
+  approve: (id, version) => call('POST', `/api/requests/${enc(id)}/approve`, { version }),
+  link: (id, pr_url) => call('POST', `/api/requests/${enc(id)}/links`, { pr_url }),
+  importPr: (pr_url, title) => call('POST', '/api/imports', title ? { pr_url, title } : { pr_url }),
+  startReview: (request_id, link_id) => call('POST', '/api/reviews', { request_id, link_id }),
+  reviews: () => call('GET', '/api/reviews'),
+  review: (id) => call('GET', `/api/reviews/${enc(id)}`),
+  diff: (id) => call('GET', `/api/reviews/${enc(id)}/diff`, undefined, { text: true }),
+  decide: (id, cid, state, note) => call('PUT', `/api/reviews/${enc(id)}/items/${enc(cid)}`, { state, note }),
+  attachEvidence: (id, json) => call('POST', `/api/reviews/${enc(id)}/evidence`, json),
+  exportUrl: (id) => `/api/reviews/${enc(id)}/export`,
+  seed: () => call('POST', '/api/fixtures/seed'),
+  reset: () => call('POST', '/api/workspace/reset'),
+};
+
+// ---- shape helpers (tolerant of summary vs full objects) ----
+export function latestVersion(r) {
+  if (!r) return null;
+  if (r.latest_version) return r.latest_version;
+  if (r.latest) return r.latest;
+  if (Array.isArray(r.versions) && r.versions.length) return r.versions[r.versions.length - 1];
+  return null;
+}
+
+// Derived lifecycle state for a request (falls back to server `status` when fields are missing).
+export function requestState(r) {
+  const l = latestVersion(r);
+  const links = Array.isArray(r.links) ? r.links.length : (r.links_count || 0);
+  if (l && r.approved_version != null && r.approved_version === l.n) return links ? 'linked' : 'approved';
+  if (l && (r.approved_version == null || r.approved_version !== l.n)) return r.mode === 'retrospective' && l.criteria && !l.criteria.length ? 'needs_criteria' : 'awaiting_approval';
+  return r.status || 'awaiting_approval';
+}
+
+export const STATE_LABEL = {
+  awaiting_approval: 'Awaiting approval',
+  needs_criteria: 'Needs criteria',
+  approved: 'Approved · no PR',
+  linked: 'PR linked',
+};

@@ -60,10 +60,10 @@ async function createRequest(page, title = 'Export invoices as CSV') {
   await go(page, '/requests/new');
   await page.getByLabel('Title').fill(title);
   await page.getByLabel('Description').fill('Finance needs a CSV export of invoices for reconciliation.');
-  await page.getByLabel('Criterion C1').fill('Export includes one row per invoice with id, date, total.');
+  await page.getByLabel('Criterion C1', { exact: true }).fill('Export includes one row per invoice with id, date, total.');
   await page.getByRole('button', { name: 'Add criterion' }).click();
-  await page.getByLabel('Criterion C2').fill('Totals use the same rounding as the invoice screen.');
-  await page.getByLabel('Exclusion 1').fill('No PDF export in this change.');
+  await page.getByLabel('Criterion C2', { exact: true }).fill('Totals use the same rounding as the invoice screen.');
+  await page.getByLabel('Exclusion 1', { exact: true }).fill('No PDF export in this change.');
   await page.getByRole('button', { name: 'Save version 1' }).click();
   await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
   await h1(page).filter({ hasText: title }).waitFor();
@@ -185,7 +185,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
   await page.getByRole('link', { name: /Edit/ }).first().click();
   await page.getByText('Saving creates v2').waitFor();
   await page.getByText(/coverage .* stale/i).first().waitFor();
-  await page.getByLabel('Criterion C2').fill('Totals use banker’s rounding.');
+  await page.getByLabel('Criterion C2', { exact: true }).fill('Totals use banker’s rounding.');
   await page.getByRole('button', { name: 'Save version 2' }).click();
   await page.waitForURL(url);
   await page.getByTestId('version-timeline').getByText('v2').first().waitFor();
