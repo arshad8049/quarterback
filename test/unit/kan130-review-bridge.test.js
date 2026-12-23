@@ -227,3 +227,15 @@ test('desk: rejects files that are not bridge output', () => {
   const d = desk();
   assert.throws(() => d.loadRun({ schema: 'other' }), /qb-review-evidence/);
 });
+
+test('desk: unbound run labels its outcome untrusted and explains the empty patch', () => {
+  const dir = copyRun(HERO);
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  fs.appendFileSync(path.join(dir, m.artifacts['a1-patch'].path), '+x\n');
+  const d = desk();
+  d.loadRun(JSON.parse(JSON.stringify(buildEvidence(dir))));
+  const html = d.$('view').innerHTML;
+  assert.match(html, /Recorded outcome, not trusted/);
+  assert.match(html, /Patch withheld/);
+  assert.match(html, /This page executes nothing/);
+});
