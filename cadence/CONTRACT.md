@@ -293,6 +293,9 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   latest non-superseded review of each PR) and `history:[{review_id, link_id, version, head_sha, base_sha, created_at, status, stale,
   stale_reason, superseded_by, previous_review_id, coverage:{items,supported,gap,open,not_applicable}, finding_changes, fixture}]`, oldest first.
   Review summaries add `superseded_by`, `previous_review_id`, `finding_changes`.
+  In `history` and the export, `finding_changes` is counted from the review's current findings (KAN-153 follow-up 1): a finding with
+  no `change` mark (added by an AI run after the review was created) counts as `new`, `resolved` is `resolved_findings.length`, so the
+  request page's history agrees with its outstanding findings. The stored `review.finding_changes` stays the creation-time comparison.
 - Fixture `fixture:invoice-js#1` has two labelled revisions: head 1 `8c27db9…` (`fixtures/invoice-js.diff`) and head 2 `3f9a1c2…`
   (`fixtures/invoice-js-fix.diff`: Math.floor reverted to Math.round, `test.skip` back to `test`), so a re-review shows the C3 rule finding
   and the C2 fixture AI-format finding resolved. The workspace keeps `fixture_heads`; reset returns to head 1.

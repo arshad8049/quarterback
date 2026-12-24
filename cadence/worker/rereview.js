@@ -64,7 +64,17 @@ export function coverage(r) {
   const n = s => (r.items || []).filter(i => (i.human?.state || 'open') === s).length;
   return { items: (r.items || []).length, supported: n('supported'), gap: n('gap'), open: n('open'), not_applicable: n('not-applicable') };
 }
-const changesOf = r => r.finding_changes || { new: (r.findings || []).length, still_present: 0, resolved: 0 };
+// Counted from the review's current findings, so they agree with unresolvedFor (KAN-153 follow-up 1): an AI run adds
+// findings after the review was created (no `change` mark: new on this head), which the stored creation-time
+// `finding_changes` does not include.
+const changesOf = r => {
+  const fs = r.findings || [];
+  return {
+    new: fs.filter(f => !f.change || f.change === 'new').length,
+    still_present: fs.filter(f => f.change === 'still-present').length,
+    resolved: (r.resolved_findings || []).length,
+  };
+};
 
 // Review history of one request, oldest first. `reviews` is the workspace list (newest first).
 export function requestHistory(reviews) {
