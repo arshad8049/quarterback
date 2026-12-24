@@ -220,7 +220,8 @@ kbd, .kbd-hint {
 .btn-danger-ghost:hover:not(:disabled) { color: var(--danger); background: var(--danger-tint); }
 .btn-sm { height: 26px; padding: 0 var(--s2); font-size: 12.5px; }
 .btn-lg { height: 34px; padding: 0 var(--s4); font-size: 14px; }
-.btn-block { width: 100%; justify-content: flex-start; }
+.btn-block { width: 100%; justify-content: flex-start; min-width: 0; }
+.btn-block .btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .btn:disabled { opacity: .5; }
 .btn.is-busy { position: relative; color: transparent !important; }
 .btn.is-busy > * { visibility: hidden; }
@@ -894,7 +895,8 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   .page-review { height: auto; overflow: visible; }
   .review-split { grid-template-columns: minmax(0, 1fr); }
   .review-diff { padding: var(--s3) 0; }
-  .review-criteria { border-left: 0; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+  .crit-nav-hint { display: none; }
+  .review-criteria { border-left: 0; padding: var(--s3) 0; order: -1; border-bottom: 1px solid var(--line); }
   .toasts.toasts-clear-panel { right: var(--s5); }
 }
 @media (max-width: 640px) {
@@ -919,6 +921,8 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   .handoff-text { height: 42vh; min-height: 200px; font-size: 11.5px; }
   .toasts { right: var(--s3); left: var(--s3); bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); max-width: none; }
   .wm-qb { display: none; }
+  .page-title-truncate { white-space: normal; }
+  .page-header-truncate .page-title-row { flex-wrap: wrap; }
   .access-short { display: none; }
   .topbar:has(.access-pill:not([hidden])) .env-badge { display: none; }
 }
