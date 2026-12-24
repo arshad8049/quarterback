@@ -986,7 +986,7 @@ details > summary::-webkit-details-marker { display: none; }
 /* ================================================================== KAN-134 brand + UX pass
    Crescendo C mark (provisional, KAN-147), refined dark palette, sign-in, palette, hero, empty states.
    Spacing stays on the 4/8 grid; motion is short and opacity/transform only; reduced motion turns it off. */
-:root {
+:root:not([data-theme="light"]) {
   --bg: #0a0c0c;
   --bg-sunken: #070909;
   --surface: #101312;
@@ -994,6 +994,8 @@ details > summary::-webkit-details-marker { display: none; }
   --surface-3: #1b201f;
   --border: #1f2523;
   --border-strong: #2b3330;
+}
+:root {
   --hairline: rgba(255, 255, 255, .055);
   --glow-mint: rgba(110, 182, 150, .09);
   --glow-orange: rgba(224, 133, 71, .07);
@@ -1069,6 +1071,9 @@ body {
 
 /* ------------------------------------------------------------------ sign-in + account */
 .sidebar-auth .btn-primary { justify-content: center; height: 36px; }
+.sidebar-auth:empty + .sidebar-foot { margin-top: auto; }
+[data-theme="light"] .hero::after { opacity: .035; }
+[data-theme="light"] .sidebar { background: var(--bg-sunken); }
 .sidebar-auth .auth-note { margin-top: var(--s2); font-size: 11.5px; color: var(--faint); line-height: 1.4; text-align: center; }
 .topbar-signin .icon { width: 16px; height: 16px; }
 .account-trigger { height: 32px; padding: 0 var(--s1) 0 2px; gap: var(--s2); border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
