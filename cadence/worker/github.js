@@ -362,7 +362,8 @@ export function authedFetchGitHub(dobj) {
 export function githubDeps(dobj) {
   if (!dobj.ghUser || !authEnabled(dobj.env)) return {};
   const u = dobj.state && dobj.state.github && dobj.state.github.user;
-  return { fetchGitHub: authedFetchGitHub(dobj), ...(u && u.login ? { user: { id: u.login, name: u.name, github_id: u.id } } : {}) };
+  const gid = typeof u?.id === 'number' ? u.id : (/^[1-9]\d{0,15}$/.test(String(u?.id ?? '')) ? Number(u.id) : null); // callback stores the id as a string
+  return { fetchGitHub: authedFetchGitHub(dobj), ...(u && u.login ? { user: { id: u.login, name: u.name, github_id: gid } } : {}) };
 }
 
 async function connectRepo(dobj, b) {
