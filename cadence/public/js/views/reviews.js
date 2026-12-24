@@ -41,40 +41,72 @@ function coverageBar(c, stale = false) {
 }
 
 // ================================================================ list
-const FILTERS = [['all', 'All'], ['open', 'Open'], ['superseded', 'Superseded'], ['stale', 'Stale'], ['done', 'Done']];
+// KAN-153 phase 3: an aligned table (review, repository, status, outstanding, started, next step).
+import { tableHead, filterNav, listError, filteredEmpty, outstandingCell, reviewStateEl, repoName, repoFromPrUrl } from './overview.js';
+import { headMoved } from '../next-action.js';
+const FILTERS = [['all', 'All'], ['open', 'Open'], ['done', 'Done'], ['stale', 'Stale'], ['superseded', 'Superseded']];
+const REVIEW_COLS = ['Review', ['Repository', 't-hide-md'], 'Status', 'Outstanding', ['Started', 't-hide-md'], ['', 't-end']];
+function reviewNext(v, byId) {
+  if (v.superseded_by) {
+    let cur = v; const seen = new Set();
+    while (cur && cur.superseded_by && byId.has(cur.superseded_by) && !seen.has(cur.id)) { seen.add(cur.id); cur = byId.get(cur.superseded_by); }
+    return { label: 'Open latest review', href: `/reviews/${cur ? cur.id : v.superseded_by}` };
+  }
+  if (headMoved(v)) return { label: 'Re-review', href: `/requests/${v.request_id}` };
+  if (v.stale) return { label: 'Open request', href: `/requests/${v.request_id}` };
+  return { label: 'Open review', href: `/reviews/${v.id}` };
+}
+function reviewRow(v, { byId, requests, repos }) {
+  const pr = repoFromPrUrl(v.pr_url);
+  const req = requests.find((r) => r.id === v.request_id);
+  const repo = (pr && pr.repo) || repoName(repos, req && req.repo_id);
+  const kind = reviewStaleKind(v);
+  const c = counts(v);
+  const next = reviewNext(v, byId);
+  const title = v.request_title || v.id;
+  return h('div', { class: ['t-row pg-row pg-reviews', v.stale && 'is-stale'], 'data-testid': 'review-row' },
+    h('div', { class: 't-main' },
+      h('a', { class: 't-title pg-stretch', href: `/reviews/${v.id}`, 'data-link': '', text: title, title }),
+      h('span', { class: 't-sub' },
+        pr ? h('span', { class: 'mono', text: `#${pr.number}` }) : null,
+        h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(v.head_sha), title: v.head_sha || '' })),
+        h('span', { text: `against v${v.version}` }),
+        v.mode === 'retrospective' ? retroLabel(true) : null,
+        v.fixture ? fixturePill() : null)),
+    h('span', { class: 't-cell mono pg-repo t-hide-md', title: repo || 'Repository unknown' }, repo || h('span', { class: 'muted' }, '—', h('span', { class: 'sr-only', text: 'Repository unknown' }))),
+    h('span', { class: 't-cell' }, reviewStateEl(v)),
+    h('span', { class: 't-cell' }, outstandingCell(kind ? null : { items: c.items || 0, open: c.open || 0, gap: c.gap || 0 }, kind)),
+    h('span', { class: 't-cell t-hide-md' }, time(v.created_at)),
+    h('span', { class: 't-end' }, linkButton(next.label, next.href, { kind: 'secondary', size: 'sm', attrs: { 'aria-label': `${next.label}: ${title}`, 'data-testid': 'row-action' } })));
+}
 export async function reviewsListView(ctx) {
   ctx.setTitle('Reviews');
-  const { reviews = [] } = await api.reviews();
-  const filter = ctx.query.filter || 'all';
-  const test = (v, k) => (k === 'all' ? true : k === 'stale' || k === 'superseded' ? reviewStaleKind(v) === k : k === 'open' ? !v.stale && v.status !== 'done' : !v.stale && v.status === 'done');
-  const shown = reviews.filter((v) => test(v, filter));
-  const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Filter reviews' }, FILTERS.map(([k, label]) =>
-    h('a', { class: ['tab', k === filter && 'is-active'], role: 'tab', 'aria-selected': String(k === filter), href: k === 'all' ? '/reviews' : `/reviews?filter=${k}`, 'data-link': '' }, label, h('span', { class: 'tab-count', text: String(reviews.filter((v) => test(v, k)).length) }))));
-  let body;
-  if (!reviews.length) {
-    body = card({ class: 'card-empty' }, emptyState({
-      icon: 'reviews', mark: true, title: 'No reviews yet',
-      body: 'A review opens when you link a PR to an approved request and press Start review.',
-      actions: [linkButton('Go to Requests', '/requests', { kind: 'secondary' }), linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' })],
-    }));
-  } else if (!shown.length) {
-    body = card({ class: 'card-empty' }, emptyState({ icon: 'search', title: 'Nothing matches this filter', actions: linkButton('Show all reviews', '/reviews', { kind: 'secondary' }) }));
-  } else {
-    body = card({ class: 'card-list' }, h('div', { class: 'rows' }, shown.map((v) => h('a', { class: ['row', v.stale && 'is-stale'], href: `/reviews/${v.id}`, 'data-link': '', 'data-testid': 'review-row' },
-      h('span', { class: 'row-icon' }, icon('reviews')),
-      h('span', { class: 'row-main' },
-        h('span', { class: 'row-title' }, v.request_title || v.id),
-        h('span', { class: 'row-meta' }, h('span', { class: 'mono', text: `v${v.version}` }), h('code', { class: 'sha', text: shortSha(v.head_sha) }), time(v.created_at))),
-      h('span', { class: 'row-cov' }, coverageBar(counts(v), reviewStaleKind(v))),
-      h('span', { class: 'row-tags' },
-        v.mode === 'retrospective' ? retroLabel(true) : null,
-        v.fixture ? fixturePill() : null,
-        reviewStatePill(v)),
-      icon('chevron', 'row-chev')))));
+  const page = (...body) => h('div', { class: 'page pg-list' }, pageHeader({ title: 'Reviews', subtitle: 'Each review checks one PR head against one approved version. New requirements make a review stale; new commits supersede it.' }), ...body);
+  let reviews; let requests; let repos;
+  try {
+    const [rv, rq, rp] = await Promise.all([api.reviews(), api.requests().catch(() => null), api.repos().catch(() => null)]);
+    reviews = rv.reviews || []; requests = (rq && rq.requests) || []; repos = (rp && rp.repos) || [];
+  } catch (e) {
+    return page(listError(ctx, e));
   }
-  return h('div', { class: 'page' },
-    pageHeader({ title: 'Reviews', subtitle: 'Each review checks one PR head against one approved version. Editing the requirements makes a review stale; new commits make it superseded.' }),
-    tabs, body);
+  if (!reviews.length) {
+    return page(emptyState({
+      title: 'No reviews yet',
+      body: 'A review starts when you link a pull request to an approved request and press Start review.',
+      actions: linkButton('Go to Requests', '/requests', { kind: 'secondary' }),
+      attrs: { 'data-testid': 'reviews-empty' },
+    }));
+  }
+  const test = (v, k) => (k === 'all' ? true : k === 'stale' || k === 'superseded' ? reviewStaleKind(v) === k : k === 'open' ? !v.stale && v.status !== 'done' : !v.stale && v.status === 'done');
+  const filter = FILTERS.some(([k]) => k === ctx.query.filter) ? ctx.query.filter : 'all';
+  const shown = reviews.filter((v) => test(v, filter));
+  const byId = new Map(reviews.map((v) => [v.id, v]));
+  const nav = filterNav('Filter reviews', '/reviews', FILTERS, filter, (k) => reviews.filter((v) => test(v, k)).length);
+  const body = shown.length
+    ? h('div', { class: 'table pg-table', role: 'list', 'aria-label': 'Reviews' }, tableHead('pg-reviews', REVIEW_COLS),
+      shown.map((v) => { const row = reviewRow(v, { byId, requests, repos }); row.setAttribute('role', 'listitem'); return row; }))
+    : filteredEmpty('reviews', '/reviews');
+  return page(nav, body);
 }
 
 // ================================================================ review page

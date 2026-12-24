@@ -3,7 +3,8 @@
 import { h, icon, time, shortSha, nextId } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, retroLabel, pill, callout, modal, closeModal, field, inlineError } from '../ui.js';
+import { pageHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, callout, modal, closeModal, field, inlineError, menuButton } from '../ui.js';
+import { tableHead, filterNav, listError, filteredEmpty } from './overview.js';
 
 export const COMING_SOON = 'Sign in with GitHub — coming soon';
 export const authInfo = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
@@ -16,8 +17,7 @@ export function signInGate(testid, next) {
   const action = githubOn() && auth.login_url
     ? h('a', { class: 'btn btn-primary btn-sm', href: `${auth.login_url}?next=${encodeURIComponent(next)}` }, icon('user'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' }))
     : h('button', { class: 'btn btn-secondary btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'aria-describedby': `${testid}-soon`, title: 'GitHub sign-in is not switched on in this environment yet.' }, icon('lock'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' }));
-  return card({ class: 'signin-gate', 'data-testid': testid },
-    cardHeader('Real repositories need a GitHub sign-in', { icon: 'lock' }),
+  return h('div', { class: 'signin-gate', 'data-testid': testid },
     h('p', { class: 'signin-gate-text', text: SIGN_IN_REQUIRED }),
     h('div', { class: 'signin-gate-actions' }, action,
       githubOn() ? null : h('span', { class: 'muted', id: `${testid}-soon`, text: 'Coming soon: sign-in is not switched on in this environment yet.' })));
@@ -51,44 +51,57 @@ function linkModal(ctx, entry) {
   }).catch((e) => { body.replaceChildren(h('p', { class: 'field-error', text: e.message })); });
 }
 
+// KAN-153 phase 3: one row per open PR (pull request, repository, link status, updated, next step).
+const INBOX_FILTERS = [['all', 'All'], ['unlinked', 'Not linked'], ['linked', 'Linked']];
+const INBOX_TEST = { all: () => true, unlinked: (e) => !(e.linked || []).length, linked: (e) => (e.linked || []).length > 0 };
+const INBOX_COLS = ['Pull request', 'Linked request', ['Updated', 't-hide-md'], ['', 't-end']];
+
+async function importPr(ctx, e) {
+  const res = await api.importPr(e.url);
+  const d = res.pr_description;
+  const text = d && typeof d === 'object' ? d.text : d;
+  try { if (text) sessionStorage.setItem(`cadence.prdesc.${res.request.id}`, text); } catch { /* ignore */ }
+  state.invalidateSearch();
+  toast('Imported. Labelled Retrospective everywhere it appears.', 'success');
+  ctx.navigate(`/requests/${res.request.id}`);
+}
 function entryRow(ctx, e) {
-  const linkBtn = button('Link to request…', { kind: 'secondary', size: 'sm', icon: 'link', onClick: () => linkModal(ctx, e) });
-  const importBtn = button('Import (retrospective)', { kind: 'ghost', size: 'sm', icon: 'import' });
-  importBtn.addEventListener('click', () => busy(importBtn, async () => {
-    const res = await api.importPr(e.url);
-    const d = res.pr_description;
-    const text = d && typeof d === 'object' ? d.text : d;
-    try { if (text) sessionStorage.setItem(`cadence.prdesc.${res.request.id}`, text); } catch { /* ignore */ }
-    state.invalidateSearch();
-    toast('Imported. Labelled Retrospective everywhere it appears.', 'success');
-    ctx.navigate(`/requests/${res.request.id}`);
-  }));
-  const linked = (e.linked || []).map((l) => h('a', { class: `pill pill-${l.current ? 'ok' : 'warn'} pill-dot`, href: `/requests/${l.request_id}`, 'data-link': '', 'data-testid': 'inbox-linked', title: l.current ? 'Linked at this head' : `Linked at an older head (${shortSha(l.head_sha)}); link again to bind the new head` },
-    `${l.current ? 'Linked' : 'Linked (older head)'}: ${l.request_title}`));
-  return h('li', { class: 'row row-static inbox-row', 'data-testid': 'inbox-row' },
-    h('span', { class: 'row-icon' }, icon('pr')),
-    h('span', { class: 'row-main' },
-      /^https:\/\/github\.com\//.test(e.url)
-        ? h('a', { class: 'row-title', href: e.url, target: '_blank', rel: 'noopener noreferrer' }, e.title, icon('external', 'ext-icon'))
-        : h('span', { class: 'row-title', text: e.title }),
-      h('span', { class: 'row-meta' },
-        h('span', { class: 'mono', text: `${e.full_name}#${e.number}` }),
+  const name = `${e.full_name}#${e.number}`;
+  const current = (e.linked || []).find((l) => l.current);
+  const linkItem = { label: 'Link to request…', icon: 'link', onClick: () => linkModal(ctx, e) };
+  const importItem = { label: 'Import (retrospective)', icon: 'import', title: 'Creates a request labelled Retrospective — written after the change', onClick: (_ev, trigger) => busy(trigger, () => importPr(ctx, e)) };
+  const main = current
+    ? linkButton('Open request', `/requests/${current.request_id}`, { kind: 'secondary', size: 'sm', attrs: { 'aria-label': `Open request: ${current.request_title}` } })
+    : button('Link to request…', { kind: 'secondary', size: 'sm', onClick: () => linkModal(ctx, e) });
+  const more = menuButton('More', current ? [linkItem, importItem] : [importItem], { kind: 'ghost', size: 'sm', ariaLabel: `More actions for ${name}`, menuLabel: `Actions for ${name}`, testid: 'inbox-more' });
+  // One line per request: current if any of its links is at this head.
+  const perRequest = new Map();
+  for (const l of e.linked || []) { const p = perRequest.get(l.request_id); if (!p || (l.current && !p.current)) perRequest.set(l.request_id, l); }
+  const linked = [...perRequest.values()].map((l) => h('a', { class: 'pg-linked', href: `/requests/${l.request_id}`, 'data-link': '', 'data-testid': 'inbox-linked', title: l.current ? `Linked at this head: ${l.request_title}` : `Linked at an older head (${shortSha(l.head_sha)}); link again to bind the new head` },
+    h('span', { class: `status status-${l.current ? 'ok' : 'warn'}` }, icon(l.current ? 'link' : 'refresh')),
+    h('span', { class: 'pg-linked-text', text: `${l.current ? 'Linked' : 'Linked at older head'}: ${l.request_title}` })));
+  const github = /^https:\/\/github\.com\//.test(e.url);
+  return h('div', { class: 't-row pg-row pg-inbox', role: 'listitem', 'data-testid': 'inbox-row' },
+    h('div', { class: 't-main' },
+      github
+        ? h('a', { class: 't-title pg-ext', href: e.url, target: '_blank', rel: 'noopener noreferrer', title: `${e.title} (opens GitHub)` }, e.title, icon('external', 'ext-icon'))
+        : h('span', { class: 't-title', text: e.title, title: e.title }),
+      h('span', { class: 't-sub' },
+        h('span', { class: 'mono', text: name }),
         h('span', { class: 'mono', 'data-testid': 'inbox-head', title: e.head_sha, text: `head ${shortSha(e.head_sha)}` }),
         e.author_login ? h('span', { text: e.author_login }) : null,
-        h('span', {}, 'updated ', time(e.updated_at)))),
-    h('span', { class: 'row-tags' },
-      e.fixture ? fixturePill() : null,
-      e.draft ? pill('Draft', 'muted') : null,
-      linked.length ? linked : pill('Not linked', 'neutral', { 'data-testid': 'inbox-unlinked' })),
-    h('span', { class: 'inbox-actions' }, linkBtn, importBtn));
+        e.draft ? h('span', { class: 'status status-muted' }, icon('write'), h('span', { text: 'Draft' })) : null,
+        e.fixture ? fixturePill() : null)),
+    h('span', { class: 'pg-linked-list' }, linked.length ? linked : h('span', { class: 'status status-muted', 'data-testid': 'inbox-unlinked' }, icon('link'), h('span', { text: 'Not linked' }))),
+    h('span', { class: 't-cell t-hide-md' }, time(e.updated_at)),
+    h('span', { class: 't-end' }, main, more));
 }
 
 export async function inboxView(ctx) {
   ctx.setTitle('Inbox');
-  const data = await api.inbox();
-  const entries = data.entries || [];
-  const sources = (data.repos || []).filter((r) => r.in_inbox);
-  const refresh = button('Refresh', { kind: 'secondary', icon: 'down' });
+  const refresh = button('Refresh', { kind: 'secondary', icon: 'refresh' });
+  const page = (...body) => h('div', { class: 'page pg-list' },
+    pageHeader({ title: 'Inbox', subtitle: 'Open pull requests in your repositories. Link one to an approved request, or import it as retrospective.', actions: refresh }), ...body);
   refresh.addEventListener('click', () => busy(refresh, async () => {
     const res = await api.refreshInbox();
     const results = res.results || [];
@@ -99,6 +112,10 @@ export async function inboxView(ctx) {
     if (!errs.length && !throttled.length) toast(results.length ? 'Inbox refreshed.' : 'No repositories to refresh.', 'success');
     ctx.rerender();
   }));
+  let data;
+  try { data = await api.inbox(); } catch (e) { return page(listError(ctx, e)); }
+  const entries = data.entries || [];
+  const sources = (data.repos || []).filter((r) => r.in_inbox);
   const auth = authInfo();
   const intro = githubOn()
     ? (auth.signed_in ? null : callout('info', 'Sign in to connect repositories', h('span', {}, 'Signed-in workspaces get pull requests from repositories connected through the GitHub App, kept in sync by webhooks. ', h('a', { href: '/auth/github/login', 'data-testid': 'inbox-signin' }, 'Sign in with GitHub'), '.')))
@@ -107,25 +124,31 @@ export async function inboxView(ctx) {
   let list;
   if (!sources.length) {
     list = isGuest()
-      ? emptyState({ icon: 'pr', title: 'No repositories to watch', body: 'Load the sample demo and its sample pull request shows up here. Real repositories need a GitHub sign-in.', actions: linkButton('Go to Overview', '/', { kind: 'secondary', icon: 'flask' }) })
-      : emptyState({ icon: 'pr', title: 'No repositories to watch', body: 'Add a public repository and its open pull requests show up here.', actions: linkButton('Go to Repositories', '/repositories', { kind: 'secondary', icon: 'repo' }) });
+      ? emptyState({ title: 'No repositories to watch', body: 'Load the sample demo from Overview and its sample pull request shows up here. Real repositories need a GitHub sign-in.', actions: linkButton('Go to Overview', '/', { kind: 'secondary', size: 'sm' }) })
+      : emptyState({ title: 'No repositories to watch', body: 'Connect or add a repository and its open pull requests show up here.', actions: linkButton('Go to Repositories', '/repositories', { kind: 'secondary', size: 'sm' }) });
   } else if (!entries.length) {
-    list = emptyState({ icon: 'pr', title: 'No open pull requests', body: 'Press Refresh to check GitHub for open pull requests in the repositories below.' });
+    list = emptyState({ title: 'No open pull requests', body: 'Press Refresh to check GitHub for open pull requests in the repositories below.' });
   } else {
-    list = h('ul', { class: 'rows' }, entries.map((e) => entryRow(ctx, e)));
+    const filter = INBOX_TEST[ctx.query.filter] ? ctx.query.filter : 'all';
+    const shown = entries.filter(INBOX_TEST[filter]);
+    list = [filterNav('Filter pull requests', '/inbox', INBOX_FILTERS, filter, (k) => entries.filter(INBOX_TEST[k]).length),
+      shown.length
+        ? h('div', { class: 'table pg-table', role: 'list', 'aria-label': 'Open pull requests' }, tableHead('pg-inbox', INBOX_COLS), shown.map((e) => entryRow(ctx, e)))
+        : filteredEmpty('pull requests', '/inbox')];
   }
   const queued = new Set((data.jobs || []).map((j) => j.repo_id));
-  const watching = sources.length ? card({ class: 'card-list' }, cardHeader('Watching', { sub: `${sources.length} repositor${sources.length === 1 ? 'y' : 'ies'}` }),
-    h('ul', { class: 'rows' }, sources.map((r) => h('li', { class: 'row row-static', 'data-testid': 'inbox-source' },
-      h('span', { class: 'row-icon' }, icon('repo')),
-      h('span', { class: 'row-main' }, h('span', { class: 'row-title mono', text: r.full_name }),
-        h('span', { class: 'row-meta' }, r.last_refreshed_at ? h('span', {}, 'refreshed ', time(r.last_refreshed_at)) : h('span', { text: 'not refreshed yet' }), queued.has(r.id) ? h('span', { text: 'refresh queued' }) : null)),
-      h('span', { class: 'row-tags' }, r.fixture ? fixturePill() : pill(r.source === 'github-app' ? 'Connected via GitHub' : 'Public GitHub', r.source === 'github-app' ? 'ok' : 'neutral')))))) : null;
+  const watching = sources.length ? h('section', { class: 'section', 'aria-labelledby': 'watch-title' },
+    h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'watch-title', text: 'Watched repositories' })),
+    h('div', { class: 'table pg-table', role: 'list', 'aria-label': 'Watched repositories' },
+      tableHead('pg-sources', ['Repository', 'Source', ['Last checked', 't-end']]),
+      sources.map((r) => h('div', { class: 't-row pg-row pg-sources', role: 'listitem', 'data-testid': 'inbox-source' },
+        h('span', { class: 't-cell mono', text: r.full_name, title: r.full_name }),
+        h('span', { class: 't-cell' }, r.fixture ? fixturePill() : r.source === 'github-app' ? h('span', { class: 'status status-ok' }, icon('github'), h('span', { text: 'Connected via GitHub' })) : h('span', { class: 'status status-muted' }, icon('repo'), h('span', { text: 'Public, added manually' }))),
+        h('span', { class: 't-end pg-muted-cell' }, queued.has(r.id) ? 'Refresh queued' : r.last_refreshed_at ? time(r.last_refreshed_at) : 'Not checked yet'))))) : null;
 
-  return h('div', { class: 'page page-narrow' },
-    pageHeader({ title: 'Inbox', subtitle: 'Open pull requests in your repositories. Link one to an approved request, or import it as retrospective.', actions: refresh, badges: null }),
-    intro,
-    card({ class: 'card-list' }, cardHeader('Open pull requests', { icon: 'pr', sub: entries.length ? `${entries.length} open` : null }), list),
-    watching,
-    h('p', { class: 'field-hint' }, 'Importing creates a request labelled ', retroLabel(true), '.'));
+  return page(intro,
+    h('section', { class: 'section', 'aria-labelledby': 'open-title' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'open-title', text: 'Open pull requests' })),
+      list),
+    watching);
 }
