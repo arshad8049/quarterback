@@ -1,7 +1,8 @@
 // Quarterback Cadence — buildless SPA entry. History-API routing; same-origin /api/*.
 import { h, icon, mount } from './js/dom.js';
 import { api, ApiError } from './js/api.js';
-import { initToasts, toastError, clearOldToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton } from './js/ui.js';
+import { initToasts, toast, toastError, clearOldToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton, menuButton, brandMark } from './js/ui.js';
+import { openPalette, closePalette, paletteKeys } from './js/palette.js';
 import { state } from './js/state.js';
 import { overviewView } from './js/views/overview.js';
 import { requestsListView, requestEditorView, requestDetailView } from './js/views/requests.js';
@@ -94,7 +95,10 @@ function notFoundView(ctx) {
   ctx.setTitle('Page not found');
   return h('div', { class: 'page page-narrow' },
     h('h1', { class: 'sr-only', text: 'Page not found' }),
-    emptyState({ icon: 'search', title: 'Page not found', body: `Nothing lives at ${location.pathname}.`, actions: linkButton('Go to Overview', '/', { kind: 'primary' }) }));
+    emptyState({ illus: 'football', title: 'Page not found', body: `Nothing lives at ${location.pathname}. The play may have moved.`, actions: [linkButton('Go to Overview', '/', { kind: 'primary', icon: 'home' }), button2('Search', () => openCommandPalette())] }));
+}
+function button2(label, onClick) {
+  return h('button', { class: 'btn btn-secondary', type: 'button', onclick: onClick }, icon('search'), h('span', { class: 'btn-label', text: label }), h('kbd', { class: 'kbd-hint', text: paletteKeys() }));
 }
 
 async function render() {
@@ -199,12 +203,13 @@ function buildSearch() {
     else if (e.key === 'Enter' && results[active]) { e.preventDefault(); go(results[active]); }
     else if (e.key === 'Escape') { show(false); input.blur(); }
   });
-  return h('div', { class: 'search' }, icon('search', 'search-icon'), input, h('kbd', { class: 'search-kbd', text: '/' }), list);
+  const cmdk = h('button', { class: 'search-cmdk', type: 'button', 'aria-label': 'Open command palette', title: `Command palette (${paletteKeys()})`, onclick: () => openCommandPalette() }, h('kbd', { text: paletteKeys() }));
+  return h('div', { class: 'search' }, icon('search', 'search-icon'), input, cmdk, list);
 }
 
 // ---------------------------------------------------------------- shortcuts
 const SHORTCUTS = [
-  ['C', 'New request'], ['I', 'Import a PR'], ['/', 'Search'], ['G then O', 'Go to Overview'], ['G then R', 'Go to Requests'],
+  [paletteKeys(), 'Command palette: search and run actions'], ['C', 'New request'], ['I', 'Import a PR'], ['/', 'Search'], ['G then O', 'Go to Overview'], ['G then R', 'Go to Requests'],
   ['G then V', 'Go to Reviews'], ['G then I', 'Go to Inbox'], ['G then P', 'Go to Repositories'], ['G then S', 'Go to Settings'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus'],
 ];
 function showHelp() {
@@ -215,6 +220,12 @@ function showHelp() {
 }
 let gPending = 0;
 function onKey(e) {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+    if (isModalOpen()) return;
+    e.preventDefault();
+    openCommandPalette();
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') { closeDrawer(); return; }
   const t = e.target;
@@ -241,6 +252,27 @@ const AUTH_ERRORS = {
   github_unreachable: 'Could not reach GitHub. Try again shortly.',
   github_error: 'GitHub reported an error during sign-in. Try again.',
 };
+const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
+const authOf = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
+const installUrl = (auth) => (auth && auth.install_url) || INSTALL_FALLBACK;
+// GitHub avatar (avatars.githubusercontent.com is allowed in img-src) over initials; initials stay if it fails.
+function avatar(user, cls = 'avatar') {
+  const login = user.login || user.name || '?';
+  const el = h('span', { class: cls, 'aria-hidden': 'true' }, h('span', { class: 'avatar-initials', text: login.slice(0, 1).toUpperCase() }));
+  const m = /^gh:(\d{1,16})$/.exec(String(user.id || ''));
+  if (m) {
+    const img = h('img', { class: 'avatar-img', src: `https://avatars.githubusercontent.com/u/${m[1]}?s=96&v=4`, alt: '', width: '26', height: '26', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => img.remove());
+    el.append(img);
+  }
+  return el;
+}
+async function signOut() {
+  try { await api.logout(); } catch (e) { toastError(e); return; }
+  location.assign('/');
+}
+const githubBtn = (cls, label, href, attrs = {}) => h('a', { class: cls, href, ...attrs }, icon('github'), h('span', { class: 'btn-label', text: label }));
+
 function applySession(s) {
   const auth = (s && s.auth) || { github: 'off', signed_in: false };
   // Senior ruling E: a guest workspace is a disposable demo on sample data.
@@ -251,15 +283,28 @@ function applySession(s) {
   if (auth.signed_in && s.user) {
     const login = s.user.login || s.user.name || 'GitHub user';
     els.sidebar.querySelector('.ws-name').textContent = login;
-    els.sidebar.querySelector('.ws-sub').textContent = 'GitHub account';
+    els.sidebar.querySelector('.ws-sub').textContent = 'GitHub workspace';
     els.sidebar.querySelector('.ws-avatar').textContent = login.slice(0, 1).toUpperCase();
+    els.sidebar.querySelector('.ws-switcher').title = ws.name || login;
     document.querySelectorAll('[data-user-name]').forEach((n) => { n.textContent = login; });
-    const out = h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', 'data-testid': 'signout' }, icon('user'), h('span', { class: 'btn-label', text: 'Sign out' }));
-    out.addEventListener('click', async () => { out.disabled = true; try { await api.logout(); location.assign('/'); } catch (e) { out.disabled = false; toastError(e); } });
-    mount(slot, out);
+    mount(els.sidebar.querySelector('.user-avatar'), avatar(s.user));
+    mount(slot);
+    const sub = s.user.name && s.user.name !== login ? s.user.name : 'Signed in with GitHub';
+    mount(els.topAuth, menuButton('Account', [
+      { header: [avatar(s.user, 'avatar avatar-lg'), h('span', { class: 'menu-head-text' }, h('span', { class: 'menu-head-login', text: login }), h('span', { class: 'menu-head-sub', text: sub }))] },
+      { label: 'Install on repositories', icon: 'github', href: installUrl(auth), title: 'Choose the public repositories Cadence may read (GitHub App, read-only)' },
+      { label: 'Repositories', icon: 'repo', href: '/repositories' },
+      { label: 'Settings', icon: 'settings', href: '/settings' },
+      { separator: true },
+      { label: 'Sign out', icon: 'logout', onClick: () => signOut() },
+    ], { kind: 'ghost', ariaLabel: `Account menu for ${login}`, menuLabel: 'Account', content: [avatar(s.user), h('span', { class: 'account-login', text: login })], triggerClass: 'account-trigger', testid: 'account-menu' }));
   } else if (auth.github === 'on' && auth.login_url) {
-    mount(slot, h('a', { class: 'btn btn-secondary btn-block', href: auth.login_url, 'data-testid': 'signin' }, icon('user'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' })));
+    mount(slot,
+      githubBtn('btn btn-primary btn-block btn-github', 'Sign in with GitHub', auth.login_url, { 'data-testid': 'signin' }),
+      h('p', { class: 'auth-note', text: 'Connect real repositories and run AI review.' }));
+    mount(els.topAuth, githubBtn('btn btn-secondary btn-github topbar-signin', 'Sign in', auth.login_url, { 'data-testid': 'topbar-signin', 'aria-label': 'Sign in with GitHub', title: 'Sign in with GitHub' }));
   } else {
+    mount(els.topAuth);
     mount(slot, h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'data-testid': 'signin', title: 'GitHub sign-in is not switched on in this environment yet. This workspace stays private to this browser.' },
       icon('lock'), h('span', { class: 'btn-label', text: COMING_SOON })));
   }
@@ -270,6 +315,46 @@ function applySession(s) {
     q.delete('auth_error');
     history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : ''));
   }
+}
+
+// ---------------------------------------------------------------- command palette
+function paletteItems() {
+  const auth = authOf();
+  const fixtures = !state.session || state.session.fixtures_enabled !== false;
+  const nextTheme = currentTheme() === 'dark' ? 'light' : 'dark';
+  const go = (label, path, ic, keywords = '') => ({ group: 'Go to', label: `Go to ${label}`, icon: ic, keywords, run: () => navigate(path) });
+  const items = [
+    { group: 'Actions', label: 'New request', icon: 'plus', keywords: 'create write requirements criteria', kbd: 'C', run: () => navigate('/requests/new') },
+    { group: 'Actions', label: 'Import a PR', icon: 'import', keywords: 'pull request retrospective', kbd: 'I', run: () => navigate('/import') },
+    fixtures && !auth.signed_in ? { group: 'Actions', label: 'Load sample demo', icon: 'flask', keywords: 'fixture example try', run: async () => {
+      try { await api.seed(); state.invalidateSearch(); toast('Sample demo loaded. Everything it created is labelled Fixture.', 'success'); navigate('/'); } catch (e) { toastError(e); }
+    } } : null,
+    { group: 'Actions', label: `Switch to ${nextTheme} theme`, icon: nextTheme === 'dark' ? 'moon' : 'sun', keywords: 'theme appearance dark light', kbd: 'T', run: () => toggleTheme() },
+    { group: 'Actions', label: 'Keyboard shortcuts', icon: 'keyboard', keywords: 'help keys', kbd: '?', run: () => showHelp() },
+    go('Overview', '/', 'home', 'home dashboard'),
+    go('Requests', '/requests', 'requests'),
+    go('Reviews', '/reviews', 'reviews'),
+    go('Inbox', '/inbox', 'pr', 'pull requests'),
+    go('Repositories', '/repositories', 'repo', 'repos'),
+    go('Settings', '/settings', 'settings', 'preferences usage limits reset'),
+  ];
+  if (auth.signed_in) {
+    items.push({ group: 'Account', label: 'Install on repositories', icon: 'github', keywords: 'github app connect', run: () => location.assign(installUrl(auth)) });
+    items.push({ group: 'Account', label: 'Sign out', icon: 'logout', keywords: 'log out logout', run: () => signOut() });
+  } else if (auth.github === 'on' && auth.login_url) {
+    items.push({ group: 'Account', label: 'Sign in with GitHub', icon: 'github', keywords: 'login log in signin', run: () => location.assign(auth.login_url) });
+  } else {
+    items.push({ group: 'Account', label: COMING_SOON, icon: 'lock', keywords: 'login log in signin', disabled: true, title: 'GitHub sign-in is not switched on in this environment yet.', run: () => {} });
+  }
+  return items.filter(Boolean);
+}
+function openCommandPalette() {
+  closeDrawer();
+  openPalette({
+    getItems: paletteItems,
+    loadRecords: async () => (await loadSearch()).map((r) => ({ group: `${r.kind}s`, label: r.title, meta: `${r.kind} · ${r.meta}`, icon: r.kind === 'Review' ? 'reviews' : 'requests', run: () => navigate(r.href) })),
+    onError: (e) => toastError(e),
+  });
 }
 
 // ---------------------------------------------------------------- shell
@@ -301,19 +386,23 @@ function buildShell() {
         themeBtn())));
   const menuBtn = h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', 'aria-controls': 'sidebar', 'aria-expanded': 'false', onclick: openDrawer }, icon('menu'));
   const envBadge = h('span', { class: 'env-badge', 'data-testid': 'env-badge', hidden: true });
-  const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, icon('flask'), h('span', { text: 'Demo workspace' }));
+  const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, icon('flask'), h('span', { class: 'demo-long', text: 'Demo workspace' }), h('span', { class: 'demo-short', text: 'Demo' }));
+  const topAuth = h('span', { class: 'topbar-auth', 'data-auth-top': '' });
+  const paletteBtn = h('button', { class: 'icon-btn topbar-palette', type: 'button', 'aria-label': 'Open command palette', title: `Search and commands (${paletteKeys()})`, onclick: () => openCommandPalette() }, icon('search'));
   const topbar = h('header', { class: 'topbar' },
     menuBtn,
     h('a', { class: 'wordmark', href: '/', 'data-link': '', 'data-testid': 'wordmark', 'aria-label': 'Quarterback Cadence home' },
-      h('img', { class: 'wordmark-logo', src: '/assets/logo-mark.svg', alt: '', width: '28', height: '14' }),
+      brandMark(24, 'wordmark-logo'),
       h('span', { class: 'wordmark-text' }, h('span', { class: 'wm-qb', text: 'Quarterback' }), ' ', h('span', { class: 'wm-cad', text: 'Cadence' }))),
     envBadge,
     demoPill,
     h('div', { class: 'topbar-search' }, buildSearch()),
     h('div', { class: 'topbar-actions' },
+      paletteBtn,
       themeBtn(),
       linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import', attrs: { class: 'btn btn-secondary topbar-import' } }),
-      linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', kbd: 'C', attrs: { class: 'btn btn-primary btn-command topbar-start', title: 'Write down what the change must do — before any code exists (C)' } })));
+      linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', kbd: 'C', attrs: { class: 'btn btn-primary btn-command topbar-start', title: 'Write down what the change must do — before any code exists (C)' } }),
+      topAuth));
   const main = h('main', { id: 'main', class: 'main', tabindex: '-1', 'data-ready': 'false' });
   const scrim = h('div', { class: 'drawer-scrim', onclick: closeDrawer, 'aria-hidden': 'true' });
   const shell = h('div', { class: 'shell' }, sidebar, scrim, h('div', { class: 'main-col' }, topbar, main));
@@ -321,7 +410,7 @@ function buildShell() {
   mount(app, shell);
   app.classList.remove('boot');
   app.removeAttribute('aria-busy');
-  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, demoPill, authSlot: sidebar.querySelector('[data-auth-slot]') };
+  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, demoPill, topAuth, authSlot: sidebar.querySelector('[data-auth-slot]') };
   syncThemeButtons();
 }
 
@@ -330,7 +419,7 @@ async function boot() {
   buildShell();
   document.addEventListener('click', onDocClick);
   document.addEventListener('keydown', onKey);
-  window.addEventListener('popstate', () => { closeModal(); render(); });
+  window.addEventListener('popstate', () => { closeModal(); closePalette(); render(); });
   // Session first: it sets the workspace cookie that every later call relies on.
   try {
     state.session = await api.session();

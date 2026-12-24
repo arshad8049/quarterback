@@ -30,7 +30,7 @@ export async function requestsListView(ctx) {
   let body;
   if (!requests.length) {
     body = card({ class: 'card-empty' }, emptyState({
-      icon: 'requests', title: 'No requests yet',
+      icon: 'requests', illus: 'playbook', title: 'No requests yet',
       body: 'A request is what the change must do, written before the code. Approve a version, code with any agent, then link the PR.',
       actions: [linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }), linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import' })],
     }));
@@ -209,7 +209,7 @@ function versionBody(v) {
       : h('p', { class: 'muted-block', text: 'None.' }),
     h('h3', { class: 'section-label', text: 'Files this change may touch' }),
     h('div', { 'data-testid': 'allowed-paths' }, (v.allowed_paths || []).length
-      ? h('ul', { class: 'excl-list' }, v.allowed_paths.map((x) => h('li', {}, icon('file'), h('span', { class: 'mono', text: x }))))
+      ? h('ul', { class: 'excl-list paths-list' }, v.allowed_paths.map((x) => h('li', {}, icon('folder', 'icon-folder'), h('span', { class: 'mono', text: x }))))
       : h('p', { class: 'muted-block', text: 'Scope not declared — unknown.' })));
 }
 
@@ -248,7 +248,7 @@ export async function requestDetailView(ctx) {
   }));
   const versionStatus = shownV.approved_at
     ? pill(`Approved ${shownV.n === approved ? '· baseline' : ''}`.trim(), 'ok', { icon: 'check' })
-    : shownV.n === latest.n ? pill('Awaiting approval', 'warn') : pill('Superseded', 'neutral');
+    : shownV.n === latest.n ? pill('Awaiting approval', 'warn') : pill(`Replaced by v${shownV.n + 1}`, 'neutral', { title: 'A newer version of the requirements was saved' });
   const versionCard = card({ class: 'version-card' },
     h('div', { class: 'card-header' },
       h('div', { class: 'card-header-text' },
@@ -469,7 +469,7 @@ export async function requestDetailView(ctx) {
         h('span', { class: 'tl-top' },
           h('span', { class: 'v-tag mono', text: `v${v.n}` }),
           v.n === latest.n ? h('span', { class: 'tl-latest', text: 'Latest' }) : null,
-          v.approved_at ? pill('Approved', 'ok', { class: 'pill pill-ok pill-sm' }) : v.n === latest.n ? pill('Awaiting approval', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Superseded', 'neutral', { class: 'pill pill-neutral pill-sm' })),
+          v.approved_at ? pill('Approved', 'ok', { class: 'pill pill-ok pill-sm' }) : v.n === latest.n ? pill('Awaiting approval', 'warn', { class: 'pill pill-warn pill-sm' }) : pill(`Replaced by v${v.n + 1}`, 'neutral', { class: 'pill pill-neutral pill-sm' })),
         h('span', { class: 'tl-digest mono', title: v.digest || '', text: shortDigest(v.digest) }),
         h('span', { class: 'tl-meta' }, `${plural((v.criteria || []).length, 'criterion', 'criteria')} · `, time(v.created_at), v.approved_at ? h('span', { title: fullDate(v.approved_at) }, ' · approved') : null))))),
     h('div', { class: 'tl-edit' },

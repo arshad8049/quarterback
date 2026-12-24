@@ -52,7 +52,7 @@ export async function reviewsListView(ctx) {
   let body;
   if (!reviews.length) {
     body = card({ class: 'card-empty' }, emptyState({
-      icon: 'reviews', title: 'No reviews yet',
+      icon: 'reviews', mark: true, title: 'No reviews yet',
       body: 'A review opens when you link a PR to an approved request and press Start review.',
       actions: [linkButton('Go to Requests', '/requests', { kind: 'secondary' }), linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' })],
     }));
@@ -294,8 +294,8 @@ export async function reviewView(ctx) {
 
   // Actions: attach evidence + export
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', id: 'qb-evidence-file', tabindex: '-1', 'aria-hidden': 'true' });
-  const attachBtn = button('Attach QB evidence', { kind: 'secondary', icon: 'upload', attrs: { disabled: locked, title: locked ? 'Stale reviews cannot take new evidence' : 'Upload a qb-review-evidence/1 JSON file' } });
-  attachBtn.addEventListener('click', () => fileInput.click());
+  // QA round 4: Attach QB evidence lives in the More menu so typical titles fit the header at 1440.
+  let attachBtn = null; // the More trigger, shown busy while a file uploads
   fileInput.addEventListener('change', () => {
     const file = fileInput.files && fileInput.files[0];
     fileInput.value = '';
@@ -326,7 +326,12 @@ export async function reviewView(ctx) {
     confirmLabel: 'Delete review',
     onConfirm: async () => { await api.deleteReview(review.id); state.invalidateSearch(); toast('Review deleted with its diff and AI output.', 'success'); ctx.navigate('/reviews'); },
   });
-  const moreMenu = menuButton('More', [{ label: 'Delete this review', icon: 'trash', danger: true, onClick: openDelete }], { kind: 'ghost', ariaLabel: 'More actions', menuLabel: 'More actions' });
+  const moreMenu = menuButton('More', [
+    { label: 'Attach QB evidence…', icon: 'upload', disabled: locked, title: locked ? 'Stale reviews cannot take new evidence' : 'Upload a qb-review-evidence/1 JSON file', onClick: () => fileInput.click() },
+    { separator: true },
+    { label: 'Delete this review', icon: 'trash', danger: true, onClick: openDelete },
+  ], { kind: 'ghost', ariaLabel: 'More actions', menuLabel: 'More actions' });
+  attachBtn = moreMenu.querySelector('.menu-trigger');
 
   const c = counts(review);
   const summary = h('div', { class: 'review-meta' },
@@ -355,7 +360,9 @@ export async function reviewView(ctx) {
       pill(QB_TRUST_LABEL, 'warn', { class: 'pill pill-warn pill-sm', title: 'Uploaded file; until trusted ingestion exists its results stay Unknown' }),
       qbBound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Identifiers match', 'neutral', { class: 'pill pill-neutral pill-sm' }),
       review.superseded_by ? pill(`Applies to old head ${shortSha(review.head_sha)}`, 'neutral', { class: 'pill pill-neutral pill-sm' }) : null,
-      qb.outcome ? h('span', { class: 'mono small', text: qb.outcome }) : null),
+      null),
+    // QA round 4: the file's own outcome is secondary, shown muted under the Imported — unverified badge.
+    qb.outcome ? h('p', { class: 'small muted qb-outcome', 'data-testid': 'qb-outcome', text: `Reported by the file: ${String(qb.outcome).toLowerCase()}` }) : null,
     h('p', { class: 'qb-title small', text: qbSum.title }),
     qbSum.reasons.length ? h('ul', { class: 'qb-problems' }, qbSum.reasons.map((p) => h('li', { text: p }))) : null,
     (qb.mapping || []).length ? h('ul', { class: 'qb-problems', 'data-testid': 'qb-mapping' }, qb.mapping.map((m) => h('li', {
@@ -401,7 +408,7 @@ export async function reviewView(ctx) {
       title: request.title,
       truncate: true,
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null, reviewStatePill(review)],
-      actions: [fileInput, rereviewBtn, attachBtn, exportMenu, h('span', { class: 'actions-sep', 'aria-hidden': 'true' }), moreMenu],
+      actions: [fileInput, rereviewBtn, exportMenu, h('span', { class: 'actions-sep', 'aria-hidden': 'true' }), moreMenu],
     }),
     summary,
     staleBanner,

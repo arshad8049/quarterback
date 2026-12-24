@@ -2,7 +2,7 @@ import { h, icon, time } from '../dom.js';
 import { plural } from '../text.js';
 import { api, latestVersion, requestState, STATE_LABEL } from '../api.js';
 import { state } from '../state.js';
-import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill } from '../ui.js';
+import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill, brandMark, illustration } from '../ui.js';
 
 export const STEPS = [
   ['Save requirements', 'Write the request and acceptance criteria before any code exists.'],
@@ -48,9 +48,58 @@ function eventHref(ev) {
   return null;
 }
 
+// Guest landing (KAN-134): the cadence in four beats, shown until the workspace has requests.
+export const CADENCE = [
+  ['write', 'Write', 'Requirements and acceptance criteria, saved before any code exists.'],
+  ['check', 'Approve', 'Pin a version. It becomes the immutable yardstick for every PR.'],
+  ['code', 'Code with any agent', 'Any agent, any editor. Cadence stays out of the way.'],
+  ['reviews', 'Review', 'Criterion by criterion: rules, advisory AI and your decision, side by side.'],
+];
+const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
+function hero(seedBtn, fixturesEnabled) {
+  const auth = (state.session && state.session.auth) || { github: 'off' };
+  const signIn = auth.github === 'on' && auth.login_url
+    ? h('a', { class: 'btn btn-secondary btn-lg btn-github', href: auth.login_url }, icon('github'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' }))
+    : h('span', { class: 'hero-soon' }, icon('lock'), 'GitHub sign-in is coming soon');
+  if (seedBtn) seedBtn.className = 'btn btn-primary btn-lg';
+  return h('section', { class: 'hero', 'data-testid': 'hero', 'aria-labelledby': 'hero-title' },
+    h('div', { class: 'hero-copy' },
+      h('span', { class: 'hero-eyebrow' }, brandMark(18), 'Quarterback Cadence'),
+      h('h2', { class: 'hero-title', id: 'hero-title' }, 'Review every pull request against ', h('em', { text: 'what you meant to build' }), '.'),
+      h('p', { class: 'hero-sub', text: 'Write the requirements before the code. Approve a version. Let any agent write the change. Then review the PR against that approved version, criterion by criterion, with every kind of evidence kept separate.' }),
+      h('div', { class: 'hero-actions' }, fixturesEnabled ? seedBtn : null, signIn),
+      fixturesEnabled ? h('p', { class: 'hero-note' }, icon('flask'), 'The demo loads labelled fixture data: a sample invoice-js PR. No repository is contacted and no model is called.') : null),
+    h('ol', { class: 'cadence-steps', 'aria-label': 'The cadence' }, CADENCE.map(([ic, t, d], i) => h('li', { class: 'cadence-step' },
+      h('span', { class: 'cadence-num', 'aria-hidden': 'true' }, icon(ic)),
+      h('span', { class: 'cadence-step-text' },
+        h('span', { class: 'cadence-step-n', text: `0${i + 1}` }),
+        h('span', { class: 'cadence-step-title', text: t }),
+        h('span', { class: 'cadence-step-desc', text: d }))))));
+}
+// Signed in with no repository yet: one card with the three steps to a first review.
+function connectCard() {
+  const auth = (state.session && state.session.auth) || {};
+  const install = auth.install_url || INSTALL_FALLBACK;
+  const step = (n, title, desc, action, next) => h('li', { class: ['connect-step', next && 'is-next'] },
+    h('span', { class: 'connect-num', 'aria-hidden': 'true', text: String(n) }),
+    h('span', { class: 'connect-text' }, h('span', { class: 'connect-step-title', text: title }), h('span', { class: 'connect-step-desc', text: desc })),
+    action);
+  return card({ class: 'connect-card', 'data-testid': 'connect-repo', 'aria-labelledby': 'connect-title' },
+    h('div', {},
+      h('div', { class: 'connect-head' },
+        h('h2', { class: 'connect-title', id: 'connect-title', text: 'Connect a repository' }),
+        h('p', { class: 'connect-sub', text: 'Cadence reads pull requests from the public repositories you choose. Read-only; it never runs PR code.' })),
+      h('ol', { class: 'connect-steps' },
+        step(1, 'Install the GitHub App', 'Pick the public repositories Cadence may read.', h('a', { class: 'btn btn-primary btn-sm btn-github', href: install }, icon('github'), h('span', { class: 'btn-label', text: 'Install the GitHub App' })), true),
+        step(2, 'Connect it', 'Choose the repository under Repositories.', linkButton('Open Repositories', '/repositories', { kind: 'secondary', size: 'sm', icon: 'repo' })),
+        step(3, 'Write your first request', 'Say what the change must do before anyone codes it.', linkButton('New request', '/requests/new', { kind: 'ghost', size: 'sm', icon: 'plus' })))),
+    illustration('mascot', 140, 'connect-illus'));
+}
+
 export async function overviewView(ctx) {
   ctx.setTitle('Overview');
-  const [ov, rq, rv] = await Promise.all([api.overview(), api.requests(), api.reviews()]);
+  const signedIn = !!(state.session && state.session.auth && state.session.auth.signed_in);
+  const [ov, rq, rv, rp] = await Promise.all([api.overview(), api.requests(), api.reviews(), signedIn ? api.repos().catch(() => null) : Promise.resolve(null)]);
   const counts = ov.counts || {};
   const requests = rq.requests || [];
   const reviews = rv.reviews || [];
@@ -104,12 +153,13 @@ export async function overviewView(ctx) {
     stat('stale', 'Out-of-date reviews', counts.stale, 'Stale or superseded', '/reviews', counts.stale ? 'danger' : null));
 
   let mainCol;
+  const showHero = !signedIn && !requests.length;
   if (!requests.length) {
     mainCol = card({ class: 'card-empty' }, emptyState({
       icon: 'requests', title: 'No requests yet',
-      body: 'Start by writing down what the change must do, before you open your editor. Or explore a complete example first.',
-      actions: [linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }), fixturesEnabled ? seedBtn : null],
-      note: fixturesEnabled ? h('span', {}, icon('flask'), ' The sample demo loads labelled fixture data: a sample invoice-js PR. No repository is contacted and no model is called.') : 'Fixture data is disabled in this environment.',
+      body: showHero ? 'Start by writing down what the change must do, before you open your editor.' : 'Start by writing down what the change must do, before you open your editor. Or explore a complete example first.',
+      actions: [linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }), fixturesEnabled && !showHero ? seedBtn : null],
+      note: showHero ? null : fixturesEnabled ? h('span', {}, icon('flask'), ' The sample demo loads labelled fixture data: a sample invoice-js PR. No repository is contacted and no model is called.') : 'Fixture data is disabled in this environment.',
     }));
   } else {
     mainCol = card({ class: 'card-list' },
@@ -135,9 +185,12 @@ export async function overviewView(ctx) {
       h('li', {}, h('span', { class: 'ev-dot ev-rule' }, icon('rule')), h('span', {}, h('strong', { text: 'Rules' }), ' Deterministic Review Desk heuristics over the diff.')),
       h('li', {}, h('span', { class: 'ev-dot ev-human' }, icon('user')), h('span', {}, h('strong', { text: 'Your decision' }), ' Supported, Gap or N.A., with a note.'))));
 
+  const repos = rp && rp.repos ? rp.repos.filter((r) => !r.fixture) : null;
   return h('div', { class: 'page' },
-    pageHeader({ title: 'Overview', subtitle: 'Save what the change must do before coding. Review the PR against that approved version.', actions: requests.length && fixturesEnabled && !requests.some((r) => r.fixture) ? seedBtn : null }),
+    pageHeader({ title: 'Overview', subtitle: showHero ? null : 'Save what the change must do before coding. Review the PR against that approved version.', actions: requests.length && fixturesEnabled && !requests.some((r) => r.fixture) ? seedBtn : null }),
+    showHero ? hero(seedBtn, fixturesEnabled) : null,
+    signedIn && repos && !repos.length ? connectCard() : null,
     checklist,
-    stats,
+    requests.length ? stats : null,
     h('div', { class: 'grid-2' }, h('div', { class: 'col' }, mainCol, activity), h('div', { class: 'col col-side' }, legend)));
 }

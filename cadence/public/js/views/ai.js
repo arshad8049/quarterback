@@ -11,6 +11,7 @@ const STATUS = { 'at-risk': ['at-risk', 'danger'], 'no-evidence-of-violation': [
 const PRIOR = { resolved: 'ok', 'still-present': 'danger', 'cannot-tell': 'warn', 'not-assessed': 'neutral' };
 export const AI_OFF = 'AI review off';
 export const AI_GUEST_NOTICE = 'Sign in with GitHub to use AI review';
+export const AI_SIGN_IN_NOTICE = 'Sign in with GitHub to run AI review.';
 export const AI_LIMITS_NOTICE = 'AI review is off until usage limits are approved.';
 
 // Plain-language text for each switch-off reason (Settings → Details for administrators only).
@@ -37,7 +38,7 @@ export function aiNotice(info) {
   if (info && info.enabled) return null;
   const guest = isGuestAi(info);
   const signInOn = state.session && state.session.auth && state.session.auth.github === 'on';
-  const text = guest ? `${AI_GUEST_NOTICE}${signInOn ? '.' : ' (coming soon)'}` : AI_LIMITS_NOTICE;
+  const text = guest ? (signInOn ? AI_SIGN_IN_NOTICE : `${AI_GUEST_NOTICE} (coming soon)`) : AI_LIMITS_NOTICE;
   return callout('info', null, h('span', {}, h('span', { text }), ' ', h('span', { class: 'muted', text: 'Rules, QB evidence and your decisions work as usual.' })), { 'data-testid': 'ai-notice', class: 'callout callout-info ai-notice' });
 }
 
@@ -87,6 +88,17 @@ export function aiAnnotations(review) {
   return out;
 }
 
+// Signed-in users with AI on: their caps and what they used today (numbers from GET /api/ai).
+const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
+function capsSummary(info) {
+  const c = info.caps || {};
+  const u = (info.usage && info.usage.user) || {};
+  const n = u.today_reviews || 0;
+  return h('p', { class: 'small muted ai-caps', 'data-testid': 'ai-caps' },
+    `Your limits: ${usd(c.user_daily_usd)} / day · ${c.user_daily_reviews ?? '—'} reviews / day · used today ${usd(u.today_usd)} (${n} review${n === 1 ? '' : 's'}). `,
+    h('a', { href: '/settings#usage', 'data-link': '' }, 'Usage & limits'));
+}
+
 // Review-level AI panel: run / retry button, failure state, truncation notice, unrequested changes, re-assessment.
 export function aiPanel(review, info, ctx, lineRef, locked) {
   const ai = review.ai || null;
@@ -117,6 +129,7 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
       ai && ai.at ? h('span', { class: 'muted small' }, ' · ', time(ai.at)) : null, runBtn ? h('span', { class: 'ai-run' }, runBtn) : null),
     failed ? h('div', { class: 'ai-failed', 'data-testid': 'ai-failed', role: 'status' },
       h('strong', { text: 'AI review failed' }), h('p', { class: 'small', text: `${ai.message || 'The model call failed.'} (${ai.reason}) The review is still usable; decide each criterion yourself or retry.` })) : null,
+    info && info.enabled ? capsSummary(info) : null,
     ai && ai.status === 'done' ? h('p', { class: 'small muted', text: `${ai.model} · ${usage || ''} · AI never passes a criterion or completes a review.` }) : null,
     tr && tr.truncated ? h('p', { class: 'small ai-trunc', 'data-testid': 'ai-truncation', text: tr.notice }) : null,
     ai && ai.status === 'done' ? h('div', { class: 'ai-unrequested', 'data-testid': 'ai-unrequested' },

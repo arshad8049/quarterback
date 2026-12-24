@@ -72,6 +72,14 @@ const ICONS = {
   flask: ['M6 2.5h4M6.5 2.5v4L3 13a.7.7 0 0 0 .6 1h8.8a.7.7 0 0 0 .6-1L9.5 6.5v-4'],
   layers: ['M8 2.5 14 6 8 9.5 2 6Z', 'M2 9l6 3.5L14 9'],
   refresh: ['M13 8a5 5 0 1 1-1.5-3.6', 'M13 2.5v3h-3'],
+  folder: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1Z'],
+  logout: ['M6.5 13.5h-3v-11h3', 'M10 5l3 3-3 3', 'M13 8H6.5'],
+  write: ['M10.5 3 13 5.5 6 12.5H3.5V10Z', 'M9 4.5 11.5 7'],
+  code: ['M5.5 4.5 2 8l3.5 3.5', 'M10.5 4.5 14 8l-3.5 3.5'],
+};
+// Filled glyphs (brand marks). GitHub mark: Octicons mark-github (MIT), used for "Sign in with GitHub".
+const FILLED = {
+  github: 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z',
 };
 
 export function icon(name, cls = '') {
@@ -83,6 +91,14 @@ export function icon(name, cls = '') {
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', ('icon ' + cls).trim());
+  if (FILLED[name]) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', FILLED[name]);
+    p.setAttribute('fill', 'currentColor');
+    p.setAttribute('fill-rule', 'evenodd');
+    svg.append(p);
+    return svg;
+  }
   for (const d of ICONS[name] || []) {
     const p = document.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', d);

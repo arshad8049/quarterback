@@ -39,6 +39,16 @@ function placeToasts() {
     });
     toastRegion.classList.toggle('toasts-top', covers);
   };
+  // Wide review page: keep toasts in the diff column, clear of the sticky criteria panel (QA round 4).
+  const panel = document.querySelector('.review-criteria');
+  const diffCol = document.querySelector('.review-diff');
+  let side = false;
+  if (panel && diffCol) {
+    const pr = panel.getBoundingClientRect(); const dr = diffCol.getBoundingClientRect();
+    side = pr.width > 0 && pr.left >= dr.right - 1;
+  }
+  toastRegion.classList.toggle('toasts-clear-panel', side);
+  alertRegion.classList.toggle('toasts-clear-panel', side);
   run();
   requestAnimationFrame(run);
   clearTimeout(placeTimer);
@@ -116,9 +126,21 @@ export function cardHeader(title, { sub, actions, icon: ic, level = 'h2' } = {})
       sub ? h('p', { class: 'card-sub' }, sub) : null),
     actions ? h('div', { class: 'card-actions' }, actions) : null);
 }
-export function emptyState({ icon: ic = 'layers', title, body, actions, note }) {
+// Brand assets (KAN-131/147, provisional Crescendo C). The mark is a static image: never animated.
+export const BRAND_MARK = '/assets/brand/cadence-mark.svg';
+export function brandMark(size = 24, cls = '') {
+  return h('img', { class: ['brand-mark', cls], src: BRAND_MARK, alt: '', width: String(size), height: String(size), decoding: 'async' });
+}
+// Small flat cartoons, used sparingly on empty states (decorative: alt="").
+const ILLUS = { playbook: 'playbook-clipboard', football: 'football', mascot: 'mascot-thumbs-up' };
+export function illustration(name, size = 132, cls = 'empty-illus') {
+  return h('img', { class: cls, src: `/assets/illustrations/${ILLUS[name] || name}.svg`, alt: '', width: String(size), height: String(size), decoding: 'async' });
+}
+export function emptyState({ icon: ic = 'layers', title, body, actions, note, mark, illus }) {
+  const art = illus ? illustration(illus)
+    : h('div', { class: 'empty-art', 'aria-hidden': 'true' }, h('span', { class: 'empty-ring' }), mark ? brandMark(30) : icon(ic));
   return h('div', { class: 'empty' },
-    h('div', { class: 'empty-art', 'aria-hidden': 'true' }, h('span', { class: 'empty-ring' }), icon(ic)),
+    art,
     h('h3', { class: 'empty-title', text: title }),
     body ? h('p', { class: 'empty-body' }, body) : null,
     actions ? h('div', { class: 'empty-actions' }, actions) : null,
@@ -135,7 +157,7 @@ export function skeleton(kind = 'page') {
 export function errorState(e, retry, notFoundTitle = 'Not found') {
   const nf = e && e.status === 404;
   return emptyState({
-    icon: nf ? 'search' : 'alert', title: nf ? notFoundTitle : 'Something went wrong',
+    icon: nf ? 'search' : 'alert', illus: nf ? 'football' : null, title: nf ? notFoundTitle : 'Something went wrong',
     body: nf ? `${e.message ? e.message + ' ' : ''}It may have been removed, or it belongs to another browser's workspace.` : (e && e.message) || String(e),
     actions: retry ? button('Try again', { onClick: retry }) : null,
   });
@@ -159,10 +181,10 @@ export function callout(kind, title, body, attrs = {}) {
 // ---------------- in-page menu (menu button pattern) ----------------
 // items: { label, onClick(event, trigger), href, download, icon, danger, title, disabled, extra } or { separator: true }.
 let openMenuClose = null;
-export function menuButton(label, items, { kind = 'secondary', icon: ic, size, ariaLabel, caret = true, menuLabel } = {}) {
+export function menuButton(label, items, { kind = 'secondary', icon: ic, size, ariaLabel, caret = true, menuLabel, content, triggerClass, testid } = {}) {
   const id = nextId('menu');
-  const trigger = h('button', { class: ['btn', `btn-${kind}`, size && `btn-${size}`, 'menu-trigger'], type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': ariaLabel || null },
-    ic ? icon(ic) : null, h('span', { class: 'btn-label', text: label }), caret ? icon('chevronDown', 'menu-caret') : null);
+  const trigger = h('button', { class: ['btn', `btn-${kind}`, size && `btn-${size}`, 'menu-trigger', triggerClass], type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': ariaLabel || null, 'data-testid': testid || null },
+    content || [ic ? icon(ic) : null, h('span', { class: 'btn-label', text: label })], caret ? icon('chevronDown', 'menu-caret') : null);
   const menu = h('div', { class: 'menu', role: 'menu', id, hidden: true, 'aria-label': menuLabel || ariaLabel || label });
   const wrap = h('span', { class: 'menu-wrap' }, trigger, menu);
   const entries = () => [...menu.querySelectorAll('.menu-item')].filter((x) => !x.disabled);
@@ -189,6 +211,7 @@ export function menuButton(label, items, { kind = 'secondary', icon: ic, size, a
   }
   for (const it of items.filter(Boolean)) {
     if (it.separator) { menu.append(h('div', { class: 'menu-sep', role: 'separator' })); continue; }
+    if (it.header) { menu.append(h('div', { class: 'menu-head', role: 'presentation' }, it.header)); continue; }
     const attrs = { class: ['menu-item', it.danger && 'menu-item-danger'], role: 'menuitem', tabindex: '-1', title: it.title || null };
     const inner = [it.icon ? icon(it.icon) : null, h('span', { class: 'menu-label', text: it.label }), it.extra || null];
     const el = it.href ? h('a', { ...attrs, href: it.href, download: it.download || null }, inner) : h('button', { ...attrs, type: 'button', disabled: it.disabled }, inner);

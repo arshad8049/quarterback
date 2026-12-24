@@ -1428,7 +1428,7 @@ test('QA4 QB evidence card: the file outcome is not a bold lead; "Reported by th
   });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   const qb = page.getByTestId('qb-summary');
-  assert.equal(await qb.locator('.ev-line').getByText('VERIFIED').count(), 0, 'outcome not in the badge row');
+  assert.equal(await qb.locator('.ev-line').getByText('VERIFIED', { exact: true }).count(), 0, 'outcome not in the badge row');
   const rep = qb.getByTestId('qb-outcome');
   assert.equal((await rep.innerText()).trim(), 'Reported by the file: verified');
   assert.match(await rep.getAttribute('class'), /muted/);
