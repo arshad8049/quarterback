@@ -118,23 +118,28 @@ export async function settingsView(ctx) {
   return h('div', { class: 'page page-narrow pg-settings' }, header, account, workspace, usage, appearance, privacy);
 }
 
-// KAN-142: caps (labelled proposed while they are placeholders), usage today / this month, free allowance.
+// KAN-142: caps (labelled proposed while they are placeholders, in force once the server enables AI with them),
+// usage today / this month, free allowance (proposed, not in force).
 const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
 function usageLimits(ai) {
   const c = ai.caps || {};
   const u = (ai.usage && ai.usage.user) || {};
   const g = ai.usage && ai.usage.global;
   const proposed = ai.caps_status !== 'configured';
+  // KAN-153 follow-up 5: the server enables AI only with every cap configured; then these caps are enforced.
+  const capsText = proposed ? (ai.caps_label || 'proposed — awaiting owner approval') : ai.enabled ? 'in force' : 'configured by the owner; AI review is off';
+  const fa = ai.free_allowance || {};
   const row = (k, v) => h('div', { class: 'kv-row' }, h('dt', { text: k }), h('dd', {}, v));
   return h('div', { class: 'usage-limits', 'data-testid': 'usage-limits' },
-    h('p', { class: 'pg-subhead' }, 'Caps ', h('span', { class: proposed ? 'pg-proposed' : 'muted', text: `(${ai.caps_label || (proposed ? 'proposed — awaiting owner approval' : 'configured')})` })),
+    h('p', { class: 'pg-subhead' }, 'Caps ', h('span', { class: proposed ? 'pg-proposed' : 'muted', 'data-testid': 'caps-status', text: `(${capsText})` })),
     h('dl', { class: 'kv pg-kv-wide' },
       row('Per user', `${usd(c.user_daily_usd)} / day · ${c.user_daily_reviews ?? '—'} reviews / day`),
       row('Service-wide', `${usd(c.global_daily_usd)} / day · ${usd(c.global_monthly_usd)} / month`),
       row('At a cap', 'Blocked until the next day or month (no overage).'),
       row('Used today', `${usd(u.today_usd)} · ${u.today_reviews || 0} AI review${u.today_reviews === 1 ? '' : 's'}${g ? ` (service: ${usd(g.today_usd)})` : ''}`),
       row('Used this month', `${usd(u.month_usd)}${g ? ` (service: ${usd(g.month_usd)})` : ''}`),
-      row('Free allowance', `${(ai.free_allowance && ai.free_allowance.reviews_per_month) || 5} reviews / month (placeholder, ${(ai.free_allowance && ai.free_allowance.status) || 'proposed'})`),
+      // The server only has a proposed allowance (free_allowance.status "proposed"); nothing enforces it. No price is implied.
+      row('Free allowance', h('span', {}, `${fa.reviews_per_month || 5} reviews / month`, h('span', { class: 'pg-proposed', text: ' — proposed, not in force' }))),
       row('Price', `${(ai.pricing && ai.pricing.model) || ai.model} · $${ai.pricing ? ai.pricing.input_per_mtok : '?'} / MTok in · $${ai.pricing ? ai.pricing.output_per_mtok : '?'} / MTok out`)),
     h('p', { class: 'field-hint', text: 'Costs are estimates from the documented per-token prices. Usage is kept as numbers only (no diffs or prompts) and survives a workspace reset.' }));
 }

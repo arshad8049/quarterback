@@ -15,6 +15,10 @@ export function toast(message, kind = 'info', { timeout } = {}) {
   const el = h('div', { class: `toast toast-${kind}`, 'data-at': String(Date.now()) }, h('span', { class: 'toast-icon' }, icon(ic)), h('span', { class: 'toast-msg', text: message }), close);
   const remove = () => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 160); };
   close.addEventListener('click', remove);
+  // KAN-153 follow-up 4: "fresh" until the current task ends. A toast raised right before a navigation (e.g. "Review
+  // deleted…" then /reviews) reports that navigation and stays; any older one belongs to the page being left.
+  el.dataset.fresh = '1';
+  setTimeout(() => { delete el.dataset.fresh; }, 0);
   region.append(el);
   while (region.children.length > 3) region.firstElementChild.remove();
   placeToasts();
@@ -58,7 +62,11 @@ if (typeof window !== 'undefined') {
   let raf = 0;
   window.addEventListener('scroll', () => { if (!toastRegion || !toastRegion.children.length || raf) return; raf = requestAnimationFrame(() => { raf = 0; placeToasts(); }); }, { passive: true });
 }
-// On navigation: drop toasts shown more than `maxAge` ms ago so they do not carry onto the next page.
+// Navigation to another page: drop every toast of the page being left (all but those raised in this same task).
+export function clearPageToasts() {
+  document.querySelectorAll('.toast:not([data-fresh])').forEach((t) => t.remove());
+}
+// Re-render of the same page: drop toasts shown more than `maxAge` ms ago.
 export function clearOldToasts(maxAge = 1000) {
   const now = Date.now();
   document.querySelectorAll('.toast').forEach((t) => { if (now - Number(t.dataset.at || 0) > maxAge) t.remove(); });

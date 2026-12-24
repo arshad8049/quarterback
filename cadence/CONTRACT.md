@@ -297,6 +297,28 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   latest non-superseded review of each PR) and `history:[{review_id, link_id, version, head_sha, base_sha, created_at, status, stale,
   stale_reason, superseded_by, previous_review_id, coverage:{items,supported,gap,open,not_applicable}, finding_changes, fixture}]`, oldest first.
   Review summaries add `superseded_by`, `previous_review_id`, `finding_changes`.
+  In `history` and the export, `finding_changes` is counted from the review's current findings (KAN-153 follow-up 1): a finding with
+  no `change` mark (added by an AI run after the review was created) counts as `new`, `resolved` is `resolved_findings.length`, so the
+  request page's history agrees with its outstanding findings. The stored `review.finding_changes` stays the creation-time comparison.
+- Finding categories (senior 11227 #2; one pure module, `public/js/categories.js`, used by the Worker, the mock and the browser):
+  `finding` — rule hints, fixtures, AI at-risk, and an AI finding with a missing/null `status` (unknown; never an all-clear);
+  `needs-decision` — AI cannot-tell (cited or not: insufficient evidence) and needs-human-review (distinct and undecided per 11213;
+  never passed) on a criterion still Open; `decided` — those two once a person decided the criterion (kept as evidence, not active
+  work; the decision itself is in coverage). Each `unresolved` entry (request page and export) adds `category` and `human_state`
+  (the criterion's decision, null without a criterion). `finding_changes` in `history` and the export is
+  `{new, still_present, resolved, needs_decision, decided}`: new/still_present count only `finding`s, so new + still_present +
+  needs_decision + decided = the review's current findings (no double counting). The export adds
+  `unresolved_counts:{findings, needs_decision, decided}` and the text export a "Counts:" line plus `[needs a decision]` /
+  `[decided: <state>]` tags. The request page reads "2 findings · 1 needs a decision" on the PR row, above the outstanding list and
+  on criterion notes; history adds "· N need a decision"; cannot-tell rows say "Needs a decision" or "Decided: <state>". An
+  undecided cannot-tell stays in the review page's queue and "Next unresolved" on a current review; deciding it removes it. Stored
+  creation-time `review.finding_changes` (re-review toast and comparison card) are unchanged: they hold rule/fixture comparisons.
+- AI `status` on findings (senior 11227 #3): optional on `unresolved` entries and export findings; present (possibly `null`) on every
+  AI finding exported now. Missing or null means unknown: the request page labels it "AI status: unknown", the text export tags it
+  `[AI status: unknown]`, and it counts as a `finding` (never an all-clear, never "needs a decision"). Exports made before 11227 have
+  no `status`, `category` or `unresolved_counts`; their `export_sha256` / text footer still verify unchanged (digests cover whatever
+  fields the export holds), and re-rendering one tags its AI rows unknown and prints no Counts line
+  (`test/fixtures/exports/export-pre-11227.*`, made with the pre-11227 code).
 - Fixture `fixture:invoice-js#1` has two labelled revisions: head 1 `8c27db9…` (`fixtures/invoice-js.diff`) and head 2 `3f9a1c2…`
   (`fixtures/invoice-js-fix.diff`: Math.floor reverted to Math.round, `test.skip` back to `test`), so a re-review shows the C3 rule finding
   and the C2 fixture AI-format finding resolved. The workspace keeps `fixture_heads`; reset returns to head 1.
@@ -323,7 +345,9 @@ guest workspaces get `403 sign_in_required` and the reason `sign_in_required` is
 `AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers (`AI_CAP_USER_DAILY_REVIEWS` a whole number); the Worker also needs the `USAGE`
 Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
 labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
-free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
+free allowance placeholder 5 reviews/month. Settings (KAN-153 follow-up 5): when `GET /api/ai` reports `enabled:true` with
+`caps_status:"configured"` the caps read "Caps (in force)"; configured while off reads "configured by the owner; AI review is off";
+the free allowance always reads "5 reviews / month — proposed, not in force" (no pricing). The mock reports `configured` when AI is on, like the Worker. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
 
 **Beta mode, AI off for everyone (KAN-146 C1).** Plain var `CADENCE_BETA_NO_AI` (exactly `"yes"`; set in `[env.production.vars]`,
 absent on staging and dev). When set, the gate is closed whatever the key, `AI_APPROVED` or the caps say: `reasons` is
@@ -500,6 +524,24 @@ prompt; the citation index is built from the redacted diff, so a citation is che
 quote of a redacted line validates as `<redacted>`; a quote of the original value does not match and is dropped). The hand-off
 brief redacts the whole diff (block-aware) BEFORE extracting the cited line, and redacts every quoted field (finding text,
 criterion, exclusions, allowed paths, title, location) as a whole text, links stripped; the copied text is exactly the preview.
+
+Cannot-tell (KAN-153 follow-up 3): a cannot-tell AI result is not a violation claim. It stays listed (and counted) as an outstanding
+finding, but the request page labels it "AI: cannot tell" (muted), never "New on this head"; `unresolved` and export findings carry
+`status` for every AI finding. "Hand off to your agent" is not offered for a cannot-tell result with no verified citation
+(`handoffApplies()` in `public/js/handoff.js`; the AI row says "Nothing to hand off: the AI could not tell from the diff. Decide this
+criterion yourself."); at-risk, needs-human-review, unrequested changes, rule and fixture findings are unchanged.
+
+Cannot-tell hand-off (senior 11227 #1, supersedes the cited exception above): "cannot tell" means insufficient evidence, and a verified
+location alone establishes no defect, so NO cannot-tell result is handed off as a fix instruction, cited or not, from any entry point.
+`handoffApplies()` is false for every cannot-tell; `handoffFactory()` renders no button for a finding it does not apply to; the producer
+`buildHandoff()` itself returns `{text:"", refused:true, reason: HANDOFF_CANNOT_TELL}` for a cannot-tell finding, and `openHandoff()`
+then opens nothing (it shows the reason). There is no hand-off keyboard shortcut. The AI row keeps its citation chips (View line) and
+the human decision form. A future investigation-only brief would be a separate feature.
+
+Review page Re-review (KAN-153 follow-up 6, next-action.js semantics): a review that still counts for the link's head (not stale, link
+head = reviewed head) has no header Re-review; More offers "Check the PR for new commits" (same endpoint; an unchanged head says so).
+A stale review on a link that can be re-reviewed keeps the header button: primary when the PR head moved, secondary when the
+requirements changed.
 
 Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
 date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This

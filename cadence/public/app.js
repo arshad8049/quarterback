@@ -1,7 +1,7 @@
 // Quarterback Cadence — buildless SPA entry. History-API routing; same-origin /api/*.
 import { h, icon, mount } from './js/dom.js';
 import { api, ApiError } from './js/api.js';
-import { initToasts, toast, toastError, clearOldToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton, menuButton, brandMark } from './js/ui.js';
+import { initToasts, toast, toastError, clearOldToasts, clearPageToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton, menuButton, brandMark } from './js/ui.js';
 import { openPalette, closePalette, paletteKeys } from './js/palette.js';
 import { state } from './js/state.js';
 import { overviewView } from './js/views/overview.js';
@@ -39,6 +39,7 @@ const NAV = [
 
 let els = {};
 let renderToken = 0;
+let lastRenderedPath = null;
 
 // ---------------------------------------------------------------- theme
 function currentTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
@@ -113,7 +114,9 @@ async function render() {
   const token = ++renderToken;
   const focusAtStart = document.activeElement;
   state.pageKeys = null; // a view may register page shortcuts (review: J/K, [ ])
-  if (!state.firstRender) clearOldToasts(1000);
+  // KAN-153 follow-up 4: toasts never carry onto another page ("Linked #1 to v1." then Start review), only re-renders keep recent ones.
+  if (!state.firstRender) { if (location.pathname !== lastRenderedPath) clearPageToasts(); else clearOldToasts(1000); }
+  lastRenderedPath = location.pathname;
   const main = els.main;
   const m = match(location.pathname);
   const view = m ? m.route.view : notFoundView;

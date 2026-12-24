@@ -666,12 +666,19 @@ test('copy: singular criterion, Edit (creates v2), no toast carried onto the rev
   const box = page.getByTestId('link-pr');
   await box.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
   await box.getByRole('button', { name: 'Link pull request' }).click();
-  await page.locator('.toast').first().waitFor();
-  await page.waitForTimeout(1200);
+  // KAN-153 follow-up 4: Start review right after the "Linked #1 to v1." toast (no wait): it must not carry over either.
+  await page.locator('.toast').filter({ hasText: /^Linked #1 to v1\.$/ }).waitFor();
   await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).click();
   await page.waitForURL(/\/reviews\/rev_/);
   await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.locator('.toast:not(.is-leaving)').count(), 0, 'toast from the request page carried over');
+  assert.equal(await page.getByText(/Linked #1 to v1/).count(), 0, 'no "Linked #1 to v1." on the review page');
+  // A toast that reports the navigation itself still shows on the page it leads to.
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete this review' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete review' }).click();
+  await page.waitForURL(BASE + '/reviews');
+  await page.locator('.toast').filter({ hasText: 'Review deleted with its diff and AI output.' }).waitFor();
 });
 
 test('security headers on HTML and static responses', async (page) => {
@@ -942,7 +949,21 @@ test('settings: Usage & limits shows proposed caps, usage today/month and the fr
   const u = page.getByTestId('usage-limits');
   await u.waitFor();
   const txt = await u.innerText();
-  assert.match(txt, /proposed — awaiting owner approval/);
+  // KAN-153 follow-up 5: with AI on, the server reports the caps it enforces (caps_status "configured"), so they read
+  // as in force; otherwise they stay proposed. The free allowance is never in force yet, in any mode; no pricing is invented.
+  const ai = (await apiJson(page, 'GET', '/api/ai')).ai;
+  if (AI_ON) {
+    assert.equal(ai.enabled, true);
+    assert.equal(ai.caps_status, 'configured', 'like the Worker: AI on means the owner set the caps');
+    assert.match(txt, /Caps \(in force\)/);
+    assert.doesNotMatch(txt, /proposed — awaiting owner approval/);
+  } else {
+    assert.equal(ai.caps_status, 'proposed');
+    assert.match(txt, /proposed — awaiting owner approval/);
+    assert.doesNotMatch(txt, /in force\)/);
+  }
+  assert.match(txt, /Free allowance\s+5 reviews \/ month — proposed, not in force/);
+  assert.doesNotMatch(txt, /placeholder, proposed/);
   assert.match(txt, /\$1\.00 \/ day/);
   assert.match(txt, /5 reviews \/ day/);
   assert.match(txt, /\$10\.00 \/ day/);
@@ -1643,10 +1664,13 @@ test('QA4 review header at 1440: a typical title fits on one line; Attach QB evi
   const title = h1(page);
   assert.ok(await title.evaluate((e) => e.scrollWidth <= e.clientWidth), 'typical title is not truncated at 1440');
   const actions = page.locator('.page-actions');
-  await actions.getByRole('button', { name: 'Re-review' }).waitFor();
+  await actions.getByRole('button', { name: 'Export' }).waitFor();
+  // KAN-153 follow-up 6: the head is current, so Re-review is not a header button; it is a secondary item in More.
+  assert.equal(await actions.getByRole('button', { name: 'Re-review' }).count(), 0, 'no Re-review header button on a current head');
   assert.equal(await actions.getByRole('button', { name: 'Attach QB evidence' }).count(), 0, 'not a separate header button');
   await actions.getByRole('button', { name: 'More actions' }).click();
   const more = page.getByRole('menu', { name: 'More actions' });
+  await more.getByRole('menuitem', { name: 'Check the PR for new commits' }).waitFor();
   await more.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
   await more.getByRole('menuitem', { name: 'Delete this review' }).waitFor();
   await page.keyboard.press('Escape');
@@ -2953,6 +2977,233 @@ test('11216 dup (UI): no citation -> needs human review (ambiguous name); math l
   assert.equal(c3.gate.reason, 'ambiguous');
   assert.ok(text.includes('      also in this diff (not tied to this finding): test/math.test.js:14 '));
   await mockAi(page, { enabled: false });
+});
+
+// ---------------------------------------------------------------- KAN-153 follow-ups (redesign walk, 24 Dec)
+// Mock only; no model or GitHub calls. AI runs only for signed-in users, so the AI tests sign in first and turn AI on
+// through the mock switch: same assertions in all four modes.
+async function aiRunOnFixture(page) {
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  return reviewId;
+}
+
+test('KAN-153 follow-up 1: the request page Review history counts the same findings as "N outstanding findings" after an AI run', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunOnFixture(page);
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await go(page, `/requests/${rv.request_id}`);
+  const n = await page.getByTestId('unresolved-item').count();
+  assert.ok(n > 2, `AI findings are listed (${n})`);
+  // Senior 11227 #2: cannot-tell needs a decision and is counted apart from findings, the same way in both places.
+  const { F, D } = await countsOf(page, rv.request_id);
+  assert.equal(F + D, n);
+  await page.getByTestId('linked-pr').first().getByText(summaryOf(F, D), { exact: true }).waitFor();
+  const item = page.getByTestId('review-history').getByTestId('history-item').first();
+  assert.equal((await item.locator('.hist-changes').innerText()).trim(), `findings: ${F}${D ? ` · ${nNeed(D)}` : ''}`, 'history agrees with the outstanding counts');
+  await mockAi(page, { enabled: false });
+});
+
+test('KAN-153 follow-up 2: no "Next unresolved" jump on a review whose head moved, a superseded review or a stale review; U does nothing there', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  for (const k of ['head_moved', 'superseded', 'stale_v1']) {
+    await go(page, `/reviews/${ids.reviews[k]}`);
+    await page.getByTestId('stale-banner').waitFor();
+    assert.equal(await page.getByTestId('next-unresolved').count(), 0, `${k}: no jump control`);
+    assert.equal(await page.getByText(/Next unresolved/).count(), 0, `${k}: no "Next unresolved" text`);
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('u');
+    assert.equal(await page.locator('.crit-card.is-current').count(), 0, `${k}: U does nothing`);
+  }
+  // The current review keeps it.
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.getByTestId('next-unresolved').getByText(/Next unresolved/).waitFor();
+});
+
+test('KAN-153 follow-up 3: an uncited cannot-tell AI result is not shown as a new problem and is not handed off; at-risk keeps both', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunOnFixture(page);
+  const ctCards = page.getByTestId('criterion-card').filter({ has: page.locator('[data-evidence="ai"] .pill', { hasText: /^cannot-tell$/ }) });
+  const nCt = await ctCards.count();
+  assert.ok(nCt >= 1, 'the fixture run has cannot-tell criteria');
+  for (let i = 0; i < nCt; i++) {
+    const row = ctCards.nth(i).locator('[data-evidence="ai"]');
+    assert.equal(await row.getByTestId('handoff-button').count(), 0, 'no hand-off for an uncited cannot-tell');
+    await row.getByTestId('ai-no-handoff').getByText('Nothing to hand off: the AI could not tell from the diff. Decide this criterion yourself.').waitFor();
+  }
+  // at-risk (cited) keeps its hand-off, and the brief has its location.
+  const risk = page.getByTestId('criterion-card').filter({ has: page.locator('[data-evidence="ai"] .pill', { hasText: /^at-risk$/ }) }).first();
+  await risk.locator('[data-evidence="ai"] .ai-result').getByTestId('handoff-button').waitFor();
+  // Request page: cannot-tell rows read "AI: cannot tell", never "New on this head" with a warning; at-risk rows unchanged.
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await go(page, `/requests/${rv.request_id}`);
+  const rows = page.getByTestId('unresolved-item');
+  const ct = rows.filter({ hasText: 'The shown diff does not settle this criterion.' });
+  assert.equal(await ct.count(), nCt);
+  for (let i = 0; i < nCt; i++) {
+    const r = ct.nth(i);
+    await r.getByTestId('finding-cannot-tell').getByText('AI: cannot tell', { exact: true }).waitFor();
+    assert.equal(await r.getByText('New on this head').count(), 0, 'not presented as a new problem');
+    assert.equal(await r.locator('.status-warn').count(), 0, 'no warning state');
+    await r.getByTestId('view-finding').waitFor();
+  }
+  const atRisk = rows.filter({ hasText: /Tax is now floored with Math\.floor/ }).first();
+  await atRisk.getByText('New on this head').waitFor();
+  await mockAi(page, { enabled: false });
+});
+
+// KAN-153 senior 11227 #1: "Cannot tell" means insufficient evidence. No fix hand-off from any entry point, even when the
+// citation is verified; View line and the human decision stay available.
+async function aiRunCitedCt(page) {
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true, citedCannotTell: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  return reviewId;
+}
+test('KAN-153 senior 11227 #1: a cited cannot-tell offers no hand-off (AI row, request list, keyboard); View line and the decision stay', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunCitedCt(page);
+  const c1 = page.locator('#crit-C1');
+  const row = c1.locator('[data-evidence="ai"]');
+  await row.locator('.pill', { hasText: /^cannot-tell$/ }).waitFor();
+  await row.getByTestId('citation-chip').waitFor(); // the verified location is still shown (View line)
+  assert.equal(await row.getByTestId('handoff-button').count(), 0, 'no hand-off on a cited cannot-tell');
+  await row.getByTestId('ai-no-handoff').waitFor();
+  await c1.getByRole('radio', { name: 'Supported' }).waitFor(); // the human decision stays available
+  await row.getByTestId('citation-chip').click();
+  assert.equal(await page.locator('.handoff-modal').count(), 0, 'View line opens no hand-off');
+  // Keyboard: no shortcut opens a hand-off from the cannot-tell criterion.
+  await c1.locator('.crit-head').focus();
+  for (const k of ['h', 'Shift+H', 'u']) { await page.keyboard.press(k); assert.equal(await page.locator('.handoff-modal').count(), 0, `key ${k}`); }
+  // Request page "Outstanding findings": neither cannot-tell row (cited or uncited) has a hand-off control.
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await go(page, `/requests/${rv.request_id}`);
+  const ct = page.getByTestId('unresolved-item').filter({ hasText: 'The shown diff does not settle this criterion.' });
+  assert.equal(await ct.count(), 2);
+  assert.equal(await page.getByTestId('unresolved').getByTestId('handoff-button').count(), 0);
+  await ct.filter({ hasText: 'src/invoice.js:6' }).getByTestId('view-finding').waitFor();
+  await mockAi(page, { enabled: false });
+});
+
+// KAN-153 senior 11227 #2: undecided cannot-tell stays in the queue (and Next unresolved) but is not a defect finding:
+// "2 findings · 1 needs a decision", the same categories on the request page, its history and the review page.
+const isDecisionKind = (f) => f.kind === 'ai' && (f.status === 'cannot-tell' || f.status === 'needs-human-review');
+const nNeed = (n) => `${n} ${n === 1 ? 'needs' : 'need'} a decision`;
+const nFind = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
+const summaryOf = (F, D) => [F ? nFind(F) : null, D ? nNeed(D) : null].filter(Boolean).join(' · ');
+async function countsOf(page, requestId) {
+  const unres = (await apiJson(page, 'GET', `/api/requests/${requestId}`)).unresolved;
+  const open = unres.filter((f) => !(isDecisionKind(f) && f.human_state && f.human_state !== 'open'));
+  return { F: open.filter((f) => !isDecisionKind(f)).length, D: open.filter(isDecisionKind).length };
+}
+test('KAN-153 senior 11227 #2: cannot-tell counts as "needs a decision", not as a finding, on the request page, its history and the review queue; a decision moves it out', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunOnFixture(page);
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  const { F, D } = await countsOf(page, rv.request_id);
+  assert.ok(F >= 1 && D >= 2, `fixture run: ${F} findings, ${D} need a decision`);
+  await go(page, `/requests/${rv.request_id}`);
+  await page.getByTestId('linked-pr').first().getByText(summaryOf(F, D), { exact: true }).waitFor();
+  assert.equal((await page.getByTestId('unresolved-summary').innerText()).trim(), summaryOf(F, D));
+  assert.equal(await page.getByText(/outstanding findings?$/).count(), 0, 'no combined "N outstanding findings" total');
+  const ct = page.getByTestId('unresolved-item').filter({ hasText: 'The shown diff does not settle this criterion.' });
+  for (let i = 0; i < await ct.count(); i++) await ct.nth(i).getByTestId('finding-needs-decision').getByText('Needs a decision', { exact: true }).waitFor();
+  const hist = page.getByTestId('review-history').getByTestId('history-item').first();
+  assert.equal((await hist.locator('.hist-changes').innerText()).trim(), `findings: ${F} · ${nNeed(D)}`);
+  // Review page: the undecided cannot-tell C1 is the next unresolved criterion on this current review.
+  await go(page, `/reviews/${reviewId}`);
+  await page.getByTestId('next-unresolved').getByText('C1', { exact: true }).waitFor();
+  const c1 = page.locator('#crit-C1');
+  await c1.getByRole('radio', { name: 'Supported' }).check();
+  await c1.locator('textarea').fill('read the diff myself');
+  await c1.getByRole('button', { name: 'Save decision' }).click();
+  await c1.locator('.dec-status.is-saved').waitFor();
+  assert.equal(await page.getByTestId('next-unresolved').getByText('C1', { exact: true }).count(), 0, 'decided: out of the queue');
+  // Request page: one fewer needs a decision; the C1 row stays as evidence, labelled with the human decision.
+  await go(page, `/requests/${rv.request_id}`);
+  await page.getByTestId('linked-pr').first().getByText(summaryOf(F, D - 1), { exact: true }).waitFor();
+  assert.equal((await page.getByTestId('unresolved-summary').innerText()).trim(), summaryOf(F, D - 1));
+  const c1row = page.getByTestId('unresolved-item').filter({ has: page.locator('.crit-id', { hasText: 'C1' }) }).filter({ hasText: 'The shown diff does not settle this criterion.' });
+  await c1row.getByTestId('finding-decided').getByText('Decided: Supported', { exact: true }).waitFor();
+  assert.equal(await c1row.getByTestId('finding-needs-decision').count(), 0);
+  assert.equal(await page.getByText('No unresolved findings on the latest review.').count(), 0, 'no false all-clear');
+  await mockAi(page, { enabled: false });
+});
+
+// KAN-153 senior 11227 #3: an AI finding without `status` (stored before it existed) is unknown: labelled so, and still
+// counted as a finding (never an all-clear, never "needs a decision").
+test('KAN-153 senior 11227 #3: the request page labels an AI finding with no stored status "AI status: unknown" and still counts it as a finding', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true, legacyStatus: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  const unres = (await apiJson(page, 'GET', `/api/requests/${rv.request_id}`)).unresolved;
+  const legacy = unres.find((f) => f.kind === 'ai' && /Tax is now floored/.test(f.text));
+  assert.equal(legacy.status, null, 'missing status is reported as null');
+  assert.equal(legacy.category, 'finding');
+  const { F, D } = await countsOf(page, rv.request_id);
+  await go(page, `/requests/${rv.request_id}`);
+  const row = page.getByTestId('unresolved-item').filter({ hasText: /Tax is now floored/ }).filter({ hasText: 'AI finding (advisory)' }).first();
+  await row.getByTestId('finding-status-unknown').getByText('AI status: unknown', { exact: true }).waitFor();
+  assert.equal(await row.getByTestId('finding-needs-decision').count(), 0);
+  assert.equal((await page.getByTestId('unresolved-summary').innerText()).trim(), summaryOf(F, D));
+  await mockAi(page, { enabled: false });
+});
+
+test('KAN-153 follow-up 6: Re-review is primary only when the head moved; on a current head it is a secondary "Check the PR for new commits" in More', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const actions = page.locator('.page-actions');
+  // Head moved: Re-review is the primary header action (the stale path is unchanged).
+  await go(page, `/reviews/${ids.reviews.head_moved}`);
+  const rb = actions.getByRole('button', { name: 'Re-review', exact: true });
+  await rb.waitFor();
+  assert.match(await rb.getAttribute('class'), /btn-primary/);
+  // Current head: no header Re-review; More offers the check with an accurate title, and an unchanged head says so.
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await actions.getByRole('button', { name: 'Export' }).waitFor();
+  assert.equal(await actions.getByRole('button', { name: 'Re-review' }).count(), 0);
+  await actions.getByRole('button', { name: 'More actions' }).click();
+  const item = page.getByRole('menuitem', { name: 'Check the PR for new commits' });
+  assert.match(await item.getAttribute('title'), /new commits get a new review; an unchanged head changes nothing\. No AI model is called\./);
+  await item.click();
+  await page.locator('.toast').filter({ hasText: 'PR head unchanged' }).waitFor();
+});
+
+test('KAN-153 follow-up 7: a saved decision names who saved it: the GitHub login when signed in, "guest" in a guest workspace', async (page) => {
+  if (REAL) return;
+  const decide = async () => {
+    await openSeededReview(page);
+    const c1 = page.locator('#crit-C1');
+    await c1.getByRole('radio', { name: 'Supported' }).check();
+    await c1.locator('textarea').fill('checked by hand');
+    await c1.getByRole('button', { name: 'Save decision' }).click();
+    await c1.locator('.dec-status.is-saved').waitFor();
+    return (await c1.locator('.dec-status').innerText()).trim();
+  };
+  await mockAuth(page, 'on');
+  assert.match(await decide(), /^Saved .+ by guest$/);
+  await page.context().clearCookies();
+  await mockAuth(page, 'signed_in');
+  const login = (await (await page.request.get(BASE + '/api/session')).json()).user.login;
+  const said = await decide();
+  assert.match(said, new RegExp(`^Saved .+ by ${login}$`));
+  assert.doesNotMatch(said, /guest/);
 });
 
 // ---------------------------------------------------------------- runner

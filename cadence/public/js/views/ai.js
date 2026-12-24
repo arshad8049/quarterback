@@ -5,6 +5,7 @@ import { h, icon, time } from '../dom.js';
 import { api } from '../api.js';
 import { button, busy, pill, toast, callout } from '../ui.js';
 import { state } from '../state.js';
+import { handoffApplies } from '../handoff.js';
 
 export const ADVISORY = 'Advisory — never a pass';
 const STATUS = { 'at-risk': ['at-risk', 'danger'], 'no-evidence-of-violation': ['no evidence of violation', 'neutral'], 'cannot-tell': ['cannot-tell', 'warn'], 'needs-human-review': ['Needs human review', 'warn'] };
@@ -16,6 +17,7 @@ export const AI_LIMITS_NOTICE = 'AI review is off until usage limits are approve
 // KAN-146 C1: the production beta (CADENCE_BETA_NO_AI). Shown to everyone, guest or signed in, instead of the notices above.
 export const AI_BETA_NOTICE = 'AI review is off for this beta. No code or diff is sent to an AI model.';
 export const isBetaOff = (info) => !!(info && info.beta_off);
+export const AI_NO_HANDOFF = 'Nothing to hand off: the AI could not tell from the diff. Decide this criterion yourself.';
 
 // Plain-language text for each switch-off reason (Settings → Details for administrators only).
 const CAP_NAMES = {
@@ -81,7 +83,9 @@ export function aiRowContent(item, info, lineRef, handoff) {
       // KAN-131 11213 layout: lost coverage elsewhere comes after everything about this finding, set apart (styles.css).
       ai.gate && (ai.gate.other_evidence || []).length ? h('p', { class: 'ev-help small', 'data-testid': 'ai-gate-other', text: `Also in this diff (not tied to this finding): ${ai.gate.other_evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` }) : null,
       // KAN-137 ruling G: a criterion AI row with a finding can be handed off (nothing to fix on no-evidence-of-violation).
-      handoff && ai.finding && ai.status !== 'no-evidence-of-violation' ? h('div', { class: 'finding-foot' }, handoff(aiFinding(item))) : null);
+      // KAN-153 follow-up 3 + senior 11227 #1: nor on any cannot-tell (cited or not): insufficient evidence; a person decides it.
+      handoff && ai.finding && handoffApplies(aiFinding(item)) ? h('div', { class: 'finding-foot' }, handoff(aiFinding(item)))
+        : handoff && ai.status === 'cannot-tell' ? h('p', { class: 'ev-help small muted', 'data-testid': 'ai-no-handoff', text: AI_NO_HANDOFF }) : null);
   }
   if (info && info.enabled) {
     return h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'Not run on this head yet' }), advisoryPill());

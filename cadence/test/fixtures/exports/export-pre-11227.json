@@ -1,0 +1,255 @@
+{
+  "schema": "cadence-review-export/1",
+  "schema_version": 1,
+  "exported_at": "2026-12-20T12:00:00.000Z",
+  "fixture": false,
+  "request": {
+    "id": "req_old",
+    "title": "Old export",
+    "mode": "pre-coding",
+    "mode_label": "Pre-coding — written before the change",
+    "origin": "pre-coding",
+    "imported": null
+  },
+  "version": {
+    "n": 1,
+    "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "approved_at": "2026-12-19T10:00:00.000Z",
+    "approved_by": "octo",
+    "latest": 1,
+    "approved": 1,
+    "description": "",
+    "exclusions": [],
+    "allowed_paths": []
+  },
+  "pull_request": {
+    "url": "https://github.com/o/r/pull/1",
+    "title": "PR",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "source": "github",
+    "fixture": false
+  },
+  "diff": {
+    "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "files": 2,
+    "additions": 3,
+    "deletions": 1
+  },
+  "review": {
+    "id": "rev_old",
+    "created_at": "2026-12-20T10:00:00.000Z",
+    "status": "in-progress",
+    "stale": false,
+    "stale_reason": null,
+    "superseded_by": null,
+    "previous_review_id": null,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "coverage": {
+      "items": 3,
+      "supported": 0,
+      "gap": 1,
+      "open": 2,
+      "not_applicable": 0
+    },
+    "finding_changes": {
+      "new": 3,
+      "still_present": 0,
+      "resolved": 0
+    }
+  },
+  "qb_evidence": null,
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "one",
+      "automated": {
+        "status": "none",
+        "source": "none",
+        "evidence": null,
+        "binding": "none",
+        "binding_detail": "No QB evidence attached."
+      },
+      "ai": {
+        "advisory": true,
+        "status": "disabled",
+        "finding": null,
+        "findings": []
+      },
+      "rule": [
+        {
+          "fingerprint": "fp_3",
+          "kind": "rule",
+          "label": "Rule (heuristic)",
+          "criterion_id": "C1",
+          "file": "test/invoice.test.js",
+          "line": 5,
+          "text": "A test was skipped.",
+          "fixture": false,
+          "change": null,
+          "advisory": true,
+          "hint": true
+        }
+      ],
+      "human": {
+        "state": "open",
+        "note": "",
+        "by": null,
+        "at": null
+      },
+      "previous_decision": null
+    },
+    {
+      "id": "C2",
+      "text": "two",
+      "automated": {
+        "status": "none",
+        "source": "none",
+        "evidence": null,
+        "binding": "none",
+        "binding_detail": "No QB evidence attached."
+      },
+      "ai": {
+        "advisory": true,
+        "status": "at-risk",
+        "finding": "Tax is floored.",
+        "findings": [
+          {
+            "fingerprint": "fp_1",
+            "kind": "ai",
+            "label": "AI (advisory) — never a pass",
+            "criterion_id": "C2",
+            "file": "src/invoice.js",
+            "line": 6,
+            "text": "Tax is floored.",
+            "fixture": false,
+            "change": null
+          }
+        ]
+      },
+      "rule": [],
+      "human": {
+        "state": "gap",
+        "note": "floor",
+        "by": "octo",
+        "at": "2026-12-20T11:00:00.000Z"
+      },
+      "previous_decision": null
+    },
+    {
+      "id": "C3",
+      "text": "three",
+      "automated": {
+        "status": "none",
+        "source": "none",
+        "evidence": null,
+        "binding": "none",
+        "binding_detail": "No QB evidence attached."
+      },
+      "ai": {
+        "advisory": true,
+        "status": "cannot-tell",
+        "finding": "The shown diff does not settle this criterion.",
+        "findings": [
+          {
+            "fingerprint": "fp_2",
+            "kind": "ai",
+            "label": "AI (advisory) — never a pass",
+            "criterion_id": "C3",
+            "file": null,
+            "line": null,
+            "text": "The shown diff does not settle this criterion.",
+            "fixture": false,
+            "change": null
+          }
+        ]
+      },
+      "rule": [],
+      "human": {
+        "state": "open",
+        "note": "",
+        "by": null,
+        "at": null
+      },
+      "previous_decision": null
+    }
+  ],
+  "scope": {
+    "declared": false,
+    "allowed_paths": [],
+    "files": [],
+    "counts": {
+      "in_scope": 0,
+      "out_of_scope": 0,
+      "unknown": 0
+    },
+    "label": "Scope not declared — unknown"
+  },
+  "diff_flags": [],
+  "unresolved": [
+    {
+      "fingerprint": "fp_1",
+      "kind": "ai",
+      "label": "AI (advisory) — never a pass",
+      "criterion_id": "C2",
+      "file": "src/invoice.js",
+      "line": 6,
+      "text": "Tax is floored.",
+      "fixture": false,
+      "change": "new"
+    },
+    {
+      "fingerprint": "fp_2",
+      "kind": "ai",
+      "label": "AI (advisory) — never a pass",
+      "criterion_id": "C3",
+      "file": null,
+      "line": null,
+      "text": "The shown diff does not settle this criterion.",
+      "fixture": false,
+      "change": "new"
+    },
+    {
+      "fingerprint": "fp_3",
+      "kind": "rule",
+      "label": "Rule (heuristic)",
+      "criterion_id": "C1",
+      "file": "test/invoice.test.js",
+      "line": 5,
+      "text": "A test was skipped.",
+      "fixture": false,
+      "change": "new",
+      "advisory": true,
+      "hint": true
+    }
+  ],
+  "resolved": [],
+  "history": [
+    {
+      "review_id": "rev_old",
+      "version": 1,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "created_at": "2026-12-20T10:00:00.000Z",
+      "status": "in-progress",
+      "stale": false,
+      "stale_reason": null,
+      "superseded_by": null,
+      "previous_review_id": null,
+      "coverage": {
+        "items": 3,
+        "supported": 0,
+        "gap": 1,
+        "open": 2,
+        "not_applicable": 0
+      },
+      "finding_changes": {
+        "new": 3,
+        "still_present": 0,
+        "resolved": 0
+      },
+      "fixture": false
+    }
+  ],
+  "export_sha256": "sha256:7068d1d3c1602a200714c48f47464da15837999bef075db1e0c5d328913a1edc"
+}
