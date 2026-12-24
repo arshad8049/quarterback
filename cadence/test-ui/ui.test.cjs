@@ -1220,7 +1220,9 @@ test('brand: Crescendo C mark in the wordmark, SVG + 32px PNG favicons, apple-to
   assert.match(await mark.getAttribute('src'), /^\/assets\/brand\/cadence-mark\.svg$/);
   assert.ok(await mark.evaluate((i) => i.complete && i.naturalWidth > 0), 'mark image loads');
   assert.equal(await mark.evaluate((i) => getComputedStyle(i).animationName), 'none', 'the mark never spins');
-  assert.equal(await page.getByTestId('wordmark').innerText(), 'Quarterback Cadence');
+  // KAN-153 11204: the compact rail draws the mark + "Cadence"; the full name stays in the text and accessible name.
+  assert.equal((await page.getByTestId('wordmark').textContent()).replace(/\s+/g, ' ').trim(), 'Quarterback Cadence');
+  assert.equal(await page.getByTestId('wordmark').getAttribute('aria-label'), 'Quarterback Cadence home');
   // KAN-153: the authenticated app has no cartoons or decorative art; empty states are plain text.
   for (const p of ['/reviews', '/requests', '/no/such/page', '/inbox', '/repositories']) {
     await go(page, p);
@@ -2133,7 +2135,7 @@ test('KAN-153 senior 11204: compact rail wordmark, digest only in Details, PR nu
   const out = page.getByTestId('unresolved-item').first();
   const want = new RegExp(`/reviews/${ids.reviews.current}\\?c=C3&line=stock\\.py%3A17$`);
   assert.match(await out.getByRole('link', { name: /^C3/ }).getAttribute('href'), want);
-  assert.match(await out.getByRole('link', { name: 'stock.py:17' }).getAttribute('href'), want);
+  assert.match(await out.getByRole('link', { name: 'stock.py:17', exact: true }).getAttribute('href'), want);
   await out.getByText(/advisory/i).first().waitFor();
   const sub = page.getByTestId('unresolved').locator('.section-sub');
   assert.ok((await sub.innerText()).length <= 40, 'short trailing copy');
