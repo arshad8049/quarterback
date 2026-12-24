@@ -2,16 +2,16 @@
 
 Every UI test in `test-ui/ui.test.cjs` runs in all four mock scenarios. None is skipped there: a test that checks guest-only behaviour keeps those assertions in guest runs and makes the matching signed-in assertions in signed-in runs (marked "paired" below); tests that need a specific state set it themselves (mock cookie / `POST /api/__mock/ai`, mock only).
 
-| Mode | How to run | Detected as | Result on 5633afa |
+| Mode | How to run | Detected as | Result on 8cb5056 |
 |---|---|---|---|
-| guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 100 passed, 0 failed |
-| guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 100 passed, 0 failed |
-| signed-in-ai-off | `MOCK_AUTH=signed_in node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-off` | 100 passed, 0 failed |
-| signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 100 passed, 0 failed |
+| guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 103 passed, 0 failed |
+| guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 103 passed, 0 failed |
+| signed-in-ai-off | `MOCK_AUTH=signed_in node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-off` | 103 passed, 0 failed |
+| signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 103 passed, 0 failed |
 
 The mock's `GET /api/ai` now has three states like the Worker: guest (`sign_in_required` plus the server's reasons; the mock switch never enables AI for a guest), signed in with AI off (server reasons only), signed in with AI on (no reasons). `MOCK_AI=on` enables AI for every new signed-in workspace.
 
-Integrated tree (kan153-c4-integration, KAN-131 senior 11213): the redesign plus #81 (KAN-143 C4 gate, needs-human-review) adds 5 UI tests (rows 27 and 97-100). They sign in first and turn AI on through the mock switch with `{gate:true}`, so they run with the same assertions in all four modes.
+Integrated tree (kan153-c4-integration, KAN-131 senior 11213): the redesign plus #81 (KAN-143 C4 gate, needs-human-review) adds 8 UI tests (rows 27 and 97-103). They sign in first and turn AI on through the mock switch (`{gate:true}`, or `{gate:'dup', claim}` for the senior 11216 duplicate-name repro, which runs the Worker's real analyzeTestChanges + gateTestFindings), so they run with the same assertions in all four modes.
 
 The 15 signed-in failures reported earlier were guest assertions running in a signed-in workspace (12 of them also failed on the untouched integration branch) plus three onboarding tests that loaded demo data through the guest-only "Load sample demo" row. Each now makes the signed-in assertion instead: signed-in users are led to connect or open a repository, never to demo data (`KAN-153 11212 onboarding`); data for other checks is created through the API, not the UI.
 
@@ -117,3 +117,6 @@ The 15 signed-in failures reported earlier were guest assertions running in a si
 | 98 | 11213 hand-off preview from the needs-human-review AI row states its status and asks to verify coverage first | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 99 | 11213 request page: the outstanding list labels the gated finding "Needs human review" with "Model said: at-risk" and a "View finding" link; at-risk rows stay unlabelled; lists and Overview count it as undecided only | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 100 | 11213 + 11212: "Next unresolved" counts an open criterion whose only outstanding finding is needs-human-review (needs attention), and drops it once a person decides it | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 101 | 11216 dup (UI): invoice claim citing test/invoice.test.js:13 -> needs human review; the math skip shows only as separate other evidence on the review page, request page, hand-off (status line, no math) and both exports | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:'dup', claim} (runs the Worker's real gate on the duplicate-name diff); same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 102 | 11216 dup (UI): the same name citing test/math.test.js:14 -> at-risk with the math evidence (no other-evidence line, no needs-human-review anywhere, no hand-off status line); exports say kept at-risk | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:'dup', claim} (runs the Worker's real gate on the duplicate-name diff); same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 103 | 11216 dup (UI): no citation -> needs human review (ambiguous name); math listed separately; hand-off names the ambiguity; exports keep it distinct | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:'dup', claim} (runs the Worker's real gate on the duplicate-name diff); same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
