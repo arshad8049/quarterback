@@ -12,40 +12,47 @@ import { requestActionState, prActionState, latestReviewOf, newestInChain, ACTIO
 export const NEW_REQUEST_SUB = 'Write down what the change must do — before any code exists.';
 
 // ================================================================ list
-const FILTERS = [['all', 'All'], ['pre-coding', 'Pre-coding'], ['retrospective', 'Retrospective'], ['awaiting', 'Awaiting approval']];
+// KAN-153 phase 3: an aligned table (request, repository, status, outstanding, last activity, next step).
+import { REQUEST_COLS, tableHead, filterNav, listError, filteredEmpty, groupReviews } from './overview.js';
+const FILTERS = [['all', 'All'], ['awaiting', 'Awaiting approval'], ['approved', 'Approved, no PR'], ['linked', 'PR linked'], ['retrospective', 'Retrospective']];
+const REQUEST_FILTER = {
+  all: () => true,
+  awaiting: (r) => ['awaiting_approval', 'needs_criteria'].includes(requestState(r)),
+  approved: (r) => requestState(r) === 'approved',
+  linked: (r) => requestState(r) === 'linked',
+  retrospective: (r) => r.mode === 'retrospective',
+};
 
 export async function requestsListView(ctx) {
   ctx.setTitle('Requests');
-  const { requests = [] } = await api.requests();
-  const filter = ctx.query.filter || 'all';
-  const shown = requests.filter((r) => {
-    if (filter === 'pre-coding') return r.mode !== 'retrospective';
-    if (filter === 'retrospective') return r.mode === 'retrospective';
-    if (filter === 'awaiting') return requestState(r) === 'awaiting_approval' || requestState(r) === 'needs_criteria';
-    return true;
-  });
-  const countFor = (k) => requests.filter((r) => (k === 'all' ? true : k === 'pre-coding' ? r.mode !== 'retrospective' : k === 'retrospective' ? r.mode === 'retrospective' : ['awaiting_approval', 'needs_criteria'].includes(requestState(r)))).length;
-  const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Filter requests' }, FILTERS.map(([k, label]) =>
-    h('a', { class: ['tab', k === filter && 'is-active'], role: 'tab', 'aria-selected': String(k === filter), href: k === 'all' ? '/requests' : `/requests?filter=${k}`, 'data-link': '' }, label, h('span', { class: 'tab-count', text: String(countFor(k)) }))));
-
-  let body;
-  if (!requests.length) {
-    body = card({ class: 'card-empty' }, emptyState({
-      icon: 'requests', illus: 'playbook', title: 'No requests yet',
-      body: 'A request is what the change must do, written before the code. Approve a version, code with any agent, then link the PR.',
-      actions: [linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }), linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import' })],
-    }));
-  } else if (!shown.length) {
-    body = card({ class: 'card-empty' }, emptyState({ icon: 'search', title: 'Nothing matches this filter', actions: linkButton('Show all requests', '/requests', { kind: 'secondary' }) }));
-  } else {
-    body = card({ class: 'card-list' }, h('div', { class: 'rows' }, shown.map(requestRow)));
+  const importBtn = linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import' });
+  const newBtn = linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' });
+  const page = (actions, ...body) => h('div', { class: 'page pg-list' }, pageHeader({ title: 'Requests', subtitle: 'What each change must do, written before the code (or after it, for imports).', actions }), ...body);
+  let data;
+  try {
+    const [rq, rv, rp] = await Promise.all([api.requests(), api.reviews(), api.repos().catch(() => null)]);
+    data = { requests: (rq.requests || []).filter((r) => !r.archived), reviews: rv.reviews || [], repos: (rp && rp.repos) || [] };
+  } catch (e) {
+    return page([importBtn, newBtn], listError(ctx, e));
   }
-  return h('div', { class: 'page' },
-    pageHeader({
-      title: 'Requests', subtitle: 'Requirements saved before coding, and retrospective imports. Every version is immutable.',
-      actions: [linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import' }), linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' })],
-    }),
-    tabs, body);
+  const { requests, reviews, repos } = data;
+  if (!requests.length) {
+    return page([importBtn], emptyState({
+      title: 'No requests yet',
+      body: 'A request says what the change must do and how you will check it. Write it before the code exists, approve it, then link the pull request.',
+      actions: linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }),
+      attrs: { 'data-testid': 'requests-empty' },
+    }));
+  }
+  const filter = REQUEST_FILTER[ctx.query.filter] ? ctx.query.filter : 'all';
+  const shown = requests.filter(REQUEST_FILTER[filter]);
+  const byReq = groupReviews(reviews);
+  const nav = filterNav('Filter requests', '/requests', FILTERS, filter, (k) => requests.filter(REQUEST_FILTER[k]).length);
+  const body = shown.length
+    ? h('div', { class: 'table pg-table', role: 'list', 'aria-label': 'Requests' }, tableHead('pg-requests', REQUEST_COLS),
+      shown.map((r) => { const row = requestRow(r, { reviews: byReq.get(r.id) || [], repos }); row.setAttribute('role', 'listitem'); return row; }))
+    : filteredEmpty('requests', '/requests');
+  return page([importBtn, newBtn], nav, body);
 }
 
 // ================================================================ editor
