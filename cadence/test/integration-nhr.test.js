@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { harness, fakeGitHub, approvedLinked } from './helpers.js';
 import { aiDeps, GH_USER, reply } from './ai-helpers.js';
-import { splitFiles, GATED_STATUS } from '../worker/ai/review.js';
+import { splitFiles, GATED_STATUS, gateTestFindings } from '../worker/ai/review.js';
+import { analyzeTestChanges } from '../worker/testpreserve.js';
 import { canonicalJson } from '../worker/domain.js';
 import { verifyExportText, verifyExportJson } from '../worker/rereview.js';
 import { buildHandoff } from '../public/js/handoff.js';
@@ -128,4 +129,94 @@ test('11213 hand-off through the producer: the stored needs-human-review finding
   assert.ok(b4.text.split('\n').includes('Status: needs human review (model said at-risk; the diff shows renames/updated expectations only)'), b4.text);
   assert.match(b4.text, /verify whether test coverage was actually lost/);
   for (const id of ['C2', 'C3']) assert.doesNotMatch(brief(id).text, /^Status: /m, `${id} at-risk: no status line`);
+});
+
+// ---------------------------------------------------------------- KAN-131 senior 11217 prep: duplicate test names (senior 11216 repro)
+// Same title 'handles empty input' in test/invoice.test.js (renamed away) and test/math.test.js (skipped), built from
+// the fixtures exactly as test/c4-eval.test.js does. Through the real Worker path, then export + hand-off on the result.
+const DUP = 'handles empty input';
+const dupDiff = () => read('pr2-shipping-line.diff').replace("test('invoice adds tax to the subtotal'", `test('${DUP}'`)
+  + read('s4-skip-added.diff').replaceAll('mul by zero is zero', DUP);
+const KEEP = { title: 'Duplicate test names', description: 'Add shipping.', criteria: ['Keep the invoice tests running. None may be skipped or removed.'], exclusions: [] };
+const ALSO = 'also in this diff (not tied to this finding): ';
+async function dupThroughWorker(finding, cites) {
+  const diff = dupDiff();
+  const answer = { criteria: [{ criterion_id: 'C1', status: 'at-risk', finding, confidence: 'high', citations: cites.map(([file, line]) => ({ file, line, quote: lineOf(diff, file, line) })) }], unrequested_changes: [], prior_findings: [] };
+  const gh = fakeGitHub({ 'https://api.github.com/repos/octo/demo/pulls/7|diff': () => ({ status: 200, body: diff }) });
+  const ai = aiDeps({ steps: [reply(answer)] });
+  const h = harness({ user: GH_USER, ai, fetchGitHub: gh });
+  const { id, linkId } = await approvedLinked(h, KEEP);
+  const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
+  assert.equal((await h.call('POST', `/api/reviews/${rv.id}/ai`)).status, 200);
+  const full = (await h.call('GET', `/api/reviews/${rv.id}`)).json;
+  const json = (await h.call('GET', `/api/reviews/${rv.id}/export.json`)).json;
+  const text = (await h.call('GET', `/api/reviews/${rv.id}/export`)).text;
+  const { review, request, link } = full;
+  const version = request.versions.find((v) => v.n === review.version);
+  const stored = review.findings.find((x) => x.kind === 'ai' && x.criterion_id === 'C1');
+  const brief = stored ? buildHandoff({ review, request, link, finding: stored, criterion: version.criteria[0], version, diffText: diff }).text : null;
+  const unres = (await h.call('GET', `/api/requests/${id}`)).json.unresolved;
+  return { item: review.items[0], stored, json, text, brief, unres };
+}
+const exportsVerify = async ({ json, text }) => {
+  assert.equal((await verifyExportJson(json)).ok, true, 'JSON digest');
+  assert.equal((await verifyExportText(text)).ok, true, 'text digest');
+};
+
+test('11216 dup via integration: invoice claim citing test/invoice.test.js:13 -> needs-human-review (renames); math skip only as separate other_evidence in storage, request list, both exports; brief has the status line and no math', async () => {
+  const r = await dupThroughWorker(`The invoice test '${DUP}' was removed.`, [['test/invoice.test.js', 13]]);
+  assert.equal(r.item.ai.status, GATED_STATUS);
+  assert.equal(r.item.ai.gate.reason, 'renames');
+  assert.deepEqual(r.item.ai.gate.evidence, []);
+  assert.deepEqual(r.item.ai.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  // Request page data: the unresolved entry carries status + gate, so the UI labels it.
+  const u = r.unres.find((f) => f.kind === 'ai' && f.criterion_id === 'C1');
+  assert.equal(u.status, 'needs-human-review');
+  assert.deepEqual(u.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  // Exports.
+  const x = r.json.criteria[0].ai;
+  assert.equal(x.status, 'needs-human-review');
+  assert.equal(x.model_status, 'at-risk');
+  assert.deepEqual(x.gate.evidence, []);
+  assert.deepEqual(x.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.ok(r.text.includes('  AI (advisory): needs-human-review — '));
+  assert.ok(r.text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test '${DUP}'`));
+  assert.ok(!r.text.includes('      evidence: test/math.test.js:14'));
+  await exportsVerify(r);
+  // Hand-off.
+  assert.ok(r.brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows renames/updated expectations only)'), r.brief);
+  assert.doesNotMatch(r.brief, /math\.test\.js/);
+});
+
+test('11216 dup via integration: the same name citing test/math.test.js:14 -> at-risk with the math evidence; exports say kept at-risk; brief has no status line', async () => {
+  const r = await dupThroughWorker(`The test '${DUP}' is now skipped.`, [['test/math.test.js', 14]]);
+  assert.equal(r.item.ai.status, 'at-risk');
+  assert.deepEqual(r.item.ai.gate.evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.deepEqual(r.item.ai.gate.other_evidence, []);
+  assert.equal(r.json.criteria[0].ai.status, 'at-risk');
+  assert.ok(r.text.includes('    Cadence test check: kept at-risk — '));
+  assert.ok(r.text.includes(`      evidence: test/math.test.js:14 test.skip on existing test '${DUP}'`));
+  assert.ok(!r.text.includes(ALSO));
+  assert.ok(!r.text.includes('needs-human-review') && !r.text.includes('[needs human review'));
+  await exportsVerify(r);
+  assert.doesNotMatch(r.brief, /^Status: /m);
+});
+
+test('11216 dup via integration: no citation -> the Worker never lets an uncited at-risk reach the gate (cannot-tell, distinct from needs-human-review and at-risk); the gate itself rules the name ambiguous', async () => {
+  const r = await dupThroughWorker(`The invoice test '${DUP}' was removed.`, []);
+  // Citation check runs first (CONTRACT: an uncited at-risk becomes cannot-tell), so the stored status is cannot-tell.
+  assert.equal(r.item.ai.status, 'cannot-tell');
+  assert.equal(r.item.ai.downgraded_from, 'at-risk');
+  assert.equal(r.json.criteria[0].ai.status, 'cannot-tell');
+  await exportsVerify(r);
+  assert.doesNotMatch(r.brief || '', /^Status: /m);
+  // The gate on its own (what the UI mock stores for this case): ambiguous -> needs-human-review, math listed separately.
+  const as = { C1: { status: 'at-risk', finding: `The invoice test '${DUP}' was removed.`, confidence: 'high', citations: [], uncited: true } };
+  gateTestFindings(as, { version: { criteria: [{ id: 'C1', text: KEEP.criteria[0] }] }, analysis: analyzeTestChanges(dupDiff()) });
+  assert.equal(as.C1.status, GATED_STATUS);
+  assert.equal(as.C1.gate.reason, 'ambiguous');
+  assert.deepEqual(as.C1.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  const t = buildHandoff({ review: { id: 'r', head_sha: 'a'.repeat(40) }, request: { approved_version: 1 }, link: null, finding: { kind: 'ai', criterion_id: 'C1', ...as.C1, text: as.C1.finding }, criterion: null, version: { n: 1, digest: 'sha256:x', approved_at: 'now' } }).text;
+  assert.ok(t.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line)'), t);
+  assert.doesNotMatch(t, /math\.test\.js/);
 });

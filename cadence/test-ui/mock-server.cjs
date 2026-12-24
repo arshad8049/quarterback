@@ -512,6 +512,22 @@ function aiStatus(ws, mode = 'off') {
     },
   };
 }
+// KAN-131 senior 11217 prep (mock only, {gate:'dup', claim}): the senior 11216 duplicate-name repro ('handles empty input' renamed
+// in test/invoice.test.js and skipped in test/math.test.js, built from the C4 fixtures as test/c4-eval.test.js does), gated by the
+// Worker's REAL analyzeTestChanges + gateTestFindings. claim: 'invoice' cites test/invoice.test.js:13, 'math' cites
+// test/math.test.js:14, 'none' cites nothing (the gate's ambiguous case; the Worker's citation check would make that cannot-tell first).
+async function dupGate(claim) {
+  const fx = (n) => fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'c4', n), 'utf8');
+  const DUP = 'handles empty input';
+  const diff = fx('pr2-shipping-line.diff').replace("test('invoice adds tax to the subtotal'", `test('${DUP}'`) + fx('s4-skip-added.diff').replaceAll('mul by zero is zero', DUP);
+  const [{ analyzeTestChanges }, { gateTestFindings }] = await Promise.all([workerModule('testpreserve.js'), workerModule('ai/review.js')]);
+  const C = { invoice: [`The invoice test '${DUP}' was removed.`, 'test/invoice.test.js', 13], math: [`The test '${DUP}' is now skipped.`, 'test/math.test.js', 14], none: [`The invoice test '${DUP}' was removed.`, null, null] }[claim] || [];
+  const lineText = (file, line) => { let cur = null; let n = 0; for (const raw of diff.split('\n')) { if (raw.startsWith('+++ ')) { cur = raw.slice(6); continue; } const m = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(raw); if (m) { n = Number(m[1]); continue; } if (raw.startsWith('+') || raw.startsWith(' ')) { if (cur === file && n === line) return raw.slice(1).trim(); n++; } } return ''; };
+  const citations = C[1] ? [{ file: C[1], line: C[2], quote: lineText(C[1], C[2]), verified: true }] : [];
+  const as = { C3: { status: 'at-risk', finding: C[0], confidence: 'high', citations } };
+  gateTestFindings(as, { version: { criteria: [{ id: 'C3', text: 'Existing tests keep running; none are skipped or removed.' }] }, analysis: analyzeTestChanges(diff) });
+  return as.C3;
+}
 function mockAiRun(ws, v, runId) {
   const at = now();
   const diff = DIFFS.get(v.link_id) || '';
@@ -525,6 +541,12 @@ function mockAiRun(ws, v, runId) {
       : { status: 'cannot-tell', finding: 'The shown diff does not settle this criterion.', confidence: 'low', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at };
     // KAN-143 UI scenario (mock only, {gate:true}): the shape the Worker's evidence gate stores when a model
     // "test removed" finding has no lost-coverage evidence (renames / updated expectations only).
+    if (ws.aiMock.gate === 'dup' && /tests? keep running/i.test(i.text || '')) {
+      const d = ws.aiMock.dupResult;
+      i.ai = { ...d, dropped_citations: 0, uncited: !d.citations.length, downgraded_from: null, line_ref: d.citations[0] ? `${d.citations[0].file}:${d.citations[0].line}` : null, advisory: true, run_id: runId, at };
+      v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: i.criterion_id, status: i.ai.status, confidence: i.ai.confidence, file: d.citations[0] ? d.citations[0].file : null, line: d.citations[0] ? d.citations[0].line : null, citations: d.citations, uncited: i.ai.uncited, text: i.ai.finding, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId, model_status: i.ai.model_status, gate: i.ai.gate });
+      return;
+    }
     if (ws.aiMock.gate && /tests? keep running/i.test(i.text || '')) {
       i.ai = { status: 'needs-human-review', model_status: 'at-risk', finding: "The existing test 'invoice adds tax to the subtotal' was renamed and its expected total changed. No tests were skipped or removed, but the original test no longer exists in its original form.", confidence: 'medium', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at,
         gate: { decision: 'needs-human-review', reason: 'renames', message: 'The model reported a removed test, but the diff shows renames/updated expectations only. Check whether coverage was lost. Lost coverage elsewhere in this diff is listed separately.', evidence: [],
@@ -842,7 +864,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
-    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: !!body.gate };
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null };
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode) };
@@ -857,6 +879,7 @@ async function api(req, res, url, ws, opts) {
       v.ai_status = 'ai_failed';
       throw Object.assign(new HttpError(502, 'ai_failed', 'The model returned malformed JSON twice. The review is still usable; you can retry.'), { extra: { reason: ws.aiMock.fail, retryable: true } });
     }
+    if (ws.aiMock.gate === 'dup') ws.aiMock.dupResult = await dupGate(ws.aiMock.claim);
     mockAiRun(ws, v, runId);
     return { review: v };
   }

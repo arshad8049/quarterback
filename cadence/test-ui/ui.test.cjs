@@ -2767,6 +2767,105 @@ test('11213 + 11212: "Next unresolved" counts an open criterion whose only outst
 });
 
 
+// ---------------------------------------------------------------- KAN-131 senior 11217 prep: duplicate test names through the UI
+// Senior 11216 repro ('handles empty input' renamed in invoice, skipped in math), gated by the Worker's real modules inside the mock
+// ({gate:'dup', claim}). Review page, request page, hand-off preview and both exports, per claim.
+const DUPN = 'handles empty input';
+async function dupRun(page, claim) {
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true, gate: 'dup', claim });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]').getByText('at-risk').first().waitFor();
+  const card = page.getByTestId('criterion-card').nth(2);
+  return { reviewId, card, row: card.locator('[data-evidence="ai"]') };
+}
+async function exportsOf(page, reviewId) {
+  const text = await page.evaluate(async (id) => (await fetch(`/api/reviews/${id}/export`)).text(), reviewId);
+  const json = await apiJson(page, 'GET', `/api/reviews/${reviewId}/export.json`);
+  const RR = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href);
+  assert.equal((await RR.verifyExportText(text)).ok, true, 'text export digest verifies');
+  assert.equal((await RR.verifyExportJson(json)).ok, true, 'JSON export digest verifies');
+  return { text, c3: json.criteria.find((k) => k.id === 'C3').ai };
+}
+async function briefFrom(page, row) {
+  await row.locator('.ai-result > .finding-foot').getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.waitFor();
+  const t = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  await page.keyboard.press('Escape'); await dlg.waitFor({ state: 'detached' });
+  return t;
+}
+
+test('11216 dup (UI): invoice claim citing test/invoice.test.js:13 -> needs human review; the math skip shows only as separate other evidence on the review page, request page, hand-off (status line, no math) and both exports', async (page) => {
+  if (REAL) return;
+  const { reviewId, card, row } = await dupRun(page, 'invoice');
+  await card.locator('.crit-summary').getByText('AI: needs human review').waitFor();
+  assert.equal(await card.locator('.crit-summary').getByText('AI: at risk').count(), 0);
+  await row.locator('.pill').filter({ hasText: 'Needs human review' }).first().waitFor();
+  assert.match(await row.getByTestId('ai-gate').innerText(), /renames\/updated expectations only/);
+  assert.doesNotMatch(await row.getByTestId('ai-gate').innerText(), /math\.test\.js|Evidence:/);
+  assert.match(await row.getByTestId('ai-gate-other').innerText(), new RegExp(`^Also in this diff \\(not tied to this finding\\): test/math\\.test\\.js:14 test\\.skip on existing test '${DUPN}'`));
+  assert.equal((await row.getByTestId('ai-model-said').innerText()).trim(), 'Model said: at-risk');
+  await shot(page, 'integ-dup-invoice');
+  const brief = await briefFrom(page, row);
+  assert.ok(brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows renames/updated expectations only)'), brief);
+  assert.doesNotMatch(brief, /math\.test\.js/);
+  const { text, c3 } = await exportsOf(page, reviewId);
+  assert.equal(c3.status, 'needs-human-review');
+  assert.deepEqual(c3.gate.evidence, []);
+  assert.deepEqual(c3.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.ok(text.includes('      also in this diff (not tied to this finding): test/math.test.js:14 '));
+  assert.ok(!text.includes('      evidence: test/math.test.js:14'));
+  // Request page: labelled distinctly, with View finding; math stays out of this row's location.
+  const full = await apiJson(page, 'GET', `/api/reviews/${reviewId}`);
+  await go(page, `/requests/${full.request.id}`);
+  const nhr = page.getByTestId('unresolved-item').filter({ hasText: 'Needs human review' });
+  assert.equal(await nhr.count(), 1);
+  await nhr.getByText('Model said: at-risk').waitFor();
+  assert.match(await nhr.getByTestId('view-finding').getAttribute('href'), new RegExp(`/reviews/${reviewId}\\?c=C3&line=test%2Finvoice\\.test\\.js%3A13$`));
+  assert.doesNotMatch(await nhr.innerText(), /math\.test\.js/);
+  await mockAi(page, { enabled: false });
+});
+
+test('11216 dup (UI): the same name citing test/math.test.js:14 -> at-risk with the math evidence (no other-evidence line, no needs-human-review anywhere, no hand-off status line); exports say kept at-risk', async (page) => {
+  if (REAL) return;
+  const { reviewId, card, row } = await dupRun(page, 'math');
+  await card.locator('.crit-summary').getByText('AI: at risk').waitFor();
+  assert.equal(await card.locator('.crit-summary').getByText('AI: needs human review').count(), 0);
+  assert.equal(await row.locator('.pill').filter({ hasText: 'Needs human review' }).count(), 0);
+  assert.match(await row.getByTestId('ai-gate').innerText(), new RegExp(`Evidence: test/math\\.test\\.js:14 test\\.skip on existing test '${DUPN}'`));
+  assert.equal(await row.getByTestId('ai-gate-other').count(), 0);
+  assert.doesNotMatch(await briefFrom(page, row), /^Status: /m);
+  const { text, c3 } = await exportsOf(page, reviewId);
+  assert.equal(c3.status, 'at-risk');
+  assert.deepEqual(c3.gate.evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.ok(text.includes('    Cadence test check: kept at-risk — '));
+  assert.ok(!/needs-human-review|\[needs human review/.test(text));
+  const full = await apiJson(page, 'GET', `/api/reviews/${reviewId}`);
+  await go(page, `/requests/${full.request.id}`);
+  assert.equal(await page.getByTestId('unresolved-item').filter({ hasText: 'Needs human review' }).count(), 0);
+  await mockAi(page, { enabled: false });
+});
+
+test('11216 dup (UI): no citation -> needs human review (ambiguous name); math listed separately; hand-off names the ambiguity; exports keep it distinct', async (page) => {
+  if (REAL) return;
+  const { reviewId, card, row } = await dupRun(page, 'none');
+  await card.locator('.crit-summary').getByText('AI: needs human review').waitFor();
+  assert.match(await row.getByTestId('ai-gate').innerText(), /more than one test in this diff has, and cited no line/);
+  assert.match(await row.getByTestId('ai-gate-other').innerText(), /test\/math\.test\.js:14/);
+  const brief = await briefFrom(page, row);
+  assert.ok(brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line)'), brief);
+  assert.doesNotMatch(brief, /math\.test\.js/);
+  const { text, c3 } = await exportsOf(page, reviewId);
+  assert.equal(c3.status, 'needs-human-review');
+  assert.equal(c3.gate.reason, 'ambiguous');
+  assert.ok(text.includes('      also in this diff (not tied to this finding): test/math.test.js:14 '));
+  await mockAi(page, { enabled: false });
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
