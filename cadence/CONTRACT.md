@@ -156,7 +156,7 @@ Fixture PR `fixture:invoice-js#1` = the invoice-js diff (Math.round → Math.flo
 Fixture finding (kind "fixture", labelled "Fixture — shows the AI finding format; no model was called"):
 C2 at-risk, cites the `Math.floor` line. Attached only to the review of the seeded fixture request (fixture:true, pre-coding),
 never to a user's own request or a retrospective import that links the fixture PR. The UI shows it under
-"Example of the finding format (fixture — no model was called)", after "AI review not enabled on staging".
+"Example of the finding format (fixture — no model was called)", after the "AI review off" notice.
 
 ## Static responses
 `public/_headers` gives every non-API response Content-Security-Policy (the page's meta CSP plus `frame-ancestors 'none'`),
