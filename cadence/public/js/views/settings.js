@@ -90,7 +90,9 @@ export async function settingsView(ctx) {
         : limitRow('AI review: off — awaiting approved usage limits', statusEl('muted', 'lock', 'Off'), 'No model is called. Fixture findings only illustrate the format.'),
       limitRow('Model', h('span', { class: 'mono small', text: (ai && ((ai.pricing && ai.pricing.model) || ai.model)) || 'Unknown' })),
       limitRow('Automated evidence', h('span', { class: 'pg-state', text: 'Upload only' }), 'QB evidence files you attach. Cadence never executes PR code.'),
-      limitRow('GitHub access', h('span', { class: 'pg-state', text: signedIn ? 'GitHub App, read-only' : 'Sample data only' }), signedIn ? 'Repositories you connect, plus public repositories added by name.' : 'Guest workspaces cannot read real repositories.'),
+      // KAN-153 11212: per mode. Guests make no GitHub calls; signed-in reads use the installation, never private repos.
+      limitRow('GitHub access', h('span', { class: 'pg-state', 'data-testid': 'github-access', text: signedIn ? `Signed in as ${session.user.login || session.user.name || 'GitHub user'}` : 'Guest demo — no GitHub access' }),
+        signedIn ? 'Reads connected public repos with your GitHub App installation; private repos not supported.' : 'Sample data only. Guest workspaces make no GitHub calls.'),
       limitRow('Fixture data', session.fixtures_enabled === false ? statusEl('muted', 'flask', 'Off') : statusEl('muted', 'flask', 'On'), 'Labelled sample data for trying the flow.')),
     reasons.length ? h('div', { class: 'pg-reasons', 'data-testid': 'ai-off-reasons' }, h('p', { class: 'pg-subhead', text: 'Why AI review is off' }), h('ul', {}, reasons.map((t) => h('li', { text: t })))) : null,
     ai ? usageLimits(ai) : h('p', { class: 'pg-quiet', text: 'AI usage could not be loaded.' }),

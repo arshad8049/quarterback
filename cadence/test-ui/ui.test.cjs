@@ -2332,6 +2332,143 @@ test('KAN-153 phase 3 copy: no marketing words or uppercase micro-headings on th
   }
 });
 
+// ---------------------------------------------------------------- KAN-153 senior 11212 polish
+const reviewTarget = (ids) => new RegExp(`/reviews/${ids.reviews.current}\\?c=C3&line=stock\\.py%3A17$`);
+async function c3AndLineShown(page) {
+  await page.waitForFunction(() => document.querySelector('#crit-C3').classList.contains('is-current'));
+  await page.waitForFunction(() => { const el = document.getElementById('L-stock_py-17'); if (!el) return false; const r = el.getBoundingClientRect(); return el.classList.contains('is-target') && r.top >= 0 && r.bottom <= window.innerHeight; });
+}
+
+test('KAN-153 senior 11212: each outstanding finding has an explicit "View finding" action to the review at the criterion and cited line; C3 and path links still work', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  const out = page.getByTestId('unresolved-item').filter({ has: page.locator('.crit-id', { hasText: 'C3' }) }).first();
+  const view = out.getByRole('link', { name: /^View finding C3.*stock\.py:17/ });
+  assert.equal((await view.innerText()).trim(), 'View finding');
+  assert.match(await view.getAttribute('href'), reviewTarget(ids));
+  assert.match(await out.getByRole('link', { name: /^C3:/ }).getAttribute('href'), reviewTarget(ids));
+  assert.match(await out.getByRole('link', { name: 'stock.py:17', exact: true }).getAttribute('href'), reviewTarget(ids));
+  // Keyboard: focus the action and press Enter.
+  await view.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(reviewTarget(ids));
+  await page.waitForSelector('[data-ready="true"]');
+  await c3AndLineShown(page);
+});
+
+test('KAN-153 senior 11212: a review opened without a deep link shows "Next unresolved: C3 · stock.py:17"; Enter and U focus the criterion and show its line; Esc returns focus', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const jump = page.getByTestId('next-unresolved');
+  await jump.waitFor();
+  assert.match((await jump.innerText()).replace(/\s+/g, ' '), /Next unresolved: C3 · stock\.py:17/);
+  const btn = jump.getByRole('button', { name: /Jump to C3/ });
+  // Opening the page does not move the selection or focus by itself.
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.crit-card.is-current').count(), 0, 'nothing selected until asked');
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.closest('.crit-card') ? 'card' : 'other'), 'other');
+  // The jump sits next to the criteria header.
+  const [head, jb] = await Promise.all([page.locator('.review-criteria .panel-head').boundingBox(), jump.boundingBox()]);
+  assert.ok(jb.y < head.y + head.height + 60, 'jump near the criteria header');
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  await c3AndLineShown(page);
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('#crit-C3 .crit-head')), true, 'focus on the C3 header');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => !!document.activeElement.closest('[data-testid="next-unresolved"]')), true, 'Esc returns focus to the jump');
+  // U does the same from anywhere on the page.
+  await page.evaluate(() => { document.querySelectorAll('.is-current').forEach((x) => x.classList.remove('is-current')); document.querySelectorAll('.is-target').forEach((x) => x.classList.remove('is-target')); document.activeElement.blur(); });
+  await page.keyboard.press('u');
+  await c3AndLineShown(page);
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('#crit-C3 .crit-head')), true, 'U focuses C3');
+  // Documented in the ? overlay.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('?');
+  const dlg = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await dlg.getByText('Next unresolved criterion').waitFor();
+  assert.equal(await dlg.locator('kbd', { hasText: /^U$/ }).count(), 1);
+});
+
+test('KAN-153 senior 11212: no "Next unresolved" jump when nothing is unresolved; it hides once the last one is decided', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const jump = page.getByTestId('next-unresolved');
+  await jump.waitFor();
+  // Decide C3 in the page: the jump goes away without a reload.
+  const c3 = page.locator('#crit-C3');
+  await c3.getByRole('radio', { name: 'Supported' }).check();
+  await c3.locator('textarea').fill('safety_units added in reorder_report().');
+  await c3.getByRole('button', { name: 'Save decision' }).click();
+  await c3.locator('.dec-status.is-saved').waitFor();
+  const rv = await apiJson(page, 'GET', `/api/reviews/${ids.reviews.current}`);
+  const left = await jump.isVisible() ? (await jump.innerText()) : '';
+  // Decide whatever is still unresolved (if anything) through the API, then reload.
+  for (const it of ((rv.review || rv).items || [])) {
+    if (it.criterion_id !== 'C3') await apiJson(page, 'PUT', `/api/reviews/${ids.reviews.current}/items/${it.criterion_id}`, { state: 'supported', note: 'checked by hand' });
+  }
+  if (!/C\d/.test(left)) assert.equal(await jump.isVisible(), false, 'hidden once C3 is decided');
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.locator('#crit-C1').waitFor();
+  assert.equal(await page.getByTestId('next-unresolved').isVisible(), false, 'no jump when all criteria are resolved');
+  assert.equal((await page.getByTestId('next-unresolved').innerText().catch(() => '')).trim(), '', 'nothing announced');
+  await page.keyboard.press('u');
+  assert.equal(await page.locator('.crit-card.is-current').count(), 0, 'U does nothing when nothing is unresolved');
+});
+
+test('KAN-153 senior 11212: an explicit deep link is honoured and never overridden by the unresolved jump', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}?c=C2`);
+  await page.waitForFunction(() => document.querySelector('#crit-C2').classList.contains('is-current'));
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#crit-C3').evaluate((e) => e.classList.contains('is-current')), false, 'C3 not selected');
+  assert.equal(await page.locator('#L-stock_py-17').evaluate((e) => e.classList.contains('is-target')), false);
+  assert.equal(await page.getByTestId('next-unresolved').count(), 0, 'no jump control on a deep link');
+  assert.equal(await page.evaluate(() => !!(document.activeElement && document.activeElement.closest('#crit-C3'))), false, 'focus not moved to C3');
+});
+
+test('KAN-153 senior 11212: Inbox loading shows skeleton rows, like the other lists', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await page.route('**/api/inbox**', async (r) => { await new Promise((res) => setTimeout(res, 700)); await r.continue(); });
+  await page.goto(BASE + '/inbox');
+  await page.locator('main .sk-rows').waitFor({ timeout: 2000 });
+  assert.equal(await page.locator('main .sk-page').count(), 0, 'not the page skeleton');
+  await page.waitForSelector('[data-ready="true"]');
+});
+
+test('390px KAN-153 senior 11212: no empty band under the phone top bar on short pages', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  for (const p of ['/requests', '/reviews', '/inbox', '/settings', '/repositories', '/']) {
+    await go(page, p);
+    const gap = await page.evaluate(() => {
+      const bar = document.querySelector('.topbar').getBoundingClientRect();
+      const first = document.querySelector('main').firstElementChild;
+      return Math.round(first.getBoundingClientRect().top - bar.bottom);
+    });
+    assert.ok(gap <= 24, `${p}: first content ${gap}px under the top bar`);
+  }
+});
+
+test('KAN-153 senior 11212: Settings "GitHub access" states the truth per mode (guest: no GitHub access; signed in: login, connected public repos via the installation, no private repos)', async (page) => {
+  if (REAL) return;
+  const STALE = /Public REST API|shared rate limit|Private repos arrive with sign-in|Public, unauthenticated/;
+  const row = () => page.locator('.limit-row').filter({ has: page.locator('.limit-title', { hasText: /^GitHub access$/ }) });
+  await go(page, '/settings');
+  assert.equal((await row().getByTestId('github-access').innerText()).trim(), 'Guest demo — no GitHub access');
+  assert.doesNotMatch(await page.locator('main').innerText(), STALE);
+  await mockAuth(page, 'signed_in');
+  await go(page, '/settings');
+  const login = (await apiJson(page, 'GET', '/api/session')).user.login;
+  assert.equal((await row().getByTestId('github-access').innerText()).trim(), `Signed in as ${login}`);
+  await row().getByText('Reads connected public repos with your GitHub App installation; private repos not supported.').waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), STALE);
+});
+
 // ---------------------------------------------------------------- KAN-131 senior 11213: needs-human-review on the integrated redesign
 // #81 (KAN-143 C4 gate) + #82 (KAN-153 redesign): needs-human-review stays distinct from at-risk AND from passed on the
 // redesigned review page (compact criterion row + AI evidence row), the request page's outstanding findings, the
@@ -2427,7 +2564,8 @@ test('11213 request page: the outstanding list labels the gated finding "Needs h
   assert.match(await label.getAttribute('class'), /status-warn/);
   assert.equal(await label.locator('svg').count(), 1);
   await nhr.getByText('Model said: at-risk').waitFor();
-  const view = nhr.getByRole('link', { name: 'View finding' });
+  const view = nhr.getByTestId('view-finding');
+  assert.equal((await view.innerText()).trim(), 'View finding');
   assert.match(await view.getAttribute('href'), new RegExp(`^/reviews/${reviewId}\\?c=C3$`));
   assert.match(await nhr.getByRole('link', { name: /^C3/ }).getAttribute('href'), new RegExp(`/reviews/${reviewId}\\?c=C3`));
   // The at-risk AI finding (C2) has no such label; nothing anywhere says this finding passed.
@@ -2458,6 +2596,7 @@ test('11213 request page: the outstanding list labels the gated finding "Needs h
   assert.doesNotMatch(await att.innerText(), /at-risk|at risk|needs human review/i);
   await mockAi(page, { enabled: false });
 });
+
 
 // ---------------------------------------------------------------- runner
 (async () => {

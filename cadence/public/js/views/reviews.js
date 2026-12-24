@@ -137,13 +137,13 @@ function scopeCard(review) {
     })) : null);
 }
 // Scrolls the diff pane to a line (opening its file) and marks it as the target.
-function jumpTo(file, line, { mark = true } = {}) {
+function jumpTo(file, line, { mark = true, scroll = true } = {}) {
   const el = document.getElementById(anchorId(file, line));
   if (!el) return false;
   const det = el.closest('details');
   if (det) det.open = true;
   document.querySelectorAll('.diff-line.is-target').forEach((x) => x.classList.remove('is-target'));
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (scroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (mark) el.classList.add('is-target');
   el.classList.add('is-pulse');
   setTimeout(() => el.classList.remove('is-pulse'), 1400);
@@ -479,15 +479,59 @@ export async function reviewView(ctx) {
     if (expand) setExpanded(el, true);
     if (scroll) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  // Senior 11212: on a review opened without a deep link, a visible jump to the first unresolved criterion
+  // (a Gap, or an outstanding finding not yet decided Supported / Not applicable) and its cited line.
+  const deepLinked = !!(ctx.query.c || ctx.query.line);
+  const stateOf = new Map(items.map((it) => [it.criterion_id, (it.human && it.human.state) || 'open']));
+  const citeOf = (cid) => (review.findings || []).find((f) => f.criterion_id === cid && f.file && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'));
+  const isUnresolved = (cid) => { const st = stateOf.get(cid); return st === 'gap' || ((st === 'open') && !!(review.findings || []).some((f) => f.criterion_id === cid && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'))); };
+  const unresolvedIds = () => items.map((i) => i.criterion_id).filter(isUnresolved);
+  const jumpBox = h('div', { class: 'next-unresolved', 'data-testid': 'next-unresolved', hidden: true });
+  let jumpFrom = null;
+  function jumpToUnresolved() {
+    const ids = unresolvedIds();
+    if (!ids.length) return false;
+    const cid = ids.find((x) => ids.indexOf(current) < ids.indexOf(x)) || ids[0];
+    // Side by side: the criterion and the line both come into view. Stacked (phone): the line is marked and
+    // the criterion, which takes focus, is what scrolls into view.
+    const stacked = critPanel.getBoundingClientRect().top >= diffPanel.getBoundingClientRect().bottom - 1;
+    const f = citeOf(cid);
+    if (f) jumpTo(f.file, f.line, { scroll: !stacked });
+    selectCrit(cid, { scroll: true, expand: true });
+    const card = cards.find((x) => x.dataset.cid === cid);
+    const head = card && card.querySelector('.crit-head');
+    if (head) { jumpFrom = { card }; head.focus({ preventScroll: true }); }
+    renderJump();
+    return true;
+  }
+  function renderJump() {
+    const ids = deepLinked ? [] : unresolvedIds();
+    if (!ids.length) { jumpBox.hidden = true; jumpBox.textContent = ''; if (deepLinked || !items.length) jumpBox.remove(); return; }
+    const cid = ids.find((x) => ids.indexOf(current) < ids.indexOf(x)) || ids[0];
+    const f = citeOf(cid);
+    const where = f ? `${f.file}${f.line != null ? ':' + f.line : ''}` : '';
+    jumpBox.hidden = false;
+    mount(jumpBox, h('span', { class: 'nu-label' }, 'Next unresolved: ', h('span', { class: 'mono', text: cid }), where ? [' · ', h('span', { class: 'mono', text: where })] : null),
+      h('button', { type: 'button', class: 'link-btn small nu-btn', 'aria-label': `Jump to ${cid}${where ? ` and ${where}` : ''} (U)`, onclick: jumpToUnresolved }, 'Jump', h('span', { 'aria-hidden': 'true', text: ' →' })),
+      h('kbd', { class: 'nu-kbd', title: 'Keyboard: U', text: 'U' }));
+  }
   const critPanel = h('section', { class: 'review-criteria', 'aria-label': 'Criteria and evidence' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Criteria' }), h('span', { class: 'muted small', text: `${items.length} from v${review.version}` }),
       h('span', { class: 'crit-nav-hint', title: 'Keyboard: J next, K previous, E expand' }, h('kbd', { text: 'J' }), ' ', h('kbd', { text: 'K' }))),
+    jumpBox,
     items.length ? h('nav', { class: 'crit-nav', 'aria-label': 'Jump to criterion' }, navBtns) : null,
     aiNotice(aiInfo), findingChangesCard(review),
     items.length ? h('div', { class: 'crit-rows' }, cards) : emptyState({ title: 'No criteria in this version' }),
     h('h2', { class: 'panel-title', text: 'Whole PR' }),
     aiPanel(review, aiInfo, ctx, lineRef, locked), flagsCard, scopeCard(review), qbCard, reqRef);
 
+  renderJump();
+  // Esc inside the criterion you jumped to returns focus to the jump control.
+  critPanel.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !jumpFrom || !jumpFrom.card.contains(e.target) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const b = jumpBox.querySelector('button');
+    if (b && !jumpBox.hidden) { b.focus(); jumpFrom = null; }
+  });
   const flaggedIn = (f) => annotations.filter((a) => a.file === f.path).length;
   const fileNav = files.length > 1 ? h('nav', { class: 'file-nav', 'aria-label': 'Changed files' }, files.map((f, i) => h('button', { type: 'button', class: 'file-nav-item', 'data-file-index': String(i), onclick: () => gotoFile(i) },
     h('span', { class: 'mono', text: f.path }),
@@ -524,6 +568,7 @@ export async function reviewView(ctx) {
     const at = ids.indexOf(current);
     if (k === 'j' || k === 'J') { e.preventDefault(); selectCrit(ids[Math.min(ids.length - 1, at + 1)], { scroll: true }); return true; }
     if (k === 'k' || k === 'K') { e.preventDefault(); selectCrit(ids[Math.max(0, at < 0 ? 0 : at - 1)], { scroll: true }); return true; }
+    if (k === 'u' || k === 'U') { if (jumpToUnresolved()) e.preventDefault(); return true; }
     if ((k === 'e' || k === 'E') && current) { e.preventDefault(); const el = cards.find((x) => x.dataset.cid === current); setExpanded(el, el.classList.contains('is-collapsed')); return true; }
     if (k === ']') { e.preventDefault(); gotoFile(fileIdx + 1); return true; }
     if (k === '[') { e.preventDefault(); gotoFile(fileIdx <= 0 ? -1 : fileIdx - 1); return true; }
@@ -538,7 +583,11 @@ export async function reviewView(ctx) {
     if (wantLine) jumpTo(wantLine[1], Number(wantLine[2]));
   }, 0);
 
-  ctx.onDecision = () => state.invalidateSearch();
+  ctx.onDecision = (rv) => {
+    state.invalidateSearch();
+    ((rv && rv.items) || []).forEach((it) => stateOf.set(it.criterion_id, (it.human && it.human.state) || 'open'));
+    renderJump();
+  };
   return h('div', { class: 'page page-review' },
     pageHeader({
       eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', title: request.title }, request.title.length > 60 ? request.title.slice(0, 59) + '…' : request.title)),

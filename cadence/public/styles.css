@@ -635,6 +635,11 @@ details[open] > summary .details-chev { transform: rotate(90deg); }
 .crit-nav-btn:hover { background: var(--hover); color: var(--text); }
 .crit-nav-btn[aria-current="true"] { border-color: var(--accent); color: var(--text); background: var(--selected); }
 .crit-nav-btn .icon { width: 12px; height: 12px; }
+.next-unresolved { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--fs-meta, 13px); color: var(--text-2); }
+.next-unresolved[hidden] { display: none; }
+.next-unresolved .mono { font-size: 12px; color: var(--text); }
+.next-unresolved .nu-kbd { font-size: var(--fs-small); color: var(--text-3); }
+.finding-where .view-finding { font-weight: 500; font-size: var(--fs-meta); color: var(--accent-text, var(--accent)); margin-left: auto; }
 .crit-nav-hint { margin-left: auto; font-size: var(--fs-small); color: var(--text-3); }
 .qb-summary, .flags, .scope-summary, .excl-box, .finding-changes, .ai-panel, .req-ref { display: flex; flex-direction: column; gap: 6px; padding-bottom: var(--s3); border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
 .flags-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--fs-meta); }
@@ -688,8 +693,6 @@ details[open] > summary .details-chev { transform: rotate(90deg); }
 .ai-result [data-testid="ai-gate-other"] { margin-top: var(--s2); padding: 2px 0 2px var(--s3); border-left: 2px dashed var(--line-strong); color: var(--text-2); }
 .finding-row.is-needs-review .crit-id { grid-row: span 4; }
 .finding-gate { max-width: var(--measure); }
-.finding-view { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
-.finding-view:hover { color: var(--text); }
 .ai-caps, .ai-trunc { color: var(--text-3); }
 .ai-failed { border-left: 2px solid var(--danger); padding-left: var(--s3); color: var(--text-2); }
 .ai-failed strong { color: var(--danger); }
@@ -889,6 +892,7 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .sidebar { height: auto; border-right: 0; border-bottom: 1px solid var(--line); z-index: 40; }
   .topbar { flex-wrap: nowrap; padding: 0 var(--s3); height: var(--head-h); min-width: 0; }
+  .crit-card, .diff-line { scroll-margin-top: calc(var(--head-h) + var(--s2)); }
   .menu-btn, .topbar-palette { display: inline-grid !important; }
   .topbar-signin { display: inline-flex !important; }
   .spacer { display: block !important; flex: 1; order: 3; }
