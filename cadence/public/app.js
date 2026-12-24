@@ -111,6 +111,7 @@ function button2(label, onClick) {
 
 async function render() {
   const token = ++renderToken;
+  const focusAtStart = document.activeElement;
   state.pageKeys = null; // a view may register page shortcuts (review: J/K, [ ])
   if (!state.firstRender) clearOldToasts(1000);
   const main = els.main;
@@ -150,7 +151,9 @@ async function render() {
   main.removeAttribute('aria-busy');
   if (!state.firstRender) {
     window.scrollTo(0, 0);
-    if (document.activeElement === document.body || !document.activeElement || !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    // Move focus to the new page, unless the user already moved it during the load (e.g. pressed / to search).
+    const userMoved = document.activeElement && document.activeElement !== focusAtStart && document.activeElement !== document.body && !main.contains(document.activeElement);
+    if (!userMoved && (document.activeElement === document.body || !document.activeElement || !main.contains(document.activeElement))) main.focus({ preventScroll: true });
   }
   state.firstRender = false;
 }

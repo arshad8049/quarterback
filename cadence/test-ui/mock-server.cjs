@@ -483,21 +483,26 @@ async function seedStock(ws) {
 
 // ---------- AI (mock) ----------
 const PROPOSED = { user_daily_usd: 1, user_daily_reviews: 5, global_daily_usd: 10, global_monthly_usd: 25 };
-function aiStatus(ws) {
-  ws.aiMock ||= { enabled: false, fail: null };
+// KAN-153 11212: three states like the Worker. Guests never reach the model (sign_in_required plus the server's
+// own reasons); a signed-in user with AI off sees only the server reasons; signed in with the mock switch on (or
+// MOCK_AI=on for every new workspace) AI is enabled. The switch never enables AI for a guest.
+function aiStatus(ws, mode = 'off') {
+  ws.aiMock ||= { enabled: process.env.MOCK_AI === 'on', fail: null };
   ws.usage ||= [];
-  const on = ws.aiMock.enabled;
+  const signedIn = mode === 'signed_in';
+  const on = signedIn && ws.aiMock.enabled;
+  const serverOff = ws.aiMock.enabled ? [] : null;
   const today = now().slice(0, 10); const month = now().slice(0, 7);
   const sum = (xs) => Math.round(xs.reduce((n, x) => n + x.cost_usd, 0) * 1e6) / 1e6;
   return {
     enabled: on, advisory: true, model: 'claude-sonnet-5-5',
     reasons: on ? [] : [
-      { code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' },
-      { code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
+      signedIn ? null : { code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' },
+      ...(serverOff || [{ code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
       { code: 'not_approved', message: 'AI_APPROVED is not "yes": the owner has not approved paid inference.' },
       ...Object.entries({ user_daily_usd: 'AI_CAP_USER_DAILY_USD', user_daily_reviews: 'AI_CAP_USER_DAILY_REVIEWS', global_daily_usd: 'AI_CAP_GLOBAL_DAILY_USD', global_monthly_usd: 'AI_CAP_GLOBAL_MONTHLY_USD' })
-        .map(([k, env]) => ({ code: 'cap_missing', env, message: `${env} is not set to a positive ${k === 'user_daily_reviews' ? 'whole number' : 'number'} (proposed: ${PROPOSED[k]}).` })),
-    ],
+        .map(([k, env]) => ({ code: 'cap_missing', env, message: `${env} is not set to a positive ${k === 'user_daily_reviews' ? 'whole number' : 'number'} (proposed: ${PROPOSED[k]}).` }))]),
+    ].filter(Boolean),
     pricing: { model: 'claude-sonnet-5-5', input_per_mtok: 2, output_per_mtok: 10, cache_write_per_mtok: 2.5, cache_read_per_mtok: 0.1, source: 'https://platform.claude.com/docs/en/about-claude/pricing', read_at: '2026-12-23' },
     caps: { ...PROPOSED }, caps_status: 'proposed', caps_label: 'proposed — awaiting owner approval', proposed_caps: { ...PROPOSED },
     free_allowance: { reviews_per_month: 5, status: 'proposed' },
@@ -840,10 +845,10 @@ async function api(req, res, url, ws, opts) {
     ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: !!body.gate };
     return { ok: true };
   }
-  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws) };
+  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode) };
   if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
-    const st = aiStatus(ws);
+    const st = aiStatus(ws, opts.authMode);
     if (!st.enabled) throw Object.assign(new HttpError(403, 'ai_disabled', 'AI review is switched off.'), { extra: { reasons: st.reasons } });
     if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
     const runId = rid('run_');
