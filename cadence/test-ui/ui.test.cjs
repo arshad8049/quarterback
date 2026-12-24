@@ -93,7 +93,9 @@ async function openLinkBox(page) {
 }
 async function seed(page) {
   await go(page, '/');
-  await page.getByRole('button', { name: 'Load sample demo' }).click();
+  // KAN-153 phase 3: the "Load sample demo" row is for demo (guest) workspaces; signed-in runs seed through the API.
+  if (await page.getByRole('button', { name: 'Load sample demo' }).count()) await page.getByRole('button', { name: 'Load sample demo' }).click();
+  else { await apiJson(page, 'POST', '/api/fixtures/seed'); await go(page, '/'); }
   await page.getByText('Add shipping without changing tax rounding').first().waitFor();
 }
 // Guest Import page: the sample (fixture) PR is the only thing a guest can import.
@@ -252,18 +254,18 @@ test('request: create with no PR, persists across reload, approve, link refused 
   assert.equal(await page.locator('.review-meta').getByText(/supported ·/).count(), 0, 'stale coverage is not counted');
   await shot(page, 'review-stale');
   await go(page, '/reviews');
-  await page.getByTestId('review-row').filter({ hasText: 'coverage not counted (stale)' }).first().waitFor();
+  await page.getByTestId('review-row').filter({ hasText: 'Not counted (stale)' }).first().waitFor();
 });
 
 test('fixture demo: labelled seed, fixture finding pill, highlighted lines, export', async (page) => {
   await go(page, '/');
   await page.getByText(/fixture data/i).first().waitFor();
   await seed(page);
-  await page.getByTestId('count-requests').getByText('1').waitFor();
+  await page.getByTestId('attention-row').filter({ hasText: 'Add shipping without changing tax rounding' }).first().waitFor();
   await page.getByTestId('activity').getByText(/Fixture (demo loaded|scenario seeded)/).waitFor();
   await shot(page, 'overview');
   await go(page, '/requests');
-  await page.getByTestId('request-row').first().getByText('Fixture').waitFor();
+  await page.getByTestId('request-row').first().getByText('Fixture', { exact: true }).waitFor();
   await shot(page, 'requests');
   await go(page, '/reviews');
   await shot(page, 'reviews');
@@ -544,12 +546,12 @@ test('steps agree: "What happens next" matches the 5-step checklist; complete ne
   assert.deepEqual(next, overviewSteps);
   await seed(page);
   await go(page, '/');
-  assert.equal(await page.getByText('Getting started complete').count(), 0, 'a review with every decision Open is not complete');
+  assert.equal(await page.getByTestId('getting-started').count(), 1, 'a review with every decision Open is not complete');
   await page.locator('.progress-text').filter({ hasText: '4 of 5' }).waitFor();
   const revId = (await apiJson(page, 'GET', '/api/reviews')).reviews[0].id;
   await apiJson(page, 'PUT', `/api/reviews/${revId}/items/C1`, { state: 'not-applicable', note: '' });
   await go(page, '/');
-  await page.getByText('Getting started complete').waitFor();
+  await page.getByTestId('getting-started').waitFor({ state: 'detached' });
 });
 
 test('fixture review: C3 gets the test.skip rule finding; AI row says not enabled, then a separate fixture example', async (page) => {
@@ -595,13 +597,22 @@ test('review page: lines wrap by default with a "Wrap lines" toggle; decision no
   assert.equal(await page.getByTestId('criterion-card').first().locator('[data-evidence="human"]').getByLabel('Note').evaluate((t) => t.scrollHeight <= t.clientHeight + 2), true, 'sized on load');
 });
 
-test('reviews list at 1440: coverage text does not overlap the tags', async (page) => {
+test('reviews list at 1440: columns align across rows; the outstanding text does not overlap the action', async (page) => {
   await seed(page);
+  const id = await approvedRequest(page);
+  const { link } = await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' });
+  await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id });
   await go(page, '/reviews');
-  const row = page.getByTestId('review-row').first();
-  const cov = await row.locator('.cov-text').boundingBox();
-  const tags = await row.locator('.row-tags').boundingBox();
-  assert.ok(cov.x + cov.width <= tags.x, `coverage text (right ${cov.x + cov.width}) overlaps tags (left ${tags.x})`);
+  const rows = page.getByTestId('review-row');
+  assert.ok(await rows.count() >= 2);
+  const xs = await rows.evaluateAll((els) => els.map((r) => [...r.children].slice(0, -1).map((c) => Math.round(c.getBoundingClientRect().left))));
+  for (const x of xs.slice(1)) assert.deepEqual(x, xs[0], 'every row puts each column at the same x');
+  for (let i = 0; i < await rows.count(); i++) {
+    const cells = rows.nth(i).locator(':scope > *');
+    const out = await cells.nth(3).boundingBox();
+    const act = await rows.nth(i).locator('.t-end').boundingBox();
+    assert.ok(out.x + out.width <= act.x, `row ${i}: outstanding (right ${out.x + out.width}) overlaps the action (left ${act.x})`);
+  }
   await shot(page, 'reviews-fixed');
 });
 
@@ -679,6 +690,12 @@ test('sign-in: "Sign in with GitHub — coming soon" is shown disabled while sig
   assert.equal(new URL(page.url()).search, '');
 });
 
+// KAN-153 phase 3: an inbox row has one action (Open request when linked at this head, else Link to request…);
+// the rest live in its More menu.
+async function inboxMenuItem(page, row, name) {
+  await row.getByTestId('inbox-more').click();
+  await page.getByRole('menuitem', { name }).click();
+}
 test('inbox: nav + empty state; fixture PR after Refresh shows head and link; throttled refresh; link and import from the inbox', async (page) => {
   await go(page, '/');
   await page.keyboard.press('g'); await page.keyboard.press('i');
@@ -706,7 +723,7 @@ test('inbox: nav + empty state; fixture PR after Refresh shows head and link; th
   await page.getByRole('button', { name: 'Approve v1' }).click();
   await page.getByText('Approved').first().waitFor();
   await go(page, '/inbox');
-  await row.getByRole('button', { name: 'Link to request…' }).click();
+  await inboxMenuItem(page, row, 'Link to request…');
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('Approved request').selectOption({ label: 'Inbox link target (v1)' });
   await dlg.getByRole('button', { name: 'Link' }).click();
@@ -714,7 +731,7 @@ test('inbox: nav + empty state; fixture PR after Refresh shows head and link; th
   await row.getByTestId('inbox-linked').filter({ hasText: 'Linked: Inbox link target' }).waitFor();
 
   // Import as retrospective from the inbox.
-  await row.getByRole('button', { name: 'Import (retrospective)' }).click();
+  await inboxMenuItem(page, row, 'Import (retrospective)');
   await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
   await page.getByTestId('retro-label').first().waitFor();
   await go(page, '/inbox');
@@ -1234,34 +1251,27 @@ test('brand: Crescendo C mark in the wordmark, SVG + 32px PNG favicons, apple-to
   assert.ok(!legal.includes('logo-mark.svg'), 'old mark gone from legal pages');
 });
 
-test('guest Overview hero: the 4-step cadence, "Load sample demo", and sign-in that follows auth.github (off: coming soon)', async (page) => {
+test('guest Overview (KAN-153): no hero; one compact "Load sample demo" row in demo workspaces; it goes once sample data exists', async (page) => {
   await go(page, '/');
-  const hero = page.getByTestId('hero');
-  await hero.waitFor();
-  const steps = (await hero.locator('.cadence-step-title').allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(steps, ['Write', 'Approve', 'Code with any agent', 'Review']);
-  await hero.getByRole('button', { name: 'Load sample demo' }).waitFor();
+  assert.equal(await page.getByTestId('hero').count(), 0, 'no welcome hero');
+  assert.equal(await page.locator('main img').count(), 0, 'no illustrations in the app');
+  const row = page.getByTestId('demo-row');
+  await row.getByText(/No repository is contacted and no model is called/).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 1, 'one Load sample demo button');
-  if (AUTH_ON) {
-    assert.equal(await hero.getByRole('link', { name: 'Sign in with GitHub' }).getAttribute('href'), '/auth/github/login');
-  } else {
-    assert.equal(await hero.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while auth is off');
-    await hero.getByText(/coming soon/i).first().waitFor();
-    assert.equal(await page.getByTestId('topbar-signin').count(), 0, 'no top-bar sign-in while off');
-  }
-  await shot(page, 'overview-hero');
+  if (!AUTH_ON) assert.equal(await page.getByTestId('topbar-signin').count(), 0, 'no top-bar sign-in while off');
+  await shot(page, 'overview-guest');
   await page.setViewportSize({ width: 390, height: 844 });
   await go(page, '/');
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-  assert.ok(sw <= cw, `hero overflows at 390: ${sw} > ${cw}`);
-  await shot(page, 'overview-hero');
+  assert.ok(sw <= cw, `overview overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'overview-guest');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await hero.getByRole('button', { name: 'Load sample demo' }).click();
+  await row.getByRole('button', { name: 'Load sample demo' }).click();
   await page.getByText('Add shipping without changing tax rounding').first().waitFor();
-  assert.equal(await page.getByTestId('hero').count(), 0, 'the hero gives way once the workspace has requests');
+  assert.equal(await page.getByTestId('demo-row').count(), 0, 'the demo row goes once the sample is loaded');
 });
 
-test('sign-in (auth on, guest): a primary "Sign in with GitHub" in the sidebar, top bar and hero; no coming-soon text', async (page) => {
+test('sign-in (auth on, guest): a primary "Sign in with GitHub" in the sidebar and top bar; no coming-soon text', async (page) => {
   if (REAL) return; // wrangler dev has no GitHub secrets: auth stays off there
   await mockAuth(page, 'on');
   await go(page, '/');
@@ -1271,7 +1281,6 @@ test('sign-in (auth on, guest): a primary "Sign in with GitHub" in the sidebar, 
   assert.match(await side.getAttribute('class'), /btn-primary/);
   const top = page.getByTestId('topbar-signin');
   assert.equal(await top.getAttribute('href'), '/auth/github/login');
-  await page.getByTestId('hero').getByRole('link', { name: 'Sign in with GitHub' }).waitFor();
   assert.equal(await page.getByText(/coming soon/i).count(), 0, 'no "coming soon" while sign-in is on');
   await shot(page, 'overview-auth-on');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1993,6 +2002,163 @@ test('KAN-153 one theme control: a single [data-theme-toggle] in the account men
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   await page.keyboard.press('t');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+});
+
+// ---------------------------------------------------------------- KAN-153 phase 3: Overview, lists, Repositories, Settings
+const ENV_OR_CODE = /ANTHROPIC_API_KEY|AI_APPROVED|AI_CAP_|sign_in_required|cap_missing|no_api_key|not_approved/;
+test('KAN-153 phase 3 overview: what needs attention (in urgency order), where you left off, what changed since the last visit', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, '/');
+  for (const sel of ['.stat', '.hero', '[data-testid="hero"]', 'canvas', 'main img']) assert.equal(await page.locator(sel).count(), 0, `no ${sel} on Overview`);
+  assert.equal(await page.getByTestId('demo-row').count(), 0, 'no sample-demo row in a signed-in workspace');
+  const rows = page.getByTestId('attention-row');
+  const actions = (await rows.locator('.btn').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(actions, ['Re-review', 'Open review', 'Review and approve', 'Start review', 'Link pull request']);
+  await rows.first().getByText(/New commits: the PR head moved/).waitFor();
+  assert.equal(await rows.first().locator('.btn').getAttribute('href'), `/requests/${ids.long_request_id}`);
+  assert.equal(await rows.nth(1).locator('.btn').getAttribute('href'), `/reviews/${ids.reviews.current}`, 'Open review goes to the current review');
+  // Where you left off: the review opened last comes first; ids only are stored.
+  await go(page, `/requests/${ids.request_id}`);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await go(page, '/');
+  const resume = page.getByTestId('resume-row');
+  await resume.first().getByText('Add safety stock without changing unit rounding').waitFor();
+  assert.equal(await resume.first().locator('a.att-title').getAttribute('href'), `/reviews/${ids.reviews.current}`);
+  const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cadence.recent.')).map((k) => localStorage.getItem(k)).join(''));
+  assert.ok(!/safety|stock/i.test(stored), 'recent list stores paths and times only, never titles');
+  // First visit: recent activity. A later session: only events after the previous visit.
+  await page.getByTestId('activity').getByRole('heading', { name: 'Recent activity' }).waitFor();
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('cadence.lastSeen.'));
+    localStorage.setItem(k, new Date(Date.now() - 10 * 3600e3).toISOString());
+    sessionStorage.clear();
+  });
+  await go(page, '/');
+  const act = page.getByTestId('activity');
+  await act.getByRole('heading', { name: 'Since your last visit' }).waitFor();
+  await act.getByText(/Requirements saved: "Warn when a reorder/).waitFor();
+  assert.equal(await act.getByText(/Round safety stock up to whole supplier packs" v1 approved/).count(), 0, 'an 18-hour-old event is not "since the last visit" (10 hours ago)');
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await act.getByRole('heading', { name: 'Since your last visit' }).waitFor();
+  await act.getByText(/Requirements saved: "Warn when a reorder/).waitFor(); // same list for the whole session
+  await shot(page, 'kan153-overview');
+});
+
+test('KAN-153 phase 3 lists: aligned columns, status as icon + text, one action per row, filters with a filtered-empty state, errors with retry', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, '/requests');
+  const req = page.getByTestId('request-row');
+  assert.equal(await req.count(), 4);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(await req.nth(i).locator('.t-end a, .t-end button').count(), 1, 'one action per row');
+    const st = req.nth(i).getByTestId('request-status');
+    assert.equal(await st.locator('svg').count(), 1, 'status has an icon');
+    assert.ok((await st.innerText()).trim().length > 3, 'status has text');
+  }
+  const xs = await req.evaluateAll((els) => els.map((r) => [...r.children].slice(0, -1).map((c) => Math.round(c.getBoundingClientRect().left))));
+  for (const x of xs.slice(1)) assert.deepEqual(x, xs[0], 'request columns align');
+  await req.filter({ hasText: 'Add safety stock without changing unit rounding' }).getByText('4 of 4 undecided').waitFor();
+  await req.filter({ hasText: 'Warn when a reorder' }).getByRole('link', { name: /^Review and approve/ }).waitFor();
+  await req.filter({ hasText: 'Round safety stock' }).getByRole('link', { name: /^Link pull request/ }).waitFor();
+  // Clicking a row (not on its action) opens the request.
+  await req.filter({ hasText: 'Round safety stock' }).click({ position: { x: 640, y: 12 } });
+  await page.waitForURL(new RegExp(`/requests/${ids.approved_request_id}$`));
+  await go(page, '/requests?filter=retrospective');
+  await page.getByTestId('filtered-empty').getByRole('link', { name: 'Show all requests' }).waitFor();
+  assert.equal(await page.locator('.pg-filter[aria-current="page"]').innerText().then((t) => t.replace(/\s+/g, ' ').trim()), 'Retrospective 0');
+  // Keyboard focus on a row title outlines the whole row.
+  await go(page, '/requests');
+  await page.keyboard.press('Tab');
+  await req.first().locator('.pg-stretch').focus();
+  assert.equal(await req.first().evaluate((r) => getComputedStyle(r).outlineStyle), 'solid', 'focused row shows an outline');
+  // Error with retry: the header stays, the table area explains.
+  let fail = true;
+  await page.route('**/api/reviews?limit=200', (r) => (fail ? r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'boom', message: 'The server could not load reviews.' } }) }) : r.continue()));
+  await go(page, '/reviews');
+  await h1(page).filter({ hasText: 'Reviews' }).waitFor();
+  const err = page.getByTestId('list-error');
+  await err.getByText('The server could not load reviews.').waitFor();
+  fail = false;
+  await err.getByRole('button', { name: 'Try again' }).click();
+  await page.getByTestId('review-row').first().waitFor();
+  page.problems.length = 0; // the 500 above logs a resource error
+  // Reviews: each state's next step.
+  const rv = page.getByTestId('review-row');
+  await rv.filter({ hasText: 'PR head moved' }).getByRole('link', { name: /^Re-review/ }).waitFor();
+  assert.equal(await rv.filter({ hasText: 'Superseded' }).getByRole('link', { name: /^Open latest review/ }).getAttribute('href'), `/reviews/${ids.reviews.current}`);
+  await rv.filter({ hasText: 'Stale' }).getByText('Not counted (stale)').waitFor();
+  await go(page, '/reviews?filter=done');
+  await page.getByTestId('filtered-empty').waitFor();
+  // Inbox: one row per PR, Open request when linked at this head, filter for unlinked.
+  await go(page, '/inbox');
+  const ib = page.getByTestId('inbox-row');
+  assert.equal(await ib.count(), 2);
+  await ib.filter({ hasText: '#2' }).getByRole('link', { name: /^Open request/ }).waitFor();
+  await go(page, '/inbox?filter=unlinked');
+  await page.getByTestId('filtered-empty').waitFor();
+  await shot(page, 'kan153-lists');
+});
+
+test('KAN-153 phase 3 repositories: Connected via GitHub (read-only permissions, install link from auth.install_url), Added manually, Removed or revoked', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await page.route('**/api/repos', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const res = await r.fetch(); const j = await res.json();
+    j.repos.push({ id: 'repo_revoked0001', full_name: 'octo/old-service', source: 'github-app', status: 'revoked', status_reason: 'The installation no longer grants access.', fixture: false, added_at: new Date().toISOString() });
+    await r.fulfill({ response: res, json: j });
+  });
+  await go(page, '/repositories');
+  const perms = await page.getByTestId('repo-permissions').innerText();
+  assert.match(perms, /Contents, Metadata, Pull requests: read-only/);
+  assert.equal(await page.getByTestId('repos-install').getAttribute('href'), '/auth/github/install');
+  for (const t of ['Connected via GitHub', 'Added manually', 'Removed or revoked']) await page.getByRole('heading', { name: t, exact: true }).waitFor();
+  const revoked = page.getByTestId('repo-row').filter({ hasText: 'octo/old-service' });
+  await revoked.getByTestId('repo-status').filter({ hasText: 'Access revoked' }).waitFor();
+  await revoked.getByText('The installation no longer grants access.').waitFor();
+  await page.getByTestId('repo-row').filter({ hasText: 'arshad8049/cadence-demo-stock' }).getByTestId('repo-status').filter({ hasText: 'Connected' }).waitFor();
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0, 'no hardcoded App link');
+  await shot(page, 'kan153-repos');
+});
+
+test('KAN-153 phase 3 settings: Account, Workspace, AI usage and limits, Appearance, Data and privacy; plain reasons, no second theme control', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await go(page, '/settings');
+  for (const t of ['Account', 'Workspace', 'AI usage and limits', 'Appearance', 'Data and privacy']) await page.getByRole('heading', { name: t, exact: true }).waitFor();
+  await page.getByTestId('settings-account').getByText('octocat').first().waitFor();
+  await page.getByTestId('settings-account').getByRole('button', { name: 'Sign out' }).waitFor();
+  const reasons = await page.getByTestId('ai-off-reasons').innerText();
+  assert.match(reasons, /The owner has not approved paid AI usage yet/);
+  assert.match(reasons, /Usage limits are not set yet/);
+  assert.doesNotMatch(reasons, ENV_OR_CODE, 'plain reasons carry no codes or env names');
+  assert.equal(await page.getByTestId('ai-admin-details').evaluate((d) => d.open), false, 'administrator details collapsed');
+  assert.match(await page.getByTestId('theme-state').innerText(), /^Dark\. Change it from the account menu, or press T\.$/);
+  assert.equal(await page.locator('[data-theme-toggle]').count(), 1, 'the only theme control is the account-menu item');
+  const privacy = page.getByTestId('settings-privacy');
+  await privacy.getByText(/Proposed:/).first().waitFor();
+  assert.equal(await privacy.getByRole('link', { name: 'Privacy notice (draft)' }).getAttribute('href'), '/legal/privacy.html');
+  assert.equal(await privacy.getByRole('link', { name: 'Terms (draft)' }).getAttribute('href'), '/legal/terms.html');
+  await page.getByRole('button', { name: 'Reset this workspace' }).click();
+  const dlg = page.getByRole('dialog');
+  assert.equal(await dlg.getByRole('button', { name: 'Reset workspace' }).isDisabled(), true, 'typed confirmation required');
+  await page.keyboard.press('Escape');
+  await shot(page, 'kan153-settings');
+});
+
+test('KAN-153 phase 3 copy: no marketing words or uppercase micro-headings on the redesigned pages', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  const BANNED = /\b(unleash|empower|supercharge|elevate|seamless|game-changing|cutting-edge|revolutionary|intelligent insights|unlock your potential)\b/i;
+  for (const p of ['/', '/requests', '/reviews', '/inbox', '/repositories', '/settings', '/import']) {
+    await go(page, p);
+    const txt = await page.locator('main').innerText();
+    assert.doesNotMatch(txt, BANNED, `${p}: marketing copy`);
+    const upper = await page.locator('main h2, main h3, main .t-head span').evaluateAll((els) => els.filter((e) => getComputedStyle(e).textTransform === 'uppercase' || (e.textContent.trim().length > 3 && e.textContent === e.textContent.toUpperCase() && /[A-Z]/.test(e.textContent))).map((e) => e.textContent));
+    assert.deepEqual(upper, [], `${p}: uppercase headings`);
+  }
 });
 
 // ---------------------------------------------------------------- runner

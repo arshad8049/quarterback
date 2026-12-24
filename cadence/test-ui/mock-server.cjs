@@ -145,10 +145,11 @@ function requestSummary(ws, r) {
 function reviewSummary(ws, v) {
   const r = ws.requests.find((x) => x.id === v.request_id);
   const n = (s) => v.items.filter((i) => i.human.state === s).length;
+  const link = r ? r.links.find((l) => l.id === v.link_id) : null;
   const counts = { items: v.items.length, open: n('open'), supported: n('supported'), gap: n('gap'), not_applicable: n('not-applicable'), flags: v.flags.length };
   return {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
-    link_id: v.link_id, version: v.version, head_sha: v.head_sha, created_at: v.created_at,
+    link_id: v.link_id, pr_url: link ? link.pr.url : null, pr_title: link ? link.pr.title : null, /* as the Worker's reviewSummary */ version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
     superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null,
   };
