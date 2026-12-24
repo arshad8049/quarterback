@@ -154,3 +154,62 @@ test('11227 #2 (Worker path): after an AI run the request page, history and expo
   assert.ok(c1.length >= 1 && c1.every(f => f.category === 'decided' && f.human_state === 'gap'));
   assert.equal(CAT.countCategories(after.unresolved).needs_decision, counts.needs_decision - c1.length);
 });
+
+//  3. The optional AI `status` on findings in exports and the unresolved list: missing or null means unknown. Older exports
+//     (no status, no category) still verify and render as unknown.
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { verifyExportJson, verifyExportText, exportText, withDigest } from '../worker/rereview.js';
+const FX = new URL('./fixtures/exports/', import.meta.url);
+const oldJson = () => JSON.parse(fs.readFileSync(new URL('export-pre-11227.json', FX), 'utf8'));
+
+test('11227 #3: an export made before 11227 (AI findings without status) still verifies, JSON and text, and tampering is still caught', async () => {
+  const j = oldJson();
+  assert.ok(j.unresolved.filter(f => f.kind === 'ai').every(f => !('status' in f)), 'the fixture really is an older export');
+  assert.equal((await verifyExportJson(j)).ok, true);
+  const t = fs.readFileSync(new URL('export-pre-11227.txt', FX), 'utf8');
+  assert.equal((await verifyExportText(t)).ok, true);
+  const { export_sha256, ...rest } = j;
+  const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v);
+  assert.equal(export_sha256, 'sha256:' + createHash('sha256').update(canon(rest)).digest('hex'), 'independent recompute');
+  assert.equal((await verifyExportJson({ ...j, unresolved: j.unresolved.map(f => ({ ...f, status: 'at-risk' })) })).ok, false);
+});
+
+test('11227 #3: rendering an older export marks AI findings without status as unknown (never at-risk, never an all-clear)', async () => {
+  const { export_sha256, ...x } = oldJson();
+  const text = await exportText(x);
+  const rows = text.slice(text.indexOf('\nUnresolved findings (')).split('\n').filter(l => l.startsWith('  - [AI'));
+  assert.equal(rows.length, 2);
+  for (const l of rows) assert.match(l, /\[AI status: unknown\]/, l);
+  assert.doesNotMatch(text, /Counts:/, 'no category counts invented for an older export');
+  assert.equal((await verifyExportText(text)).ok, true);
+});
+
+test('11227 #3: a current export with mixed statuses — at-risk, cited and uncited cannot-tell, needs-human-review, a recorded human decision and an unknown status', async () => {
+  const r = mixedReview();
+  r.findings.push({ kind: 'ai', criterion_id: 'C1', status: 'cannot-tell', file: null, line: null, text: 'ct uncited' });
+  const x = buildExport({ review: { ...r, created_at: '2026-12-24T00:00:00Z', status: 'in-progress' }, request: { id: 'q', title: 't', mode: 'pre-coding' }, link: null, version: { n: 1, criteria: [] }, diffSha256: 'sha256:0', history: [], exportedAt: '2026-12-24T01:00:00Z' });
+  const by = Object.fromEntries(x.unresolved.map(f => [f.text, f]));
+  for (const f of x.unresolved.filter(f => f.kind === 'ai')) assert.ok('status' in f, `${f.text}: status key present`);
+  assert.equal(by['legacy, status unknown'].status, null);
+  assert.equal(by['ct cited'].status, 'cannot-tell');
+  assert.equal(by['ct cited'].file, 'src/a.js');
+  assert.equal(by['ct uncited'].category, 'needs-decision');
+  assert.equal(by['ct decided'].human_state, 'gap');
+  assert.equal(by.nhr.status, 'needs-human-review');
+  assert.deepEqual(x.unresolved_counts, { findings: 3, needs_decision: 3, decided: 1 });
+  const text = await exportText(x);
+  const row = s => text.split('\n').find(l => l.startsWith('  - [') && l.includes(` ${s}`));
+  assert.match(row('risk'), /src\/a\.js:1 risk \(new\)$/, 'at-risk: no tag');
+  assert.match(row('ct cited'), /src\/a\.js:2 ct cited \[needs a decision\]/);
+  assert.match(row('ct uncited'), / - ct uncited \[needs a decision\]/);
+  assert.match(row('ct decided'), /\[decided: gap\]/);
+  assert.match(row('nhr'), /\[needs human review — model said at-risk\]/);
+  assert.match(row('legacy, status unknown'), /\[AI status: unknown\]/);
+  assert.match(text, /\n {2}Counts: 3 findings · 3 need a decision · 1 decided/);
+  assert.ok(text.includes('  Human: gap — checked (octo, 2026-12-24T00:00:00Z)'), 'the recorded human decision is in the export');
+  const j = await withDigest(x);
+  assert.equal((await verifyExportJson(j)).ok, true);
+  assert.equal((await verifyExportText(text)).ok, true);
+  assert.equal((await verifyExportText(text.replace('[decided: gap]', '[needs a decision]'))).ok, false);
+});

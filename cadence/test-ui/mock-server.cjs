@@ -561,6 +561,8 @@ function mockAiRun(ws, v, runId) {
     v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: i.criterion_id, status: i.ai.status, confidence: i.ai.confidence, file: i.ai.citations[0] ? 'src/invoice.js' : null, line: i.ai.citations[0] ? 6 : null, citations: i.ai.citations, uncited: i.ai.uncited, text: i.ai.finding, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId,
       ...(i.ai.gate ? { model_status: i.ai.model_status, gate: i.ai.gate } : {}) });
   });
+  // Senior 11227 #3 (mock only, {legacyStatus:true}): an AI finding stored before findings carried `status` (unknown).
+  if (ws.aiMock.legacyStatus) { const f = v.findings.find((x) => x.kind === 'ai' && x.status === 'at-risk'); if (f) delete f.status; }
   const unrequested = floor ? [{ description: 'Rounding changed from Math.round (half-up) to Math.floor; no criterion asked for this.', citations: cite, dropped_citations: 0, uncited: false }] : [];
   const usage = { input_tokens: 2300, output_tokens: 600, cost_usd: 0.0106, estimated: false };
   v.ai = { status: 'done', run_id: runId, model: 'claude-sonnet-5-5', prompt_version: 'cadence-ai-review/1', at, attempts: 1, advisory: true, note: 'AI review is advisory: it never passes a criterion or completes a review.', usage, truncation: { truncated: false, dropped: [], notice: '', budget_tokens: 60000, redactions: 0 }, unrequested, reassessment: [], prior_review_id: null };
@@ -872,7 +874,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
-    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell };
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell, legacyStatus: !!body.legacyStatus };
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode) };

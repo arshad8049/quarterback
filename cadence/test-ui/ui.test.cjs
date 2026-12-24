@@ -3051,6 +3051,31 @@ test('KAN-153 senior 11227 #2: cannot-tell counts as "needs a decision", not as 
   await mockAi(page, { enabled: false });
 });
 
+// KAN-153 senior 11227 #3: an AI finding without `status` (stored before it existed) is unknown: labelled so, and still
+// counted as a finding (never an all-clear, never "needs a decision").
+test('KAN-153 senior 11227 #3: the request page labels an AI finding with no stored status "AI status: unknown" and still counts it as a finding', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true, legacyStatus: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  const unres = (await apiJson(page, 'GET', `/api/requests/${rv.request_id}`)).unresolved;
+  const legacy = unres.find((f) => f.kind === 'ai' && /Tax is now floored/.test(f.text));
+  assert.equal(legacy.status, null, 'missing status is reported as null');
+  assert.equal(legacy.category, 'finding');
+  const { F, D } = await countsOf(page, rv.request_id);
+  await go(page, `/requests/${rv.request_id}`);
+  const row = page.getByTestId('unresolved-item').filter({ hasText: /Tax is now floored/ }).filter({ hasText: 'AI finding (advisory)' }).first();
+  await row.getByTestId('finding-status-unknown').getByText('AI status: unknown', { exact: true }).waitFor();
+  assert.equal(await row.getByTestId('finding-needs-decision').count(), 0);
+  assert.equal((await page.getByTestId('unresolved-summary').innerText()).trim(), summaryOf(F, D));
+  await mockAi(page, { enabled: false });
+});
+
 test('KAN-153 follow-up 6: Re-review is primary only when the head moved; on a current head it is a secondary "Check the PR for new commits" in More', async (page) => {
   if (REAL) return;
   const ids = await seedStock(page);
