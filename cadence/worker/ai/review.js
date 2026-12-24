@@ -304,6 +304,8 @@ export const GATE_TEXT = Object.freeze({
   uncertain: 'The model reported a removed test, but Cadence could not tell from the diff whether coverage was lost (for example a test moved to another file). Check by hand.',
   'not-this-test': 'The model reported a removed or skipped test, but the test it names or cites was not removed or disabled in the diff. Check whether coverage was lost.',
   unaligned: 'The model reported a removed or skipped test, but its finding does not name or cite a test that Cadence found removed or disabled. Check by hand.',
+  ambiguous: 'The model reported a removed or skipped test by a name that more than one test in this diff has, and cited no line. Check which test it means.',
+  conflict: "The model's finding names a test in one file but cites another, so Cadence cannot tell which test it means. Check by hand.",
   other: 'Lost coverage elsewhere in this diff is listed separately.',
   evidence: 'Cadence found evidence of lost test coverage in the diff (removed test, added skip/only marker or removed assertion).',
 });
@@ -328,11 +330,13 @@ export function gateTestFindings(assessments, { version, analysis }) {
     if (evidence.length) {
       a.gate = { decision: 'kept', reason: 'lost-coverage', message: GATE_TEXT.evidence, evidence, other_evidence, claim_tests: al.tests.slice(0, 10), analysis: summary };
     } else {
-      const claimed = new Set(al.tests);
-      const inList = xs => xs.some(x => claimed.has(x));
+      // Claimed tests are (file, name); a list entry counts only in the same file.
+      const inList = xs => xs.some(([file, name]) => al.tests.some(t => t.file === file && t.name === name));
       const reason = !analysis ? 'uncertain'
-        : analysis.confidence === 'low' || inList(analysis.moved.flatMap(x => [x.from, x.to])) ? 'uncertain'
-        : inList(analysis.renamed.flatMap(x => [x.from, x.to])) || inList(analysis.expectationsChanged.map(x => x.test)) ? 'renames'
+        : al.conflict ? 'conflict'
+        : al.ambiguous ? 'ambiguous'
+        : analysis.confidence === 'low' || inList(analysis.moved.flatMap(x => [[x.from_file, x.from], [x.to_file, x.to]])) ? 'uncertain'
+        : inList(analysis.renamed.flatMap(x => [[x.file, x.from], [x.file, x.to]])) || inList(analysis.expectationsChanged.map(x => [x.file, x.test])) ? 'renames'
         : !al.identified && analysis.lostCoverage ? 'unaligned'
         : analysis.lostCoverage ? 'not-this-test'
         : analysis.renamed.length || analysis.expectationsChanged.length ? 'renames' : 'no-test-removal';

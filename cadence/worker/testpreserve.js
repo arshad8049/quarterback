@@ -344,40 +344,76 @@ export function analyzeTestChanges(diff) {
   };
 }
 
-// ---------- claim alignment (KAN-143, senior 11211) ----------
-// Which lost-coverage evidence supports ONE finding? Evidence counts only when it concerns the test the finding is
-// about: a test named in the finding text, or the test whose new-side lines contain a cited line (a renamed test
-// stands for both of its names). An old-side removal with no test at the cited line also matches a citation in the
-// same file within 2 lines of where it was deleted. A finding with no identifiable test is "unaligned".
+// ---------- claim alignment (KAN-143, senior 11211 / 11216) ----------
+// Which lost-coverage evidence supports ONE finding? A test is identified by (file, side, name, location), never by a
+// bare name: two tests with the same name in different files (or places) are different tests. A rename or a move
+// links its old and new identity (one pair). Rules:
+// - With citations, the cited files scope the claim: the changed test whose new-side lines contain a cited line, and
+//   tests named in the finding text that live in a cited file. If the text names tests that exist only outside the
+//   cited files, citation and text conflict -> no evidence is attached ("conflict", human review).
+// - Without citations, a name in the text must point to exactly one test (counting a rename/move pair once);
+//   a name shared by more than one test -> "ambiguous", human review.
+// - Evidence supports the claim only if it is about an identified test in the same file (new-side evidence must also
+//   fall inside that test's lines). An old-side removal with no test at the cited line also matches a citation in the
+//   same file within 2 lines of where it was deleted. Everything else is "other" (listed separately, never attached).
 const norm = s => String(s ?? '').toLowerCase().replace(/[\s'"`]+/g, ' ').trim();
 const NEAR = 2;
+const key = (file, name) => file + '\u0000' + name;
+function identities(a) {
+  const ids = [];
+  const add = x => { x.id = ids.length; ids.push(x); return x; };
+  for (const sp of a.spans) add({ file: sp.file, side: 'new', name: sp.test, from: sp.from, to: sp.to, pair: null });
+  for (const r of a.removed) add({ file: r.file, side: 'old', name: r.test, line: r.line, pair: null });
+  const pairs = [...a.renamed.map(r => ({ of: r.file, from: r.from, fl: r.from_line, tf: r.file, to: r.to, tl: r.to_line })),
+    ...a.moved.map(m => ({ of: m.from_file, from: m.from, fl: m.from_line, tf: m.to_file, to: m.to, tl: m.to_line }))];
+  pairs.forEach((p, k) => {
+    add({ file: p.of, side: 'old', name: p.from, line: p.fl, pair: k });
+    const sp = ids.find(x => x.side === 'new' && x.file === p.tf && x.name === p.to && x.from === p.tl);
+    if (sp) sp.pair = k; else add({ file: p.tf, side: 'new', name: p.to, from: p.tl, to: p.tl, pair: k });
+  });
+  return ids;
+}
 export function alignClaim(a, { text = '', citations = [] } = {}) {
   const evidence = (a && a.evidence) || [];
-  if (!a) return { identified: false, tests: [], relevant: [], other: evidence };
+  if (!a) return { identified: false, ambiguous: false, conflict: false, tests: [], relevant: [], other: evidence };
+  const ids = identities(a);
   const claimText = ' ' + norm(text) + ' ';
-  const names = new Set();
-  const all = new Set([...a.spans.map(x => x.test), ...a.removed.map(x => x.test), ...a.disabled.map(x => x.test),
-    ...a.renamed.flatMap(x => [x.from, x.to]), ...a.moved.flatMap(x => [x.from, x.to]), ...a.assertionsRemoved.map(x => x.test)].filter(Boolean));
-  for (const n of all) { const k = norm(n); if (k.length >= 4 && claimText.includes(k)) names.add(n); }
+  const named = ids.filter(x => { const k = norm(x.name); return k.length >= 4 && claimText.includes(k); });
   const cites = citations.filter(c => c && c.file && Number.isInteger(c.line));
+  const citedFiles = new Set(cites.map(c => c.file));
   // A cited line identifies a test only if that test changed in this diff (a citation landing in an untouched test says nothing).
-  const touched = new Set([...a.removed.map(x => x.test), ...a.disabled.map(x => x.test), ...a.renamed.flatMap(x => [x.from, x.to]), ...a.moved.flatMap(x => [x.from, x.to]),
-    ...a.assertionsRemoved.map(x => x.test), ...a.expectationsChanged.map(x => x.test)].filter(Boolean));
-  for (const c of cites) {
-    // The innermost (shortest) span containing the cited line.
-    const hit = a.spans.filter(x => x.file === c.file && x.from <= c.line && c.line <= x.to).sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
-    if (hit && touched.has(hit.test)) names.add(hit.test);
+  const touched = new Set([...a.removed.map(x => key(x.file, x.test)), ...a.disabled.map(x => key(x.file, x.test)),
+    ...a.renamed.flatMap(x => [key(x.file, x.from), key(x.file, x.to)]), ...a.moved.flatMap(x => [key(x.from_file, x.from), key(x.to_file, x.to)]),
+    ...a.assertionsRemoved.filter(x => x.test).map(x => key(x.file, x.test)), ...a.expectationsChanged.map(x => key(x.file, x.test))]);
+  const claimed = new Set();
+  let ambiguous = false; let conflict = false;
+  if (cites.length) {
+    for (const c of cites) {
+      const hit = ids.filter(x => x.side === 'new' && x.file === c.file && x.from <= c.line && c.line <= x.to).sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
+      if (hit && touched.has(key(hit.file, hit.name))) claimed.add(hit.id);
+    }
+    const inScope = named.filter(x => citedFiles.has(x.file));
+    for (const x of inScope) claimed.add(x.id);
+    if (named.length && !inScope.length) { conflict = true; claimed.clear(); }
+  } else if (named.length) {
+    const groups = new Set(named.map(x => (x.pair != null ? 'p' + x.pair : 'i' + x.id)));
+    if (groups.size > 1) ambiguous = true;
+    else for (const x of named) claimed.add(x.id);
   }
-  for (const r of [...a.renamed, ...a.moved]) { if (names.has(r.from)) names.add(r.to); if (names.has(r.to)) names.add(r.from); }
-  const unowned = cites.filter(c => !a.spans.some(x => x.file === c.file && x.from <= c.line && c.line <= x.to));
+  // A rename/move pair stands for one test under both identities.
+  for (const x of ids) if (x.pair != null && ids.some(y => claimed.has(y.id) && y.pair === x.pair)) claimed.add(x.id);
+  const mine = ids.filter(x => claimed.has(x.id));
+  const supports = e => e.test != null && mine.some(x => x.file === e.file && x.name === e.test
+    && !(x.side === 'new' && e.side === 'new' && e.line != null && (e.line < x.from || e.line > x.to)));
+  const unowned = conflict ? [] : cites.filter(c => !a.spans.some(x => x.file === c.file && x.from <= c.line && c.line <= x.to));
   const relevant = []; const other = [];
   for (const e of evidence) {
-    const byName = e.test != null && names.has(e.test);
     const byPlace = e.kind === 'removed' && e.near_new != null && unowned.some(c => c.file === e.file && Math.abs(c.line - e.near_new) <= NEAR);
-    (byName || byPlace ? relevant : other).push(e);
+    (supports(e) || byPlace ? relevant : other).push(e);
   }
-  const identified = names.size > 0 || relevant.length > 0;
-  return { identified, tests: [...names], relevant, other };
+  const tests = [];
+  for (const x of mine) if (!tests.some(t => t.file === x.file && t.name === x.name)) tests.push({ file: x.file, name: x.name });
+  return { identified: mine.length > 0 || relevant.length > 0, ambiguous, conflict, tests, relevant, other };
 }
 
 // Bounded copy for storage and export (lists cut to MAX_LIST, with counts).
