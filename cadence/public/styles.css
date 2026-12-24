@@ -863,3 +863,15 @@ details > summary::-webkit-details-marker { display: none; }
 .flag-tied { margin-left: 6px; }
 .crumb-title { max-width: 40ch; }
 .field-error-help { display: inline; color: var(--text-2); }
+
+/* KAN-135/138: GitHub sign-in slot, inbox rows, installation lists */
+.sidebar-auth { margin-top: auto; padding-top: var(--s3); }
+.sidebar-auth:empty { display: none; }
+.sidebar-auth + .sidebar-foot { margin-top: var(--s2); }
+.sidebar-auth .btn[disabled] { opacity: 1; color: var(--muted); cursor: not-allowed; white-space: normal; text-align: left; line-height: 1.3; height: auto; padding-top: 6px; padding-bottom: 6px; }
+.inbox-row { flex-wrap: wrap; }
+.inbox-row .row-tags { flex-wrap: wrap; }
+.inbox-actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-left: auto; }
+.gh-install + .gh-install { margin-top: var(--s4); }
+.gh-install-title { display: flex; align-items: center; gap: var(--s2); font-size: 13px; margin: 0 0 var(--s2); }
+.page > .callout { margin-bottom: var(--s4); }

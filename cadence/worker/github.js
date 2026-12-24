@@ -1,0 +1,560 @@
+// Quarterback Cadence — GitHub App connection (KAN-135) and PR inbox (KAN-138).
+// Runs inside the workspace Durable Object (installations, repo membership, inbox, webhook apply),
+// inside the "index" Durable Object (installation_id -> workspace names, delivery dedupe), and in the
+// Worker (webhook signature check + fan-out). Pure state functions (applyWebhook, inboxView,
+// refreshInbox, cancelJobs) take the workspace state and deps like domain.js does.
+// Tokens: user tokens live in DO storage key "gh_auth" (never in `state`, never in a response);
+// installation tokens live in memory only.
+
+import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature } from './auth.js';
+import { errorBody, sha256Hex, parsePrUrl } from './domain.js';
+
+const API = 'https://api.github.com';
+export const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
+export const REFRESH_INTERVAL_MS = 60 * 1000;
+const DELIVERIES_CAP = 500;
+const INDEX_DELIVERIES_CAP = 5000;
+const EVENTS_CAP = 200;
+const SHA40 = /^[0-9a-f]{40}$/;
+const GH_HEADERS = { 'User-Agent': 'quarterback-cadence', 'X-GitHub-Api-Version': '2022-11-28' };
+export const PRIVATE_REPO_MESSAGE = 'Private repositories are not supported yet: Cadence connects public repositories only.';
+const FIXTURE_ENTRY = {
+  full_name: 'fixture/invoice-js', number: 1, url: 'fixture:invoice-js#1', title: 'Add shipping to invoice totals (fixture)',
+  head_sha: '8c27db94e1f0a3b5c6d7e8f90a1b2c3d4e5f6a7b', base_sha: 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13', author_login: 'fixture-author',
+};
+
+class GhError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+const fail = (status, code, message) => { throw new GhError(status, code, message); };
+const short = s => String(s || '').slice(0, 7);
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const posInt = v => Number.isSafeInteger(v) && v > 0;
+
+export async function publicWorkspaceId(name) { return 'ws_' + (await sha256Hex(name)).slice(0, 16); }
+
+// ---------- state ----------
+export function ghState(state) {
+  state.github ||= {};
+  const g = state.github;
+  g.user ??= null; g.installations ||= []; g.inbox ||= {}; g.refreshed_at ||= {}; g.deliveries ||= []; g.registered ||= null;
+  state.jobs ||= [];
+  return g;
+}
+function event(state, deps, type, ref, detail) {
+  state.events ||= [];
+  state.events.unshift({ at: deps.now(), type, ref, detail: String(detail ?? '').slice(0, 300) });
+  if (state.events.length > EVENTS_CAP) state.events.length = EVENTS_CAP;
+}
+const repoStatus = r => r.status || 'active';
+const prKey = (full, n) => `${full}#${n}`.toLowerCase();
+const linkKey = l => prKey(`${l.pr.owner}/${l.pr.repo}`, l.pr.number);
+
+// Queued work (state.jobs). Producers: throttled inbox refreshes (kind "inbox-refresh"); other modules may add kinds.
+export function cancelJobs(state, deps, pred, reason) {
+  let n = 0;
+  for (const j of state.jobs || []) {
+    if ((j.status === 'queued' || j.status === 'running') && pred(j)) { j.status = 'cancelled'; j.cancelled_reason = reason; j.finished_at = deps.now(); n++; }
+  }
+  return n;
+}
+
+function setRepoStatus(state, deps, repo, status, reason) {
+  if (repoStatus(repo) === status) return false;
+  repo.status = status; repo.status_reason = status === 'active' ? null : reason; repo.status_at = deps.now();
+  const g = ghState(state);
+  if (status !== 'active') {
+    for (const [k, e] of Object.entries(g.inbox)) if (e.repo_id === repo.id) delete g.inbox[k];
+    const n = cancelJobs(state, deps, j => j.repo_id === repo.id, `Cancelled: ${reason}.`);
+    event(state, deps, 'repo.' + status, repo.id, `${repo.full_name}: ${reason}${n ? ` (${n} queued job${n === 1 ? '' : 's'} cancelled)` : ''}`);
+  } else event(state, deps, 'repo.active', repo.id, `${repo.full_name}: access restored`);
+  return true;
+}
+
+function entryFrom(repo, p, source, at) {
+  const head = p?.head?.sha ?? p?.head_sha, base = p?.base?.sha ?? p?.base_sha;
+  if (!posInt(p?.number) || !SHA40.test(head || '') || !SHA40.test(base || '')) return null;
+  const login = p?.user?.login ?? p?.author_login;
+  return {
+    key: prKey(repo.full_name, p.number), repo_id: repo.id, full_name: repo.full_name, number: p.number,
+    url: `https://github.com/${repo.full_name}/pull/${p.number}`, title: String(p.title ?? `PR #${p.number}`).slice(0, 300),
+    state: p.merged || p.merged_at ? 'merged' : p.state === 'closed' ? 'closed' : 'open', draft: !!p.draft,
+    head_sha: head, base_sha: base, author_login: typeof login === 'string' ? login.slice(0, 100) : null,
+    updated_at: typeof p.updated_at === 'string' ? p.updated_at.slice(0, 40) : at, seen_at: at, source, fixture: false,
+  };
+}
+
+// ---------- webhook (pure apply on one workspace) ----------
+// msg = slimWebhook(...) output. Idempotent on msg.delivery.
+export function applyWebhook(state, deps, msg) {
+  const g = ghState(state);
+  if (!msg || typeof msg.delivery !== 'string') return { applied: false };
+  if (g.deliveries.includes(msg.delivery)) return { applied: false, duplicate: true };
+  g.deliveries.push(msg.delivery);
+  if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
+  const inst = msg.installation_id;
+  const appRepos = () => state.repos.filter(r => r.source === 'github-app' && r.installation_id === inst);
+  let invalidate = false;
+  if (msg.event === 'installation') {
+    invalidate = true;
+    if (msg.action === 'deleted') {
+      for (const r of appRepos()) setRepoStatus(state, deps, r, 'revoked', 'GitHub App uninstalled');
+      g.installations = g.installations.filter(i => i.id !== inst);
+    } else if (msg.action === 'suspend') {
+      for (const r of appRepos()) if (repoStatus(r) === 'active') setRepoStatus(state, deps, r, 'suspended', 'GitHub App installation suspended');
+    } else if (msg.action === 'unsuspend') {
+      for (const r of appRepos()) if (repoStatus(r) === 'suspended') setRepoStatus(state, deps, r, 'active', '');
+    }
+  } else if (msg.event === 'installation_repositories') {
+    invalidate = true;
+    if (msg.action === 'removed') {
+      for (const gone of msg.repositories_removed || []) {
+        const r = appRepos().find(x => x.github_repo_id === gone.id);
+        if (r) setRepoStatus(state, deps, r, 'removed', 'Removed from the GitHub App installation');
+      }
+    }
+  } else if (msg.event === 'pull_request') {
+    const repo = state.repos.find(r => r.source === 'github-app' && r.installation_id === inst && r.github_repo_id === msg.repository?.id && repoStatus(r) === 'active');
+    if (!repo || msg.repository?.private) return { applied: true, ignored: true };
+    const e = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
+    if (!e) return { applied: true, ignored: true };
+    g.inbox[e.key] = { ...(g.inbox[e.key] || {}), ...e };
+    if (msg.action === 'synchronize') {
+      const links = new Map();
+      for (const q of state.requests) for (const l of q.links) if (linkKey(l) === e.key && l.pr.head_sha !== e.head_sha) links.set(l.id, l);
+      for (const r of state.reviews) {
+        if (r.stale || !links.has(r.link_id)) continue;
+        r.stale = true;
+        r.stale_reason = `new commits pushed (head ${short(r.head_sha)} → ${short(e.head_sha)})`;
+        event(state, deps, 'review.stale', r.id, r.stale_reason);
+      }
+    }
+    event(state, deps, 'inbox.' + msg.action, e.key, `${e.full_name}#${e.number} ${msg.action} @ ${short(e.head_sha)}`);
+  }
+  return { applied: true, invalidate };
+}
+
+// Keeps only the fields Cadence uses; null for events it ignores.
+export function slimWebhook(eventName, p, delivery) {
+  if (!isObj(p)) return null;
+  const installation_id = posInt(p.installation?.id) ? p.installation.id : null;
+  const base = { delivery, event: eventName, action: typeof p.action === 'string' ? p.action.slice(0, 40) : null, installation_id };
+  if (eventName === 'installation') return base;
+  if (eventName === 'installation_repositories') {
+    const ids = a => (Array.isArray(a) ? a.filter(isObj).slice(0, 1000).map(r => ({ id: r.id, full_name: String(r.full_name || '').slice(0, 200) })) : []);
+    return { ...base, repositories_removed: ids(p.repositories_removed), repositories_added: ids(p.repositories_added) };
+  }
+  if (eventName === 'pull_request') {
+    const pr = p.pull_request;
+    if (!isObj(pr) || !isObj(p.repository)) return null;
+    return {
+      ...base,
+      repository: { id: p.repository.id, full_name: String(p.repository.full_name || '').slice(0, 200), private: p.repository.private === true },
+      pull_request: {
+        number: pr.number, title: typeof pr.title === 'string' ? pr.title.slice(0, 300) : null, state: pr.state, merged: !!pr.merged,
+        merged_at: pr.merged_at || null, draft: !!pr.draft, updated_at: pr.updated_at || null,
+        head: { sha: pr.head?.sha }, base: { sha: pr.base?.sha }, user: { login: pr.user?.login },
+      },
+      before: typeof p.before === 'string' ? p.before.slice(0, 40) : null, after: typeof p.after === 'string' ? p.after.slice(0, 40) : null,
+    };
+  }
+  return null;
+}
+
+// ---------- inbox (pure) ----------
+function inboxRepos(state, fixtures) {
+  return state.repos.filter(r => repoStatus(r) === 'active' && (r.source === 'github-app' || r.source === 'github-public' || (r.source === 'fixture' && fixtures && r.full_name === FIXTURE_ENTRY.full_name)));
+}
+export function inboxView(state, { all = false, fixtures = false, github = {} } = {}) {
+  const g = ghState(state);
+  const live = new Set(inboxRepos(state, fixtures).map(r => r.id));
+  const entries = Object.values(g.inbox)
+    .filter(e => live.has(e.repo_id) && (all || e.state === 'open'))
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+    .map(e => {
+      const linked = [];
+      for (const q of state.requests) for (const l of q.links) {
+        const k = l.source === 'fixture' ? prKey(`fixture/${l.pr.repo}`, l.pr.number) : linkKey(l);
+        if (k === e.key) linked.push({ request_id: q.id, request_title: q.title, mode: q.mode, link_id: l.id, version: l.version, head_sha: l.pr.head_sha, current: l.pr.head_sha === e.head_sha });
+      }
+      return { ...e, linked };
+    });
+  const repos = state.repos.map(r => ({
+    id: r.id, full_name: r.full_name, source: r.source, status: repoStatus(r), status_reason: r.status_reason ?? null, fixture: !!r.fixture,
+    in_inbox: live.has(r.id), last_refreshed_at: g.refreshed_at[r.id] || null,
+  }));
+  const jobs = (state.jobs || []).filter(j => j.status === 'queued').map(j => ({ id: j.id, kind: j.kind, repo_id: j.repo_id, run_after: j.run_after }));
+  return { github, entries, repos, jobs };
+}
+
+async function listPulls(deps, repo) {
+  const url = `${API}/repos/${repo.full_name}/pulls?state=open&per_page=50&sort=updated&direction=desc`;
+  let r;
+  try { r = await deps.fetchGitHub(url, 'application/vnd.github+json'); } catch { fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
+  if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', "GitHub's API rate limit is exhausted for this server. Try again later.");
+  if (r.status === 404) fail(404, 'repo_not_found', `GitHub has no public repository ${repo.full_name}.`);
+  if (r.status < 200 || r.status >= 300) fail(502, 'github_error', `GitHub returned ${r.status} for the pull requests of ${repo.full_name}.`);
+  let j;
+  try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
+  if (!Array.isArray(j)) fail(502, 'github_error', 'GitHub returned no pull request list.');
+  return j;
+}
+
+// opts: { repoId?, nowMs, fixtures, verify(repo) (throws when access is gone), force? (jobs) }
+export async function refreshInbox(state, deps, opts) {
+  const g = ghState(state);
+  const nowMs = opts.nowMs;
+  let repos = inboxRepos(state, opts.fixtures);
+  if (opts.repoId != null) {
+    const r = state.repos.find(x => x.id === opts.repoId);
+    if (!r) fail(404, 'repo_not_found', 'No such repository in this workspace.');
+    if (repoStatus(r) !== 'active') fail(403, 'repo_access_revoked', `${r.full_name} is ${repoStatus(r)}: ${r.status_reason}.`);
+    repos = repos.filter(x => x.id === r.id);
+  }
+  const results = [];
+  for (const repo of repos) {
+    const last = Date.parse(g.refreshed_at[repo.id] || '');
+    if (Number.isFinite(last) && nowMs - last < REFRESH_INTERVAL_MS) {
+      const runAfter = new Date(last + REFRESH_INTERVAL_MS).toISOString();
+      if (!state.jobs.some(j => j.status === 'queued' && j.kind === 'inbox-refresh' && j.repo_id === repo.id)) {
+        state.jobs.push({ id: 'job_' + deps.randomId(), kind: 'inbox-refresh', repo_id: repo.id, status: 'queued', created_at: deps.now(), run_after: runAfter, cancelled_reason: null });
+      }
+      results.push({ repo_id: repo.id, full_name: repo.full_name, status: 'throttled', retry_after_s: Math.ceil((last + REFRESH_INTERVAL_MS - nowMs) / 1000) });
+      continue;
+    }
+    try {
+      const at = deps.now();
+      let fresh;
+      if (repo.source === 'fixture') fresh = [{ ...entryFrom(repo, FIXTURE_ENTRY, 'fixture', at), url: FIXTURE_ENTRY.url, fixture: true, updated_at: at }];
+      else {
+        if (repo.source === 'github-app') await opts.verify(repo);
+        fresh = (await listPulls(deps, repo)).map(p => entryFrom(repo, p, 'refresh', at)).filter(Boolean);
+      }
+      const seen = new Set(fresh.map(e => e.key));
+      for (const e of fresh) g.inbox[e.key] = { ...(g.inbox[e.key] || {}), ...e };
+      for (const e of Object.values(g.inbox)) if (e.repo_id === repo.id && e.state === 'open' && !seen.has(e.key)) { e.state = 'closed'; e.seen_at = at; }
+      g.refreshed_at[repo.id] = new Date(nowMs).toISOString();
+      for (const j of state.jobs) if (j.status === 'queued' && j.kind === 'inbox-refresh' && j.repo_id === repo.id) { j.status = 'done'; j.finished_at = at; }
+      results.push({ repo_id: repo.id, full_name: repo.full_name, status: 'refreshed', open: fresh.filter(e => e.state === 'open').length });
+    } catch (e) {
+      if (!(e instanceof GhError)) throw e;
+      results.push({ repo_id: repo.id, full_name: repo.full_name, status: 'error', error: { code: e.code, message: e.message } });
+    }
+  }
+  return { results };
+}
+
+// ---------- Durable Object side: tokens, installations, membership ----------
+async function loadAuth(dobj) {
+  if (dobj.ghAuth === undefined) dobj.ghAuth = (await dobj.ctx.storage.get('gh_auth')) || null;
+  return dobj.ghAuth;
+}
+async function clearAuth(dobj) { dobj.ghAuth = null; await dobj.ctx.storage.delete('gh_auth'); }
+const reauth = () => fail(401, 'github_reauth_required', 'Your GitHub sign-in expired. Sign in with GitHub again.');
+
+export async function userToken(dobj) {
+  const a = await loadAuth(dobj);
+  if (!a || !a.access_token) reauth();
+  const now = dobj.now();
+  if (a.expires_at && Date.parse(a.expires_at) - now < 60000) {
+    if (!a.refresh_token || (a.refresh_expires_at && Date.parse(a.refresh_expires_at) <= now)) { await clearAuth(dobj); reauth(); }
+    let t;
+    try { t = await exchangeToken(dobj.env, { grant_type: 'refresh_token', refresh_token: a.refresh_token }, now); }
+    catch (e) {
+      if (e.code === 'github_unreachable') fail(502, 'github_unreachable', 'Could not reach GitHub to renew your sign-in.');
+      await clearAuth(dobj); reauth();
+    }
+    dobj.ghAuth = { ...a, ...t, refresh_token: t.refresh_token || a.refresh_token, updated_at: new Date(now).toISOString() };
+    await dobj.ctx.storage.put('gh_auth', dobj.ghAuth);
+  }
+  return dobj.ghAuth.access_token;
+}
+
+async function ghJson(dobj, path, token, { method = 'GET', user = true } = {}) {
+  let r;
+  try {
+    r = await fetch(API + path, { method, headers: { ...GH_HEADERS, Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+  } catch { fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
+  if (r.status === 401 && user) { await clearAuth(dobj); reauth(); }
+  if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', "GitHub's API rate limit is exhausted. Try again later.");
+  if (r.status === 404) fail(404, 'github_not_found', 'GitHub has no such installation or repository for this account.');
+  if (r.status < 200 || r.status >= 300) fail(502, 'github_error', `GitHub returned ${r.status}.`);
+  try { return JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
+}
+
+const indexStub = env => env.WORKSPACE.get(env.WORKSPACE.idFromName('index'));
+async function indexCall(env, path, body) {
+  const r = await indexStub(env).fetch(new Request('https://index.internal' + path, { method: 'POST', headers: { 'x-cadence-index': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+  return r.json();
+}
+
+// The user's installations and their repositories (user-to-server token), cached <= 5 minutes.
+export async function listInstallations(dobj, { fresh = false } = {}) {
+  const now = dobj.now();
+  if (!fresh && dobj.instCache && now - dobj.instCache.at < MEMBERSHIP_CACHE_MS) return dobj.instCache.list;
+  const token = await userToken(dobj);
+  const j = await ghJson(dobj, '/user/installations?per_page=100', token);
+  const list = [];
+  for (const inst of (Array.isArray(j?.installations) ? j.installations : []).slice(0, 20)) {
+    if (!posInt(inst?.id)) continue;
+    const rj = await ghJson(dobj, `/user/installations/${inst.id}/repositories?per_page=100`, token);
+    list.push({
+      id: inst.id, account_login: String(inst.account?.login || '').slice(0, 100), account_type: String(inst.account?.type || '').slice(0, 40),
+      suspended: !!inst.suspended_at,
+      repos: (Array.isArray(rj?.repositories) ? rj.repositories : []).filter(r => posInt(r?.id) && typeof r.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(r.full_name))
+        .map(r => ({ id: r.id, full_name: r.full_name, private: r.private === true, html_url: `https://github.com/${r.full_name}`, default_branch: typeof r.default_branch === 'string' ? r.default_branch.slice(0, 200) : null })),
+    });
+  }
+  dobj.instCache = { at: now, list };
+  const g = ghState(dobj.state);
+  const at = new Date(now).toISOString();
+  g.installations = list.map(i => ({ id: i.id, account_login: i.account_login, account_type: i.account_type, suspended: i.suspended, repo_count: i.repos.length, fetched_at: at }));
+  const ids = list.map(i => i.id).sort((a, b) => a - b);
+  if (JSON.stringify(ids) !== JSON.stringify(g.registered)) {
+    await indexCall(dobj.env, '/index/register', { workspace: 'gh:' + dobj.ghUser, installation_ids: ids });
+    g.registered = ids;
+  }
+  dobj.ghDirty = true;
+  return list;
+}
+
+// Re-checks on every repo-scoped action that a GitHub-connected repo is still in one of the user's installations.
+export async function verifyRepo(dobj, repo) {
+  if (repo.source !== 'github-app') return;
+  if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', `${repo.full_name} is ${repoStatus(repo)}: ${repo.status_reason}. Reconnect it from Repositories.`);
+  const list = await listInstallations(dobj);
+  const inst = list.find(i => i.id === repo.installation_id);
+  const gr = inst && inst.repos.find(r => r.id === repo.github_repo_id);
+  if (!inst || inst.suspended || !gr) {
+    const [status, reason] = !inst ? ['revoked', 'GitHub App no longer installed for your account'] : inst.suspended ? ['suspended', 'GitHub App installation suspended'] : ['removed', 'No longer in your GitHub App installation'];
+    setRepoStatus(dobj.state, dobj.deps(), repo, status, reason);
+    dobj.ghDirty = true;
+    fail(403, 'repo_access_revoked', `${repo.full_name}: ${reason}.`);
+  }
+  if (gr.private) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+}
+
+async function installationToken(dobj, id) {
+  dobj.instTokens ||= new Map();
+  const now = dobj.now();
+  const c = dobj.instTokens.get(id);
+  if (c && Date.parse(c.expires_at) - now > 60000) return c.token;
+  const jwt = await appJwt(dobj.env, Math.floor(now / 1000));
+  const j = await ghJson(dobj, `/app/installations/${id}/access_tokens`, jwt, { method: 'POST', user: false });
+  if (typeof j?.token !== 'string') fail(502, 'github_error', 'GitHub issued no installation token.');
+  dobj.instTokens.set(id, { token: j.token, expires_at: j.expires_at || new Date(now + 3000000).toISOString() });
+  return j.token;
+}
+
+// fetchGitHub for domain.js: installation token for active GitHub-connected repos, else public/unauthenticated.
+export function authedFetchGitHub(dobj) {
+  return async (url, accept) => {
+    if (!url.startsWith(API + '/repos/')) throw new Error('refused non-GitHub URL');
+    const m = url.slice(API.length).match(/^\/repos\/([^/]+)\/([^/?#]+)/);
+    const full = m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
+    const repo = dobj.state.repos.find(r => r.source === 'github-app' && repoStatus(r) === 'active' && r.full_name.toLowerCase() === full);
+    const headers = { ...GH_HEADERS, Accept: accept };
+    if (repo) headers.Authorization = `Bearer ${await installationToken(dobj, repo.installation_id)}`;
+    return fetch(url, { method: 'GET', headers, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  };
+}
+export function githubDeps(dobj) {
+  return dobj.ghUser && authEnabled(dobj.env) ? { fetchGitHub: authedFetchGitHub(dobj) } : {};
+}
+
+async function connectRepo(dobj, b) {
+  if (!isObj(b) || !posInt(b.installation_id) || !posInt(b.repo_id)) fail(400, 'invalid_input', 'Send {installation_id, repo_id} as positive integers.');
+  const list = await listInstallations(dobj, { fresh: true });
+  const inst = list.find(i => i.id === b.installation_id);
+  if (!inst) fail(404, 'installation_not_found', 'That GitHub App installation is not one of yours.');
+  const gr = inst.repos.find(r => r.id === b.repo_id);
+  if (!gr) fail(404, 'repo_not_in_installation', 'That repository is not in your GitHub App installation.');
+  if (gr.private) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (inst.suspended) fail(403, 'repo_access_revoked', 'This GitHub App installation is suspended.');
+  const s = dobj.state; const deps = dobj.deps();
+  const fields = { source: 'github-app', fixture: false, installation_id: inst.id, github_repo_id: gr.id, html_url: gr.html_url, default_branch: gr.default_branch };
+  const existing = s.repos.find(r => (r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase());
+  if (existing) {
+    const was = repoStatus(existing);
+    Object.assign(existing, fields, { full_name: gr.full_name });
+    if (was !== 'active') setRepoStatus(s, deps, existing, 'active', '');
+    else { existing.status = 'active'; existing.status_reason = null; }
+    event(s, deps, 'repo.connected', existing.id, `${gr.full_name} connected via GitHub`);
+    return { status: 200, json: { repo: existing } };
+  }
+  const repo = { id: 'repo_' + deps.randomId(), full_name: gr.full_name, added_at: deps.now(), ...fields, status: 'active', status_reason: null, status_at: null };
+  s.repos.push(repo);
+  event(s, deps, 'repo.connected', repo.id, `${gr.full_name} connected via GitHub`);
+  return { status: 201, json: { repo } };
+}
+
+function repoForPr(state, prUrl) {
+  const p = parsePrUrl(prUrl);
+  if (!p || p.kind !== 'github') return null;
+  return state.repos.find(r => r.source === 'github-app' && r.full_name.toLowerCase() === `${p.owner}/${p.repo}`.toLowerCase()) || null;
+}
+
+const out = (status, json, persist = false) => ({ status, json, persist });
+const errOut = e => out(e.status, errorBody(e.code, e.message));
+
+// Handles /internal/*, /api/github/*, /api/inbox*, and pre-checks repo-scoped domain routes.
+// Returns {status, json, persist} or null to fall through to domain.route.
+export async function handleWorkspaceGithub(dobj, { method, path, query, body }) {
+  const st = authStatus(dobj.env);
+  const s = dobj.state;
+  try {
+    if (path === '/internal/auth/store' && method === 'POST') {
+      if (!st.enabled || !dobj.ghUser || !isObj(body?.user) || String(body.user.id) !== dobj.ghUser) fail(400, 'bad_internal', 'Bad auth handoff.');
+      const g = ghState(s);
+      g.user = { id: String(body.user.id), login: String(body.user.login).slice(0, 100), name: String(body.user.name || body.user.login).slice(0, 200) };
+      dobj.ghAuth = { ...body.tokens, updated_at: new Date(dobj.now()).toISOString() };
+      await dobj.ctx.storage.put('gh_auth', dobj.ghAuth);
+      dobj.instCache = null;
+      try { await listInstallations(dobj, { fresh: true }); } catch (e) { if (!(e instanceof GhError)) throw e; } // best effort: register for webhooks
+      return out(200, { ok: true }, true);
+    }
+    if (path === '/internal/github/webhook' && method === 'POST') {
+      const r = applyWebhook(s, dobj.deps(), body);
+      if (r.invalidate) dobj.instCache = null;
+      return out(200, { ok: true, ...r }, !!r.applied);
+    }
+    if (path.startsWith('/api/github/')) {
+      if (!st.enabled) fail(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
+      if (!dobj.ghUser) fail(401, 'not_signed_in', 'Sign in with GitHub to connect repositories.');
+      if (path === '/api/github/installations' && method === 'GET') {
+        const list = await listInstallations(dobj, { fresh: query.get('fresh') === '1' });
+        const conn = new Map(s.repos.filter(r => r.source === 'github-app').map(r => [r.github_repo_id, r]));
+        return out(200, {
+          fetched_at: new Date(dobj.instCache.at).toISOString(),
+          installations: list.map(i => ({ ...i, repos: i.repos.map(r => ({ ...r, connectable: !r.private && !i.suspended, connected_repo_id: conn.get(r.id)?.id ?? null, connected_status: conn.get(r.id) ? repoStatus(conn.get(r.id)) : null })) })),
+        }, true);
+      }
+      if (path === '/api/github/repos' && method === 'POST') { const r = await connectRepo(dobj, body); return out(r.status, r.json, true); }
+      fail(404, 'not_found', 'No such API endpoint.');
+    }
+    if (path === '/api/inbox' || path === '/api/inbox/refresh') {
+      const fixtures = dobj.env.FIXTURES === 'on';
+      const github = { enabled: st.enabled, signed_in: !!dobj.ghUser };
+      const verify = repo => verifyRepo(dobj, repo);
+      if (path === '/api/inbox' && method === 'GET') {
+        let persist = false;
+        const due = (s.jobs || []).filter(j => j.status === 'queued' && j.kind === 'inbox-refresh' && Date.parse(j.run_after) <= dobj.now());
+        for (const j of due) { await refreshInbox(s, dobj.deps(), { repoId: j.repo_id, nowMs: dobj.now(), fixtures, verify }).catch(() => {}); persist = true; }
+        return out(200, inboxView(s, { all: query.get('state') === 'all', fixtures, github }), persist || !!dobj.ghDirty);
+      }
+      if (path === '/api/inbox/refresh' && method === 'POST') {
+        const repoId = isObj(body) && body.repo_id != null ? String(body.repo_id) : null;
+        const r = await refreshInbox(s, dobj.deps(), { repoId, nowMs: dobj.now(), fixtures, verify });
+        return out(200, { ...r, ...inboxView(s, { fixtures, github }) }, true);
+      }
+      fail(405, 'method_not_allowed', `${method} is not allowed on ${path}.`);
+    }
+    // Repo-scoped domain actions: re-check membership for GitHub-connected repos first.
+    if (method === 'POST' && isObj(body)) {
+      let repo = null;
+      if (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports') repo = repoForPr(s, body.pr_url);
+      else if (path === '/api/reviews') {
+        const q = s.requests.find(x => x.id === body.request_id);
+        const l = q && q.links.find(x => x.id === body.link_id);
+        if (l && l.source !== 'fixture') repo = repoForPr(s, l.pr.url);
+      }
+      if (repo) {
+        if (!st.enabled || !dobj.ghUser) fail(403, 'repo_access_revoked', `${repo.full_name} is connected via GitHub; sign in with GitHub to use it.`);
+        await verifyRepo(dobj, repo);
+      }
+    }
+    return null;
+  } catch (e) {
+    if (e instanceof GhError) return { ...errOut(e), persist: !!dobj.ghDirty };
+    throw e;
+  }
+}
+
+// /api/session additions (the domain answers the rest).
+export function decorateSession(dobj, json) {
+  const st = authStatus(dobj.env);
+  if (st.problems.length) console.warn('cadence GitHub sign-in misconfigured:', st.problems.join(', '));
+  const on = st.enabled;
+  const signedIn = on && !!dobj.ghUser;
+  json.auth = {
+    github: st.state, signed_in: signedIn,
+    login_url: on && !signedIn ? '/auth/github/login' : null,
+    install_url: on && signedIn && dobj.env.GITHUB_APP_SLUG ? '/auth/github/install' : null,
+    logout_url: signedIn ? '/auth/logout' : null,
+  };
+  const u = dobj.state.github?.user;
+  if (signedIn && u) {
+    json.user = { id: 'gh:' + u.id, login: u.login, name: u.name, kind: 'github' };
+    json.workspace = { ...json.workspace, name: `${u.login} (GitHub)`, kind: 'github' };
+  } else json.workspace = { ...json.workspace, kind: 'guest' };
+  return json;
+}
+
+// ---------- index Durable Object (idFromName("index")) ----------
+export async function handleIndex(dobj, request) {
+  const storage = dobj.ctx.storage;
+  const path = new URL(request.url).pathname;
+  let b;
+  try { b = JSON.parse(await request.text()); } catch { b = null; }
+  const j = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
+  if (request.method !== 'POST' || !isObj(b)) return j(400, errorBody('bad_index', 'Bad index call.'));
+  if (path === '/index/register') {
+    const w = String(b.workspace || '');
+    if (!/^gh:[1-9]\d{0,15}$/.test(w) || !Array.isArray(b.installation_ids) || !b.installation_ids.every(posInt)) return j(400, errorBody('bad_index', 'Bad register call.'));
+    const prev = (await storage.get('ws:' + w)) || [];
+    const next = [...new Set(b.installation_ids)];
+    for (const id of prev.filter(x => !next.includes(x))) {
+      const l = ((await storage.get('inst:' + id)) || []).filter(x => x !== w);
+      if (l.length) await storage.put('inst:' + id, l); else await storage.delete('inst:' + id);
+    }
+    for (const id of next.filter(x => !prev.includes(x))) {
+      const l = (await storage.get('inst:' + id)) || [];
+      if (!l.includes(w)) await storage.put('inst:' + id, [...l, w]);
+    }
+    await storage.put('ws:' + w, next);
+    return j(200, { ok: true });
+  }
+  if (path === '/index/route') {
+    const seen = (await storage.get('deliveries')) || [];
+    if (seen.includes(b.delivery)) return j(200, { duplicate: true, workspaces: [] });
+    seen.push(b.delivery);
+    if (seen.length > INDEX_DELIVERIES_CAP) seen.splice(0, seen.length - INDEX_DELIVERIES_CAP);
+    await storage.put('deliveries', seen);
+    const ws = posInt(b.installation_id) ? (await storage.get('inst:' + b.installation_id)) || [] : [];
+    if (b.event === 'installation' && b.action === 'deleted' && ws.length) {
+      await storage.delete('inst:' + b.installation_id);
+      for (const w of ws) await storage.put('ws:' + w, ((await storage.get('ws:' + w)) || []).filter(x => x !== b.installation_id));
+    }
+    return j(200, { duplicate: false, workspaces: ws });
+  }
+  return j(404, errorBody('not_found', 'No such index call.'));
+}
+
+// ---------- Worker side: POST /api/github/webhook ----------
+export async function handleWebhook(request, env, readBody, respond) {
+  if (!authEnabled(env)) return respond(404, errorBody('not_found', 'No such API endpoint.'));
+  if (request.method !== 'POST') return respond(405, errorBody('method_not_allowed', 'Use POST.'));
+  const raw = await readBody(request);
+  if (raw === null) return respond(413, errorBody('body_too_large', 'Webhook body is too large.'));
+  if (!(await verifyWebhookSignature(env.GITHUB_WEBHOOK_SECRET, raw, request.headers.get('x-hub-signature-256')))) {
+    return respond(401, errorBody('bad_signature', 'X-Hub-Signature-256 does not match.'));
+  }
+  const eventName = request.headers.get('x-github-event') || '';
+  const delivery = request.headers.get('x-github-delivery') || '';
+  if (!/^[A-Za-z0-9-]{1,100}$/.test(delivery) || !/^[a-z_]{1,60}$/.test(eventName)) return respond(400, errorBody('bad_delivery', 'Missing X-GitHub-Event or X-GitHub-Delivery.'));
+  let payload;
+  try { payload = JSON.parse(raw); } catch { return respond(400, errorBody('bad_json', 'The body is not valid JSON.')); }
+  if (eventName === 'ping') return respond(200, { ok: true, pong: true });
+  const msg = slimWebhook(eventName, payload, delivery);
+  if (!msg || !msg.installation_id) return respond(202, { ok: true, ignored: true });
+  const routed = await indexCall(env, '/index/route', { delivery, installation_id: msg.installation_id, event: msg.event, action: msg.action });
+  if (routed.duplicate) return respond(200, { ok: true, duplicate: true });
+  let delivered = 0;
+  for (const w of routed.workspaces || []) {
+    if (!/^gh:[1-9]\d{0,15}$/.test(w)) continue;
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(w));
+    const r = await stub.fetch(new Request('https://workspace.internal/internal/github/webhook', {
+      method: 'POST', headers: { 'x-cadence-workspace': await publicWorkspaceId(w), 'x-cadence-gh-user': w.slice(3), 'content-type': 'application/json' }, body: JSON.stringify(msg),
+    }));
+    if (r.status < 400) delivered++;
+  }
+  return respond(200, { ok: true, delivered });
+}

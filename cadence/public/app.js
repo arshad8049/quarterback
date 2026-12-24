@@ -9,6 +9,7 @@ import { reviewsListView, reviewView } from './js/views/reviews.js';
 import { reposView } from './js/views/repos.js';
 import { settingsView } from './js/views/settings.js';
 import { importView } from './js/views/import.js';
+import { inboxView, COMING_SOON } from './js/views/inbox.js';
 
 const APP = 'Quarterback Cadence';
 
@@ -20,6 +21,7 @@ const ROUTES = [
   { re: /^\/requests\/([^/]+)$/, view: requestDetailView, nav: 'requests', keys: ['id'], noun: 'Request' },
   { re: /^\/reviews$/, view: reviewsListView, nav: 'reviews' },
   { re: /^\/reviews\/([^/]+)$/, view: reviewView, nav: 'reviews', keys: ['id'], wide: true, noun: 'Review' },
+  { re: /^\/inbox$/, view: inboxView, nav: 'inbox' },
   { re: /^\/repositories$/, view: reposView, nav: 'repositories' },
   { re: /^\/settings$/, view: settingsView, nav: 'settings' },
   { re: /^\/import$/, view: importView, nav: 'requests' },
@@ -29,6 +31,7 @@ const NAV = [
   ['overview', 'Overview', '/', 'home', 'G O'],
   ['requests', 'Requests', '/requests', 'requests', 'G R'],
   ['reviews', 'Reviews', '/reviews', 'reviews', 'G V'],
+  ['inbox', 'Inbox', '/inbox', 'pr', 'G I'],
   ['repositories', 'Repositories', '/repositories', 'repo', 'G P'],
   ['settings', 'Settings', '/settings', 'settings', 'G S'],
 ];
@@ -68,7 +71,7 @@ function onDocClick(e) {
   const a = e.target.closest('a[href]');
   if (!a || a.target || a.hasAttribute('download')) return;
   const url = new URL(a.href, location.href);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/')) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/auth/')) return;
   e.preventDefault();
   closeDrawer();
   navigate(url.pathname + url.search);
@@ -202,7 +205,7 @@ function buildSearch() {
 // ---------------------------------------------------------------- shortcuts
 const SHORTCUTS = [
   ['C', 'New request'], ['I', 'Import a PR'], ['/', 'Search'], ['G then O', 'Go to Overview'], ['G then R', 'Go to Requests'],
-  ['G then V', 'Go to Reviews'], ['G then P', 'Go to Repositories'], ['G then S', 'Go to Settings'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus'],
+  ['G then V', 'Go to Reviews'], ['G then I', 'Go to Inbox'], ['G then P', 'Go to Repositories'], ['G then S', 'Go to Settings'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus'],
 ];
 function showHelp() {
   modal({
@@ -218,7 +221,7 @@ function onKey(e) {
   if (isModalOpen() || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
   const k = e.key;
   if (Date.now() - gPending < 1200) {
-    const dest = { o: '/', r: '/requests', v: '/reviews', p: '/repositories', s: '/settings' }[k.toLowerCase()];
+    const dest = { o: '/', r: '/requests', v: '/reviews', i: '/inbox', p: '/repositories', s: '/settings' }[k.toLowerCase()];
     gPending = 0;
     if (dest) { e.preventDefault(); navigate(dest); return; }
   }
@@ -228,6 +231,41 @@ function onKey(e) {
   else if (k === '/') { e.preventDefault(); const s = document.getElementById('global-search'); if (s && s.offsetParent) s.focus(); else navigate('/requests'); }
   else if (k === '?') { e.preventDefault(); showHelp(); }
   else if (k === 't' || k === 'T') { toggleTheme(); }
+}
+
+// ---------------------------------------------------------------- GitHub sign-in (KAN-135)
+const AUTH_ERRORS = {
+  bad_state: 'The sign-in link expired or was not started in this browser. Try signing in again.',
+  access_denied: 'GitHub sign-in was cancelled.',
+  sign_in_failed: 'GitHub sign-in failed. Try again.',
+  github_unreachable: 'Could not reach GitHub. Try again shortly.',
+  github_error: 'GitHub reported an error during sign-in. Try again.',
+};
+function applySession(s) {
+  const auth = (s && s.auth) || { github: 'off', signed_in: false };
+  const slot = els.authSlot;
+  if (auth.signed_in && s.user) {
+    const login = s.user.login || s.user.name || 'GitHub user';
+    els.sidebar.querySelector('.ws-name').textContent = login;
+    els.sidebar.querySelector('.ws-sub').textContent = 'GitHub account';
+    els.sidebar.querySelector('.ws-avatar').textContent = login.slice(0, 1).toUpperCase();
+    document.querySelectorAll('[data-user-name]').forEach((n) => { n.textContent = login; });
+    const out = h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', 'data-testid': 'signout' }, icon('user'), h('span', { class: 'btn-label', text: 'Sign out' }));
+    out.addEventListener('click', async () => { out.disabled = true; try { await api.logout(); location.assign('/'); } catch (e) { out.disabled = false; toastError(e); } });
+    mount(slot, out);
+  } else if (auth.github === 'on' && auth.login_url) {
+    mount(slot, h('a', { class: 'btn btn-secondary btn-block', href: auth.login_url, 'data-testid': 'signin' }, icon('user'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' })));
+  } else {
+    mount(slot, h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'data-testid': 'signin', title: 'GitHub sign-in is not switched on in this environment yet. This workspace stays private to this browser.' },
+      icon('lock'), h('span', { class: 'btn-label', text: COMING_SOON })));
+  }
+  const q = new URLSearchParams(location.search);
+  const err = q.get('auth_error');
+  if (err) {
+    toastError(new Error(AUTH_ERRORS[err] || AUTH_ERRORS.sign_in_failed));
+    q.delete('auth_error');
+    history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : ''));
+  }
 }
 
 // ---------------------------------------------------------------- shell
@@ -251,6 +289,7 @@ function buildShell() {
     h('div', { class: 'sidebar-section sidebar-cta' },
       linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', attrs: { class: 'btn btn-primary btn-block', title: 'Write down what the change must do — before any code exists' } }),
       linkButton('Import a PR', '/import', { kind: 'ghost', icon: 'import', attrs: { class: 'btn btn-ghost btn-block' } })),
+    h('div', { class: 'sidebar-auth', 'data-auth-slot': '' }),
     h('div', { class: 'sidebar-foot' },
       h('div', { class: 'user-chip' }, h('span', { class: 'user-avatar', 'aria-hidden': 'true' }, icon('user')), h('span', { class: 'user-name', 'data-user-name': '', text: 'Guest (staging)' })),
       h('div', { class: 'sidebar-foot-actions' },
@@ -276,7 +315,7 @@ function buildShell() {
   mount(app, shell);
   app.classList.remove('boot');
   app.removeAttribute('aria-busy');
-  els = { shell, sidebar, main, navLinks, menuBtn, envBadge };
+  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, authSlot: sidebar.querySelector('[data-auth-slot]') };
   syncThemeButtons();
 }
 
@@ -291,6 +330,7 @@ async function boot() {
     state.session = await api.session();
     document.querySelectorAll('[data-user-name]').forEach((n) => { n.textContent = (state.session.user && state.session.user.name) || 'Guest'; });
   } catch (e) { toastError(e); }
+  applySession(state.session);
   api.health().then((hl) => {
     state.health = hl;
     if (hl && hl.env !== 'production') {

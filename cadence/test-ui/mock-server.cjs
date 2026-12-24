@@ -262,7 +262,35 @@ async function api(req, res, url, ws, opts) {
   const p = url.pathname; const m = req.method;
   let mm;
   if (m === 'GET' && p === '/api/health') return { ok: true, service: 'quarterback-cadence', env: opts.env, revision: 'mock', schema_version: 1 };
-  if (m === 'GET' && p === '/api/session') return { workspace: ws.workspace, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures };
+  // GitHub sign-in (KAN-135) is off in the mock, like an environment without the six secrets.
+  if (m === 'GET' && p === '/api/session') return { workspace: { ...ws.workspace, kind: 'guest' }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
+  if (p.startsWith('/api/github/')) throw new HttpError(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
+  if (p === '/api/inbox' || p === '/api/inbox/refresh') {
+    // KAN-138 inbox: the fixture repo yields the fixture PR; manually added repos have no network here (0 open).
+    ws.inbox ||= {}; ws.refreshed ||= {}; ws.jobs ||= [];
+    const sources = ws.repos.filter((r) => r.source === 'github-public' || (r.fixture && opts.fixtures));
+    let results;
+    if (m === 'POST' && p === '/api/inbox/refresh') {
+      await readJson(req);
+      results = sources.map((r) => {
+        const last = ws.refreshed[r.id];
+        if (last && Date.now() - last < 60000) return { repo_id: r.id, full_name: r.full_name, status: 'throttled', retry_after_s: Math.ceil((last + 60000 - Date.now()) / 1000) };
+        ws.refreshed[r.id] = Date.now();
+        if (r.fixture) {
+          const fx = resolvePr('fixture:invoice-js#1').pr;
+          ws.inbox['fixture/invoice-js#1'] = { key: 'fixture/invoice-js#1', repo_id: r.id, full_name: r.full_name, number: 1, url: fx.url, title: fx.title, state: 'open', draft: false, head_sha: fx.head_sha, base_sha: fx.base_sha, author_login: fx.author_login, updated_at: now(), seen_at: now(), source: 'fixture', fixture: true };
+        }
+        return { repo_id: r.id, full_name: r.full_name, status: 'refreshed', open: r.fixture ? 1 : 0 };
+      });
+    } else if (m !== 'GET') throw new HttpError(405, 'method_not_allowed', `${m} is not allowed on ${p}.`);
+    const live = new Set(sources.map((r) => r.id));
+    const entries = Object.values(ws.inbox).filter((e) => live.has(e.repo_id) && e.state === 'open').map((e) => ({
+      ...e,
+      linked: ws.requests.flatMap((q) => q.links.filter((l) => l.pr.url === e.url).map((l) => ({ request_id: q.id, request_title: q.title, mode: q.mode, link_id: l.id, version: l.version, head_sha: l.pr.head_sha, current: l.pr.head_sha === e.head_sha }))),
+    }));
+    const repos = ws.repos.map((r) => ({ id: r.id, full_name: r.full_name, source: r.source, status: 'active', status_reason: null, fixture: !!r.fixture, in_inbox: live.has(r.id), last_refreshed_at: ws.refreshed[r.id] ? new Date(ws.refreshed[r.id]).toISOString() : null }));
+    return { ...(results ? { results } : {}), github: { enabled: false, signed_in: false }, entries, repos, jobs: [] };
+  }
   if (m === 'GET' && p === '/api/overview') {
     const rs = ws.requests;
     return {
@@ -445,7 +473,7 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'POST' && p === '/api/workspace/reset') {
-    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = [];
+    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; ws.inbox = {}; ws.refreshed = {};
     return { ok: true };
   }
   throw new HttpError(404, 'not_found', `No route for ${m} ${p}`);

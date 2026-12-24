@@ -2,6 +2,9 @@
 // everything else -> static assets. Domain logic lives in ./domain.js (pure, unit-tested).
 // NOTE: the entry module may export only handlers and the Durable Object class (workerd rejects other exports).
 import { route, newState, errorBody, sha256Hex, SCHEMA_VERSION } from './domain.js';
+// KAN-135/138: GitHub sign-in, App installations, webhooks and the PR inbox (off unless all secrets are set).
+import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
+import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
 
 const BODY_LIMIT = 512 * 1024;
 const COOKIE = 'cad_ws';
@@ -80,27 +83,39 @@ async function handleApi(request, env, url) {
     } else text = '';
   }
 
+  // Signed in with GitHub (KAN-135): workspace = the GitHub user id. Guest cookie mode otherwise, unchanged.
+  const { session, present: sessionSent } = await sessionFromRequest(request, env);
   let id = readCookie(request.headers.get('cookie'), COOKIE);
   let minted = false;
-  if (!id || !COOKIE_RE.test(id)) { id = mintWorkspaceId(); minted = true; }
-  const ws = 'ws_' + (await sha256Hex(id)).slice(0, 16); // public id: a hash, never the cookie itself
+  if (!session && (!id || !COOKIE_RE.test(id))) { id = mintWorkspaceId(); minted = true; }
+  const doName = session ? githubWorkspaceName(session.uid) : id;
+  const ws = session ? await publicWorkspaceId(doName) : 'ws_' + (await sha256Hex(id)).slice(0, 16); // public id: a hash, never the cookie itself
 
-  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(id));
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(doName));
   const fwd = new Request('https://workspace.internal' + url.pathname + url.search, {
     method,
-    headers: { 'x-cadence-workspace': ws, ...(text ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-cadence-workspace': ws, ...(session ? { 'x-cadence-gh-user': session.uid } : {}), ...(text ? { 'content-type': 'application/json' } : {}) },
     body: text || undefined,
   });
   const res = await stub.fetch(fwd);
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
-  if (minted || url.pathname === '/api/session') headers.set('Set-Cookie', cookieHeader(id));
+  if (!session && (minted || url.pathname === '/api/session')) headers.set('Set-Cookie', cookieHeader(id));
+  if (!session && sessionSent) headers.append('Set-Cookie', clearSessionCookie()); // tampered or expired: drop it
   return new Response(res.body, { status: res.status, headers });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/auth/')) {
+      try { return await handleAuth(request, env, url, { deliverAuth }); }
+      catch (e) { console.error('cadence auth error', e && e.stack || e); return apiError(500, 'internal', 'Unexpected server error.'); }
+    }
+    if (url.pathname === '/api/github/webhook') {
+      try { return await handleWebhook(request, env, readLimited, (s, o) => json(s, o)); }
+      catch (e) { console.error('cadence webhook error', e && e.stack || e); return apiError(500, 'internal', 'Unexpected server error.'); }
+    }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       try { return await handleApi(request, env, url); }
       catch (e) { console.error('cadence worker error', e && e.stack || e); return apiError(500, 'internal', 'Unexpected server error.'); }
@@ -108,6 +123,17 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// Sign-in callback hand-off: GitHub user tokens go to the user's own Durable Object, never to the browser.
+async function deliverAuth(env, user, tokens) {
+  const name = githubWorkspaceName(user.id);
+  const res = await env.WORKSPACE.get(env.WORKSPACE.idFromName(name)).fetch(new Request('https://workspace.internal/internal/auth/store', {
+    method: 'POST',
+    headers: { 'x-cadence-workspace': await publicWorkspaceId(name), 'x-cadence-gh-user': user.id, 'content-type': 'application/json' },
+    body: JSON.stringify({ user, tokens }),
+  }));
+  if (res.status >= 400) throw Object.assign(new Error('token hand-off failed'), { code: 'sign_in_failed' });
+}
 
 // Public, unauthenticated GitHub REST only (KAN-132 adds auth later). No tokens, ever.
 async function fetchGitHub(url, accept) {
@@ -128,6 +154,8 @@ export class Workspace {
     this.state = null;
     this.loading = null;
     this.savedDiffs = new Set();
+    this.ghUser = null; // GitHub user id for gh:<id> workspaces (header from the Worker), else null
+    this.now = () => Date.now();
   }
 
   async load(ws) {
@@ -161,10 +189,12 @@ export class Workspace {
       fetchGitHub,
       fixtures: this.env.FIXTURES === 'on',
       env: this.env.CADENCE_ENV || 'dev',
+      ...githubDeps(this),
     };
   }
 
   async fetch(request) {
+    if (request.headers.get('x-cadence-index') === '1') return handleIndex(this, request);
     const ws = request.headers.get('x-cadence-workspace') || '';
     if (!WS_RE.test(ws)) return apiError(400, 'bad_workspace', 'Missing workspace.');
     await this.load(ws);
@@ -172,8 +202,16 @@ export class Workspace {
     const text = request.method === 'GET' ? '' : await request.text();
     let body;
     try { body = text ? JSON.parse(text) : undefined; } catch { return apiError(400, 'bad_json', 'The body is not valid JSON.'); }
+    const gh = request.headers.get('x-cadence-gh-user');
+    this.ghUser = gh && /^[1-9]\d{0,15}$/.test(gh) ? gh : null;
+    const pre = await handleWorkspaceGithub(this, { method: request.method, path: url.pathname, query: url.searchParams, body });
+    if (pre) {
+      if (pre.persist || this.ghDirty) { await this.persist(); this.ghDirty = false; }
+      return json(pre.status, pre.json);
+    }
     const out = await route(this.state, { method: request.method, path: url.pathname, body }, this.deps());
-    if (request.method !== 'GET' && out.status < 400) await this.persist();
+    if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
+    if ((request.method !== 'GET' && out.status < 400) || this.ghDirty) { await this.persist(); this.ghDirty = false; }
     if (out.text !== undefined) {
       return new Response(out.text, { status: out.status, headers: { 'Content-Type': out.contentType || 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }

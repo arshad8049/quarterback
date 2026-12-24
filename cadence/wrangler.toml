@@ -9,7 +9,7 @@ compatibility_date = "2025-09-01"
 directory          = "public"
 binding            = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first   = ["/api/*"]
+run_worker_first   = ["/api/*", "/auth/*"]
 
 [[durable_objects.bindings]]
 name       = "WORKSPACE"
@@ -29,6 +29,10 @@ name = "cadence-staging"
 [env.staging.vars]
 CADENCE_ENV = "staging"
 FIXTURES    = "on"
+# GitHub sign-in (KAN-135) stays OFF until the owner sets all six secrets with `wrangler secret put --env staging`:
+# GITHUB_APP_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_PRIVATE_KEY (PKCS#8 PEM), GITHUB_WEBHOOK_SECRET,
+# SESSION_SECRET (>= 32 chars). Optional plain var for the "Install the GitHub App" button:
+# GITHUB_APP_SLUG = "<app slug from github.com/apps/<slug>>"
 
 [[env.staging.durable_objects.bindings]]
 name       = "WORKSPACE"

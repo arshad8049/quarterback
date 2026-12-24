@@ -53,6 +53,12 @@ export const api = {
   attachEvidence: (id, json) => call('POST', `/api/reviews/${enc(id)}/evidence`, json),
   exportUrl: (id) => `/api/reviews/${enc(id)}/export`,
   seed: () => call('POST', '/api/fixtures/seed'),
+  // KAN-135/138: GitHub sign-in, installations and the PR inbox
+  inbox: (all = false) => call('GET', all ? '/api/inbox?state=all' : '/api/inbox'),
+  refreshInbox: (repo_id) => call('POST', '/api/inbox/refresh', repo_id ? { repo_id } : {}),
+  installations: (fresh = false) => call('GET', fresh ? '/api/github/installations?fresh=1' : '/api/github/installations'),
+  connectRepo: (installation_id, repo_id) => call('POST', '/api/github/repos', { installation_id, repo_id }),
+  logout: () => call('POST', '/auth/logout'),
   reset: () => call('POST', '/api/workspace/reset'),
 };
 
