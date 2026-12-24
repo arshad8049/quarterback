@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { setup, forgeSession, secrets, ORIGIN } from './ghfakes.js';
 import { signToken, verifyToken, authStatus, REQUIRED_SECRETS, appJwt, timingSafeEqual, SESSION_TTL } from '../worker/auth.js';
 import { verifyJwt, keys } from './ghfakes.js';
+import { storedText } from './storefake.js';
 
 const b64uJson = s => JSON.parse(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
 
@@ -100,7 +101,7 @@ test('callback: code exchanged with the PKCE verifier, 12h signed session cookie
     // The token is stored server-side in the user's DO only...
     const stored = t.ns.objects.get('gh:101').ctx.map.get('gh_auth');
     assert.match(stored.access_token, /^u-101-/);
-    assert.ok(!JSON.stringify(t.ns.objects.get('gh:101').ctx.map.get('state')).includes(stored.access_token), 'token not in workspace state');
+    assert.ok(!storedText(new Map([...t.ns.objects.get('gh:101').ctx.map].filter(([k]) => k !== 'gh_auth'))).includes(stored.access_token), 'token not in workspace state');
     // ...and never in any response.
     const bodies = [callback, s.res].map(() => '');
     for (const p of ['/api/session', '/api/overview', '/api/repos', '/api/requests', '/api/github/installations', '/api/inbox']) {

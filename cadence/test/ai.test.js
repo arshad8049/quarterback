@@ -577,10 +577,10 @@ test('Workspace DO: delete review and workspace reset remove stored diffs and AI
   const id1 = (await (await call('GET', '/api/reviews')).json()).reviews[0].id;
   assert.equal((await call('POST', `/api/reviews/${id1}/ai`)).status, 200);
   assert.ok(map.has('diff:' + id1));
-  assert.match(JSON.stringify(map.get('state')), /Tax is now floored/);
+  assert.match(JSON.stringify(map.get('rev:' + id1)), /Tax is now floored/);
   assert.equal((await call('DELETE', `/api/reviews/${id1}`)).status, 200);
   assert.ok(!map.has('diff:' + id1), 'stored diff deleted');
-  assert.ok(!JSON.stringify(map.get('state')).includes('Tax is now floored'), 'AI output deleted');
+  assert.ok(!map.has('rev:' + id1) && !JSON.stringify([...map]).includes('Tax is now floored'), 'AI output deleted');
   // second review via a user request on the fixture PR, then reset
   const q = (await (await d.fetch(new Request('https://do/api/requests', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'T', description: 'd', criteria: ['Tax rounded half-up'], exclusions: [] }) }))).json()).request;
   await d.fetch(new Request(`https://do/api/requests/${q.id}/approve`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: '{"version":1}' }));
@@ -590,9 +590,9 @@ test('Workspace DO: delete review and workspace reset remove stored diffs and AI
   assert.ok(map.has('diff:' + rv2.id));
   assert.equal((await call('POST', '/api/workspace/reset')).status, 200);
   assert.equal([...map.keys()].filter(k => k.startsWith('diff:')).length, 0, 'reset removes every stored diff');
-  const st = JSON.stringify(map.get('state'));
+  const st = JSON.stringify([...map]);
   assert.ok(!st.includes('Tax is now floored') && !st.includes('Math.floor'), 'reset removes AI outputs');
-  assert.equal(map.get('state').usage.runs.length, 2, 'usage ledger (numbers only) survives reset so caps cannot be bypassed');
+  assert.equal(map.get('m:usage').runs.length, 2, 'usage ledger (numbers only) survives reset so caps cannot be bypassed');
 });
 
 test('re-assess follows the KAN-140 re-review chain: fixture fix push -> re-review -> prior AI findings of the superseded review', async () => {

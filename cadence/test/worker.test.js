@@ -38,7 +38,7 @@ test('health shape, revision from env.REVISION (default dev), security headers, 
   const e = env();
   const r = await worker.fetch(req('/api/health'), e);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, service: 'quarterback-cadence', env: 'dev', revision: 'dev', schema_version: 1 });
+  assert.deepEqual(await r.json(), { ok: true, service: 'quarterback-cadence', env: 'dev', revision: 'dev', schema_version: 1, storage_schema_version: 2 });
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(r.headers.get('cache-control'), 'no-store');
   assert.equal(e.WORKSPACE.names.length, 0);

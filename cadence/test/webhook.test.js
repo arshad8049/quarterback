@@ -5,6 +5,7 @@ import { setup, sendWebhook, pull, HEAD, HEAD2, BASE } from './ghfakes.js';
 import { verifyWebhookSignature } from '../worker/auth.js';
 import { applyWebhook, ghState } from '../worker/github.js';
 import { harness } from './helpers.js';
+import { storedText, storedState } from './storefake.js';
 
 // Alice signed in, alice/app (11) and alice/lib (13) connected, a request linked to alice/app#7 with a review.
 async function aliceWithReview(t) {
@@ -28,7 +29,7 @@ test('signature: missing, wrong secret, other body or malformed -> 401 and nothi
   const t = await setup();
   try {
     const { a } = await aliceWithReview(t);
-    const before = JSON.stringify(t.ns.objects.get('gh:101').ctx.map.get('state'));
+    const before = storedText(t.ns.objects.get('gh:101').ctx.map);
     const names = t.ns.names.length;
     const body = prPayload('synchronize', { before: HEAD, after: HEAD2 }, { head: { sha: HEAD2 } });
     for (const [name, opts] of Object.entries({
@@ -43,7 +44,7 @@ test('signature: missing, wrong secret, other body or malformed -> 401 and nothi
       assert.equal(r.json.error.code, 'bad_signature', name);
     }
     assert.equal(t.ns.names.length, names, 'no Durable Object touched');
-    assert.equal(JSON.stringify(t.ns.objects.get('gh:101').ctx.map.get('state')), before);
+    assert.equal(storedText(t.ns.objects.get('gh:101').ctx.map), before);
     assert.equal((await a.json('/api/reviews')).json.reviews[0].stale, false);
     assert.equal(await verifyWebhookSignature('s', 'x', null), false);
     const ping = await sendWebhook(t, 'ping', { zen: 'hi', hook_id: 1 });
@@ -80,11 +81,11 @@ test('replayed delivery (same X-GitHub-Delivery) is ignored', async () => {
     const r1 = await sendWebhook(t, 'pull_request', opened, { delivery: 'dup-1' });
     assert.equal(r1.json.delivered, 1);
     const events1 = (await a.json('/api/overview')).json.recent.length;
-    const stateBefore = JSON.stringify(t.ns.objects.get('gh:101').ctx.map.get('state'));
+    const stateBefore = storedText(t.ns.objects.get('gh:101').ctx.map);
     const r2 = await sendWebhook(t, 'pull_request', { ...opened, pull_request: { ...opened.pull_request, title: 'Replayed' } }, { delivery: 'dup-1' });
     assert.equal(r2.status, 200);
     assert.equal(r2.json.duplicate, true);
-    assert.equal(JSON.stringify(t.ns.objects.get('gh:101').ctx.map.get('state')), stateBefore);
+    assert.equal(storedText(t.ns.objects.get('gh:101').ctx.map), stateBefore);
     assert.equal((await a.json('/api/overview')).json.recent.length, events1);
     assert.equal((await a.json('/api/inbox')).json.entries.find(e => e.number === 8).title, 'Second');
     // The workspace dedupes too (defence in depth if the index is bypassed).
@@ -112,7 +113,7 @@ test('revocation: installation deleted -> connected repos revoked, queued work c
     const repos = (await a.json('/api/repos')).json.repos;
     assert.deepEqual(repos.map(x => [x.full_name, x.status]), [['alice/app', 'revoked'], ['alice/lib', 'revoked']]);
     assert.equal(repos[0].status_reason, 'GitHub App uninstalled');
-    const st = t.ns.objects.get('gh:101').ctx.map.get('state');
+    const st = await storedState(t.ns.objects.get('gh:101').ctx.storage);
     assert.deepEqual(st.jobs.map(j => [j.kind, j.status]), [['inbox-refresh', 'cancelled']]);
     assert.match(st.jobs[0].cancelled_reason, /GitHub App uninstalled/);
     const inbox = (await a.json('/api/inbox')).json;
