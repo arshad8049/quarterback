@@ -1531,6 +1531,7 @@ const HANDOFF_REMINDER = 'Pasting shares this text with the agent you choose; re
 const HANDOFF_BLOCKED = 'Copy blocked by your browser — select the text above and copy manually (⌘C)';
 const HANDOFF_AFTER = 'Copying does not resolve this finding. Push your fix, then Re-review to see it change.';
 const HANDOFF_STALE = 'This review is out of date — Re-review first';
+const HANDOFF_SUPERSEDED = 'This review is superseded — Open latest review';
 const MISSING_CRIT = 'MISSING: this finding is not mapped to an approved criterion';
 // Records every request the page makes (any URL, any method) from now on.
 function requestSpy(page) {
@@ -1679,12 +1680,14 @@ test('hand-off (G): a superseded review (PR head moved, re-reviewed) disables ev
   assert.ok(await btns.count() >= 2, 'the old findings still show a (disabled) hand-off');
   for (const b of await btns.all()) {
     assert.equal(await b.isDisabled(), true, 'disabled on a superseded review');
-    assert.equal(await b.getAttribute('title'), HANDOFF_STALE);
+    assert.equal(await b.getAttribute('title'), HANDOFF_SUPERSEDED);
   }
-  await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+  await c3Rule(page).getByText(HANDOFF_SUPERSEDED).waitFor();
   await c3Rule(page).getByRole('button', { name: HANDOFF }).click({ force: true });
   await page.waitForTimeout(150);
   assert.equal(await page.getByRole('dialog').count(), 0, 'no preview from a stale review');
+  assert.equal(await page.getByText('Re-review first').count(), 0, 'no "Re-review first" where Re-review is not offered');
+  await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
   await shot(page, 'handoff-stale');
 });
 
@@ -1699,6 +1702,31 @@ test('hand-off (G): a review made stale by a new requirement version disables ha
   const b = c3Rule(page).getByRole('button', { name: HANDOFF });
   assert.equal(await b.isDisabled(), true);
   await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+  // This view offers Re-review (the link is still on the approved version), so "Re-review first" is right here.
+  await page.getByRole('button', { name: 'Re-review', exact: true }).waitFor();
+});
+
+test('hand-off (11192): the text Copy puts on the clipboard has no PEM body, API_KEY value or link; a benign control survives', async (page) => {
+  await grantClipboard(page);
+  await seed(page);
+  const BODY = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'DEMOPEMBODYLINEONLY0000000000000'];
+  const BENIGN = 'tax rounding uses Math.round; keyboard monkey';
+  const crit = ['Existing tests keep running; none are skipped. API_KEY=DEMO_VALUE_ONLY and api_key: "DEMO_VALUE_ONLY"; docs https://example.invalid/demo',
+    '-----BEGIN PRIVATE KEY-----', ...BODY, '-----END PRIVATE KEY-----', BENIGN].join('\n');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Redaction check', description: 'Synthetic sentinels only.', criteria: [crit], exclusions: ['export SECRET_TOKEN=DEMO_VALUE_ONLY'] })).request;
+  await apiJson(page, 'POST', `/api/requests/${r.id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${r.id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: r.id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  await page.getByTestId('criterion-card').first().locator('[data-evidence="rule"] [data-testid="finding"]').first().getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await dlg.getByTestId('handoff-status').getByText(/Copied/).waitFor();
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(clip.length > 200, 'something was copied');
+  for (const s of ['DEMO_VALUE_ONLY', ...BODY, 'PRIVATE KEY', 'example.invalid', 'https://']) assert.ok(!clip.includes(s), `copied text leaks ${s}`);
+  assert.ok(clip.includes('[link removed]'));
+  assert.ok(clip.includes('> ' + BENIGN), 'benign control survives unchanged');
 });
 
 test('390px hand-off (G): the preview modal fits the screen; Copy and Close stay reachable', async (page) => {

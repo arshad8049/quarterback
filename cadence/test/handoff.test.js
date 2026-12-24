@@ -233,3 +233,95 @@ test('rule and fixture findings carry their own labels', () => {
   assert.match(buildHandoff(fixture({ finding: { kind: 'fixture', fixture: true } })).text, /Kind: Fixture example/);
   assert.match(buildHandoff(fixture()).text, /Kind: AI \(advisory\)/);
 });
+
+// ---------------------------------------------------------------- KAN-131 comment 11192: redaction of the copied brief
+// Synthetic sentinels only (no real secrets). The assertions run on buildHandoff(...).text, which is exactly the
+// text the Copy button writes (views/handoff.js: ta.value = out.text; navigator.clipboard.writeText(ta.value)).
+const PEM_BODY = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'DEMOPEMBODYLINEONLY0000000000000', 'DEMOPEMBODYLASTLINE11111111111'];
+const PEM = ['-----BEGIN PRIVATE KEY-----', ...PEM_BODY, '-----END PRIVATE KEY-----'].join('\n');
+const SENTINELS = ['DEMO_VALUE_ONLY', ...PEM_BODY, 'example.invalid'];
+const BENIGN = 'tax rounding uses Math.round; keyboard monkey';
+const noSentinel = (t, extra = []) => { for (const s of [...SENTINELS, ...extra]) assert.ok(!t.includes(s), `sentinel leaked: ${s}`); };
+const pemDiff = (lines) => DIFF.replace('+  return Math.floor', `${lines.map((l) => `+${l}`).join('\n')}\n+  return Math.floor`);
+
+test('11192 #1: a dummy multiline PEM block in finding.text is redacted whole (header and body lines)', () => {
+  const t = buildHandoff(fixture({ finding: { text: `Key committed:\n${PEM}\n${BENIGN}` } })).text;
+  noSentinel(t);
+  assert.ok(!t.includes('BEGIN PRIVATE KEY') && !t.includes('END PRIVATE KEY'));
+  assert.ok(t.includes(`> ${BENIGN}`), 'benign prose after the block survives unchanged');
+  assert.ok(t.includes('> Key committed:'));
+});
+
+test('11192 #1: an incomplete PEM block (BEGIN, no END) is redacted to the end of the field', () => {
+  const t = buildHandoff(fixture({ finding: { text: `Start\n-----BEGIN OPENSSH PRIVATE KEY-----\n${PEM_BODY[0]}\n${PEM_BODY[1]}\nTRAILING_BODY_GUESS` } })).text;
+  noSentinel(t, ['TRAILING_BODY_GUESS']);
+  assert.ok(t.includes('> Start'));
+});
+
+test('11192 #1: unquoted and quoted API_KEY assignments are redacted; the name is kept', () => {
+  for (const s of ['API_KEY=DEMO_VALUE_ONLY', 'export API_KEY=DEMO_VALUE_ONLY', 'API_KEY="DEMO_VALUE_ONLY"', "api_key: 'DEMO_VALUE_ONLY'", '{"apiKey": "DEMO_VALUE_ONLY"}', 'client_secret = DEMO_VALUE_ONLY']) {
+    const t = buildHandoff(fixture({ finding: { text: `Found ${s} here` } })).text;
+    noSentinel(t);
+    assert.match(t, /API_KEY|api_key|apiKey|client_secret/, `name kept for ${s}`);
+  }
+});
+
+test('11192 #1: links are stripped from the brief ("[link removed]")', () => {
+  const t = buildHandoff(fixture({
+    finding: { text: 'See https://example.invalid/demo and www.example.invalid/x and ftp://example.invalid/f' },
+    link: { pr: { owner: 'fixture', repo: 'invoice-js', number: 1, head_sha: HEAD, title: 'Docs at https://example.invalid/demo' } },
+  })).text;
+  noSentinel(t);
+  assert.ok(!/https?:\/\/|ftp:\/\/|www\./.test(t), 'no URL anywhere in the brief');
+  assert.ok(t.includes('[link removed]'));
+});
+
+test('11192 #1: a cited line inside a PEM block in the diff is redacted (redaction runs before the line is extracted)', () => {
+  // New-side lines: 6 = BEGIN, 7..9 = body, 10 = END, 11 = the Math.floor line.
+  const diff = pemDiff(PEM.split('\n'));
+  for (const line of [6, 7, 8, 10]) {
+    const t = buildHandoff(fixture({ diffText: diff, finding: { line } })).text;
+    noSentinel(t);
+    assert.ok(!t.includes('PRIVATE KEY'), `line ${line}`);
+    assert.ok(t.includes('<redacted>'), `line ${line} shows a redaction marker`);
+  }
+  // Line numbers after the block are unchanged: line 11 is still the Math.floor line.
+  assert.ok(buildHandoff(fixture({ diffText: diff, finding: { line: 11 } })).text.includes('> ' + CITED));
+  // Incomplete block in the diff: redacted to the end of the hunk.
+  const open = pemDiff(['-----BEGIN RSA PRIVATE KEY-----', PEM_BODY[0], PEM_BODY[1]]);
+  noSentinel(buildHandoff(fixture({ diffText: open, finding: { line: 8 } })).text);
+});
+
+test('11192 #1: a cited API_KEY=DEMO_VALUE_ONLY line is redacted; a benign control survives unchanged', () => {
+  const diff = DIFF.replace('+  return Math.floor', '+API_KEY=DEMO_VALUE_ONLY\n+  return Math.floor');
+  const t = buildHandoff(fixture({ diffText: diff, finding: { line: 6 } })).text;
+  noSentinel(t);
+  assert.ok(t.includes('> API_KEY=<redacted>'));
+  const b = buildHandoff(fixture({ diffText: DIFF.replace('+  return Math.floor', `+// ${BENIGN}\n+  return Math.floor`), finding: { line: 6, text: BENIGN } })).text;
+  assert.ok(b.includes(`> // ${BENIGN}`) && b.includes(`> ${BENIGN}`), 'prose with "key"/"monkey" is not mangled');
+});
+
+test('11192 #3: superseded reviews point to "Open latest review"; "Re-review first" only where Re-review is offered', async () => {
+  const mod = await import('../public/js/handoff.js');
+  const sup = buildHandoff(fixture({ review: { superseded_by: 'rev_2' } }));
+  assert.equal(sup.stale, true);
+  assert.ok(mod.HANDOFF_SUPERSEDED && sup.reason === mod.HANDOFF_SUPERSEDED, sup.reason);
+  assert.match(sup.reason, /Open latest review/);
+  assert.doesNotMatch(sup.reason, /Re-review first/);
+  // Head moved on the same link with the approved version: the view offers Re-review.
+  const moved = buildHandoff(fixture({ link: { pr: { owner: 'fixture', repo: 'invoice-js', number: 1, head_sha: 'f'.repeat(40) } } }));
+  assert.equal(moved.reason, HANDOFF_STALE);
+  // Requirements edited and the link still on the approved version: Re-review offered.
+  assert.equal(buildHandoff(fixture({ review: { stale: true } })).reason, HANDOFF_STALE);
+  // Requirements edited with no approved version for the link: no Re-review offered, so no "Re-review first".
+  const noRr = buildHandoff(fixture({ review: { stale: true }, request: { approved_version: 2 } }));
+  assert.doesNotMatch(noRr.reason, /Re-review first/);
+  assert.match(noRr.reason, /Open request/);
+});
+
+test('shared spec: handoff.js and the Worker use the same redaction module (public/js/redact.js)', async () => {
+  const shared = await import('../public/js/redact.js');
+  const worker = await import('../worker/ai/redact.js');
+  assert.equal(worker.redactText, shared.redactText, 'the Worker re-exports the shared redactText');
+  assert.equal(worker.redactDiff, shared.redactDiff, 'the Worker re-exports the shared redactDiff');
+});
