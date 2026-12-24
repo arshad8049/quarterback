@@ -18,8 +18,11 @@ const AI_OFF = 'AI review off';
 // QA round 4: tests follow the environment's sign-in state (GET /api/session auth.github), read once at start.
 // Mock: MOCK_AUTH=on simulates staging with sign-in on; default off. Real Worker: whatever it reports.
 let AUTH_ON = false;
+// KAN-153 11212 scenario matrix: guest auth-off | guest auth-on | signed-in AI-disabled | signed-in AI-enabled.
+let SIGNED_IN = false; let AI_ON = false; let MODE = 'guest-off';
 const aiGuest = () => (AUTH_ON ? 'Sign in with GitHub to run AI review.' : 'Sign in with GitHub to use AI review (coming soon)');
 const AI_LIMITS = 'AI review is off until usage limits are approved.';
+const AI_NOT_RUN = 'Not run on this head yet';
 const ENV_NAMES = /ANTHROPIC_API_KEY|AI_APPROVED|AI_CAP_|sign_in_required|cap_missing|no_api_key|not_approved/;
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
 const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
@@ -101,7 +104,10 @@ async function seed(page) {
 // Guest Import page: the sample (fixture) PR is the only thing a guest can import.
 async function importSample(page) {
   await go(page, '/import');
-  await page.getByTestId('import-sample').getByRole('button', { name: 'Import sample as retrospective' }).click();
+  if (SIGNED_IN) { // signed-in users import through the URL form (here the labelled sample PR)
+    await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+    await page.getByRole('button', { name: 'Import as retrospective' }).click();
+  } else await page.getByTestId('import-sample').getByRole('button', { name: 'Import sample as retrospective' }).click();
   await page.waitForURL(/\/requests\/req_/);
   await page.waitForSelector('[data-ready="true"]');
 }
@@ -125,10 +131,16 @@ test('shell: title, wordmark, staging badge, nav, primary actions', async (page)
   assert.match(await page.title(), /^Overview · Quarterback Cadence$/);
   await page.getByTestId('wordmark').filter({ hasText: 'Quarterback Cadence' }).waitFor();
   await page.getByTestId('env-badge').filter({ hasText: 'Staging' }).waitFor();
-  await page.getByText('Guest workspace').first().waitFor();
   const demo = page.locator('.topbar').getByTestId('demo-pill');
-  await demo.filter({ hasText: 'Demo workspace' }).waitFor();
-  assert.equal(await demo.getAttribute('title'), DEMO_LABEL);
+  if (SIGNED_IN) { // signed-in pair: the account menu names the user; no demo marker
+    await page.getByRole('button', { name: 'Account menu for octocat' }).waitFor();
+    assert.equal(await demo.isVisible(), false, 'no Demo workspace marker when signed in');
+    assert.equal(await page.getByText('Guest workspace').count(), 0);
+  } else {
+    await page.getByText('Guest workspace').first().waitFor();
+    await demo.filter({ hasText: 'Demo workspace' }).waitFor();
+    assert.equal(await demo.getAttribute('title'), DEMO_LABEL);
+  }
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (const n of ['Overview', 'Requests', 'Reviews', 'Repositories', 'Settings']) await nav.getByRole('link', { name: n }).waitFor();
   const create = await openCreate(page);
@@ -211,7 +223,8 @@ test('request: create with no PR, persists across reload, approve, link refused 
     const kinds = await card.locator('[data-evidence]').evaluateAll((els) => els.map((e) => e.dataset.evidence));
     assert.deepEqual(kinds, ['automated', 'ai', 'rule', 'human'], 'four separate evidence rows in order');
     await card.locator('[data-evidence="automated"]').getByText('None attached').waitFor();
-    assert.equal((await card.locator('[data-evidence="ai"] .ev-content').innerText()).trim(), AI_OFF, 'one muted line per criterion');
+    if (AI_ON) await card.locator('[data-evidence="ai"]').getByText(AI_NOT_RUN).waitFor(); // signed in, AI on: not run yet, nothing claimed
+    else assert.equal((await card.locator('[data-evidence="ai"] .ev-content').innerText()).trim(), AI_OFF, 'one muted line per criterion');
     await card.locator('[data-evidence="rule"]').getByText('Rules').first().waitFor();
     await card.locator('[data-evidence="human"]').getByText('Your decision').first().waitFor();
   }
@@ -259,7 +272,8 @@ test('request: create with no PR, persists across reload, approve, link refused 
 
 test('fixture demo: labelled seed, fixture finding pill, highlighted lines, export', async (page) => {
   await go(page, '/');
-  await page.getByText(/fixture data/i).first().waitFor();
+  if (SIGNED_IN) assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 0, 'signed in: no demo loader (data comes through the API here)');
+  else await page.getByText(/fixture data/i).first().waitFor();
   await seed(page);
   await page.getByTestId('attention-row').filter({ hasText: 'Add shipping without changing tax rounding' }).first().waitFor();
   await page.getByTestId('activity').getByText(/Fixture (demo loaded|scenario seeded)/).waitFor();
@@ -293,7 +307,8 @@ test('retrospective import is labelled everywhere; PR description kept separate'
   await go(page, '/import');
   await page.getByText(RETRO).first().waitFor();
   await shot(page, 'import');
-  await page.getByTestId('import-sample').getByText('Fixture', { exact: true }).first().waitFor();
+  if (SIGNED_IN) assert.equal(await page.getByTestId('import-sample').count(), 0, 'signed in: the URL form, no sample card');
+  else await page.getByTestId('import-sample').getByText('Fixture', { exact: true }).first().waitFor();
   await importSample(page);
   await page.getByTestId('retro-label').getByText(RETRO).waitFor();
   const box = page.locator('details', { hasText: "PR description (author's, not pre-change intent)" });
@@ -335,6 +350,18 @@ test('retrospective loop: add criteria, approve (imported PR linked automaticall
 test('repositories (guest): "Add repository" shows the sign-in requirement instead of a form; fixture repo can be removed', async (page) => {
   await go(page, '/repositories');
   await page.getByText(/No repositories yet/).waitFor();
+  if (SIGNED_IN) { // signed-in pair: a working add form, no sign-in gate; a fixture repo can still be removed
+    assert.equal(await page.getByTestId('repos-sign-in').count(), 0);
+    await page.getByLabel('Repository', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Add repository' }).waitFor();
+    await seed(page);
+    await go(page, '/repositories');
+    const fx = page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' });
+    await fx.getByRole('button', { name: /Remove/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await fx.waitFor({ state: 'detached' });
+    return;
+  }
   const gate = page.getByTestId('repos-sign-in');
   await gate.getByText(SIGN_IN_MSG).waitFor();
   await expectGateSignIn(gate, '/repositories');
@@ -359,7 +386,7 @@ test('repositories (guest): "Add repository" shows the sign-in requirement inste
 test('settings: usage card, typed-confirmation reset in an in-page modal', async (page) => {
   await seed(page);
   await go(page, '/settings');
-  await page.getByText('AI review: off — awaiting approved usage limits').waitFor();
+  await page.getByText(AI_ON ? 'AI review: enabled (advisory only)' : 'AI review: off — awaiting approved usage limits').waitFor();
   assert.ok(!(await page.locator('main').innerText()).includes('KAN-'), 'no internal ticket ids on Settings');
   await shot(page, 'settings');
   await page.getByRole('button', { name: 'Reset this workspace' }).click();
@@ -462,6 +489,12 @@ async function openSeededReview(page) {
 
 test('guest: the Import page shows the sign-in requirement (no URL form); real PR imports are refused with sign_in_required', async (page) => {
   await go(page, '/import');
+  if (SIGNED_IN) { // signed-in pair: the URL form, no gate, no sample card
+    await page.getByLabel('Pull request URL').waitFor();
+    assert.equal(await page.getByTestId('import-sign-in').count(), 0);
+    assert.equal(await page.getByTestId('import-sample').count(), 0);
+    return;
+  }
   const gate = page.getByTestId('import-sign-in');
   await gate.getByText(SIGN_IN_MSG).waitFor();
   await expectGateSignIn(gate, '/import');
@@ -530,7 +563,9 @@ test('naming: "New request" creates a request; "Start review" opens a review', a
     assert.ok(!(await page.locator('body').innerText()).includes('Start a review'), `${p} still says "Start a review"`);
   }
   await go(page, '/');
-  await page.locator('.steps').getByRole('link', { name: 'New request' }).waitFor();
+  // Guest first run lists the steps; signed in with no repository, the connect steps lead (KAN-153 11212).
+  if (SIGNED_IN) await page.getByTestId('connect-repo').getByRole('link', { name: 'New request' }).waitFor();
+  else await page.locator('.steps').getByRole('link', { name: 'New request' }).waitFor();
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await page.keyboard.press('Shift+?');
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
@@ -539,10 +574,12 @@ test('naming: "New request" creates a request; "Start review" opens a review', a
 
 test('steps agree: "What happens next" matches the 5-step checklist; complete needs a decision that is not Open', async (page) => {
   await go(page, '/');
-  const overviewSteps = (await page.locator('.steps .step-title').allInnerTexts()).map((t) => t.trim());
-  assert.equal(overviewSteps.length, 5);
   await go(page, '/requests/new');
   const next = (await page.locator('.mini-steps li').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '').trim());
+  assert.equal(next.length, 5);
+  await go(page, '/');
+  if (SIGNED_IN) await page.getByTestId('connect-repo').waitFor(); // signed-in pair: connecting a repository leads the first run
+  const overviewSteps = (await page.getByTestId('getting-started').locator('.step-title').allInnerTexts()).map((t) => t.trim());
   assert.deepEqual(next, overviewSteps);
   await seed(page);
   await go(page, '/');
@@ -563,7 +600,7 @@ test('fixture review: C3 gets the test.skip rule finding; AI row says not enable
   await cards.nth(0).locator('[data-evidence="rule"]').getByText('No rule tied to this criterion').waitFor();
   const ai = cards.nth(1).locator('[data-evidence="ai"]');
   const txt = await ai.innerText();
-  const a = txt.indexOf(AI_OFF); const b = txt.indexOf(FIXTURE_EXAMPLE);
+  const a = txt.indexOf(AI_ON ? AI_NOT_RUN : AI_OFF); const b = txt.indexOf(FIXTURE_EXAMPLE);
   assert.ok(a >= 0 && b > a, 'disabled notice first, then the example sub-heading:\n' + txt);
   await ai.getByRole('heading', { name: FIXTURE_EXAMPLE }).waitFor();
   // breadcrumb ends with the request title, not a generic "Request"
@@ -657,6 +694,18 @@ const COMING_SOON = 'Sign in with GitHub — coming soon';
 
 test('sign-in: "Sign in with GitHub — coming soon" is shown disabled while sign-in is off (a live link when on); guest mode unchanged', async (page) => {
   await go(page, '/');
+  if (SIGNED_IN) { // signed-in pair: no sign-in control anywhere; the account menu and a signed-in session
+    assert.equal(await page.getByTestId('signin').count(), 0);
+    assert.equal(await page.getByText(COMING_SOON).count(), 0);
+    await page.getByRole('button', { name: 'Account menu for octocat' }).waitFor();
+    const s = await apiJson(page, 'GET', '/api/session');
+    assert.equal(s.auth.signed_in, true);
+    await go(page, '/repositories');
+    assert.equal(await page.getByTestId('repos-sign-in').count(), 0);
+    await go(page, '/?auth_error=bad_state');
+    await page.getByText('The sign-in link expired or was not started in this browser. Try signing in again.').waitFor();
+    return;
+  }
   if (AUTH_ON) {
     const a = page.locator('.sidebar').getByTestId('signin');
     assert.equal(await a.getAttribute('href'), '/auth/github/login');
@@ -741,9 +790,12 @@ test('inbox: nav + empty state; fixture PR after Refresh shows head and link; th
 test('repositories: manually added repos are listed under the public list for guests (coming soon while sign-in is off)', async (page) => {
   await seed(page);
   await go(page, '/repositories');
-  if (AUTH_ON) await page.getByTestId('repos-sign-in').waitFor(); else await page.getByTestId('repos-coming-soon').waitFor();
-  await page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' }).waitFor();
-  assert.equal(await page.getByText('Connected via GitHub').count(), 0);
+  if (SIGNED_IN) { assert.equal(await page.getByTestId('repos-sign-in').count(), 0); assert.equal(await page.getByTestId('repos-coming-soon').count(), 0); } // signed-in pair
+  else if (AUTH_ON) await page.getByTestId('repos-sign-in').waitFor(); else await page.getByTestId('repos-coming-soon').waitFor();
+  const fxRow = page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' });
+  await fxRow.waitFor();
+  if (SIGNED_IN) assert.equal(await fxRow.getByTestId('repo-status').count(), 0, 'signed-in pair: the fixture repo is not shown as connected via GitHub');
+  else assert.equal(await page.getByText('Connected via GitHub').count(), 0);
 });
 
 test('repositories (signed in, KAN-143): manual add of a repo without the App shows "Install Quarterback Cadence on this repository to connect it" with the install link next to the field', async (page) => {
@@ -770,10 +822,18 @@ async function mockAi(page, cfg) { await apiJson(page, 'POST', '/api/__mock/ai',
 
 test('AI while disabled: one plain notice per review, "AI review off" per criterion, no config names; details only in Settings', async (page) => {
   await openSeededReview(page);
+  if (SIGNED_IN) { await mockAi(page, { enabled: false }); await page.reload(); } // signed-in runs check the signed-in, AI-disabled state
+  await page.waitForSelector('[data-ready="true"]');
   const notice = page.getByTestId('ai-notice');
+  if (SIGNED_IN) { // signed-in pair: the limits notice, never the sign-in text
+    await notice.getByText(AI_LIMITS).waitFor();
+    assert.equal(await page.getByText(/Sign in with GitHub to (run|use) AI review/).count(), 0);
+  }
   assert.equal(await notice.count(), 1, 'exactly one AI notice on the review');
-  await notice.getByText(aiGuest()).waitFor();
-  assert.equal(await notice.getByText(/coming soon/i).count(), AUTH_ON ? 0 : 1);
+  if (!SIGNED_IN) {
+    await notice.getByText(aiGuest()).waitFor();
+    assert.equal(await notice.getByText(/coming soon/i).count(), AUTH_ON ? 0 : 1);
+  }
   const cards = page.getByTestId('criterion-card');
   for (let i = 0; i < await cards.count(); i++) {
     const row = cards.nth(i).locator('[data-evidence="ai"] .ev-content');
@@ -802,7 +862,7 @@ test('AI while disabled: one plain notice per review, "AI review off" per criter
   const txt = await det.innerText();
   assert.match(txt, /The owner has not approved paid AI usage yet/);
   assert.match(txt, /No AI provider key is configured/);
-  assert.match(txt, /guest workspace/i);
+  if (SIGNED_IN) assert.doesNotMatch(txt, /guest workspace/i); else assert.match(txt, /guest workspace/i);
   assert.match(txt, /per-user daily spend/);
   const codes = await det.locator('code').allInnerTexts();
   assert.ok(codes.some((c) => c.includes('not_approved')), 'codes kept, in code elements');
@@ -813,6 +873,7 @@ test('AI while disabled: one plain notice per review, "AI review off" per criter
 
 test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls the diff to the cited line', async (page) => {
   if (REAL) return;
+  await mockAuth(page, 'signed_in'); // KAN-153 11212: AI runs only for signed-in users (the mock now matches the Worker)
   await openSeededReview(page);
   await mockAi(page, { enabled: true });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
@@ -837,6 +898,7 @@ test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls th
 
 test('AI failure (mock): ai_failed shows the reason and a Retry AI review button', async (page) => {
   if (REAL) return;
+  await mockAuth(page, 'signed_in'); // KAN-153 11212: AI runs only for signed-in users (the mock now matches the Worker)
   await openSeededReview(page);
   await mockAi(page, { enabled: true, fail: 'malformed_output' });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
@@ -1257,6 +1319,16 @@ test('guest Overview (KAN-153): no hero; one compact "Load sample demo" row in d
   await go(page, '/');
   assert.equal(await page.getByTestId('hero').count(), 0, 'no welcome hero');
   assert.equal(await page.locator('main img').count(), 0, 'no illustrations in the app');
+  if (SIGNED_IN) { // signed-in pair: no demo row; connecting a repository leads
+    assert.equal(await page.getByTestId('demo-row').count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 0);
+    await page.getByTestId('connect-repo').waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, '/');
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(sw <= cw, `overview overflows at 390: ${sw} > ${cw}`);
+    return;
+  }
   const row = page.getByTestId('demo-row');
   await row.getByText(/No repository is contacted and no model is called/).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 1, 'one Load sample demo button');
@@ -1456,9 +1528,15 @@ test('command palette: Ctrl+K / Cmd+K opens an in-page dialog; searches requests
   await page.waitForURL(BASE + '/reviews');
   // Sign in is listed; while sign-in is off it is shown as coming soon and does nothing.
   await page.keyboard.press('Control+k');
-  await dlg.getByRole('combobox').fill('sign in');
-  const signIn = dlg.getByRole('option', { name: /Sign in with GitHub/ });
-  assert.equal(await signIn.getAttribute('aria-disabled'), AUTH_ON ? null : 'true');
+  if (SIGNED_IN) { // signed-in pair: Sign out is offered, never Sign in
+    await dlg.getByRole('combobox').fill('sign');
+    await dlg.getByRole('option', { name: /Sign out/ }).waitFor();
+    assert.equal(await dlg.getByRole('option', { name: /Sign in with GitHub/ }).count(), 0);
+  } else {
+    await dlg.getByRole('combobox').fill('sign in');
+    const signIn = dlg.getByRole('option', { name: /Sign in with GitHub/ });
+    assert.equal(await signIn.getAttribute('aria-disabled'), AUTH_ON ? null : 'true');
+  }
   await page.keyboard.press('Escape');
   // A visible trigger opens it too (top bar at 390, where the search box is hidden).
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1588,6 +1666,7 @@ test('QA4 versions: an older requirement version reads "Replaced by v2"; "Supers
 test('390px: the Demo workspace pill keeps a short "Demo" label', async (page) => {
   await go(page, '/');
   const demo = page.locator('.topbar').getByTestId('demo-pill');
+  if (SIGNED_IN) { assert.equal(await demo.isVisible(), false, 'signed in: no demo marker'); await page.getByTestId('env-badge').filter({ hasText: 'Staging' }).waitFor(); return; } // signed-in pair
   await demo.waitFor();
   assert.equal((await demo.innerText()).trim(), 'Demo');
 });
@@ -1717,6 +1796,7 @@ test('hand-off (G): clipboard denied (or unavailable) shows the manual-copy fall
 
 test('hand-off (G): the fixture AI-format finding carries C2; an AI unrequested change is marked MISSING (not mapped)', async (page) => {
   if (REAL) return;
+  await mockAuth(page, 'signed_in'); // KAN-153 11212: AI runs only for signed-in users (the mock now matches the Worker)
   await openSeededReview(page);
   const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
   await c2.locator('.finding-fixture').getByRole('button', { name: HANDOFF }).click();
@@ -2280,11 +2360,18 @@ test('KAN-153 phase 3 settings: Account, Workspace, AI usage and limits, Appeara
   for (const t of ['Account', 'Workspace', 'AI usage and limits', 'Appearance', 'Data and privacy']) await page.getByRole('heading', { name: t, exact: true }).waitFor();
   await page.getByTestId('settings-account').getByText('octocat').first().waitFor();
   await page.getByTestId('settings-account').getByRole('button', { name: 'Sign out' }).waitFor();
-  const reasons = await page.getByTestId('ai-off-reasons').innerText();
-  assert.match(reasons, /The owner has not approved paid AI usage yet/);
-  assert.match(reasons, /Usage limits are not set yet/);
-  assert.doesNotMatch(reasons, ENV_OR_CODE, 'plain reasons carry no codes or env names');
-  assert.equal(await page.getByTestId('ai-admin-details').evaluate((d) => d.open), false, 'administrator details collapsed');
+  if (AI_ON) { // signed in with AI on: no reasons, no administrator details; the enabled row instead
+    assert.equal(await page.getByTestId('ai-off-reasons').count(), 0);
+    assert.equal(await page.getByTestId('ai-admin-details').count(), 0);
+    await page.getByText('AI review: enabled (advisory only)').waitFor();
+  } else {
+    const reasons = await page.getByTestId('ai-off-reasons').innerText();
+    assert.match(reasons, /The owner has not approved paid AI usage yet/);
+    assert.match(reasons, /Usage limits are not set yet/);
+    assert.doesNotMatch(reasons, ENV_OR_CODE, 'plain reasons carry no codes or env names');
+    assert.doesNotMatch(reasons, /guest workspace/i, 'a signed-in user is not told to sign in');
+    assert.equal(await page.getByTestId('ai-admin-details').evaluate((d) => d.open), false, 'administrator details collapsed');
+  }
   assert.match(await page.getByTestId('theme-state').innerText(), /^Dark\. Change it from the account menu, or press T\.$/);
   assert.equal(await page.locator('[data-theme-toggle]').count(), 1, 'the only theme control is the account-menu item');
   const privacy = page.getByTestId('settings-privacy');
@@ -2437,6 +2524,7 @@ test('KAN-153 senior 11212: Settings "GitHub access" states the truth per mode (
   if (REAL) return;
   const STALE = /Public REST API|shared rate limit|Private repos arrive with sign-in|Public, unauthenticated/;
   const row = () => page.locator('.limit-row').filter({ has: page.locator('.limit-title', { hasText: /^GitHub access$/ }) });
+  if (SIGNED_IN) await mockAuth(page, 'on'); // 11212 matrix: the guest half pins a guest workspace in signed-in runs
   await go(page, '/settings');
   assert.equal((await row().getByTestId('github-access').innerText()).trim(), 'Guest demo — no GitHub access');
   assert.doesNotMatch(await page.locator('main').innerText(), STALE);
@@ -2446,6 +2534,49 @@ test('KAN-153 senior 11212: Settings "GitHub access" states the truth per mode (
   assert.equal((await row().getByTestId('github-access').innerText()).trim(), `Signed in as ${login}`);
   await row().getByText('Reads connected public repos with your GitHub App installation; private repos not supported.').waitFor();
   assert.doesNotMatch(await page.locator('main').innerText(), STALE);
+});
+
+// ---------------------------------------------------------------- KAN-153 senior 11212
+test('KAN-153 11212 AI states: guest sees the sign-in notice; signed-in with AI off sees the limits notice (no sign-in text); signed-in with AI on gets Run AI review and no notice', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page); // signed-in workspace
+  const rev = `/reviews/${ids.reviews.current}`;
+  await mockAi(page, { enabled: false });
+  await go(page, rev);
+  await page.getByTestId('ai-notice').getByText(AI_LIMITS).waitFor();
+  assert.equal(await page.getByText(/Sign in with GitHub to (run|use) AI review/).count(), 0, 'no sign-in text for a signed-in user');
+  assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0);
+  const off = await apiJson(page, 'GET', '/api/ai');
+  assert.equal(off.ai.reasons.some((r) => r.code === 'sign_in_required'), false);
+  await mockAi(page, { enabled: true });
+  await go(page, rev);
+  assert.equal(await page.getByTestId('ai-notice').count(), 0);
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  await page.getByTestId('ai-caps').waitFor();
+  await mockAi(page, { enabled: false });
+  // Guest: the switch never enables AI.
+  await page.context().addCookies([{ name: 'mock_auth', value: 'on', url: BASE }]);
+  await go(page, '/');
+  await mockAi(page, { enabled: true });
+  const g = await apiJson(page, 'GET', '/api/ai');
+  assert.equal(g.ai.enabled, false);
+  assert.ok(g.ai.reasons.some((r) => r.code === 'sign_in_required'));
+  await mockAi(page, { enabled: false });
+});
+
+test('KAN-153 11212 onboarding (signed in): Overview leads to connecting or opening a repository, never to demo data', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 0, 'no demo loader for a signed-in user');
+  const connect = page.getByTestId('connect-repo');
+  await connect.getByRole('link', { name: /Install the GitHub App/ }).waitFor();
+  await connect.getByRole('link', { name: /Repositories/ }).first().waitFor();
+  await connect.getByRole('link', { name: /Repositories/ }).first().click();
+  await page.waitForURL(BASE + '/repositories');
+  const { requests = [] } = await apiJson(page, 'GET', '/api/requests');
+  assert.equal(requests.length, 0, 'no demo data was loaded');
+  assert.equal((await apiJson(page, 'GET', '/api/repos')).repos.some((r) => r.fixture), false, 'no fixture repository');
 });
 
 // ---------------------------------------------------------------- runner
@@ -2458,8 +2589,14 @@ test('KAN-153 senior 11212: Settings "GitHub access" states the truth per mode (
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     BASE = `http://127.0.0.1:${server.address().port}`;
   }
-  AUTH_ON = (await (await fetch(BASE + '/api/session')).json()).auth.github === 'on';
-  console.log(`# sign-in (auth.github) is ${AUTH_ON ? 'on' : 'off'} at ${BASE}`);
+  const sess = await fetch(BASE + '/api/session');
+  const sj = await sess.json();
+  AUTH_ON = sj.auth.github === 'on';
+  SIGNED_IN = !!sj.auth.signed_in;
+  const ck = (sess.headers.get('set-cookie') || '').split(';')[0];
+  AI_ON = !!(await (await fetch(BASE + '/api/ai', { headers: ck ? { cookie: ck } : {} })).json()).ai.enabled;
+  MODE = SIGNED_IN ? (AI_ON ? 'signed-in-ai-on' : 'signed-in-ai-off') : (AUTH_ON ? 'guest-on' : 'guest-off');
+  console.log(`# mode ${MODE} (auth.github ${AUTH_ON ? 'on' : 'off'}) at ${BASE}`);
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const only = process.env.ONLY;
   let pass = 0; let fail = 0;
