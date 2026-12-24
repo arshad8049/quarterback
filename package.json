@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node qb.js",
     "test": "node --require ./test/helpers/preload-offline.js --test test/unit/*.test.js",
+    "test:review": "node --require ./test/helpers/preload-offline.js --test --test-reporter=spec review/review.test.cjs",
     "test:integration": "QB_INTEGRATION=1 QB_OFFLINE=0 node --test test/integration/*.test.js",
     "test:daemon": "QB_OFFLINE=0 node --test test/daemon/*.test.js",
     "test:ci": "node --require ./test/helpers/preload-offline.js --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=unit.tap test/unit/*.test.js",
