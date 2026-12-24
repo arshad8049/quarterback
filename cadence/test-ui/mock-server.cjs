@@ -422,9 +422,22 @@ async function api(req, res, url, ws, opts) {
   const p = url.pathname; const m = req.method;
   let mm;
   if (m === 'GET' && p === '/api/health') return { ok: true, service: 'quarterback-cadence', env: opts.env, revision: 'mock', schema_version: 1 };
-  // GitHub sign-in (KAN-135) is off in the mock, like an environment without the six secrets.
-  if (m === 'GET' && p === '/api/session') return { workspace: { ...ws.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
-  if (p.startsWith('/api/github/')) throw new HttpError(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
+  // GitHub sign-in (KAN-135) is off in the mock by default, like an environment without the six secrets.
+  // opts.auth / MOCK_AUTH / a `mock_auth` cookie switch it: "on" (sign-in available, guest) or "signed_in"
+  // (the session shape of a signed-in GitHub user, CONTRACT "GET /api/session (additions)"). No GitHub call is made.
+  const mode = opts.authMode;
+  if (m === 'GET' && p === '/api/session') {
+    if (mode === 'signed_in') {
+      return { workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
+    }
+    return { workspace: { ...ws.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: mode === 'on' ? { github: 'on', signed_in: false, login_url: '/auth/github/login', install_url: null, logout_url: null } : { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
+  }
+  if (p.startsWith('/api/github/')) {
+    if (mode === 'off') throw new HttpError(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
+    if (mode !== 'signed_in') throw new HttpError(401, 'not_signed_in', 'Sign in with GitHub first.');
+    if (m === 'GET' && p === '/api/github/installations') return { fetched_at: now(), installations: [] };
+    throw new HttpError(404, 'installation_not_found', 'No such installation.');
+  }
   if (p === '/api/inbox' || p === '/api/inbox/refresh') {
     // KAN-138 inbox: the fixture repo yields the fixture PR; manually added repos have no network here (0 open).
     ws.inbox ||= {}; ws.refreshed ||= {}; ws.jobs ||= [];
@@ -452,7 +465,7 @@ async function api(req, res, url, ws, opts) {
       linked: ws.requests.flatMap((q) => q.links.filter((l) => l.pr.url === e.url).map((l) => ({ request_id: q.id, request_title: q.title, mode: q.mode, link_id: l.id, version: l.version, head_sha: l.pr.head_sha, current: l.pr.head_sha === e.head_sha }))),
     }));
     const repos = ws.repos.map((r) => ({ id: r.id, full_name: r.full_name, source: r.source, status: 'active', status_reason: null, fixture: !!r.fixture, in_inbox: live.has(r.id), last_refreshed_at: ws.refreshed[r.id] ? new Date(ws.refreshed[r.id]).toISOString() : null }));
-    return { ...(results ? { results } : {}), github: { enabled: false, signed_in: false }, entries, repos, jobs: [] };
+    return { ...(results ? { results } : {}), github: { enabled: mode !== 'off', signed_in: mode === 'signed_in' }, entries, repos, jobs: [] };
   }
   if (m === 'GET' && p === '/api/overview') {
     const rs = ws.requests;
@@ -697,14 +710,37 @@ function serveStatic(req, res, url) {
   res.end(body);
 }
 
+// Mock /auth/* (KAN-135 shapes, no GitHub): login "signs in" by setting mock_auth=signed_in and redirecting to next;
+// install redirects like the Worker's install callback; logout (POST, same origin) returns to guest (mock_auth=on).
+const AUTH_MODES = ['off', 'on', 'signed_in'];
+const MOCK_USER = { id: 'gh:583231', login: 'octocat', name: 'The Octocat', kind: 'github' };
+function mockAuth(req, res, url, mode) {
+  const json = (status, obj, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra }); res.end(JSON.stringify(obj)); };
+  const p = url.pathname.replace(/\/+$/, '');
+  if (!['/auth/github/login', '/auth/github/install', '/auth/logout'].includes(p)) return json(404, { error: { code: 'not_found', message: 'No such sign-in endpoint.' } });
+  if (mode === 'off') return json(404, { error: { code: 'auth_disabled', message: 'Sign in with GitHub is coming soon. This environment uses a guest workspace.' } });
+  if (p === '/auth/logout') {
+    if (req.method !== 'POST') return json(405, { error: { code: 'method_not_allowed', message: 'Use POST to sign out.' } });
+    return json(200, { ok: true }, { 'set-cookie': 'mock_auth=on; SameSite=Lax; Path=/' });
+  }
+  const next = url.searchParams.get('next');
+  const dest = p === '/auth/github/install' ? '/repositories?installed=1' : (next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+  res.writeHead(302, { location: dest, 'set-cookie': 'mock_auth=signed_in; SameSite=Lax; Path=/', 'cache-control': 'no-store' });
+  return res.end();
+}
+
 function createServer(opts = {}) {
   const o = {
     env: opts.env || process.env.MOCK_ENV || 'staging',
     fixtures: (opts.fixtures != null ? opts.fixtures : (process.env.MOCK_FIXTURES || 'on')) !== 'off',
     latency: opts.latency != null ? opts.latency : Number(process.env.MOCK_LATENCY || 0),
   };
+  const baseAuth = AUTH_MODES.includes(opts.auth) ? opts.auth : AUTH_MODES.includes(process.env.MOCK_AUTH) ? process.env.MOCK_AUTH : 'off';
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    const cookieMode = /(?:^|;\s*)mock_auth=(off|on|signed_in)(?:;|$)/.exec(req.headers.cookie || '');
+    const authMode = cookieMode ? cookieMode[1] : baseAuth;
+    if (url.pathname.startsWith('/auth/')) return mockAuth(req, res, url, authMode);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
     let wsId = cookie && cookie[1];
@@ -721,7 +757,7 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, o);
+      const out = await api(req, res, url, ws, { ...o, authMode });
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });

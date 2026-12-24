@@ -15,7 +15,10 @@ const CHROME = '/Users/Arshad_1/Library/Caches/ms-playwright/chromium-1217/chrom
 const SHOT_DIR = process.env.SHOT_DIR || '/private/tmp/claude-501/s/126874797491/scratchpad/rd/cad-shots';
 const REAL = !!process.env.CADENCE_URL;
 const AI_OFF = 'AI review off';
-const AI_GUEST = 'Sign in with GitHub to use AI review (coming soon)';
+// QA round 4: tests follow the environment's sign-in state (GET /api/session auth.github), read once at start.
+// Mock: MOCK_AUTH=on simulates staging with sign-in on; default off. Real Worker: whatever it reports.
+let AUTH_ON = false;
+const aiGuest = () => (AUTH_ON ? 'Sign in with GitHub to run AI review.' : 'Sign in with GitHub to use AI review (coming soon)');
 const AI_LIMITS = 'AI review is off until usage limits are approved.';
 const ENV_NAMES = /ANTHROPIC_API_KEY|AI_APPROVED|AI_CAP_|sign_in_required|cap_missing|no_api_key|not_approved/;
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
@@ -61,6 +64,18 @@ async function shot(page, name) {
   await page.waitForTimeout(150);
   const vp = page.viewportSize();
   await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${vp.width}.png`), fullPage: false });
+}
+// Sign-in card on guest pages: a live link when sign-in is on, a disabled "coming soon" control when off.
+async function expectGateSignIn(gate, next) {
+  if (AUTH_ON) {
+    const a = gate.getByRole('link', { name: 'Sign in with GitHub', exact: true });
+    assert.equal(await a.getAttribute('href'), `/auth/github/login?next=${encodeURIComponent(next)}`);
+    assert.equal(await gate.getByText(/coming soon/i).count(), 0, 'no "coming soon" while sign-in is on');
+  } else {
+    const btn = gate.getByRole('button', { name: 'Sign in with GitHub', exact: true });
+    assert.equal(await btn.isDisabled(), true, 'disabled while sign-in is off');
+    await gate.getByText(/coming soon/i).first().waitFor();
+  }
 }
 async function seed(page) {
   await go(page, '/');
@@ -249,7 +264,10 @@ test('fixture demo: labelled seed, fixture finding pill, highlighted lines, expo
   await c3rules.getByText('Fixture').first().waitFor();
   const { txt: href } = await exportHrefs(page);
   assert.match(href, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export$/);
-  await page.getByRole('button', { name: 'Attach QB evidence' }).waitFor();
+  // QA round 4: Attach QB evidence moved into the More menu so the review title fits.
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  await page.keyboard.press('Escape');
   await shot(page, 'review');
 });
 
@@ -301,9 +319,7 @@ test('repositories (guest): "Add repository" shows the sign-in requirement inste
   await page.getByText(/No repositories yet/).waitFor();
   const gate = page.getByTestId('repos-sign-in');
   await gate.getByText(SIGN_IN_MSG).waitFor();
-  const btn = gate.getByRole('button', { name: 'Sign in with GitHub', exact: true });
-  assert.equal(await btn.isDisabled(), true, 'disabled while sign-in is off');
-  await gate.getByText(/coming soon/i).first().waitFor();
+  await expectGateSignIn(gate, '/repositories');
   assert.equal(await page.getByLabel('Repository').count(), 0, 'no working add form for guests');
   assert.equal(await page.getByRole('button', { name: 'Add repository' }).count(), 0);
   const add = await apiStatus(page, 'POST', '/api/repos', { full_name: 'octocat/hello-world' });
@@ -430,9 +446,7 @@ test('guest: the Import page shows the sign-in requirement (no URL form); real P
   await go(page, '/import');
   const gate = page.getByTestId('import-sign-in');
   await gate.getByText(SIGN_IN_MSG).waitFor();
-  const btn = gate.getByRole('button', { name: 'Sign in with GitHub', exact: true });
-  assert.equal(await btn.isDisabled(), true, 'disabled while sign-in is off');
-  await gate.getByText(/coming soon/i).first().waitFor();
+  await expectGateSignIn(gate, '/import');
   assert.equal(await page.getByLabel('Pull request URL').count(), 0, 'no working URL form for guests');
   await page.getByTestId('import-sample').waitFor();
   const r = await apiStatus(page, 'POST', '/api/imports', { pr_url: 'https://github.com/octo/demo/pull/7' });
@@ -614,21 +628,34 @@ test('security headers on HTML and static responses', async (page) => {
 // ---------------------------------------------------------------- KAN-135 / KAN-138
 const COMING_SOON = 'Sign in with GitHub — coming soon';
 
-test('sign-in: "Sign in with GitHub — coming soon" is shown disabled while sign-in is off; guest mode unchanged', async (page) => {
+test('sign-in: "Sign in with GitHub — coming soon" is shown disabled while sign-in is off (a live link when on); guest mode unchanged', async (page) => {
   await go(page, '/');
-  const btn = page.getByRole('button', { name: COMING_SOON });
-  await btn.waitFor();
-  assert.equal(await btn.isDisabled(), true, 'coming-soon control is disabled');
-  assert.equal(await page.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while off');
+  if (AUTH_ON) {
+    const a = page.locator('.sidebar').getByTestId('signin');
+    assert.equal(await a.getAttribute('href'), '/auth/github/login');
+    assert.equal(await page.getByText(COMING_SOON).count(), 0, 'no coming-soon control while on');
+  } else {
+    const btn = page.getByRole('button', { name: COMING_SOON });
+    await btn.waitFor();
+    assert.equal(await btn.isDisabled(), true, 'coming-soon control is disabled');
+    assert.equal(await page.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while off');
+  }
   await page.getByText('Guest workspace').first().waitFor();
   await page.getByText('Private to this browser').first().waitFor();
   const s = await apiJson(page, 'GET', '/api/session');
-  assert.equal(s.auth.github, 'off');
+  assert.equal(s.auth.github, AUTH_ON ? 'on' : 'off');
+  assert.equal(s.auth.signed_in, false);
   assert.equal(s.user.id, 'guest');
   await go(page, '/repositories');
-  await page.getByTestId('repos-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
+  if (AUTH_ON) {
+    assert.equal(await page.getByTestId('repos-coming-soon').count(), 0);
+    await expectGateSignIn(page.getByTestId('repos-sign-in'), '/repositories');
+  } else await page.getByTestId('repos-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
   await go(page, '/inbox');
-  await page.getByTestId('inbox-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
+  if (AUTH_ON) {
+    assert.equal(await page.getByTestId('inbox-coming-soon').count(), 0);
+    assert.match(await page.getByTestId('inbox-signin').getAttribute('href'), /^\/auth\/github\/login/);
+  } else await page.getByTestId('inbox-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
   await shot(page, 'inbox-coming-soon');
   // A bounced sign-in shows a readable message once, then the URL is cleaned.
   await go(page, '/?auth_error=bad_state');
@@ -678,10 +705,10 @@ test('inbox: nav + empty state; fixture PR after Refresh shows head and link; th
   assert.equal(await row.getByTestId('inbox-linked').count(), 3, 'seeded + linked + imported');
 });
 
-test('repositories: manually added repos are listed under the public list while sign-in is off', async (page) => {
+test('repositories: manually added repos are listed under the public list for guests (coming soon while sign-in is off)', async (page) => {
   await seed(page);
   await go(page, '/repositories');
-  await page.getByTestId('repos-coming-soon').waitFor();
+  if (AUTH_ON) await page.getByTestId('repos-sign-in').waitFor(); else await page.getByTestId('repos-coming-soon').waitFor();
   await page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' }).waitFor();
   assert.equal(await page.getByText('Connected via GitHub').count(), 0);
 });
@@ -696,7 +723,8 @@ test('AI while disabled: one plain notice per review, "AI review off" per criter
   await openSeededReview(page);
   const notice = page.getByTestId('ai-notice');
   assert.equal(await notice.count(), 1, 'exactly one AI notice on the review');
-  await notice.getByText(AI_GUEST).waitFor();
+  await notice.getByText(aiGuest()).waitFor();
+  assert.equal(await notice.getByText(/coming soon/i).count(), AUTH_ON ? 0 : 1);
   const cards = page.getByTestId('criterion-card');
   for (let i = 0; i < await cards.count(); i++) {
     const row = cards.nth(i).locator('[data-evidence="ai"] .ev-content');
@@ -714,7 +742,7 @@ test('AI while disabled: one plain notice per review, "AI review off" per criter
   });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('ai-notice').getByText(AI_LIMITS).waitFor();
-  assert.equal(await page.getByText(AI_GUEST).count(), 0);
+  assert.equal(await page.getByText(aiGuest()).count(), 0);
   await page.unroute('**/api/ai');
   // Settings → Usage & limits: collapsed "Details for administrators", plain language, codes in small monospace.
   await go(page, '/settings');
@@ -1130,6 +1158,357 @@ test('11175 B: a retrospective import whose PR moved shows the new revision on a
   await page.getByTestId('request-origin').getByText(RETRO).waitFor();
 });
 
+// ---------------------------------------------------------------- KAN-134 brand + UX (KAN-131 brand, KAN-135 sign-in)
+const AVATAR_HOST = 'https://avatars.githubusercontent.com';
+const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
+// Mock-only switch (see mock-server.cjs): "on" = sign-in available (guest), "signed_in" = a signed-in GitHub session.
+async function mockAuth(page, mode) {
+  await page.context().addCookies([{ name: 'mock_auth', value: mode, url: BASE }]);
+  // Avatars come from GitHub's image host; serve a local PNG so tests never touch the network.
+  await page.route(`${AVATAR_HOST}/**`, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'brand', 'cadence-favicon-32.png')) }));
+}
+const secs = (v) => Math.max(...String(v).split(',').map((x) => (x.trim().endsWith('ms') ? parseFloat(x) / 1000 : parseFloat(x))));
+
+test('brand: Crescendo C mark in the wordmark, SVG + 32px PNG favicons, apple-touch icon; the mark never animates', async (page) => {
+  await go(page, '/');
+  const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => ({ rel: l.rel, type: l.type, sizes: l.getAttribute('sizes'), href: l.getAttribute('href') })));
+  const svg = icons.find((i) => i.type === 'image/svg+xml');
+  const png32 = icons.find((i) => i.rel === 'icon' && i.sizes === '32x32');
+  const touch = icons.find((i) => i.rel === 'apple-touch-icon' && i.sizes === '180x180');
+  assert.ok(svg && /^\/assets\/brand\/.+\.svg$/.test(svg.href), 'SVG favicon under /assets/brand/: ' + JSON.stringify(icons));
+  assert.ok(png32 && /^\/assets\/brand\/.+32\.png$/.test(png32.href), '32px PNG favicon');
+  assert.ok(touch && /^\/assets\/brand\/.+180\.png$/.test(touch.href), 'apple-touch-icon 180');
+  for (const [href, type] of [[svg.href, 'image/svg+xml'], [png32.href, 'image/png'], [touch.href, 'image/png']]) {
+    const res = await page.request.get(BASE + href);
+    assert.equal(res.status(), 200, href);
+    assert.ok((res.headers()['content-type'] || '').startsWith(type), `${href} served as ${res.headers()['content-type']}`);
+  }
+  const mark = page.getByTestId('wordmark').locator('img.brand-mark');
+  assert.match(await mark.getAttribute('src'), /^\/assets\/brand\/cadence-mark\.svg$/);
+  assert.ok(await mark.evaluate((i) => i.complete && i.naturalWidth > 0), 'mark image loads');
+  assert.equal(await mark.evaluate((i) => getComputedStyle(i).animationName), 'none', 'the mark never spins');
+  assert.equal(await page.getByTestId('wordmark').innerText(), 'Quarterback Cadence');
+  // Empty states: the mark on an empty list, a cartoon on empty Requests and on the 404 page (decorative, alt="").
+  await go(page, '/reviews');
+  const emptyMark = page.locator('main .empty img.brand-mark');
+  await emptyMark.waitFor();
+  assert.equal(await emptyMark.getAttribute('alt'), '');
+  assert.equal(await emptyMark.evaluate((i) => getComputedStyle(i).animationName), 'none');
+  await go(page, '/requests');
+  const playbook = page.locator('main .empty img.empty-illus');
+  assert.match(await playbook.getAttribute('src'), /playbook/);
+  assert.equal(await playbook.getAttribute('alt'), '');
+  await go(page, '/no/such/page');
+  assert.match(await page.locator('main .empty img.empty-illus').getAttribute('src'), /football/);
+  await shot(page, 'not-found');
+  // Legal pages share the brand.
+  const legal = await (await page.request.get(BASE + '/legal/privacy.html')).text();
+  assert.ok(legal.includes('/assets/brand/cadence-mark.svg'), 'legal pages use the brand mark');
+  assert.ok(!legal.includes('logo-mark.svg'), 'old mark gone from legal pages');
+});
+
+test('guest Overview hero: the 4-step cadence, "Load sample demo", and sign-in that follows auth.github (off: coming soon)', async (page) => {
+  await go(page, '/');
+  const hero = page.getByTestId('hero');
+  await hero.waitFor();
+  const steps = (await hero.locator('.cadence-step-title').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(steps, ['Write', 'Approve', 'Code with any agent', 'Review']);
+  await hero.getByRole('button', { name: 'Load sample demo' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 1, 'one Load sample demo button');
+  if (AUTH_ON) {
+    assert.equal(await hero.getByRole('link', { name: 'Sign in with GitHub' }).getAttribute('href'), '/auth/github/login');
+  } else {
+    assert.equal(await hero.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while auth is off');
+    await hero.getByText(/coming soon/i).first().waitFor();
+    assert.equal(await page.getByTestId('topbar-signin').count(), 0, 'no top-bar sign-in while off');
+  }
+  await shot(page, 'overview-hero');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `hero overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'overview-hero');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await hero.getByRole('button', { name: 'Load sample demo' }).click();
+  await page.getByText('Add shipping without changing tax rounding').first().waitFor();
+  assert.equal(await page.getByTestId('hero').count(), 0, 'the hero gives way once the workspace has requests');
+});
+
+test('sign-in (auth on, guest): a primary "Sign in with GitHub" in the sidebar, top bar and hero; no coming-soon text', async (page) => {
+  if (REAL) return; // wrangler dev has no GitHub secrets: auth stays off there
+  await mockAuth(page, 'on');
+  await go(page, '/');
+  const side = page.locator('.sidebar').getByTestId('signin');
+  assert.equal(await side.evaluate((e) => e.tagName), 'A');
+  assert.equal(await side.getAttribute('href'), '/auth/github/login');
+  assert.match(await side.getAttribute('class'), /btn-primary/);
+  const top = page.getByTestId('topbar-signin');
+  assert.equal(await top.getAttribute('href'), '/auth/github/login');
+  await page.getByTestId('hero').getByRole('link', { name: 'Sign in with GitHub' }).waitFor();
+  assert.equal(await page.getByText(/coming soon/i).count(), 0, 'no "coming soon" while sign-in is on');
+  await shot(page, 'overview-auth-on');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  await page.getByTestId('topbar-signin').waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 with sign-in: ${sw} > ${cw}`);
+  await shot(page, 'overview-auth-on');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The mock's /auth/github/login "signs in" without GitHub and redirects back.
+  await page.getByTestId('topbar-signin').click();
+  await page.waitForURL(BASE + '/');
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: /Account menu/ }).waitFor();
+});
+
+test('signed in: avatar menu (login, Install on repositories, Sign out via POST /auth/logout) and the "Connect a repository" first run', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  assert.ok(/img-src 'self' data: https:\/\/avatars\.githubusercontent\.com/.test(csp), 'meta CSP allows GitHub avatars: ' + csp);
+  const hdr = (await page.request.get(BASE + '/')).headers()['content-security-policy'];
+  assert.ok(hdr.includes(`img-src 'self' data: ${AVATAR_HOST}`), '_headers CSP allows GitHub avatars: ' + hdr);
+  assert.equal(await page.getByTestId('hero').count(), 0, 'no guest hero when signed in');
+  assert.equal(await page.getByTestId('signin').count(), 0, 'no sign-in control when signed in');
+  const trigger = page.getByRole('button', { name: /Account menu/ });
+  assert.equal(await trigger.getAttribute('aria-haspopup'), 'menu');
+  const avatar = trigger.locator('img.avatar-img');
+  assert.match(await avatar.getAttribute('src'), /^https:\/\/avatars\.githubusercontent\.com\/u\/583231\b/);
+  await trigger.click();
+  const menu = page.getByRole('menu');
+  await menu.getByText('octocat').first().waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: 'Install on repositories' }).getAttribute('href'), '/auth/github/install');
+  await menu.getByRole('menuitem', { name: 'Sign out' }).waitFor();
+  await shot(page, 'account-menu');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  // First run: signed in, zero repositories.
+  const onb = page.getByTestId('connect-repo');
+  await onb.getByText('Connect a repository').first().waitFor();
+  assert.equal(await onb.getByRole('link', { name: /Install the GitHub App/ }).getAttribute('href'), '/auth/github/install');
+  await onb.getByRole('link', { name: /Repositories/ }).waitFor();
+  await shot(page, 'overview-signed-in');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 signed in: ${sw} > ${cw}`);
+  await shot(page, 'overview-signed-in');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, '/');
+  // Sign out posts to /auth/logout and comes back as a guest.
+  await page.getByRole('button', { name: /Account menu/ }).click();
+  const [req] = await Promise.all([
+    page.waitForRequest((r) => r.url() === BASE + '/auth/logout'),
+    page.getByRole('menu').getByRole('menuitem', { name: 'Sign out' }).click(),
+  ]);
+  assert.equal(req.method(), 'POST');
+  await page.locator('.sidebar').getByTestId('signin').waitFor();
+});
+
+test('signed in without an install link: "Install on repositories" falls back to the public GitHub App page', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await page.route(BASE + '/api/session', async (r) => {
+    const res = await r.fetch();
+    const j = await res.json();
+    j.auth.install_url = null;
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, '/');
+  await page.getByRole('button', { name: /Account menu/ }).click();
+  assert.equal(await page.getByRole('menuitem', { name: 'Install on repositories' }).getAttribute('href'), INSTALL_FALLBACK);
+  assert.equal(await page.getByTestId('connect-repo').getByRole('link', { name: /Install the GitHub App/ }).getAttribute('href'), INSTALL_FALLBACK);
+});
+
+test('command palette: Ctrl+K / Cmd+K opens an in-page dialog; searches requests and reviews; runs actions', async (page) => {
+  await seed(page);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.waitFor();
+  const input = dlg.getByRole('combobox');
+  assert.equal(await input.evaluate((e) => e === document.activeElement), true, 'input focused');
+  await shot(page, 'palette');
+  await input.fill('shipping');
+  const opts = dlg.getByRole('option');
+  await opts.filter({ hasText: 'Request' }).filter({ hasText: 'Add shipping without changing tax rounding' }).first().waitFor();
+  await opts.filter({ hasText: 'Review' }).first().waitFor();
+  await shot(page, 'palette-search');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/requests\/req_/);
+  await dlg.waitFor({ state: 'detached' });
+  for (const [combo, q, url] of [['Meta+k', 'settings', '/settings'], ['Control+k', 'new request', '/requests/new'], ['Control+k', 'import', '/import'], ['Control+k', 'inbox', '/inbox']]) {
+    await page.keyboard.press(combo);
+    await dlg.waitFor();
+    await dlg.getByRole('combobox').fill(q);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(BASE + url);
+    await dlg.waitFor({ state: 'detached' });
+  }
+  // Escape closes and returns focus; clicking an option runs it; no native dialogs (checked by assertClean).
+  await page.keyboard.press('Control+k');
+  await dlg.waitFor();
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await dlg.getByRole('combobox').getAttribute('aria-activedescendant'), 'active option announced');
+  await page.keyboard.press('Escape');
+  await dlg.waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+k');
+  await dlg.getByRole('combobox').fill('reviews');
+  await dlg.getByRole('option', { name: /Go to Reviews/ }).click();
+  await page.waitForURL(BASE + '/reviews');
+  // Sign in is listed; while sign-in is off it is shown as coming soon and does nothing.
+  await page.keyboard.press('Control+k');
+  await dlg.getByRole('combobox').fill('sign in');
+  const signIn = dlg.getByRole('option', { name: /Sign in with GitHub/ });
+  assert.equal(await signIn.getAttribute('aria-disabled'), AUTH_ON ? null : 'true');
+  await page.keyboard.press('Escape');
+  // A visible trigger opens it too (top bar at 390, where the search box is hidden).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Open command palette' }).click();
+  await dlg.waitFor();
+  await shot(page, 'palette');
+  await page.keyboard.press('Escape');
+});
+
+test('command palette (auth on): "Sign in with GitHub" runs the sign-in', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'on');
+  await go(page, '/');
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.getByRole('combobox').fill('sign in');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /Account menu/ }).waitFor();
+});
+
+test('reduced motion: animations and transitions are effectively off; normal motion is restrained', async (page) => {
+  await go(page, '/');
+  await page.keyboard.press('Control+k');
+  const panel = page.locator('.palette');
+  await panel.waitFor();
+  const normal = await panel.evaluate((e) => getComputedStyle(e).animationDuration);
+  assert.ok(secs(normal) > 0 && secs(normal) <= 0.3, `palette motion is short but present: ${normal}`);
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await go(page, '/');
+  await page.keyboard.press('Control+k');
+  await panel.waitFor();
+  assert.ok(secs(await panel.evaluate((e) => getComputedStyle(e).animationDuration)) < 0.001, 'palette animation off');
+  await page.keyboard.press('Escape');
+  const btn = page.locator('.btn').first();
+  assert.ok(secs(await btn.evaluate((e) => getComputedStyle(e).transitionDuration)) < 0.001, 'button transitions off');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'auto');
+  assert.equal(await page.locator('img.brand-mark').first().evaluate((e) => getComputedStyle(e).animationName), 'none');
+});
+
+// ---------------------------------------------------------------- QA round 4 (KAN-134)
+test('QA4 AI copy: guests see the sign-in notice; signed-in users with AI enabled get "Run AI review" and a caps summary', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('ai-notice').count(), 0, 'no "sign in" notice for a signed-in user with AI on');
+  await page.getByRole('button', { name: 'Run AI review' }).waitFor();
+  const caps = page.getByTestId('ai-caps');
+  assert.match(await caps.innerText(), /\$\d+\.\d{2} \/ day/);
+  assert.match(await caps.innerText(), /reviews \/ day/);
+  assert.match(await caps.innerText(), /used today/i);
+  await shot(page, 'review-ai-signed-in');
+  await mockAi(page, { enabled: false });
+});
+
+test('QA4 QB evidence card: the file outcome is not a bold lead; "Reported by the file: verified" sits muted under the badge', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, {
+    schema: 'qb-review-evidence/1', outcome: 'VERIFIED',
+    binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-qa4', problems: [] },
+    criteria: [{ id: 'C1', title: review.items[0].text, automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }],
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  assert.equal(await qb.locator('.ev-line').getByText('VERIFIED').count(), 0, 'outcome not in the badge row');
+  const rep = qb.getByTestId('qb-outcome');
+  assert.equal((await rep.innerText()).trim(), 'Reported by the file: verified');
+  assert.match(await rep.getAttribute('class'), /muted/);
+  const order = await qb.evaluate((el) => {
+    const badge = [...el.querySelectorAll('.pill')].find((p) => p.textContent.trim() === 'Imported — unverified');
+    const out = el.querySelector('[data-testid="qb-outcome"]');
+    return !!(badge.compareDocumentPosition(out) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.ok(order, 'outcome comes after the Imported — unverified badge');
+  assert.ok(Number(await rep.evaluate((e) => getComputedStyle(e).fontWeight)) < 600, 'not bold');
+});
+
+test('QA4 review header at 1440: a typical title fits on one line; Attach QB evidence lives in More', async (page) => {
+  await openSeededReview(page);
+  const title = h1(page);
+  assert.ok(await title.evaluate((e) => e.scrollWidth <= e.clientWidth), 'typical title is not truncated at 1440');
+  const actions = page.locator('.page-actions');
+  await actions.getByRole('button', { name: 'Re-review' }).waitFor();
+  assert.equal(await actions.getByRole('button', { name: 'Attach QB evidence' }).count(), 0, 'not a separate header button');
+  await actions.getByRole('button', { name: 'More actions' }).click();
+  const more = page.getByRole('menu', { name: 'More actions' });
+  await more.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  await more.getByRole('menuitem', { name: 'Delete this review' }).waitFor();
+  await page.keyboard.press('Escape');
+  await shot(page, 'review-header-typical');
+});
+
+test('QA4 toasts on a wide review page stay clear of the criteria panel', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  await page.locator('#qb-evidence-file').setInputFiles({ name: 'e.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+    schema: 'qb-review-evidence/1', outcome: 'VERIFIED',
+    binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-t', problems: [] },
+    criteria: [{ id: 'C1', title: review.items[0].text, automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }],
+  })) });
+  const t = page.locator('.toast').first();
+  await t.waitFor();
+  await page.waitForTimeout(400);
+  const tb = await t.boundingBox();
+  const pb = await page.locator('.review-criteria').boundingBox();
+  assert.ok(tb.x + tb.width <= pb.x, `toast (${Math.round(tb.x)}..${Math.round(tb.x + tb.width)}) overlaps the criteria panel starting at ${Math.round(pb.x)}`);
+  await shot(page, 'review-toast');
+  void id;
+});
+
+test('QA4 versions: an older requirement version reads "Replaced by v2"; "Superseded" is kept for PR heads', async (page) => {
+  await createRequest(page, 'Versioned request');
+  const id = page.url().split('/').pop();
+  const r = (await apiJson(page, 'GET', `/api/requests/${id}`)).request;
+  const v1 = r.versions[0];
+  await apiJson(page, 'POST', `/api/requests/${id}/versions`, { description: v1.description, criteria: v1.criteria.map((c) => c.text).concat('A third criterion.'), exclusions: v1.exclusions || [] });
+  await go(page, `/requests/${id}`);
+  const tl = page.getByTestId('version-timeline');
+  await tl.getByText('Replaced by v2', { exact: true }).waitFor();
+  assert.equal(await tl.getByText('Superseded', { exact: true }).count(), 0);
+  await go(page, `/requests/${id}?v=1`);
+  await page.locator('.version-card').getByText('Replaced by v2', { exact: true }).waitFor();
+});
+
+test('390px: the Demo workspace pill keeps a short "Demo" label', async (page) => {
+  await go(page, '/');
+  const demo = page.locator('.topbar').getByTestId('demo-pill');
+  await demo.waitFor();
+  assert.equal((await demo.innerText()).trim(), 'Demo');
+});
+
+test('QA4 allowed paths use a neutral folder icon, not the red exclusion icon', async (page) => {
+  await go(page, '/');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Scoped', description: 'd', criteria: ['One.'], exclusions: ['No PDFs.'], allowed_paths: ['src/**'] })).request;
+  await go(page, `/requests/${r.id}`);
+  const ic = page.getByTestId('allowed-paths').locator('svg.icon').first();
+  assert.match(await ic.getAttribute('class'), /icon-folder/);
+  const [pathColor, danger] = await page.evaluate(() => {
+    const i = document.querySelector('[data-testid="allowed-paths"] svg.icon');
+    const probe = document.createElement('span'); probe.style.color = 'var(--danger)'; document.body.append(probe);
+    const d = getComputedStyle(probe).color; probe.remove();
+    return [getComputedStyle(i).color, d];
+  });
+  assert.notEqual(pathColor, danger, 'allowed-path icon is not red');
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -1140,6 +1519,8 @@ test('11175 B: a retrospective import whose PR moved shows the new revision on a
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     BASE = `http://127.0.0.1:${server.address().port}`;
   }
+  AUTH_ON = (await (await fetch(BASE + '/api/session')).json()).auth.github === 'on';
+  console.log(`# sign-in (auth.github) is ${AUTH_ON ? 'on' : 'off'} at ${BASE}`);
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const only = process.env.ONLY;
   let pass = 0; let fail = 0;
