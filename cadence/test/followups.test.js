@@ -53,7 +53,8 @@ test('follow-up 3: hand-off applies to at-risk, cited, rule, fixture and needs-h
   assert.equal(typeof handoffApplies, 'function', 'handoff.js exports handoffApplies');
   assert.equal(handoffApplies({ kind: 'ai', status: 'cannot-tell', file: null, line: null, text: 'The shown diff does not settle this criterion.' }), false);
   assert.equal(handoffApplies({ kind: 'ai', status: 'cannot-tell', citations: [], text: 'x' }), false);
-  assert.equal(handoffApplies({ kind: 'ai', status: 'cannot-tell', file: 'src/invoice.js', line: 3, text: 'x' }), true, 'a cited cannot-tell keeps its hand-off');
+  // Senior 11227 #1 supersedes the cited exception: a verified location alone establishes no defect.
+  assert.equal(handoffApplies({ kind: 'ai', status: 'cannot-tell', file: 'src/invoice.js', line: 3, text: 'x' }), false, 'a cited cannot-tell has no hand-off (11227)');
   assert.equal(handoffApplies({ kind: 'ai', status: 'at-risk', file: 'src/invoice.js', line: 6, text: 'x' }), true);
   assert.equal(handoffApplies({ kind: 'ai', status: 'needs-human-review', model_status: 'at-risk', file: null, line: null, text: 'x', gate: { reason: 'renames' } }), true, 'needs-human-review unchanged');
   assert.equal(handoffApplies({ kind: 'ai', subkind: 'unrequested', status: null, file: null, line: null, text: 'x' }), true, 'unrequested change unchanged');

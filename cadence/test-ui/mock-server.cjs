@@ -535,11 +535,16 @@ function mockAiRun(ws, v, runId) {
   const floor = diff.split('\n').some((l) => l.includes('Math.floor'));
   const cite = floor ? [{ file: 'src/invoice.js', line: 6, quote: 'return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;', verified: true }] : [];
   v.findings = v.findings.filter((f) => f.kind !== 'ai');
+  let citedCt = !!ws.aiMock.citedCannotTell; // KAN-153 senior 11227 (mock only): one cannot-tell result with a verified citation
   v.items.forEach((i) => {
     const risky = floor && /round/i.test(i.text || '');
     i.ai = risky
       ? { status: 'at-risk', finding: 'Tax is now floored with Math.floor instead of rounded half-up to the cent.', confidence: 'high', citations: cite, dropped_citations: 0, uncited: false, downgraded_from: null, line_ref: 'src/invoice.js:6', advisory: true, run_id: runId, at }
       : { status: 'cannot-tell', finding: 'The shown diff does not settle this criterion.', confidence: 'low', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at };
+    if (citedCt && floor && !risky && !/tests? keep running/i.test(i.text || '')) {
+      citedCt = false;
+      i.ai = { ...i.ai, citations: cite, uncited: false, line_ref: 'src/invoice.js:6' };
+    }
     // KAN-143 UI scenario (mock only, {gate:true}): the shape the Worker's evidence gate stores when a model
     // "test removed" finding has no lost-coverage evidence (renames / updated expectations only).
     if (ws.aiMock.gate === 'dup' && /tests? keep running/i.test(i.text || '')) {
@@ -867,7 +872,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
-    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null };
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell };
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode) };

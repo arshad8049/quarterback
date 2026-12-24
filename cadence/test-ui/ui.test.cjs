@@ -2966,6 +2966,43 @@ test('KAN-153 follow-up 3: an uncited cannot-tell AI result is not shown as a ne
   await mockAi(page, { enabled: false });
 });
 
+// KAN-153 senior 11227 #1: "Cannot tell" means insufficient evidence. No fix hand-off from any entry point, even when the
+// citation is verified; View line and the human decision stay available.
+async function aiRunCitedCt(page) {
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true, citedCannotTell: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  return reviewId;
+}
+test('KAN-153 senior 11227 #1: a cited cannot-tell offers no hand-off (AI row, request list, keyboard); View line and the decision stay', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunCitedCt(page);
+  const c1 = page.locator('#crit-C1');
+  const row = c1.locator('[data-evidence="ai"]');
+  await row.locator('.pill', { hasText: /^cannot-tell$/ }).waitFor();
+  await row.getByTestId('citation-chip').waitFor(); // the verified location is still shown (View line)
+  assert.equal(await row.getByTestId('handoff-button').count(), 0, 'no hand-off on a cited cannot-tell');
+  await row.getByTestId('ai-no-handoff').waitFor();
+  await c1.getByRole('radio', { name: 'Supported' }).waitFor(); // the human decision stays available
+  await row.getByTestId('citation-chip').click();
+  assert.equal(await page.locator('.handoff-modal').count(), 0, 'View line opens no hand-off');
+  // Keyboard: no shortcut opens a hand-off from the cannot-tell criterion.
+  await c1.locator('.crit-head').focus();
+  for (const k of ['h', 'Shift+H', 'u']) { await page.keyboard.press(k); assert.equal(await page.locator('.handoff-modal').count(), 0, `key ${k}`); }
+  // Request page "Outstanding findings": neither cannot-tell row (cited or uncited) has a hand-off control.
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await go(page, `/requests/${rv.request_id}`);
+  const ct = page.getByTestId('unresolved-item').filter({ hasText: 'The shown diff does not settle this criterion.' });
+  assert.equal(await ct.count(), 2);
+  assert.equal(await page.getByTestId('unresolved').getByTestId('handoff-button').count(), 0);
+  await ct.filter({ hasText: 'src/invoice.js:6' }).getByTestId('view-finding').waitFor();
+  await mockAi(page, { enabled: false });
+});
+
 test('KAN-153 follow-up 6: Re-review is primary only when the head moved; on a current head it is a secondary "Check the PR for new commits" in More', async (page) => {
   if (REAL) return;
   const ids = await seedStock(page);
