@@ -2923,7 +2923,7 @@ test('KAN-153 follow-up 3: an uncited cannot-tell AI result is not shown as a ne
   }
   // at-risk (cited) keeps its hand-off, and the brief has its location.
   const risk = page.getByTestId('criterion-card').filter({ has: page.locator('[data-evidence="ai"] .pill', { hasText: /^at-risk$/ }) }).first();
-  await risk.locator('[data-evidence="ai"]').getByTestId('handoff-button').waitFor();
+  await risk.locator('[data-evidence="ai"] .ai-result').getByTestId('handoff-button').waitFor();
   // Request page: cannot-tell rows read "AI: cannot tell", never "New on this head" with a warning; at-risk rows unchanged.
   const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
   await go(page, `/requests/${rv.request_id}`);

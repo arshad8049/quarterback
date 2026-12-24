@@ -490,6 +490,12 @@ quote of a redacted line validates as `<redacted>`; a quote of the original valu
 brief redacts the whole diff (block-aware) BEFORE extracting the cited line, and redacts every quoted field (finding text,
 criterion, exclusions, allowed paths, title, location) as a whole text, links stripped; the copied text is exactly the preview.
 
+Cannot-tell (KAN-153 follow-up 3): a cannot-tell AI result is not a violation claim. It stays listed (and counted) as an outstanding
+finding, but the request page labels it "AI: cannot tell" (muted), never "New on this head"; `unresolved` and export findings carry
+`status` for every AI finding. "Hand off to your agent" is not offered for a cannot-tell result with no verified citation
+(`handoffApplies()` in `public/js/handoff.js`; the AI row says "Nothing to hand off: the AI could not tell from the diff. Decide this
+criterion yourself."); at-risk, a cited cannot-tell, needs-human-review, unrequested changes, rule and fixture findings are unchanged.
+
 Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
 date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This
 review is out of date — Open request".

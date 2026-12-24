@@ -65,6 +65,17 @@ export function handoffStaleReason(review, link, request) {
   return canRereview ? HANDOFF_STALE : HANDOFF_STALE_REQUEST;
 }
 
+// ---- which findings can be handed off (KAN-153 follow-up 3). A cannot-tell AI result is not a violation claim: with no
+// verified citation there is nothing for an agent to fix and the brief could only mark file and line MISSING, so it is
+// not offered. A cited cannot-tell, at-risk, needs-human-review (it has its own status line), unrequested changes, rule
+// and fixture findings are unchanged. no-evidence-of-violation never had a hand-off.
+export function handoffApplies(f) {
+  if (!f) return false;
+  if (f.kind === 'ai' && f.status === 'no-evidence-of-violation') return false;
+  if (f.kind === 'ai' && f.status === 'cannot-tell') return !!(f.file || (f.citations && f.citations.length));
+  return true;
+}
+
 // ---- the single cited line (new side) of a unified diff; null when it is not in the diff.
 export function citedLine(diffText, file, line) {
   if (!diffText || !file || line == null) return null;

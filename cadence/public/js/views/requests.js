@@ -479,7 +479,11 @@ export async function requestDetailView(ctx) {
   const findingRow = (f) => {
     const rv = reviewOf(f.review_id);
     const l = links.find((x) => x.id === rv.link_id);
-    const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review') : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
+    // KAN-153 follow-up 3: a cannot-tell AI result is not a violation claim, so it is not shown as a new problem.
+    const ct = f.kind === 'ai' && f.status === 'cannot-tell';
+    const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review')
+      : ct ? status('muted', 'info', 'AI: cannot tell', { 'data-testid': 'finding-cannot-tell', title: 'The AI could not tell from the shown diff. This is not a finding of a problem; decide the criterion yourself.' })
+        : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
     // KAN-131 senior 11213: a KAN-143 gated finding is its own state here — "Needs human review" (icon + text), what the
     // model said, and a link to the finding — never shown as an at-risk finding and never as resolved or passed.
     const nhr = f.kind === 'ai' && f.status === 'needs-human-review';

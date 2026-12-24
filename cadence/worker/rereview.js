@@ -109,6 +109,8 @@ function slimFinding(f) {
     fingerprint: f.fingerprint ?? null, kind: f.kind, label: f.label ?? null, criterion_id: f.criterion_id ?? null,
     file: f.file ?? null, line: f.line ?? null, text: f.text ?? '', fixture: !!f.fixture, change: f.change ?? null,
     ...(f.kind === 'rule' ? { advisory: true, hint: true } : {}),
+    // KAN-153 follow-up 3: an AI finding keeps its status, so a cannot-tell result is never shown as a new problem.
+    ...(f.kind === 'ai' ? { status: f.status ?? null } : {}),
     // KAN-143 (senior 11205): a gated AI finding keeps what the model said next to Cadence's gate decision.
     ...(f.gate ? { status: f.status ?? null, model_status: f.model_status ?? null, gate: f.gate } : {}),
   };
