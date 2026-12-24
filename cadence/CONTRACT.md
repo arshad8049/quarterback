@@ -194,7 +194,8 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   `verifyExportJson` in `worker/rereview.js` or by recomputing as described.
 
 ## AI review (KAN-139) and usage limits (KAN-142) — additive
-Paid inference is **not approved**. The engine is **off** unless ALL hold: `ANTHROPIC_API_KEY` is set (secret),
+Paid inference is **not approved**. The engine is **off** unless ALL hold: the request comes from a **signed-in GitHub user** (KAN-135 session;
+guest workspaces get `403 sign_in_required` and the reason `sign_in_required` is listed first; no provider object is ever built for a guest), `ANTHROPIC_API_KEY` is set (secret),
 `AI_APPROVED === "yes"` (set by the owner), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
 `AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers; the Worker also needs the `USAGE`
 Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
@@ -207,7 +208,7 @@ structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https:/
 | Method | Path | Returns |
 |---|---|---|
 | GET | /api/ai | `{ai:{enabled, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
-| POST | /api/reviews/:id/ai | `{review}`; 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable) |
+| POST | /api/reviews/:id/ai | `{review}`; 403 `sign_in_required` (guest; +`reasons`), 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable) |
 | DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
 
 Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
@@ -232,6 +233,10 @@ refusal, 4xx and timeouts are not retried. Then `ai_failed` with a Retry button.
 Usage ledgers (numbers only, never content): before a run the maximum possible cost (2 calls × (input estimate at ~2.5 chars/token × input
 price + max_tokens × output price)) is **reserved** in the workspace ledger (`state.usage.runs`, user caps, checked synchronously) and in the global
 ledger DO `USAGE.idFromName("usage-global")` (`/reserve`, `/commit`, `/release`, `/status`; serialized, so parallel reviews cannot overshoot).
+Per-user caps are keyed on the GitHub user id (`user_id`/`user: "gh:<id>"`): the global ledger enforces `user_daily_usd` and `user_daily_reviews`
+per GitHub account across all of that user's workspaces; workspace `state.usage.runs` entries carry `user_id`.
+Repo guard `test/unit/qb36-legacy-proxy.test.js` allows exactly `cadence/worker/ai/provider.js` to name the API host (reviewed under KAN-139,
+pending senior ruling F, KAN-131) and checks it is imported only by `cadence/worker/ai/routes.js`, whose gate refuses guests.
 After the run the actual cost from `usage` is **committed**; with no billed tokens the reservation is **released**. A timed-out call is charged at
 the per-call maximum (`estimated:true`). An unsettled global reservation expires after 15 minutes as spent. The usage ledger survives
 "Delete this review" and workspace reset (so caps cannot be reset away).

@@ -324,6 +324,7 @@ function aiStatus(ws) {
   return {
     enabled: on, advisory: true, model: 'claude-sonnet-5-5',
     reasons: on ? [] : [
+      { code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' },
       { code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
       { code: 'not_approved', message: 'AI_APPROVED is not "yes": the owner has not approved paid inference.' },
       ...Object.entries({ user_daily_usd: 'AI_CAP_USER_DAILY_USD', user_daily_reviews: 'AI_CAP_USER_DAILY_REVIEWS', global_daily_usd: 'AI_CAP_GLOBAL_DAILY_USD', global_monthly_usd: 'AI_CAP_GLOBAL_MONTHLY_USD' })

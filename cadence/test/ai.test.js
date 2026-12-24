@@ -515,8 +515,8 @@ test('Workspace DO never builds a real provider while disabled, and refuses to r
     const r = await d.fetch(new Request(`https://do/api/reviews/${id}/ai`, { method: 'POST', headers: H }));
     assert.equal(r.status, 403);
     const j = await r.json();
-    assert.equal(j.error.code, 'ai_disabled');
-    assert.ok(j.error.reasons.some(x => x.code === 'not_approved'));
+    assert.equal(j.error.code, 'sign_in_required', 'a guest is refused first (KAN-139 sign-in rule)');
+    assert.ok(j.error.reasons.some(x => x.code === 'not_approved'), 'the other reasons are still listed');
     assert.equal(fetched, 0);
   } finally { globalThis.fetch = realFetch; }
 });
@@ -711,7 +711,7 @@ test('per-user caps are keyed on the GitHub user id across workspaces (global le
   assert.equal(again.json.error.cap, 'user_daily_reviews');
   assert.equal((await run(GH_USER_2)).status, 200, 'another GitHub user has their own cap');
   const at = '2026-12-23T10:00:00.000Z';
-  const L = new GlobalLedger(memStorage({ delay: 2 }), { ...caps, user_daily_usd: 1 });
+  const L = new GlobalLedger(memStorage({ delay: 2 }), { ...caps, user_daily_reviews: 5, user_daily_usd: 1 });
   const rs = await Promise.all([1, 2].map(i => L.reserve({ id: 'u' + i, usd: 0.6, at, user: 'gh:583231' })));
   assert.equal(rs.filter(x => x.ok).length, 1);
   assert.equal(rs.find(x => !x.ok).cap, 'user_daily_usd');

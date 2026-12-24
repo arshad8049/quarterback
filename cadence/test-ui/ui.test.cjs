@@ -661,6 +661,7 @@ test('AI row while disabled: notice plus the precise reasons; no Run button', as
   assert.match(txt, /AI_APPROVED is not "yes"/);
   assert.match(txt, /AI_CAP_USER_DAILY_USD/);
   assert.match(txt, /ANTHROPIC_API_KEY is not set/);
+  assert.match(txt, /Sign in with GitHub to use AI review/);
   assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0);
   await ai.getByText(ADVISORY).waitFor();
 });

@@ -185,14 +185,16 @@ export class Workspace {
   }
 
   deps() {
+    const gh = githubDeps(this);
     return {
       now: () => new Date().toISOString(),
       randomId,
       fetchGitHub,
       fixtures: this.env.FIXTURES === 'on',
       env: this.env.CADENCE_ENV || 'dev',
-      ...githubDeps(this),
-      ai: this.aiDeps || makeAiDeps(this.env), // KAN-139: provider exists only when every switch-on condition holds
+      ...gh,
+      // KAN-139: the provider exists only for a signed-in GitHub user with every switch on (guests: never)
+      ai: this.aiDeps || makeAiDeps(this.env, gh.user),
     };
   }
 

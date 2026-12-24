@@ -32,30 +32,45 @@ const REASON_FOR = { rate_limited: 'provider_rate_limited', server: 'provider_un
 
 const errJson = (status, code, message, extra = {}) => ({ status, json: { error: { code, message, ...extra } } });
 
-// Worker wiring. The real provider is constructed ONLY when every switch-on condition holds.
-export function makeAiDeps(env = {}) {
+// Only a signed-in GitHub user (KAN-135 deps.user with a numeric github_id) may run AI review.
+// Guest workspaces never reach the model, whatever the env switches say.
+export const SIGN_IN_REASON = Object.freeze({ code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' });
+export const signedInUser = user => (user && Number.isSafeInteger(user.github_id) && user.github_id > 0 ? user : null);
+export const userKey = user => (signedInUser(user) ? 'gh:' + user.github_id : null);
+
+// The gate: every condition, in one place. enabled only if ALL hold.
+export function aiGate(env = {}, user) {
   const config = readAiConfig(env);
-  const reasons = [...config.reasons];
+  const reasons = [];
+  if (!signedInUser(user)) reasons.push({ ...SIGN_IN_REASON });
+  reasons.push(...config.reasons);
   if (!env.USAGE) reasons.push({ code: 'ledger_unbound', message: 'The global usage ledger (USAGE Durable Object binding) is not configured.' });
+  return { config, reasons, enabled: reasons.length === 0 };
+}
+
+// Worker wiring. The real provider is constructed ONLY when the gate is open (signed in + every switch).
+export function makeAiDeps(env = {}, user, { fetch } = {}) {
+  const { config, reasons } = aiGate(env, user);
   return {
     config,
     reasons,
     ledger: env.USAGE ? ledgerClient(env.USAGE) : null,
-    provider: reasons.length === 0 ? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, timeoutMs: config.timeout_ms }) : null,
+    provider: reasons.length === 0 ? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, timeoutMs: config.timeout_ms, ...(fetch ? { fetch } : {}) }) : null,
     sleep: ms => new Promise(r => setTimeout(r, ms)),
   };
 }
 
-function switchState(ai) {
+function switchState(ai, user) {
   const config = ai?.config || readAiConfig({});
   const reasons = [...(ai?.reasons || config.reasons)];
+  if (!signedInUser(user) && !reasons.some(r => r.code === 'sign_in_required')) reasons.unshift({ ...SIGN_IN_REASON });
   if (!reasons.length && !ai?.provider) reasons.push({ code: 'no_provider', message: 'No model provider is configured.' });
   if (!reasons.length && !ai?.ledger) reasons.push({ code: 'ledger_unbound', message: 'The global usage ledger (USAGE Durable Object binding) is not configured.' });
   return { config, reasons, enabled: reasons.length === 0 };
 }
 
 async function status(state, deps) {
-  const { config, reasons, enabled } = switchState(deps.ai);
+  const { config, reasons, enabled } = switchState(deps.ai, deps.user);
   const at = deps.now();
   let global = null;
   if (deps.ai?.ledger) { try { global = await deps.ai.ledger.status({ at }); } catch { global = null; } }
@@ -69,7 +84,7 @@ async function status(state, deps) {
         caps_label: config.caps_status === 'proposed' ? CAPS_LABEL : 'configured by the owner',
         proposed_caps: config.proposed_caps, free_allowance: config.free_allowance,
         limits: { max_input_tokens: config.max_input_tokens, max_output_tokens: config.max_output_tokens, timeout_ms: config.timeout_ms, max_attempts: MAX_ATTEMPTS },
-        usage: { user: userUsage(state, at), global },
+        usage: { user: userUsage(state, at, userKey(deps.user)), global },
       },
     },
   };
@@ -125,8 +140,10 @@ async function callModel(ai, prompt, config, perCallUsd) {
 }
 
 async function runAi(state, deps, h, id) {
-  const { config, reasons, enabled } = switchState(deps.ai);
+  const { config, reasons, enabled } = switchState(deps.ai, deps.user);
+  if (!enabled && reasons.some(r => r.code === 'sign_in_required')) return errJson(403, 'sign_in_required', SIGN_IN_REASON.message, { reasons });
   if (!enabled) return errJson(403, 'ai_disabled', 'AI review is switched off: ' + reasons.map(r => r.message).join(' '), { reasons });
+  const who = userKey(deps.user);
   const { r, q, link } = h.reviewParts(state, id);
   if (r.stale) return errJson(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
   if (!q || !link) return errJson(409, 'link_missing', 'The request or link for this review no longer exists.');
@@ -144,10 +161,10 @@ async function runAi(state, deps, h, id) {
   const runId = 'run_' + deps.randomId();
   const perCallUsd = maxCallCostUsd(config.model, prompt.cost_input_tokens, config.max_output_tokens);
   const reserveUsd = round6(perCallUsd * MAX_ATTEMPTS);
-  const u = userReserve(state, { run_id: runId, review_id: r.id, usd: reserveUsd, at }, config.caps);
+  const u = userReserve(state, { run_id: runId, review_id: r.id, usd: reserveUsd, at, user_id: who }, config.caps);
   if (!u.ok) return errJson(402, 'cap_reached', `AI review blocked: ${CAP_TEXT[u.cap]} is reached.`, { cap: u.cap, limit: u.limit ?? null });
   let g;
-  try { g = await deps.ai.ledger.reserve({ id: runId, usd: reserveUsd, at }); }
+  try { g = await deps.ai.ledger.reserve({ id: runId, usd: reserveUsd, at, user: who }); }
   catch { userSettle(state, runId, { release: true }); console.warn('cadence ai failed', r.id, runId, 'ledger_unavailable'); return errJson(503, 'ledger_unavailable', 'The usage ledger is unavailable; no model was called.'); }
   if (!g || !g.ok) {
     userSettle(state, runId, { release: true });
