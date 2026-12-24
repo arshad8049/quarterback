@@ -9,6 +9,7 @@ import { prDescriptionFor, retroCallout, doRereview } from './requests.js';
 import { plainPrText, plural, qbBindingSummary, reviewStaleKind, QB_TRUST_LABEL } from '../text.js';
 import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
+import { handoffFactory } from './handoff.js';
 
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
@@ -235,14 +236,16 @@ function criterionCard(review, item, crit, ctx, locked) {
       isFx(f) ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : pill('AI', 'info', { class: 'pill pill-info pill-sm' }),
       changePill(review, f),
       lineRef(f.file, f.line)),
-    h('p', { class: 'ev-text', text: f.text }));
+    h('p', { class: 'ev-text', text: f.text }),
+    ctx.handoff ? h('div', { class: 'finding-foot' }, ctx.handoff(f)) : null);
   const fxFindings = aiFindings.filter(isFx);
   const aiContent = h('div', {},
-    aiRowContent(item, ctx.aiInfo, lineRef), // KAN-139: result + citation chips, or the reasons it is off
+    aiRowContent(item, ctx.aiInfo, lineRef, ctx.handoff), // KAN-139: result + citation chips, or the reasons it is off
     fxFindings.length ? h('div', { class: 'fixture-example' }, h('h4', { class: 'fixture-example-title', text: FIXTURE_EXAMPLE }), fxFindings.map(findingEl)) : null);
   // Rules
   const ruleContent = ruleFindings.length
-    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), changePill(review, f), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))),
+    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), changePill(review, f), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }),
+      ctx.handoff ? h('div', { class: 'finding-foot' }, ctx.handoff(f)) : null)),
       h('p', { class: 'small muted', text: HINT_NOTE }))
     : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? ' is' : 's are'} listed above for the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
 
@@ -291,6 +294,8 @@ export async function reviewView(ctx) {
     ...(review.findings || []).filter((f) => f.kind !== 'rule' && f.kind !== 'ai').map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
   ];
   const files = parseDiff(diffText);
+  // KAN-137 ruling G: hand-off briefs are built in the browser from data already on this page (no request).
+  ctx.handoff = handoffFactory({ review, request, link, version, critById, diffText });
 
   // Actions: attach evidence + export
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', id: 'qb-evidence-file', tabindex: '-1', 'aria-hidden': 'true' });

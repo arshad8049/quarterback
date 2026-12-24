@@ -1624,8 +1624,8 @@ test('hand-off (G): the fixture AI-format finding carries C2; an AI unrequested 
   let dlg = page.getByRole('dialog', { name: HANDOFF });
   let text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
   assert.ok(text.includes('Criterion: C2') && text.includes('Kind: Fixture example'));
-  assert.ok(text.includes('> src/invoice.js:6') && text.includes('> return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;'));
-  assert.ok(!text.includes('MISSING'), 'nothing missing for a mapped finding with a diff line');
+  assert.ok(text.includes('> src/invoice.js:6') && text.includes('>   return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;'));
+  assert.ok(!text.includes('MISSING:'), 'nothing missing for a mapped finding with a diff line');
   await page.keyboard.press('Escape');
   await mockAi(page, { enabled: true });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');

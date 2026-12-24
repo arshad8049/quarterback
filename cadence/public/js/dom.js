@@ -76,6 +76,8 @@ const ICONS = {
   logout: ['M6.5 13.5h-3v-11h3', 'M10 5l3 3-3 3', 'M13 8H6.5'],
   write: ['M10.5 3 13 5.5 6 12.5H3.5V10Z', 'M9 4.5 11.5 7'],
   code: ['M5.5 4.5 2 8l3.5 3.5', 'M10.5 4.5 14 8l-3.5 3.5'],
+  copy: ['M5.5 5.5h7v8h-7Z', 'M3.5 10.5v-8h7'],
+  handoff: ['M2.5 8h8', 'M8 4.5 11.5 8 8 11.5', 'M13.5 3v10'],
 };
 // Filled glyphs (brand marks). GitHub mark: Octicons mark-github (MIT), used for "Sign in with GitHub".
 const FILLED = {

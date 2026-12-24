@@ -42,13 +42,23 @@ export function aiNotice(info) {
   return callout('info', null, h('span', {}, h('span', { text }), ' ', h('span', { class: 'muted', text: 'Rules, QB evidence and your decisions work as usual.' })), { 'data-testid': 'ai-notice', class: 'callout callout-info ai-notice' });
 }
 
+// The finding a criterion AI row stands for (its first verified citation is the location).
+function aiFinding(item) {
+  const ai = item.ai || {};
+  const c = (ai.citations || [])[0] || {};
+  return { kind: 'ai', criterion_id: item.criterion_id, status: ai.status, file: c.file || null, line: c.line ?? null, text: ai.finding };
+}
+const unrequestedFinding = (u) => {
+  const c = (u.citations || [])[0] || {};
+  return { kind: 'ai', subkind: 'unrequested', criterion_id: null, file: c.file || null, line: c.line ?? null, text: u.description };
+};
 const advisoryPill = () => h('span', { class: 'pill pill-neutral pill-sm ai-advisory', title: 'AI output is advisory evidence only. A person decides.', text: ADVISORY });
 const chips = (cites, lineRef) => (cites && cites.length
   ? h('span', { class: 'ai-cites' }, cites.map((c) => { const b = lineRef(c.file, c.line); if (b) { b.dataset.testid = 'citation-chip'; b.classList.add('citation-chip'); b.title = `Verified in the diff: ${c.quote}`; } return b; }))
   : null);
 
 // Content of the per-criterion "AI review" evidence row (fixture examples are added by the caller).
-export function aiRowContent(item, info, lineRef) {
+export function aiRowContent(item, info, lineRef, handoff) {
   const ai = item.ai;
   if (ai && ai.status) {
     const [label, kind] = STATUS[ai.status] || [ai.status, 'neutral'];
@@ -57,7 +67,9 @@ export function aiRowContent(item, info, lineRef) {
       h('p', { class: 'ev-text', text: ai.finding || '' }),
       chips(ai.citations, lineRef),
       ai.downgraded_from === 'at-risk' ? h('p', { class: 'ev-help', text: 'The model said at-risk, but its citation was not found in the diff, so this shows as cannot-tell.' })
-        : ai.uncited && ai.status !== 'no-evidence-of-violation' ? h('p', { class: 'ev-help', text: 'No citation could be verified in the diff.' }) : null);
+        : ai.uncited && ai.status !== 'no-evidence-of-violation' ? h('p', { class: 'ev-help', text: 'No citation could be verified in the diff.' }) : null,
+      // KAN-137 ruling G: a criterion AI row with a finding can be handed off (nothing to fix on no-evidence-of-violation).
+      handoff && ai.finding && ai.status !== 'no-evidence-of-violation' ? h('div', { class: 'finding-foot' }, handoff(aiFinding(item))) : null);
   }
   if (info && info.enabled) {
     return h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'Not run on this head yet' }), advisoryPill());
@@ -134,7 +146,8 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
     tr && tr.truncated ? h('p', { class: 'small ai-trunc', 'data-testid': 'ai-truncation', text: tr.notice }) : null,
     ai && ai.status === 'done' ? h('div', { class: 'ai-unrequested', 'data-testid': 'ai-unrequested' },
       h('h3', { class: 'section-label', text: 'Unrequested changes (no criterion asked for these)' }),
-      unreq.length ? h('ul', { class: 'flags-list' }, unreq.map((u) => h('li', {}, h('span', { class: 'flag-text', text: u.description }), chips(u.citations, lineRef), u.uncited ? h('span', { class: 'small muted', text: ' (uncited)' }) : null)))
+      unreq.length ? h('ul', { class: 'flags-list' }, unreq.map((u) => h('li', {}, h('span', { class: 'flag-text', text: u.description }), chips(u.citations, lineRef), u.uncited ? h('span', { class: 'small muted', text: ' (uncited)' }) : null,
+          ctx && ctx.handoff ? ctx.handoff(unrequestedFinding(u)) : null)))
         : h('p', { class: 'muted small', text: 'None reported.' })) : null,
     re.length ? h('div', { class: 'ai-reassess', 'data-testid': 'ai-reassessment' },
       h('h3', { class: 'section-label', text: 'Earlier head: prior AI findings' }),
