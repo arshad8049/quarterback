@@ -498,6 +498,11 @@ finding, but the request page labels it "AI: cannot tell" (muted), never "New on
 (`handoffApplies()` in `public/js/handoff.js`; the AI row says "Nothing to hand off: the AI could not tell from the diff. Decide this
 criterion yourself."); at-risk, a cited cannot-tell, needs-human-review, unrequested changes, rule and fixture findings are unchanged.
 
+Review page Re-review (KAN-153 follow-up 6, next-action.js semantics): a review that still counts for the link's head (not stale, link
+head = reviewed head) has no header Re-review; More offers "Check the PR for new commits" (same endpoint; an unchanged head says so).
+A stale review on a link that can be re-reviewed keeps the header button: primary when the PR head moved, secondary when the
+requirements changed.
+
 Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
 date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This
 review is out of date — Open request".

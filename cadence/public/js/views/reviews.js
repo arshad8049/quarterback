@@ -392,7 +392,13 @@ export async function reviewView(ctx) {
   ], { icon: 'download', size: 'sm' });
   const versionOk = request.approved_version != null && link && link.version === request.approved_version;
   const moved = headMoved(review);
-  const rereviewBtn = link && !review.superseded_by && !link.superseded_by && versionOk
+  const canRereview = !!(link && !review.superseded_by && !link.superseded_by && versionOk);
+  // KAN-153 follow-up 6 (next-action.js: Re-review is the action for a changed head only). A review that still counts
+  // for the link's head gets no header Re-review, just a secondary "Check the PR for new commits" in More; a stale review
+  // (head moved: primary; requirements changed: secondary) keeps the header button, as the hand-off reason expects.
+  const linkHead = link && link.pr && link.pr.head_sha;
+  const headCurrent = !review.stale && !(linkHead && review.head_sha && linkHead !== review.head_sha);
+  const rereviewBtn = canRereview && !headCurrent
     ? button('Re-review', { kind: moved ? 'primary' : 'secondary', size: 'sm', icon: 'refresh', attrs: { title: 'Fetch the PR head again; a moved head gets a new review. No AI model is called.' } }) : null;
   if (rereviewBtn) rereviewBtn.addEventListener('click', () => busy(rereviewBtn, () => doRereview(ctx, request.id, link.id)));
 
@@ -404,6 +410,7 @@ export async function reviewView(ctx) {
     onConfirm: async () => { await api.deleteReview(review.id); state.invalidateSearch(); toast('Review deleted with its diff and AI output.', 'success'); ctx.navigate('/reviews'); },
   });
   const moreMenu = menuButton('More', [
+    canRereview && headCurrent ? { label: 'Check the PR for new commits', icon: 'refresh', title: 'Fetches the PR head again: new commits get a new review; an unchanged head changes nothing. No AI model is called.', onClick: (_, trig) => busy(trig, () => doRereview(ctx, request.id, link.id)) } : null,
     { label: 'Attach QB evidence…', icon: 'upload', disabled: locked, title: locked ? 'Stale reviews cannot take new evidence' : 'Upload a qb-review-evidence/1 JSON file', onClick: () => fileInput.click() },
     { separator: true },
     { label: 'Delete this review', icon: 'trash', danger: true, onClick: openDelete },
