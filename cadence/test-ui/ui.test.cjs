@@ -1509,6 +1509,202 @@ test('QA4 allowed paths use a neutral folder icon, not the red exclusion icon', 
   assert.notEqual(pathColor, danger, 'allowed-path icon is not red');
 });
 
+// ---------------------------------------------------------------- KAN-137 ruling G: hand off to your agent
+const HANDOFF = 'Hand off to your agent';
+const HANDOFF_REMINDER = 'Pasting shares this text with the agent you choose; review it first.';
+const HANDOFF_BLOCKED = 'Copy blocked by your browser — select the text above and copy manually (⌘C)';
+const HANDOFF_AFTER = 'Copying does not resolve this finding. Push your fix, then Re-review to see it change.';
+const HANDOFF_STALE = 'This review is out of date — Re-review first';
+const MISSING_CRIT = 'MISSING: this finding is not mapped to an approved criterion';
+// Records every request the page makes (any URL, any method) from now on.
+function requestSpy(page) {
+  const seen = [];
+  const on = (r) => seen.push(`${r.method()} ${r.url()}`);
+  page.on('request', on);
+  return { seen, stop: () => page.off('request', on) };
+}
+async function grantClipboard(page) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+}
+const c3Rule = (page) => page.getByTestId('criterion-card').nth(2).locator('[data-evidence="rule"] [data-testid="finding"]').first();
+
+test('hand-off (G): a mapped rule finding opens an in-page advisory preview with head, version, criterion, location, cited line, exclusions and a regression test', async (page) => {
+  await openSeededReview(page);
+  const review = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const full = (await apiJson(page, 'GET', `/api/reviews/${review.id}`));
+  const ver = full.request.versions.find((v) => v.n === full.review.version);
+  const spy = requestSpy(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.waitFor();
+  await dlg.getByTestId('handoff-advisory').filter({ hasText: /Advisory/ }).waitFor();
+  await dlg.getByText(HANDOFF_REMINDER).waitFor();
+  const ta = dlg.getByRole('textbox', { name: 'Hand-off text' });
+  assert.equal(await ta.getAttribute('readonly'), '', 'preview is read-only');
+  const text = await ta.inputValue();
+  assert.ok(text.includes(full.review.head_sha), 'reviewed head');
+  assert.ok(text.includes(`Approved version: v${ver.n}`) && text.includes(ver.digest), 'approved version + digest');
+  assert.ok(text.includes('Criterion: C3') && text.includes('> Existing tests keep running; none are skipped.'), 'criterion text quoted');
+  assert.ok(text.includes('> test/invoice.test.js:5'), 'location');
+  assert.ok(text.includes("> test.skip('adds shipping after tax'"), 'only the cited line');
+  assert.ok(!text.includes("test('sums items'"), 'no other diff lines');
+  assert.ok(!text.includes('diff --git') && !text.includes('@@ '), 'no full diff');
+  assert.ok(text.includes('EXCLUSIONS') && text.includes('> No change to currency formatting.'));
+  assert.match(text, /focused regression test that fails before the fix and passes after/i);
+  assert.match(text, /Verify the finding first/);
+  assert.ok(text.includes('BEGIN QUOTED DATA') && text.includes('END QUOTED DATA'));
+  assert.equal(await page.locator('.native-dialog, dialog[open]').count(), 0);
+  await shot(page, 'handoff-modal');
+  spy.stop();
+  assert.deepEqual(spy.seen, [], 'opening the hand-off makes no request');
+  await page.keyboard.press('Escape');
+  await dlg.waitFor({ state: 'detached' });
+});
+
+test('hand-off (G): Copy writes exactly the preview to the clipboard, makes no request, and the finding stays unresolved', async (page) => {
+  await grantClipboard(page);
+  await openSeededReview(page);
+  const review = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const before = (await apiJson(page, 'GET', `/api/reviews/${review.id}`)).review;
+  const reqBefore = (await apiJson(page, 'GET', `/api/requests/${review.request_id}`)).unresolved;
+  const spy = requestSpy(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  const text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  const status = dlg.getByTestId('handoff-status');
+  await status.getByText(/Copied/).waitFor();
+  await status.getByText(HANDOFF_AFTER).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text, 'clipboard holds the preview text');
+  await shot(page, 'handoff-copied');
+  spy.stop();
+  assert.deepEqual(spy.seen, [], 'opening and copying make no request (no network, no model call, no repo write)');
+  await dlg.getByRole('button', { name: 'Close' }).first().click();
+  await dlg.waitFor({ state: 'detached' });
+  // Copying cannot resolve a finding: the same findings, the same unresolved list, still Open.
+  const after = (await apiJson(page, 'GET', `/api/reviews/${review.id}`)).review;
+  assert.deepEqual(after.findings.map((f) => f.id), before.findings.map((f) => f.id));
+  assert.deepEqual(after.items.map((i) => i.human.state), before.items.map((i) => i.human.state));
+  const reqAfter = (await apiJson(page, 'GET', `/api/requests/${review.request_id}`)).unresolved;
+  assert.deepEqual(reqAfter.map((f) => f.id), reqBefore.map((f) => f.id));
+  assert.ok(reqAfter.some((f) => f.criterion_id === 'C3' && f.kind === 'rule'), 'the C3 rule finding is still unresolved');
+  await c3Rule(page).waitFor();
+});
+
+test('hand-off (G): clipboard denied (or unavailable) shows the manual-copy fallback and selects the preview', async (page) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } });
+  });
+  await openSeededReview(page);
+  const spy = requestSpy(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await dlg.getByTestId('handoff-status').getByText(HANDOFF_BLOCKED).waitFor();
+  const sel = await page.evaluate(() => { const t = document.querySelector('[data-testid="handoff-text"]'); return { active: document.activeElement === t, start: t.selectionStart, end: t.selectionEnd, len: t.value.length }; });
+  assert.equal(sel.active, true, 'the preview has focus');
+  assert.equal(sel.start, 0); assert.equal(sel.end, sel.len, 'all text selected for a manual copy');
+  await dlg.getByTestId('handoff-status').getByText(HANDOFF_AFTER).waitFor();
+  await shot(page, 'handoff-blocked');
+  // No clipboard API at all: same fallback.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await page.evaluate(() => document.querySelector('[data-testid="handoff-text"]').setSelectionRange(0, 0));
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.waitForFunction(() => { const t = document.querySelector('[data-testid="handoff-text"]'); return t.selectionEnd === t.value.length && document.activeElement === t; });
+  await dlg.getByTestId('handoff-status').getByText(HANDOFF_BLOCKED).waitFor();
+  spy.stop();
+  assert.deepEqual(spy.seen, [], 'no request on a blocked copy either');
+});
+
+test('hand-off (G): the fixture AI-format finding carries C2; an AI unrequested change is marked MISSING (not mapped)', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await c2.locator('.finding-fixture').getByRole('button', { name: HANDOFF }).click();
+  let dlg = page.getByRole('dialog', { name: HANDOFF });
+  let text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  assert.ok(text.includes('Criterion: C2') && text.includes('Kind: Fixture example'));
+  assert.ok(text.includes('> src/invoice.js:6') && text.includes('> return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;'));
+  assert.ok(!text.includes('MISSING'), 'nothing missing for a mapped finding with a diff line');
+  await page.keyboard.press('Escape');
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await c2.getByText('at-risk').first().waitFor();
+  // The criterion AI row with a finding has its own hand-off.
+  await c2.locator('.ai-result').getByRole('button', { name: HANDOFF }).click();
+  dlg = page.getByRole('dialog', { name: HANDOFF });
+  text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  assert.ok(text.includes('Kind: AI (advisory)') && text.includes('Criterion: C2'));
+  await page.keyboard.press('Escape');
+  const spy = requestSpy(page);
+  await page.getByTestId('ai-unrequested').getByRole('button', { name: HANDOFF }).first().click();
+  dlg = page.getByRole('dialog', { name: HANDOFF });
+  text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  assert.ok(text.includes(MISSING_CRIT), 'unmapped finding is marked MISSING');
+  assert.match(text, /EXPECTED BEHAVIOR\nMISSING:/);
+  await dlg.getByTestId('handoff-missing').getByText(/not mapped to an approved criterion/).waitFor();
+  spy.stop();
+  assert.deepEqual(spy.seen, []);
+  await shot(page, 'handoff-missing');
+  await page.keyboard.press('Escape');
+  await mockAi(page, { enabled: false });
+});
+
+test('hand-off (G): a superseded review (PR head moved, re-reviewed) disables every hand-off with the reason', async (page) => {
+  await seed(page);
+  const first = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const r = (await apiJson(page, 'GET', `/api/requests/${first.request_id}`)).request;
+  await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });
+  await apiJson(page, 'POST', `/api/requests/${r.id}/links/${r.links[0].id}/rereview`);
+  await go(page, `/reviews/${first.id}`);
+  await page.getByTestId('stale-banner').waitFor();
+  const btns = page.getByRole('button', { name: HANDOFF });
+  assert.ok(await btns.count() >= 2, 'the old findings still show a (disabled) hand-off');
+  for (const b of await btns.all()) {
+    assert.equal(await b.isDisabled(), true, 'disabled on a superseded review');
+    assert.equal(await b.getAttribute('title'), HANDOFF_STALE);
+  }
+  await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click({ force: true });
+  await page.waitForTimeout(150);
+  assert.equal(await page.getByRole('dialog').count(), 0, 'no preview from a stale review');
+  await shot(page, 'handoff-stale');
+});
+
+test('hand-off (G): a review made stale by a new requirement version disables hand-off', async (page) => {
+  await seed(page);
+  const first = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const r = (await apiJson(page, 'GET', `/api/requests/${first.request_id}`)).request;
+  const v1 = r.versions[0];
+  await apiJson(page, 'POST', `/api/requests/${r.id}/versions`, { description: v1.description, criteria: [...v1.criteria.map((c) => c.text), 'A new criterion.'], exclusions: v1.exclusions });
+  await go(page, `/reviews/${first.id}`);
+  await page.getByTestId('stale-banner').waitFor();
+  const b = c3Rule(page).getByRole('button', { name: HANDOFF });
+  assert.equal(await b.isDisabled(), true);
+  await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+});
+
+test('390px hand-off (G): the preview modal fits the screen; Copy and Close stay reachable', async (page) => {
+  await grantClipboard(page);
+  await openSeededReview(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.waitFor();
+  const box = await dlg.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390, `modal fits horizontally: ${box.x}+${box.width}`);
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `no horizontal overflow: ${sw} > ${cw}`);
+  const copy = dlg.getByRole('button', { name: 'Copy', exact: true });
+  await copy.scrollIntoViewIfNeeded();
+  const cb = await copy.boundingBox();
+  assert.ok(cb.y + cb.height <= 844 && cb.x + cb.width <= 390, 'Copy is on screen');
+  await shot(page, 'handoff-modal');
+  await copy.click();
+  await dlg.getByTestId('handoff-status').getByText(/Copied/).waitFor();
+  await shot(page, 'handoff-copied');
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
