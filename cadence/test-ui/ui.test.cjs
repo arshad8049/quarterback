@@ -14,7 +14,10 @@ const { createServer } = require('./mock-server.cjs');
 const CHROME = '/Users/Arshad_1/Library/Caches/ms-playwright/chromium-1217/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const SHOT_DIR = process.env.SHOT_DIR || '/private/tmp/claude-501/s/126874797491/scratchpad/rd/cad-shots';
 const REAL = !!process.env.CADENCE_URL;
-const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
+const AI_OFF = 'AI review off';
+const AI_GUEST = 'Sign in with GitHub to use AI review (coming soon)';
+const AI_LIMITS = 'AI review is off until usage limits are approved.';
+const ENV_NAMES = /ANTHROPIC_API_KEY|AI_APPROVED|AI_CAP_|sign_in_required|cap_missing|no_api_key|not_approved/;
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
 const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
 const RATE_MSG = "GitHub's public API rate limit is exhausted for this server (unauthenticated access only). Try again after 12:00 UTC.";
@@ -24,7 +27,7 @@ const FIXTURE_TIP = 'Illustrates the finding format; no model was called';
 
 let BASE; let browser; let server;
 const tests = [];
-const test = (name, fn) => tests.push({ name, fn });
+const test = (name, fn, viewport) => tests.push({ name, fn, viewport });
 
 async function newPage(viewport = { width: 1440, height: 900 }) {
   const context = await browser.newContext({ viewport });
@@ -162,7 +165,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
     const kinds = await card.locator('[data-evidence]').evaluateAll((els) => els.map((e) => e.dataset.evidence));
     assert.deepEqual(kinds, ['automated', 'ai', 'rule', 'human'], 'four separate evidence rows in order');
     await card.locator('[data-evidence="automated"]').getByText('None attached').waitFor();
-    await card.locator('[data-evidence="ai"]').getByText(AI_DISABLED).waitFor();
+    assert.equal((await card.locator('[data-evidence="ai"] .ev-content').innerText()).trim(), AI_OFF, 'one muted line per criterion');
     await card.locator('[data-evidence="rule"]').getByText('Rules').first().waitFor();
     await card.locator('[data-evidence="human"]').getByText('Your decision').first().waitFor();
   }
@@ -201,6 +204,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
   await page.goto(reviewUrl); await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('stale-banner').getByText(/supersedes (v|version )1/).waitFor();
   await page.locator('.review-meta').getByText('coverage not counted (stale)').waitFor();
+  await page.locator('.page-badges').getByText('Stale', { exact: true }).waitFor();
   assert.equal(await page.locator('.review-meta').getByText(/supported ·/).count(), 0, 'stale coverage is not counted');
   await shot(page, 'review-stale');
   await go(page, '/reviews');
@@ -230,7 +234,7 @@ test('fixture demo: labelled seed, fixture finding pill, highlighted lines, expo
   await page.locator('[data-testid="diff-line"].is-flagged').filter({ hasText: 'test.skip' }).first().waitFor();
   const c3rules = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
   await c3rules.getByText('Fixture').first().waitFor();
-  const href = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
+  const { txt: href } = await exportHrefs(page);
   assert.match(href, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export$/);
   await page.getByRole('button', { name: 'Attach QB evidence' }).waitFor();
   await shot(page, 'review');
@@ -311,7 +315,8 @@ test('repositories: add and remove', async (page) => {
 test('settings: usage card, typed-confirmation reset in an in-page modal', async (page) => {
   await seed(page);
   await go(page, '/settings');
-  await page.getByText('AI review: disabled — awaiting spending caps (KAN-132)').waitFor();
+  await page.getByText('AI review: off — awaiting approved usage limits').waitFor();
+  assert.ok(!(await page.locator('main').innerText()).includes('KAN-'), 'no internal ticket ids on Settings');
   await shot(page, 'settings');
   await page.getByRole('button', { name: 'Reset this workspace' }).click();
   const dlg = page.getByRole('dialog');
@@ -387,6 +392,15 @@ async function approvedRequest(page, criteria = ['Export includes one row per in
   const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Export invoices as CSV', description: 'CSV export.', criteria, exclusions: [] })).request;
   await apiJson(page, 'POST', `/api/requests/${r.id}/approve`, { version: 1 });
   return r.id;
+}
+async function exportHrefs(page) {
+  const btn = page.locator('.page-actions').getByRole('button', { name: 'Export' });
+  assert.equal(await btn.getAttribute('aria-haspopup'), 'menu');
+  await btn.click();
+  const txt = await page.getByRole('menuitem', { name: 'Export text report' }).getAttribute('href');
+  const json = await page.getByRole('menuitem', { name: 'Export JSON' }).getAttribute('href');
+  await page.keyboard.press('Escape');
+  return { txt, json };
 }
 async function openSeededReview(page) {
   await seed(page);
@@ -491,7 +505,7 @@ test('fixture review: C3 gets the test.skip rule finding; AI row says not enable
   await cards.nth(0).locator('[data-evidence="rule"]').getByText('No rule tied to this criterion').waitFor();
   const ai = cards.nth(1).locator('[data-evidence="ai"]');
   const txt = await ai.innerText();
-  const a = txt.indexOf(AI_DISABLED); const b = txt.indexOf(FIXTURE_EXAMPLE);
+  const a = txt.indexOf(AI_OFF); const b = txt.indexOf(FIXTURE_EXAMPLE);
   assert.ok(a >= 0 && b > a, 'disabled notice first, then the example sub-heading:\n' + txt);
   await ai.getByRole('heading', { name: FIXTURE_EXAMPLE }).waitFor();
   // breadcrumb ends with the request title, not a generic "Request"
@@ -651,19 +665,46 @@ test('repositories: manually added repos are listed under the public list while 
 const ADVISORY = 'Advisory — never a pass';
 async function mockAi(page, cfg) { await apiJson(page, 'POST', '/api/__mock/ai', cfg); }
 
-test('AI row while disabled: notice plus the precise reasons; no Run button', async (page) => {
+test('AI while disabled: one plain notice per review, "AI review off" per criterion, no config names; details only in Settings', async (page) => {
   await openSeededReview(page);
-  const ai = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
-  await ai.getByText(AI_DISABLED).waitFor();
-  const reasons = ai.getByTestId('ai-reasons');
-  await reasons.waitFor();
-  const txt = await reasons.innerText();
-  assert.match(txt, /AI_APPROVED is not "yes"/);
-  assert.match(txt, /AI_CAP_USER_DAILY_USD/);
-  assert.match(txt, /ANTHROPIC_API_KEY is not set/);
-  assert.match(txt, /Sign in with GitHub to use AI review/);
+  const notice = page.getByTestId('ai-notice');
+  assert.equal(await notice.count(), 1, 'exactly one AI notice on the review');
+  await notice.getByText(AI_GUEST).waitFor();
+  const cards = page.getByTestId('criterion-card');
+  for (let i = 0; i < await cards.count(); i++) {
+    const row = cards.nth(i).locator('[data-evidence="ai"] .ev-content');
+    assert.ok((await row.innerText()).trim().startsWith(AI_OFF), 'criterion AI row starts with "AI review off"');
+    assert.equal(await row.locator('.ev-disabled').getAttribute('class').then((c) => /muted|ev-off/.test(c)), true, 'muted line');
+  }
+  assert.equal(await page.getByTestId('ai-reasons').count(), 0, 'no reason list on the review page');
+  assert.doesNotMatch(await page.locator('body').innerText(), ENV_NAMES, 'no config names on the review page');
   assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0);
-  await ai.getByText(ADVISORY).waitFor();
+  // Not a guest: the notice talks about usage limits instead.
+  await page.route('**/api/ai', async (route) => {
+    const res = await route.fetch(); const j = await res.json();
+    j.ai.reasons = j.ai.reasons.filter((r) => r.code !== 'sign_in_required');
+    await route.fulfill({ response: res, json: j });
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('ai-notice').getByText(AI_LIMITS).waitFor();
+  assert.equal(await page.getByText(AI_GUEST).count(), 0);
+  await page.unroute('**/api/ai');
+  // Settings → Usage & limits: collapsed "Details for administrators", plain language, codes in small monospace.
+  await go(page, '/settings');
+  const det = page.getByTestId('ai-admin-details');
+  await det.waitFor();
+  assert.equal(await det.evaluate((d) => d.tagName === 'DETAILS' && !d.open), true, 'collapsed by default');
+  await det.locator('summary').filter({ hasText: 'Details for administrators' }).click();
+  const txt = await det.innerText();
+  assert.match(txt, /The owner has not approved paid AI usage yet/);
+  assert.match(txt, /No AI provider key is configured/);
+  assert.match(txt, /guest workspace/i);
+  assert.match(txt, /per-user daily spend/);
+  const codes = await det.locator('code').allInnerTexts();
+  assert.ok(codes.some((c) => c.includes('not_approved')), 'codes kept, in code elements');
+  assert.ok(codes.some((c) => c.includes('cap_missing')));
+  const plain = await det.locator('li').first().evaluate((li) => { const c = li.cloneNode(true); c.querySelectorAll('code').forEach((x) => x.remove()); return c.textContent; });
+  assert.doesNotMatch(plain, ENV_NAMES, 'plain text carries no codes or env names');
 });
 
 test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls the diff to the cited line', async (page) => {
@@ -728,7 +769,16 @@ test('settings: Usage & limits shows proposed caps, usage today/month and the fr
 test('Delete this review: confirmation, then the review and its diff are gone', async (page) => {
   await openSeededReview(page);
   const id = page.url().split('/').pop();
-  await page.getByRole('button', { name: 'Delete this review' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Delete this review' }).count(), 0, 'delete is not a header button');
+  const more = page.locator('.page-actions').getByRole('button', { name: 'More actions' });
+  await more.click();
+  const del = page.getByRole('menuitem', { name: 'Delete this review' });
+  assert.match(await del.getAttribute('class'), /menu-item-danger/);
+  await page.keyboard.press('Escape');
+  await del.waitFor({ state: 'hidden' });
+  assert.equal(await more.evaluate((b) => b === document.activeElement), true, 'Escape returns focus to the trigger');
+  await more.click();
+  await del.click();
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('button', { name: 'Delete review' }).click();
   await page.waitForURL(/\/reviews$/);
@@ -754,9 +804,16 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   assert.equal(await hist.getByTestId('history-item').count(), 1);
 
   const pr = page.getByTestId('linked-pr').first();
-  await pr.getByRole('button', { name: 'Simulate fix push (fixture)' }).click();
+  await pr.getByRole('link', { name: 'Open review' }).waitFor();
+  assert.equal(await pr.getByRole('button', { name: 'Start another review' }).count(), 0, 'not a card button');
+  assert.equal(await pr.getByRole('button', { name: 'Simulate fix push (fixture)' }).count(), 0, 'not a card button');
+  await pr.getByRole('button', { name: 'More actions' }).click();
+  await pr.getByRole('menuitem', { name: 'Start another review' }).waitFor();
+  const push = pr.getByRole('menuitem', { name: /Simulate fix push \(fixture\)/ });
+  await push.locator('.pill-fixture').waitFor();
+  await push.click();
   await page.locator('.toast').filter({ hasText: `Fixture PR head moved to ${FIX_SHORT}` }).waitFor();
-  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Re-review' }).click();
+  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Re-review (fetch latest commits)' }).click();
   await page.waitForURL((u) => /\/reviews\/rev_/.test(u.pathname) && !u.pathname.endsWith(first.id));
   await page.waitForSelector('[data-ready="true"]');
   await page.locator('.review-meta').getByText(FIX_SHORT).waitFor();
@@ -780,19 +837,42 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await items.nth(0).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
   await items.nth(1).getByText(FIX_SHORT).waitFor();
   await items.nth(1).getByText('2 resolved').waitFor();
+  // Superseded heads fold under the live link: one card per PR, no primary Start review on the old head.
+  assert.equal(await page.getByTestId('linked-pr').count(), 1, 'the same PR is one card');
+  const earlier = page.getByTestId('earlier-heads');
+  await earlier.locator('summary').filter({ hasText: 'Earlier heads (1)' }).waitFor();
+  assert.equal(await earlier.evaluate((d) => d.open), false, 'collapsed by default');
+  await earlier.locator('summary').click();
+  const old = earlier.getByTestId('linked-pr-superseded');
+  await old.getByText('Superseded', { exact: true }).waitFor();
+  await old.getByText(first.head_sha.slice(0, 7)).waitFor();
+  await old.getByRole('link', { name: 'Open old review' }).waitFor();
+  assert.equal(await earlier.locator('.btn-primary').count(), 0, 'no primary action on an old head');
+  assert.equal(await earlier.getByRole('button', { name: /Start review/ }).count(), 0);
+  await page.getByTestId('linked-pr').first().getByRole('link', { name: 'Open review' }).waitFor();
+  // Wording: the request's review list says Superseded for the replaced head.
+  await page.locator('.request-reviews').getByText('Superseded', { exact: true }).waitFor();
+  assert.equal(await page.locator('.request-reviews').getByText('Stale', { exact: true }).count(), 0);
   await shot(page, 'rereview-request');
   await items.nth(0).getByRole('link').first().click();
   await page.waitForURL(new RegExp(`/reviews/${first.id}$`));
   await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('stale-banner').getByText(`superseded by head ${FIX_SHORT}`).waitFor();
   await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
+  await page.locator('.page-badges').getByText('Superseded', { exact: true }).waitFor();
+  assert.equal(await page.locator('.page-badges').getByText('Stale', { exact: true }).count(), 0, 'a replaced head is Superseded, not Stale');
+  await page.locator('.review-meta').getByText('coverage not counted (superseded)').waitFor();
+  await go(page, '/reviews?filter=superseded');
+  await page.getByTestId('review-row').filter({ hasText: 'Superseded' }).first().waitFor();
+  assert.equal(await page.getByTestId('review-row').count(), 1);
+  await go(page, '/reviews?filter=stale');
+  assert.equal(await page.getByTestId('review-row').count(), 0, 'Stale is only for requirement changes');
   await page.getByTestId('criterion-card').nth(1).getByText('Applies to old head').first().waitFor();
 });
 
 test('export: text and JSON links; the text footer digest verifies; tampering is detectable', async (page) => {
   await openSeededReview(page);
-  const txtHref = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
-  const jsonHref = await page.getByRole('link', { name: 'Export JSON' }).getAttribute('href');
+  const { txt: txtHref, json: jsonHref } = await exportHrefs(page);
   assert.match(jsonHref, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export\.json$/);
   // fetched in the page so the workspace cookie (Secure on the real Worker) goes along
   const text = await page.evaluate((u) => fetch(u).then((r) => r.text()), txtHref);
@@ -846,6 +926,82 @@ test('wrapped diff lines hang under the code column, not under the +/− sign', 
   }
   await shot(page, 'diff-hanging-indent');
 });
+
+// ---------------------------------------------------------------- QA round 3 (KAN-134)
+const LONG_TITLE = 'Add shipping to invoice totals without changing tax rounding, currency formatting or the PDF layout';
+test('review header at 1440: one-line title with a title attribute; Export menu; Delete in a separate More menu', async (page) => {
+  await go(page, '/');
+  const req = (await apiJson(page, 'POST', '/api/requests', { title: LONG_TITLE, description: 'd', criteria: ['Orders over $50 ship free.'], exclusions: [] })).request;
+  await apiJson(page, 'POST', `/api/requests/${req.id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${req.id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: req.id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  const title = h1(page);
+  assert.equal(await title.getAttribute('title'), LONG_TITLE);
+  const lh = await title.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+  const box = await title.boundingBox();
+  assert.ok(box.height <= lh * 1.3, `title wraps: ${box.height}px for line-height ${lh}`);
+  assert.equal(await title.evaluate((e) => getComputedStyle(e).textOverflow), 'ellipsis');
+  const actions = page.locator('.page-actions');
+  assert.equal(await actions.getByRole('link', { name: 'Export JSON' }).count(), 0, 'Export JSON is inside the Export menu');
+  const exp = actions.getByRole('button', { name: 'Export' });
+  await exp.click();
+  const menu = page.getByRole('menu', { name: 'Export' });
+  await menu.getByRole('menuitem', { name: 'Export text report' }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: 'Delete this review' }).count(), 0, 'delete not next to Export');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Export JSON', 'arrow keys move through the menu');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  await shot(page, 'review-header');
+});
+
+test('390px: request with a superseded head: card actions wrap inside the card; toasts sit at the bottom clear of the action row and auto-dismiss', async (page) => {
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });
+  await apiJson(page, 'POST', `/api/requests/${reqId}/links/${r.links[0].id}/rereview`);
+  await go(page, `/requests/${reqId}`);
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `request overflows: ${sw} > ${cw}`);
+  const card = page.getByTestId('linked-pr').first();
+  const cb = await card.boundingBox();
+  for (const b of await card.locator('.pr-actions > *').all()) {
+    const bb = await b.boundingBox();
+    assert.ok(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, `action clipped: ${await b.innerText()} (${bb.x}+${bb.width} vs card ${cb.x}+${cb.width})`);
+  }
+  assert.equal(await page.getByTestId('linked-pr').count(), 1);
+  await page.getByTestId('earlier-heads').waitFor();
+  await shot(page, 'request-superseded');
+  // Toast: unchanged head → info toast; the action row is scrolled to the bottom edge first.
+  const rowSel = '[data-testid="linked-pr"] .pr-actions';
+  await page.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: 'end' }), rowSel);
+  await card.getByRole('button', { name: 'Re-review (fetch latest commits)' }).click();
+  const t = page.locator('.toast').filter({ hasText: 'PR head unchanged' });
+  await t.waitFor();
+  await page.waitForTimeout(300);
+  const tb = await t.boundingBox();
+  const vp = page.viewportSize();
+  assert.ok(tb.y + tb.height <= vp.height - 8 && tb.x >= 8 && tb.x + tb.width <= vp.width - 8, 'toast inside safe margins');
+  const ab = await page.locator(rowSel).boundingBox();
+  const overlap = !(tb.y + tb.height <= ab.y || ab.y + ab.height <= tb.y);
+  assert.equal(overlap, false, `toast (${tb.y}-${tb.y + tb.height}) covers the action row (${ab.y}-${ab.y + ab.height})`);
+  await t.waitFor({ state: 'detached', timeout: 6000 });
+  await shot(page, 'request-superseded-after-toast');
+});
+
+test('toast on a plain page sits at the bottom at 390', async (page) => {
+  await seed(page);
+  await go(page, '/inbox');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  const t = page.locator('.toast').first();
+  await t.waitFor();
+  const tb = await t.boundingBox();
+  const vp = page.viewportSize();
+  assert.ok(tb.y > vp.height / 2, 'toast at the bottom');
+  assert.ok(tb.y + tb.height <= vp.height - 8, 'bottom safe margin');
+}, { width: 390, height: 844 });
 
 // ---------------------------------------------------------------- runner
 (async () => {
