@@ -119,6 +119,9 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/reviews/:id/evidence | qb-review-evidence/1 JSON | `{review}` (binding must match link head/base or items stay unknown) |
 | GET | /api/reviews/:id/export | – | `text/plain` export with request version digest + diff sha256 |
 | POST | /api/fixtures/seed | – | `{ok}` (403 `fixtures_disabled` when FIXTURES != on) |
+| POST | /api/requests/:id/links/:link_id/rereview | – | KAN-140. Unchanged head: 200 `{changed:false, head_sha, review, link}`. Moved head: 201 `{changed:true, head_sha, previous_head_sha, review, link, previous_review_id}` (409 `version_superseded` when the PR's newest link is not bound to the approved version) |
+| GET | /api/reviews/:id/export.json | – | KAN-141. `cadence-review-export/1` JSON with `export_sha256` |
+| POST | /api/fixtures/push | `{pr_url:"fixture:invoice-js#1"}` | KAN-140. `{ok, fixture:true, label, pr_url, revision, head_sha, previous_head_sha}`; 403 `fixtures_disabled`, 409 `no_more_revisions` |
 | POST | /api/workspace/reset | – | `{ok}` (clears this workspace only) |
 | GET | /api/session (additions) | – | `+ auth:{github:"off"|"on"|"misconfigured", signed_in, login_url, install_url, logout_url}`, `workspace.kind:"guest"|"github"`; signed in: `user:{id:"gh:<id>", login, name, kind:"github"}` |
 | GET | /api/github/installations[?fresh=1] | – | `{fetched_at, installations:[{id, account_login, account_type, suspended, repos:[{id, full_name, private, html_url, default_branch, connectable, connected_repo_id, connected_status}]}]}` (401 `not_signed_in`, 404 `auth_disabled`) |
@@ -134,7 +137,12 @@ request…") and `POST /api/imports` ("Import (retrospective)") with the entry's
 Webhooks handled: `installation` (`deleted` → repos `revoked`; `suspend`/`unsuspend` → `suspended`/`active`),
 `installation_repositories` (`removed` → repo `removed`), `pull_request` (`opened`/`reopened`/`edited`/`closed`/`synchronize` →
 inbox entry). A repo leaving `active` drops its inbox entries and cancels its queued jobs. `synchronize` marks open reviews of
-links bound to an older head stale: `new commits pushed (head <old7> → <new7>)`.
+links bound to an older head stale through `rereview.js markHeadMoved` (same semantics as a re-review, without creating
+the new review): `stale_reason: "superseded by head <new7> — new commits pushed (head <old7> → <new7>)"`, `stale_head_sha`;
+the next re-review sets `superseded_by`.
+
+Attribution: `deps.user.id` (the GitHub login when signed in) is recorded as `created_by`, version `author`, `approved_by`,
+`linked_by` and decision `by`; guests record `"guest"`.
 
 PR URL formats accepted: `https://github.com/<owner>/<repo>/pull/<n>` and `fixture:invoice-js#1`.
 
@@ -153,3 +161,80 @@ never to a user's own request or a retrospective import that links the fixture P
 ## Static responses
 `public/_headers` gives every non-API response Content-Security-Policy (the page's meta CSP plus `frame-ancestors 'none'`),
 X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-referrer. `/api/*` responses set their own headers in the Worker.
+
+## Re-review and tracked findings (KAN-140, additive)
+- `Link` may carry `rereview_of` (the link it refreshed) and `superseded_by` (the link that bound the newer head).
+- `Review` adds `previous_review_id`, `previous_head_sha`, `superseded_by` (review id), `resolved_findings:[Finding]`,
+  `finding_changes:{new, still_present, resolved}`. Each finding adds `fingerprint:"fp_<16 hex>"` = SHA-256 of canonical JSON
+  `[kind, criterion_id||"", normalized text, file||""]` (text lower-cased, digit runs → `#`, whitespace collapsed; line numbers ignored)
+  and `change:"new"|"still-present"` (`"resolved"` in `resolved_findings`). A first review marks every finding `new`.
+- Each item adds `previous:null|{state, note, by, at, head_sha, review_id}`: the earlier non-Open decision, a hint only. Every item
+  starts `human.state:"open"` on the new head; QB evidence never carries over.
+- Re-review on a moved head: a new link binds the new head to the same approved version, a new review runs on it, and older reviews
+  of that PR become `stale:true`, `stale_reason:"superseded by head <short sha>"`, `superseded_by:<new review id>`. Their decisions and
+  QB evidence are kept and shown as applying to the old head.
+- Starting a review on a link whose head has moved (GitHub or fixture) fails `409 head_moved`, naming Re-review.
+- `GET /api/requests/:id` adds `unresolved:[{...finding, change, review_id, head_sha, review_stale}]` (new + still-present findings of the
+  latest non-superseded review of each PR) and `history:[{review_id, link_id, version, head_sha, base_sha, created_at, status, stale,
+  stale_reason, superseded_by, previous_review_id, coverage:{items,supported,gap,open,not_applicable}, finding_changes, fixture}]`, oldest first.
+  Review summaries add `superseded_by`, `previous_review_id`, `finding_changes`.
+- Fixture `fixture:invoice-js#1` has two labelled revisions: head 1 `8c27db9…` (`fixtures/invoice-js.diff`) and head 2 `3f9a1c2…`
+  (`fixtures/invoice-js-fix.diff`: Math.floor reverted to Math.round, `test.skip` back to `test`), so a re-review shows the C3 rule finding
+  and the C2 fixture AI-format finding resolved. The workspace keeps `fixture_heads`; reset returns to head 1.
+
+## Export (KAN-141, additive)
+- Shared builder `worker/rereview.js` (also used by the mock). `GET /api/reviews/:id/export` is text: request title, mode label
+  ("Pre-coding — written before the change" / "Retrospective — written after the change"), approved version + digest + approver/time,
+  PR url + head/base, diff sha256, per criterion Automated (with binding: bound / NOT bound — reason / none), AI (advisory), Rule,
+  Human (+ note, who/when), previous decision hint, diff-wide flags, unresolved findings, resolved findings (re-reviews), stale status and
+  review history. Its last line is `export_sha256: sha256:<hex>` = SHA-256 of every byte before that line.
+- `GET /api/reviews/:id/export.json`: `{schema:"cadence-review-export/1", schema_version, exported_at, fixture, request, version,
+  pull_request, diff, review, qb_evidence, criteria, diff_flags, unresolved, resolved, history, export_sha256}` where
+  `export_sha256 = "sha256:" + SHA-256(canonical JSON of the object without export_sha256)`. Verify with `verifyExportText` /
+  `verifyExportJson` in `worker/rereview.js` or by recomputing as described.
+
+## AI review (KAN-139) and usage limits (KAN-142) — additive
+Paid inference is **not approved**. The engine is **off** unless ALL hold: `ANTHROPIC_API_KEY` is set (secret),
+`AI_APPROVED === "yes"` (set by the owner), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
+`AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers; the Worker also needs the `USAGE`
+Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
+labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
+free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
+
+Model `claude-sonnet-5-5` via `POST https://api.anthropic.com/v1/messages` (plain fetch, `anthropic-version: 2026-10-21`,
+structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-23).
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | /api/ai | `{ai:{enabled, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
+| POST | /api/reviews/:id/ai | `{review}`; 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable) |
+| DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
+
+Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
+description are never sent. The diff is redacted (secret patterns from the Review Desk bridge, PEM blocks, quoted
+password/secret/token/api_key values; line count unchanged), lockfiles, binaries and minified files are dropped, and the rest is
+cut to the input budget; `review.ai.truncation = {truncated, dropped:[{file, reason:"lockfile"|"binary"|"generated"|"no-text-hunks"|"budget"|"partial"}], notice, budget_tokens, redactions}`.
+Re-assessment follows the KAN-140 link chain: prior AI findings (at-risk + unrequested) come from the review this one supersedes
+(`previous_review_id`, then back along it to the nearest review with a completed AI run on an older head of the same PR).
+
+Validation: per criterion `status` ∈ at-risk | no-evidence-of-violation | cannot-tell, `finding`, `confidence` ∈ low|medium|high,
+`citations:[{file, line (new side), quote, verified:true}]`. A citation survives only if that file/line is in the diff that was
+sent and the quote matches the line; otherwise it is dropped. An uncited at-risk becomes cannot-tell (`downgraded_from:"at-risk"`).
+Unknown statuses become cannot-tell; missing criteria get cannot-tell. AI never sets `automated`, never sets a human decision and never completes a review.
+
+Stored (additive fields): `item.ai = {status, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at}`;
+findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id}` and
+`{kind:"ai", subkind:"unrequested", criterion_id:null, ...}`; `review.ai = {status:"running"|"done"|"ai_failed", run_id, model, prompt_version, at, attempts, advisory, usage:{input_tokens, output_tokens, cost_usd, estimated}, truncation, unrequested, reassessment:[{prior_finding_id, prior_review_id, prior_head_sha, criterion_id, outcome:"resolved"|"still-present"|"cannot-tell"|"not-assessed", note}], prior_review_id}` (failed: `reason, message, retryable`); `review.ai_status` mirrors `review.ai.status`.
+
+Failure recovery: at most 2 calls per run. Malformed JSON → one retry; 429/5xx/network → one backoff (retry-after, max 10 s) then retry;
+refusal, 4xx and timeouts are not retried. Then `ai_failed` with a Retry button.
+
+Usage ledgers (numbers only, never content): before a run the maximum possible cost (2 calls × (input estimate at ~2.5 chars/token × input
+price + max_tokens × output price)) is **reserved** in the workspace ledger (`state.usage.runs`, user caps, checked synchronously) and in the global
+ledger DO `USAGE.idFromName("usage-global")` (`/reserve`, `/commit`, `/release`, `/status`; serialized, so parallel reviews cannot overshoot).
+After the run the actual cost from `usage` is **committed**; with no billed tokens the reservation is **released**. A timed-out call is charged at
+the per-call maximum (`estimated:true`). An unsettled global reservation expires after 15 minutes as spent. The usage ledger survives
+"Delete this review" and workspace reset (so caps cannot be reset away).
+
+Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
+the generic error handlers log the error name only.

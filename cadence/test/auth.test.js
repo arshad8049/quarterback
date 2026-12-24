@@ -300,3 +300,27 @@ test('App JWT is RS256 with iat 60 s back and at most 10 minutes of life; consta
   assert.equal(timingSafeEqual('abc', 'abcd'), false);
   assert.equal(timingSafeEqual(null, 'a'), false);
 });
+
+test('attribution: signed-in actions record the GitHub login (created_by, author, approved_by, linked_by, decision by); guests stay "guest"', async () => {
+  const t = await setup();
+  try {
+    const a = t.jar();
+    await t.signIn(a, 'code-alice');
+    await a.json('/api/github/repos', { method: 'POST', body: { installation_id: 9001, repo_id: 11 } });
+    const q = (await a.json('/api/requests', { method: 'POST', body: { title: 'Attributed', description: '', criteria: ['works'] } })).json.request;
+    assert.equal(q.created_by, 'alice');
+    assert.equal(q.versions[0].author, 'alice');
+    const ap = (await a.json(`/api/requests/${q.id}/approve`, { method: 'POST', body: { version: 1 } })).json.request;
+    assert.equal(ap.versions[0].approved_by, 'alice');
+    const link = (await a.json(`/api/requests/${q.id}/links`, { method: 'POST', body: { pr_url: 'https://github.com/alice/app/pull/7' } })).json.link;
+    assert.equal(link.linked_by, 'alice');
+    const rev = (await a.json('/api/reviews', { method: 'POST', body: { request_id: q.id, link_id: link.id } })).json.review;
+    const dec = (await a.json(`/api/reviews/${rev.id}/items/C1`, { method: 'PUT', body: { state: 'supported', note: 'checked by hand' } })).json.review;
+    assert.equal(dec.items[0].human.by, 'alice');
+    const g = t.jar();
+    const gq = (await g.json('/api/requests', { method: 'POST', body: { title: 'Guest', description: '', criteria: ['x'] } })).json.request;
+    assert.equal(gq.created_by, 'guest');
+    const ga = (await g.json(`/api/requests/${gq.id}/approve`, { method: 'POST', body: { version: 1 } })).json.request;
+    assert.equal(ga.versions[0].approved_by, 'guest');
+  } finally { t.restore(); }
+});

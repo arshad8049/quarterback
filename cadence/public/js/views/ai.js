@@ -1,0 +1,89 @@
+// AI review UI pieces (KAN-139/142). AI results are advisory, always labelled so, and never fill
+// the Automated row. While the engine is switched off the row says why, reason by reason.
+import { h, icon, time } from '../dom.js';
+import { api } from '../api.js';
+import { button, busy, pill, toast } from '../ui.js';
+
+export const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
+export const ADVISORY = 'Advisory — never a pass';
+const STATUS = { 'at-risk': ['at-risk', 'danger'], 'no-evidence-of-violation': ['no evidence of violation', 'neutral'], 'cannot-tell': ['cannot-tell', 'warn'] };
+const PRIOR = { resolved: 'ok', 'still-present': 'danger', 'cannot-tell': 'warn', 'not-assessed': 'neutral' };
+const FALLBACK_REASONS = [{ code: 'unknown', message: 'The AI switch state could not be loaded.' }];
+
+const advisoryPill = () => h('span', { class: 'pill pill-neutral pill-sm ai-advisory', title: 'AI output is advisory evidence only. A person decides.', text: ADVISORY });
+const chips = (cites, lineRef) => (cites && cites.length
+  ? h('span', { class: 'ai-cites' }, cites.map((c) => { const b = lineRef(c.file, c.line); if (b) { b.dataset.testid = 'citation-chip'; b.classList.add('citation-chip'); b.title = `Verified in the diff: ${c.quote}`; } return b; }))
+  : null);
+
+// Content of the per-criterion "AI review" evidence row (fixture examples are added by the caller).
+export function aiRowContent(item, info, lineRef) {
+  const ai = item.ai;
+  if (ai && ai.status) {
+    const [label, kind] = STATUS[ai.status] || [ai.status, 'neutral'];
+    return h('div', { class: 'ai-result' },
+      h('div', { class: 'ev-line' }, pill(label, kind, { class: `pill pill-${kind} pill-sm pill-dot` }), ai.confidence ? h('span', { class: 'ev-src mono', text: `confidence ${ai.confidence}` }) : null, advisoryPill()),
+      h('p', { class: 'ev-text', text: ai.finding || '' }),
+      chips(ai.citations, lineRef),
+      ai.downgraded_from === 'at-risk' ? h('p', { class: 'ev-help', text: 'The model said at-risk, but its citation was not found in the diff, so this shows as cannot-tell.' })
+        : ai.uncited && ai.status !== 'no-evidence-of-violation' ? h('p', { class: 'ev-help', text: 'No citation could be verified in the diff.' }) : null);
+  }
+  if (info && info.enabled) {
+    return h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'Not run on this head yet' }), advisoryPill());
+  }
+  const reasons = (info && info.reasons && info.reasons.length ? info.reasons : FALLBACK_REASONS);
+  return h('div', { class: 'ev-empty' },
+    h('span', { class: 'ev-value ev-disabled' }, icon('lock'), h('span', { text: AI_DISABLED })),
+    h('ul', { class: 'ai-reasons', 'data-testid': 'ai-reasons', 'aria-label': 'Why AI review is off' }, reasons.map((r) => h('li', { text: r.message }))),
+    advisoryPill());
+}
+
+// Diff annotations for every verified AI citation (so citation chips can scroll to them).
+export function aiAnnotations(review) {
+  const out = [];
+  for (const f of review.findings || []) {
+    if (f.kind !== 'ai') continue;
+    for (const c of f.citations || []) out.push({ file: c.file, line: c.line, kind: 'ai', label: 'AI (advisory)', text: f.text, criterion_id: f.criterion_id });
+  }
+  return out;
+}
+
+// Review-level AI panel: run / retry button, failure state, truncation notice, unrequested changes, re-assessment.
+export function aiPanel(review, info, ctx, lineRef, locked) {
+  const ai = review.ai || null;
+  if (!info || !info.enabled) {
+    if (!ai || ai.status !== 'done') return null;
+  }
+  const failed = ai && ai.status === 'ai_failed';
+  let runBtn = null;
+  if (info && info.enabled && !locked) {
+    runBtn = button(failed ? 'Retry AI review' : ai && ai.status === 'done' ? 'Re-run AI review' : 'Run AI review', { kind: failed ? 'primary' : 'secondary', icon: 'sparkle', size: 'sm' });
+    runBtn.addEventListener('click', () => busy(runBtn, async () => {
+      try {
+        await api.runAi(review.id);
+        toast('AI review recorded (advisory).', 'success');
+      } catch (e) {
+        if (e && e.code === 'ai_failed') toast('AI review failed. The review is still usable.', 'error');
+        else throw e;
+      }
+      ctx.rerender();
+    }));
+  }
+  const usage = ai && ai.usage ? `${ai.usage.input_tokens} in / ${ai.usage.output_tokens} out tokens · ≈$${Number(ai.usage.cost_usd || 0).toFixed(4)}${ai.usage.estimated ? ' (estimated)' : ''}` : null;
+  const tr = ai && ai.truncation;
+  const unreq = (ai && ai.unrequested) || [];
+  const re = (ai && ai.reassessment) || [];
+  return h('div', { class: 'ai-panel', 'data-testid': 'ai-panel' },
+    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-ai' }, icon('sparkle')), h('strong', { text: 'AI review' }), advisoryPill(),
+      ai && ai.at ? h('span', { class: 'muted small' }, ' · ', time(ai.at)) : null, runBtn ? h('span', { class: 'ai-run' }, runBtn) : null),
+    failed ? h('div', { class: 'ai-failed', 'data-testid': 'ai-failed', role: 'status' },
+      h('strong', { text: 'AI review failed' }), h('p', { class: 'small', text: `${ai.message || 'The model call failed.'} (${ai.reason}) The review is still usable; decide each criterion yourself or retry.` })) : null,
+    ai && ai.status === 'done' ? h('p', { class: 'small muted', text: `${ai.model} · ${usage || ''} · AI never passes a criterion or completes a review.` }) : null,
+    tr && tr.truncated ? h('p', { class: 'small ai-trunc', 'data-testid': 'ai-truncation', text: tr.notice }) : null,
+    ai && ai.status === 'done' ? h('div', { class: 'ai-unrequested', 'data-testid': 'ai-unrequested' },
+      h('h3', { class: 'section-label', text: 'Unrequested changes (no criterion asked for these)' }),
+      unreq.length ? h('ul', { class: 'flags-list' }, unreq.map((u) => h('li', {}, h('span', { class: 'flag-text', text: u.description }), chips(u.citations, lineRef), u.uncited ? h('span', { class: 'small muted', text: ' (uncited)' }) : null)))
+        : h('p', { class: 'muted small', text: 'None reported.' })) : null,
+    re.length ? h('div', { class: 'ai-reassess', 'data-testid': 'ai-reassessment' },
+      h('h3', { class: 'section-label', text: 'Earlier head: prior AI findings' }),
+      h('ul', { class: 'flags-list' }, re.map((x) => h('li', {}, pill(x.outcome, PRIOR[x.outcome] || 'neutral', { class: `pill pill-${PRIOR[x.outcome] || 'neutral'} pill-sm` }), h('span', { class: 'flag-text', text: `${x.criterion_id || 'unrequested'} · ${x.note || ''}` }))))) : null);
+}

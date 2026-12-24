@@ -5,9 +5,14 @@
 
 import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
+import { aiRoutes } from './ai/routes.js';
+import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
+import * as RR from './rereview.js';
 
 export const SCHEMA_VERSION = 1;
 export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
+// Who acts: deps.user.id (the GitHub login when signed in, KAN-135), else the guest user.
+export const actor = deps => (deps && deps.user && typeof deps.user.id === 'string' && deps.user.id) || USER.id;
 export const RETRO_LABEL = 'Retrospective — written after the change';
 export const PR_BODY_LABEL = "PR description (author's, not pre-change intent)";
 export const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
@@ -156,6 +161,19 @@ async function fetchGitHubPr(deps, p) {
 
 // ---------- fixtures ----------
 const FIXTURE_FILES = parsePatch(INVOICE_JS_DIFF);
+// Labelled fixture revisions (KAN-140): head 1 is the original PR, head 2 the simulated "fix push"
+// (Math.floor reverted to Math.round, test.skip back to test). POST /api/fixtures/push advances it.
+const FIXTURE_REVISIONS = {
+  'invoice-js#1': [
+    { n: 1, head_sha: '8c27db94e1f0a3b5c6d7e8f90a1b2c3d4e5f6a7b', diff: INVOICE_JS_DIFF },
+    { n: 2, head_sha: '3f9a1c2b7d4e6f8091a2b3c4d5e6f708192a3b4c', diff: INVOICE_JS_FIX_DIFF },
+  ],
+};
+const fixtureRevision = (state, key) => {
+  const revs = FIXTURE_REVISIONS[key];
+  const n = Math.min((state?.fixture_heads || {})[key] || 1, revs.length);
+  return revs[n - 1];
+};
 const FIXTURE_PRS = {
   'invoice-js#1': {
     pr: {
@@ -183,12 +201,18 @@ export const FIXTURE_REQUEST = {
   exclusions: ['No change to currency formatting.'],
 };
 
-async function resolvePr(deps, p) {
+async function resolvePr(deps, p, state = null) {
   if (p.kind === 'fixture') {
     if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture data is disabled in this environment.');
-    const f = FIXTURE_PRS[`${p.name}#${p.number}`];
+    const key = `${p.name}#${p.number}`;
+    const f = FIXTURE_PRS[key];
     if (!f) fail(404, 'fixture_not_found', `No fixture pull request ${p.url}.`);
-    return { pr: { ...f.pr }, body: f.body, source: 'fixture', fixture: true };
+    const rev = fixtureRevision(state, key);
+    const files = parsePatch(rev.diff);
+    return {
+      pr: { ...f.pr, head_sha: rev.head_sha, additions: files.reduce((n, x) => n + x.plus, 0), deletions: files.reduce((n, x) => n + x.minus, 0), changed_files: files.length },
+      body: f.body, source: 'fixture', fixture: true,
+    };
   }
   const g = await fetchGitHubPr(deps, p);
   return { ...g, source: 'github-public', fixture: false };
@@ -235,7 +259,7 @@ function normExclusions(input) {
     .filter(Boolean).map(e => { if (e.length > 500) fail(400, 'invalid_input', 'Each exclusion must be at most 500 characters.'); return e; });
 }
 async function makeVersion(deps, n, description, criteria, exclusions) {
-  const v = { n, description, criteria, exclusions, author: USER.id, created_at: deps.now(), digest: null, approved_at: null, approved_by: null };
+  const v = { n, description, criteria, exclusions, author: actor(deps), created_at: deps.now(), digest: null, approved_at: null, approved_by: null };
   v.digest = await versionDigest(v);
   return v;
 }
@@ -271,7 +295,7 @@ async function createRequest(state, deps, b, { fixture = false } = {}) {
   const exclusions = normExclusions(b.exclusions);
   const q = {
     id: newId(deps, 'req'), title, repo_id, mode: 'pre-coding', label: null, fixture,
-    created_at: deps.now(), created_by: USER.id,
+    created_at: deps.now(), created_by: actor(deps),
     versions: [await makeVersion(deps, 1, description, criteria, exclusions)],
     approved_version: null, links: [], archived: false,
   };
@@ -307,7 +331,7 @@ function approve(state, deps, id, b) {
   if (!l.criteria.length) fail(409, 'no_criteria', 'Add at least one criterion before approving.');
   if (q.approved_version === l.n) return q;
   l.approved_at = deps.now();
-  l.approved_by = USER.id;
+  l.approved_by = actor(deps);
   q.approved_version = l.n;
   event(state, deps, 'request.approved', q.id, `Version ${l.n} approved`);
   return q;
@@ -320,7 +344,7 @@ async function addLink(state, deps, id, b) {
   const p = parsePrUrl(b.pr_url);
   if (!p) fail(400, 'bad_pr_url', 'Enter a public GitHub pull request URL like https://github.com/owner/repo/pull/123, or fixture:invoice-js#1.');
   checkRepoMatch(state, q, p);
-  const resolved = await resolvePr(deps, p);
+  const resolved = await resolvePr(deps, p, state);
   q = findOr404(state.requests, id, 'req', 'request');
   if (q.approved_version == null) fail(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
   const pr = resolved.pr;
@@ -328,7 +352,7 @@ async function addLink(state, deps, id, b) {
   if (same) return { q, link: same, created: false };
   const older = q.links.filter(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha !== pr.head_sha).map(l => l.id);
   markStale(state, deps, r => older.includes(r.link_id), r => `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(r.head_sha)}.`);
-  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: USER.id, source: resolved.source, fixture: resolved.fixture };
+  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture };
   q.links.push(link);
   event(state, deps, 'link.created', q.id, `${pr.url} @ ${short(pr.head_sha)} bound to version ${link.version}`);
   return { q, link, created: true };
@@ -346,16 +370,16 @@ async function importPr(state, deps, b) {
   const p = parsePrUrl(b.pr_url);
   if (!p) fail(400, 'bad_pr_url', 'Enter a public GitHub pull request URL like https://github.com/owner/repo/pull/123, or fixture:invoice-js#1.');
   const title = str(b.title, 'title', { min: 1, max: 200, optional: true });
-  const resolved = await resolvePr(deps, p);
+  const resolved = await resolvePr(deps, p, state);
   const full = `${resolved.pr.owner}/${resolved.pr.repo}`.toLowerCase();
   const repo = state.repos.find(r => r.full_name.toLowerCase() === full);
   const v = await makeVersion(deps, 1, '', [], []);
   const q = {
     id: newId(deps, 'req'), title: title || (resolved.pr.title || `PR #${p.number}`).slice(0, 200), repo_id: repo ? repo.id : null,
     mode: 'retrospective', label: RETRO_LABEL, fixture: resolved.fixture,
-    created_at: deps.now(), created_by: USER.id, versions: [v], approved_version: null, links: [], archived: false,
+    created_at: deps.now(), created_by: actor(deps), versions: [v], approved_version: null, links: [], archived: false,
   };
-  const link = { id: newId(deps, 'lnk'), version: 1, pr: resolved.pr, linked_at: deps.now(), linked_by: USER.id, source: resolved.source, fixture: resolved.fixture };
+  const link = { id: newId(deps, 'lnk'), version: 1, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture };
   q.links.push(link);
   state.requests.unshift(q);
   event(state, deps, 'request.imported', q.id, `${resolved.pr.url} imported (retrospective)`);
@@ -372,22 +396,25 @@ function reviewSummary(state, r) {
     id: r.id, request_id: r.request_id, request_title: q?.title ?? null, link_id: r.link_id, pr_url: link?.pr.url ?? null,
     pr_title: link?.pr.title ?? null, version: r.version, head_sha: r.head_sha, created_at: r.created_at, status: r.status,
     stale: r.stale, stale_reason: r.stale_reason, fixture: r.fixture,
+    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null,
     counts: { items: r.items.length, open: count('open'), supported: count('supported'), gap: count('gap'), not_applicable: count('not-applicable'), flags: r.flags.length },
   };
 }
 
 async function loadDiff(deps, state, link) {
-  if (link.source === 'fixture') {
-    if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture data is disabled in this environment.');
-    const f = FIXTURE_PRS[`${link.pr.repo}#${link.pr.number}`];
-    if (!f) fail(404, 'fixture_not_found', 'Fixture pull request not found.');
-    return f.diff;
-  }
-  const p = { owner: link.pr.owner, repo: link.pr.repo, number: link.pr.number, url: link.pr.url };
   const headMoved = now => {
     markStale(state, deps, r => r.link_id === link.id, `PR head moved to ${short(now)}; this review covered head ${short(link.pr.head_sha)}.`);
-    fail(409, 'head_moved', `The PR head moved since it was linked (now ${short(now)}, linked ${short(link.pr.head_sha)}). Link the PR again to bind the new head.`);
+    fail(409, 'head_moved', `The PR head moved since it was linked (now ${short(now)}, linked ${short(link.pr.head_sha)}). Press Re-review to review the new head, or link the PR again.`);
   };
+  if (link.source === 'fixture') {
+    if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture data is disabled in this environment.');
+    const key = `${link.pr.repo}#${link.pr.number}`;
+    if (!FIXTURE_PRS[key]) fail(404, 'fixture_not_found', 'Fixture pull request not found.');
+    const cur = fixtureRevision(state, key);
+    if (cur.head_sha !== link.pr.head_sha) headMoved(cur.head_sha);
+    return cur.diff;
+  }
+  const p = { owner: link.pr.owner, repo: link.pr.repo, number: link.pr.number, url: link.pr.url };
   const before = await fetchGitHubPr(deps, p);
   if (before.pr.head_sha !== link.pr.head_sha) headMoved(before.pr.head_sha);
   const diff = await ghFetch(deps, ghPullUrl(p), GH_DIFF, 'pr_not_found', `diff for ${p.owner}/${p.repo}#${p.number}`);
@@ -436,7 +463,7 @@ function analyzeLines(diff, path, re) {
   } catch { return null; }
 }
 
-async function createReview(state, deps, b) {
+async function createReview(state, deps, b, { previous = null } = {}) {
   b = body(b);
   let q = findOr404(state.requests, b.request_id, 'req', 'request');
   let link = q.links.find(l => l.id === b.link_id);
@@ -463,11 +490,18 @@ async function createReview(state, deps, b) {
     fixture: !!link.fixture, ai_status: 'disabled', ai_note: AI_DISABLED,
     items, flags: analysis.flags, findings: [], qb_evidence: null,
     diff_sha256: 'sha256:' + diffSha, diff_stats: { files: analysis.files.length, additions: analysis.plus, deletions: analysis.minus },
+    previous_review_id: previous ? previous.id : null, previous_head_sha: previous ? previous.head_sha : null, superseded_by: null,
   };
   r.findings.push(...ruleFindings(deps, r.flags, items));
   // The illustrative AI-format finding belongs to the seeded fixture scenario only, never to a
   // user's own request that happens to link the fixture PR (seed is the only pre-coding fixture request).
   if (link.fixture && q.fixture && q.mode === 'pre-coding') { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }
+  // KAN-140: fingerprint findings; on a re-review compare with the previous head and carry
+  // decisions over as hints only (every item starts Open on the new code).
+  RR.carryDecisions(previous, items);
+  const cmp = await RR.compareFindings(previous ? previous.findings : null, r.findings);
+  r.resolved_findings = cmp.resolved;
+  r.finding_changes = cmp.counts;
   state.reviews.unshift(r);
   state.diffs[r.id] = diff;
   event(state, deps, 'review.created', r.id, `${link.pr.url} against version ${link.version}`);
@@ -490,7 +524,7 @@ function setDecision(state, deps, id, cid, b) {
   const note = str(b.note ?? '', 'note', { max: 5000 });
   if ((b.state === 'supported' || b.state === 'gap') && note.length < 3) fail(400, 'note_required', 'A note of at least 3 characters is required for "supported" and "gap".');
   if (r.stale) fail(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
-  item.human = { state: b.state, note, by: USER.id, at: deps.now() };
+  item.human = { state: b.state, note, by: actor(deps), at: deps.now() };
   r.status = r.items.length && r.items.every(i => i.human.state !== 'open') ? 'done' : 'open';
   event(state, deps, 'review.decision', r.id, `${cid}: ${b.state}`);
   return r;
@@ -551,47 +585,83 @@ function addEvidence(state, deps, id, b) {
   return r;
 }
 
-async function exportReview(state, deps, id) {
+// ---------- re-review (KAN-140) ----------
+// Refreshes the PR head of a link. Unchanged head: nothing is created. Moved head: a new link binds
+// the new head to the same approved version, a new review runs on it (findings compared by
+// fingerprint, earlier decisions kept as hints), and older reviews of that PR become stale
+// "superseded by head <short>" (kept, never deleted).
+async function rereview(state, deps, reqId, linkId) {
+  let q = findOr404(state.requests, reqId, 'req', 'request');
+  const link0 = ID_RE.lnk.test(String(linkId)) ? q.links.find(l => l.id === linkId) : null;
+  if (!link0) fail(404, 'link_not_found', 'No such link on this request.');
+  const key = prKey(link0.pr);
+  const newest = () => [...q.links].reverse().find(l => prKey(l.pr) === key);
+  let cur = newest();
+  if (q.approved_version == null) fail(409, 'not_approved', 'Approve a version of the request before re-reviewing.');
+  if (cur.version !== q.approved_version)
+    fail(409, 'version_superseded', `This PR is bound to v${cur.version}, but v${q.approved_version} is approved. Link the PR again to review it against v${q.approved_version}.`);
+  const p = cur.source === 'fixture'
+    ? { kind: 'fixture', name: cur.pr.repo, number: cur.pr.number, url: cur.pr.url }
+    : { kind: 'github', owner: cur.pr.owner, repo: cur.pr.repo, number: cur.pr.number, url: cur.pr.url };
+  const resolved = await resolvePr(deps, p, state);
+  q = findOr404(state.requests, reqId, 'req', 'request');
+  cur = newest();
+  const samePr = r => r.request_id === q.id && q.links.some(l => l.id === r.link_id && prKey(l.pr) === key);
+  const previous = state.reviews.find(r => samePr(r) && r.version === cur.version) || null;
+  if (resolved.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: previous, link: cur } };
+  const link = { id: newId(deps, 'lnk'), version: cur.version, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, rereview_of: cur.id };
+  q.links.push(link);
+  let r;
+  try { r = await createReview(state, deps, { request_id: q.id, link_id: link.id }, { previous }); }
+  catch (e) { q.links = q.links.filter(l => l !== link); throw e; }
+  cur.superseded_by = link.id;
+  const reason = `superseded by head ${short(link.pr.head_sha)}`;
+  for (const old of state.reviews) {
+    if (old === r || old.superseded_by || !samePr(old) || old.link_id === link.id) continue;
+    old.stale = true; old.stale_reason = reason; old.superseded_by = r.id;
+    event(state, deps, 'review.stale', old.id, reason);
+  }
+  event(state, deps, 'review.rereview', r.id, `${link.pr.url} re-reviewed at ${short(link.pr.head_sha)} (was ${short(cur.pr.head_sha)})`);
+  return { status: 201, out: { changed: true, head_sha: link.pr.head_sha, previous_head_sha: cur.pr.head_sha, review: r, link, previous_review_id: previous ? previous.id : null } };
+}
+
+function fixturePush(state, deps, b) {
+  if (!deps.fixtures) fail(403, 'fixtures_disabled', 'Fixture data is disabled in this environment (FIXTURES is not "on").');
+  b = body(b);
+  const p = parsePrUrl(b.pr_url);
+  if (!p || p.kind !== 'fixture') fail(400, 'bad_pr_url', 'Use a fixture pull request such as fixture:invoice-js#1.');
+  const key = `${p.name}#${p.number}`;
+  const revs = FIXTURE_REVISIONS[key];
+  if (!revs) fail(404, 'fixture_not_found', `No fixture pull request ${p.url}.`);
+  const before = fixtureRevision(state, key);
+  if (before.n >= revs.length) fail(409, 'no_more_revisions', `The fixture PR is already at its last revision (head ${short(before.head_sha)}).`);
+  state.fixture_heads = { ...(state.fixture_heads || {}), [key]: before.n + 1 };
+  const after = revs[before.n];
+  event(state, deps, 'fixtures.push', p.url, `Fixture PR head moved to ${short(after.head_sha)} (simulated fix push)`);
+  return { ok: true, fixture: true, label: RR.FIXTURE_PUSH_LABEL, pr_url: p.url, revision: after.n, head_sha: after.head_sha, previous_head_sha: before.head_sha };
+}
+
+function requestExtras(state, q) {
+  const mine = state.reviews.filter(r => r.request_id === q.id);
+  const keyOf = r => { const l = q.links.find(x => x.id === r.link_id); return l ? prKey(l.pr) : r.link_id; };
+  return { unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+}
+
+// ---------- export (KAN-141) ----------
+async function exportObject(state, deps, id) {
   const { r, q, link } = reviewParts(state, id);
-  const v = q?.versions[r.version - 1];
   const diff = state.diffs[r.id] ?? '';
-  const L = [];
-  L.push('Quarterback Cadence — review export', `schema_version: ${SCHEMA_VERSION}`, `exported_at: ${deps.now()}`, '');
-  if (r.fixture) L.push('FIXTURE DATA — this review uses the labelled fixture pull request; it is not a real change.', '');
-  L.push(`Review: ${r.id} (${r.status}${r.stale ? ', STALE' : ''})`);
-  if (r.stale) L.push(`Stale: ${r.stale_reason}`);
-  L.push(`Request: ${q?.title ?? '(deleted)'} [${q?.id ?? '-'}] mode=${q?.mode ?? '-'}`);
-  if (q?.mode === 'retrospective') L.push(RETRO_LABEL);
-  if (v) {
-    L.push(`Request version: ${v.n}  digest ${v.digest}`);
-    L.push(`Approved: ${v.approved_at ? v.approved_at + ' by ' + v.approved_by : 'not approved'}`);
-    if (v.description) L.push('Description:', ...v.description.split('\n').map(s => '  ' + s));
-    if (v.exclusions.length) L.push('Exclusions:', ...v.exclusions.map(e => '  - ' + e));
-  }
-  if (link) {
-    L.push(`Pull request: ${link.pr.url}  "${link.pr.title}"${link.fixture ? ' (Fixture)' : ''}`);
-    L.push(`Head: ${link.pr.head_sha}  Base: ${link.pr.base_sha}  Source: ${link.source}`);
-  }
-  L.push(`Diff: sha256:${await sha256Hex(diff)}  (${r.diff_stats?.files ?? 0} files, +${r.diff_stats?.additions ?? 0} -${r.diff_stats?.deletions ?? 0})`, '');
-  L.push('Criteria');
-  for (const i of r.items) {
-    L.push(`${i.criterion_id}  ${i.text}`);
-    L.push(`  Human: ${i.human.state}${i.human.note ? ' — ' + i.human.note : ''}${i.human.at ? ` (${i.human.by}, ${i.human.at})` : ''}`);
-    L.push(`  Automated: ${i.automated ? `${i.automated.status} (${i.automated.source})${i.automated.evidence ? ' — ' + i.automated.evidence : ''}` : 'no QB evidence'}`);
-    L.push(`  AI: ${i.ai ? `${i.ai.status} — ${i.ai.finding}` : 'disabled'}`);
-  }
-  L.push('', 'Rule flags (path and text heuristics only; a clean list proves nothing)');
-  if (!r.flags.length) L.push('  none');
-  for (const f of r.flags) L.push(`  - [${f.kind}] ${f.text}${f.line ? ' (line ' + f.line + ')' : ''}`);
-  L.push('', 'Findings');
-  if (!r.findings.length) L.push('  none');
-  for (const f of r.findings) L.push(`  - ${f.fixture ? '[' + FIXTURE_FINDING_LABEL + '] ' : f.label ? '[' + f.label + '] ' : ''}${f.criterion_id ?? '-'} ${f.file}${f.line != null ? ':' + f.line : ''} ${f.text}`);
-  if (r.qb_evidence) {
-    const e = r.qb_evidence;
-    L.push('', `QB evidence: run ${e.binding.run_id ?? '-'} ${e.binding.status}; ${e.matches_link ? 'bound to this PR' : 'NOT bound to this PR: ' + e.mismatch.join(' ')}`);
-    for (const n of e.negatives) L.push('  ! ' + n);
-  }
-  return L.join('\n') + '\n';
+  const keyOf = x => { const l = q?.links.find(y => y.id === x.link_id); return l ? prKey(l.pr) : x.link_id; };
+  const k = keyOf(r);
+  const history = RR.requestHistory(state.reviews.filter(x => x.request_id === r.request_id && keyOf(x) === k));
+  return RR.withDigest(RR.buildExport({
+    review: r, request: q, link, version: q?.versions[r.version - 1], latestN: q ? latest(q).n : null, approvedN: q?.approved_version ?? null,
+    diffSha256: 'sha256:' + await sha256Hex(diff), history, exportedAt: deps.now(), schemaVersion: SCHEMA_VERSION,
+  }));
+}
+async function exportReview(state, deps, id) {
+  const { export_sha256, ...x } = await exportObject(state, deps, id);
+  return RR.exportText(x);
 }
 
 // ---------- repos ----------
@@ -663,10 +733,11 @@ const ROUTES = [
   ['POST', /^\/api\/requests$/, async (s, d, b) => ok({ request: await createRequest(s, d, b) }, 201)],
   ['GET', /^\/api\/requests\/([^/]+)$/, (s, d, b, [id]) => {
     const q = findOr404(s.requests, id, 'req', 'request');
-    return ok({ request: q, reviews: s.reviews.filter(r => r.request_id === q.id).map(r => reviewSummary(s, r)) });
+    return ok({ request: q, reviews: s.reviews.filter(r => r.request_id === q.id).map(r => reviewSummary(s, r)), ...requestExtras(s, q) });
   }],
   ['POST', /^\/api\/requests\/([^/]+)\/versions$/, async (s, d, b, [id]) => ok({ request: await addVersion(s, d, id, b) })],
   ['POST', /^\/api\/requests\/([^/]+)\/approve$/, (s, d, b, [id]) => ok({ request: approve(s, d, id, b) })],
+  ['POST', /^\/api\/requests\/([^/]+)\/links\/([^/]+)\/rereview$/, async (s, d, b, [id, lid]) => { const { status, out } = await rereview(s, d, id, lid); return ok(out, status); }],
   ['POST', /^\/api\/requests\/([^/]+)\/links$/, async (s, d, b, [id]) => { const { q, link, created } = await addLink(s, d, id, b); return ok({ request: q, link }, created ? 201 : 200); }],
   ['POST', /^\/api\/imports$/, async (s, d, b) => ok(await importPr(s, d, b), 201)],
   ['GET', /^\/api\/reviews$/, s => ok({ reviews: s.reviews.map(r => reviewSummary(s, r)) })],
@@ -676,12 +747,23 @@ const ROUTES = [
     const { r } = reviewParts(s, id);
     return { status: 200, text: s.diffs[r.id] ?? '', contentType: 'text/plain; charset=utf-8' };
   }],
+  // KAN-142: deleting a review removes its stored diff and every AI output (they live on the review).
+  ['DELETE', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
+    const { r } = reviewParts(s, id);
+    s.reviews = s.reviews.filter(x => x !== r);
+    delete s.diffs[r.id];
+    event(s, d, 'review.deleted', r.id, 'Review deleted with its diff and AI output');
+    return ok({ ok: true });
+  }],
+  ...aiRoutes({ reviewParts, event }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
   ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
   ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],
+  ['GET', /^\/api\/reviews\/([^/]+)\/export\.json$/, async (s, d, b, [id]) => ok(await exportObject(s, d, id))],
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
+  ['POST', /^\/api\/fixtures\/push$/, (s, d, b) => ok(fixturePush(s, d, b))],
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
-    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {};
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
     return ok({ ok: true });
   }],
@@ -702,7 +784,7 @@ export async function route(state, { method, path, body: b }, deps) {
   } catch (e) {
     if (e instanceof HttpError) return { status: e.status, json: errorBody(e.code, e.message) };
     if (e instanceof URIError) return { status: 400, json: errorBody('invalid_input', 'Malformed path.') };
-    console.error('cadence internal error', e && e.stack || e);
+    console.error('cadence internal error', (e && e.name) || 'Error'); // KAN-142: no messages/stacks (they can carry content)
     return { status: 500, json: errorBody('internal', 'Unexpected server error.') };
   }
 }

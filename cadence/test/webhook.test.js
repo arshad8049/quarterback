@@ -60,7 +60,8 @@ test('synchronize marks reviews for that link stale: "new commits pushed (head X
     assert.equal(r.json.delivered, 1);
     const got = (await a.json(`/api/reviews/${rev.id}`)).json.review;
     assert.equal(got.stale, true);
-    assert.equal(got.stale_reason, 'new commits pushed (head aaaaaaa → ccccccc)');
+    assert.equal(got.stale_reason, 'superseded by head ccccccc — new commits pushed (head aaaaaaa → ccccccc)');
+    assert.equal(got.stale_head_sha, HEAD2);
     const inbox = (await a.json('/api/inbox')).json;
     const e = inbox.entries.find(x => x.key === 'alice/app#7');
     assert.equal(e.head_sha, HEAD2);

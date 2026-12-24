@@ -5,6 +5,8 @@ import { route, newState, errorBody, sha256Hex, SCHEMA_VERSION } from './domain.
 // KAN-135/138: GitHub sign-in, App installations, webhooks and the PR inbox (off unless all secrets are set).
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
 import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
+import { makeAiDeps } from './ai/routes.js';
+export { UsageLedger } from './ai/ledger.js'; // KAN-142 global usage ledger DO (USAGE.idFromName("usage-global"))
 
 const BODY_LIMIT = 512 * 1024;
 const COOKIE = 'cad_ws';
@@ -118,7 +120,7 @@ export default {
     }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       try { return await handleApi(request, env, url); }
-      catch (e) { console.error('cadence worker error', e && e.stack || e); return apiError(500, 'internal', 'Unexpected server error.'); }
+      catch (e) { console.error('cadence worker error', (e && e.name) || 'Error'); return apiError(500, 'internal', 'Unexpected server error.'); }
     }
     return env.ASSETS.fetch(request);
   },
@@ -190,6 +192,7 @@ export class Workspace {
       fixtures: this.env.FIXTURES === 'on',
       env: this.env.CADENCE_ENV || 'dev',
       ...githubDeps(this),
+      ai: this.aiDeps || makeAiDeps(this.env), // KAN-139: provider exists only when every switch-on condition holds
     };
   }
 
@@ -211,7 +214,7 @@ export class Workspace {
     }
     const out = await route(this.state, { method: request.method, path: url.pathname, body }, this.deps());
     if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
-    if ((request.method !== 'GET' && out.status < 400) || this.ghDirty) { await this.persist(); this.ghDirty = false; }
+    if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(); this.ghDirty = false; } // persist: ai_failed state
     if (out.text !== undefined) {
       return new Response(out.text, { status: out.status, headers: { 'Content-Type': out.contentType || 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }

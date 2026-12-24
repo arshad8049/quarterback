@@ -8,6 +8,7 @@
 
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl } from './domain.js';
+import { markHeadMoved } from './rereview.js';
 
 const API = 'https://api.github.com';
 export const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
@@ -120,12 +121,7 @@ export function applyWebhook(state, deps, msg) {
     if (msg.action === 'synchronize') {
       const links = new Map();
       for (const q of state.requests) for (const l of q.links) if (linkKey(l) === e.key && l.pr.head_sha !== e.head_sha) links.set(l.id, l);
-      for (const r of state.reviews) {
-        if (r.stale || !links.has(r.link_id)) continue;
-        r.stale = true;
-        r.stale_reason = `new commits pushed (head ${short(r.head_sha)} → ${short(e.head_sha)})`;
-        event(state, deps, 'review.stale', r.id, r.stale_reason);
-      }
+      for (const r of markHeadMoved(state.reviews, rv => links.has(rv.link_id), e.head_sha)) event(state, deps, 'review.stale', r.id, r.stale_reason);
     }
     event(state, deps, 'inbox.' + msg.action, e.key, `${e.full_name}#${e.number} ${msg.action} @ ${short(e.head_sha)}`);
   }
@@ -357,7 +353,9 @@ export function authedFetchGitHub(dobj) {
   };
 }
 export function githubDeps(dobj) {
-  return dobj.ghUser && authEnabled(dobj.env) ? { fetchGitHub: authedFetchGitHub(dobj) } : {};
+  if (!dobj.ghUser || !authEnabled(dobj.env)) return {};
+  const u = dobj.state && dobj.state.github && dobj.state.github.user;
+  return { fetchGitHub: authedFetchGitHub(dobj), ...(u && u.login ? { user: { id: u.login, name: u.name, github_id: u.id } } : {}) };
 }
 
 async function connectRepo(dobj, b) {

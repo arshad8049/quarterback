@@ -230,7 +230,7 @@ test('fixture demo: labelled seed, fixture finding pill, highlighted lines, expo
   await page.locator('[data-testid="diff-line"].is-flagged').filter({ hasText: 'test.skip' }).first().waitFor();
   const c3rules = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
   await c3rules.getByText('Fixture').first().waitFor();
-  const href = await page.getByRole('link', { name: 'Export' }).getAttribute('href');
+  const href = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
   assert.match(href, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export$/);
   await page.getByRole('button', { name: 'Attach QB evidence' }).waitFor();
   await shot(page, 'review');
@@ -643,6 +643,207 @@ test('repositories: manually added repos are listed under the public list while 
   await page.getByTestId('repos-coming-soon').waitFor();
   await page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' }).waitFor();
   assert.equal(await page.getByText('Connected via GitHub').count(), 0);
+});
+
+// ---------------------------------------------------------------- AI review + usage (KAN-139/142)
+// No model is ever called: the real Worker has no key and AI_APPROVED unset; the mock's "enabled"
+// mode returns a scripted answer (test-only switch POST /api/__mock/ai, mock server only).
+const ADVISORY = 'Advisory — never a pass';
+async function mockAi(page, cfg) { await apiJson(page, 'POST', '/api/__mock/ai', cfg); }
+
+test('AI row while disabled: notice plus the precise reasons; no Run button', async (page) => {
+  await openSeededReview(page);
+  const ai = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await ai.getByText(AI_DISABLED).waitFor();
+  const reasons = ai.getByTestId('ai-reasons');
+  await reasons.waitFor();
+  const txt = await reasons.innerText();
+  assert.match(txt, /AI_APPROVED is not "yes"/);
+  assert.match(txt, /AI_CAP_USER_DAILY_USD/);
+  assert.match(txt, /ANTHROPIC_API_KEY is not set/);
+  assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0);
+  await ai.getByText(ADVISORY).waitFor();
+});
+
+test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls the diff to the cited line', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const run = page.getByRole('button', { name: 'Run AI review' });
+  await run.waitFor();
+  await run.click();
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await c2.getByText('at-risk').first().waitFor();
+  await c2.getByText(ADVISORY).waitFor();
+  const chip = c2.getByTestId('citation-chip').first();
+  assert.equal((await chip.innerText()).trim(), 'src/invoice.js:6');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await chip.click();
+  const line = page.locator('#L-src_invoice_js-6');
+  await line.waitFor();
+  await page.waitForFunction(() => { const r = document.getElementById('L-src_invoice_js-6').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+  await page.getByTestId('ai-unrequested').getByText(/Math\.floor/).first().waitFor();
+  assert.equal(await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="automated"]').getByText('None attached').count(), 1, 'AI never fills Automated');
+  await shot(page, 'ai-enabled');
+  await mockAi(page, { enabled: false });
+});
+
+test('AI failure (mock): ai_failed shows the reason and a Retry AI review button', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true, fail: 'malformed_output' });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByTestId('ai-failed').waitFor();
+  assert.match(await page.getByTestId('ai-failed').innerText(), /malformed/i);
+  await page.getByRole('button', { name: 'Retry AI review' }).waitFor();
+  await mockAi(page, { enabled: true });
+  await page.getByRole('button', { name: 'Retry AI review' }).click();
+  await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]').getByTestId('citation-chip').first().waitFor();
+  await mockAi(page, { enabled: false });
+  // the one expected 502 (ai_failed) is logged by the browser as a failed resource; nothing else may be
+  const i = page.problems.findIndex((x) => /status of 502/.test(x));
+  if (i >= 0) page.problems.splice(i, 1);
+});
+
+test('settings: Usage & limits shows proposed caps, usage today/month and the free allowance placeholder', async (page) => {
+  await go(page, '/settings');
+  const u = page.getByTestId('usage-limits');
+  await u.waitFor();
+  const txt = await u.innerText();
+  assert.match(txt, /proposed — awaiting owner approval/);
+  assert.match(txt, /\$1\.00 \/ day/);
+  assert.match(txt, /5 reviews \/ day/);
+  assert.match(txt, /\$10\.00 \/ day/);
+  assert.match(txt, /\$25\.00 \/ month/);
+  assert.match(txt, /Used today/);
+  assert.match(txt, /Used this month/);
+  assert.match(txt, /5 reviews \/ month/);
+  assert.match(txt, /claude-sonnet-5-5/);
+  await shot(page, 'settings-usage');
+});
+
+test('Delete this review: confirmation, then the review and its diff are gone', async (page) => {
+  await openSeededReview(page);
+  const id = page.url().split('/').pop();
+  await page.getByRole('button', { name: 'Delete this review' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByRole('button', { name: 'Delete review' }).click();
+  await page.waitForURL(/\/reviews$/);
+  const r = await page.evaluate(async (u) => (await fetch(u)).status, `/api/reviews/${id}`);
+  assert.equal(r, 404);
+  const d = await page.evaluate(async (u) => (await fetch(u)).status, `/api/reviews/${id}/diff`);
+  assert.equal(d, 404);
+  page.problems.splice(0); // the two 404 probes above are expected
+});
+
+// ---------------------------------------------------------------- KAN-140 / KAN-141 re-review and export
+const FIX_SHORT = '3f9a1c2';
+test('re-review: fixture fix push, new review on the new head, findings resolved, decisions as hints; Unresolved + history on the request', async (page) => {
+  await seed(page);
+  const first = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  await apiJson(page, 'PUT', `/api/reviews/${first.id}/items/C2`, { state: 'gap', note: 'Math.floor breaks half-up rounding.' });
+  await go(page, `/requests/${first.request_id}`);
+  const unresolved = page.getByTestId('unresolved');
+  await unresolved.waitFor();
+  assert.equal(await unresolved.getByTestId('unresolved-item').count(), 2);
+  await unresolved.getByText(RULE_LABEL).first().waitFor();
+  const hist = page.getByTestId('review-history');
+  assert.equal(await hist.getByTestId('history-item').count(), 1);
+
+  const pr = page.getByTestId('linked-pr').first();
+  await pr.getByRole('button', { name: 'Simulate fix push (fixture)' }).click();
+  await page.locator('.toast').filter({ hasText: `Fixture PR head moved to ${FIX_SHORT}` }).waitFor();
+  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Re-review' }).click();
+  await page.waitForURL((u) => /\/reviews\/rev_/.test(u.pathname) && !u.pathname.endsWith(first.id));
+  await page.waitForSelector('[data-ready="true"]');
+  await page.locator('.review-meta').getByText(FIX_SHORT).waitFor();
+  const changes = page.getByTestId('finding-changes');
+  await changes.getByText(`Since head ${first.head_sha.slice(0, 7)}`).waitFor();
+  assert.equal(await changes.getByTestId('finding-change').filter({ hasText: 'Resolved' }).count(), 2);
+  assert.equal(await page.locator('[data-testid="diff-line"].is-flagged').count(), 0, 'no flagged lines on the fix head');
+  await page.locator('[data-testid="diff-line"]').filter({ hasText: 'Math.round(discounted * taxPct / 100) + shippingCents' }).first().waitFor();
+  const c2 = page.getByTestId('criterion-card').nth(1);
+  await c2.getByTestId('previous-decision').getByText(`Previous decision (on ${first.head_sha.slice(0, 7)}): Gap`).waitFor();
+  await c2.getByTestId('previous-decision').getByText('Math.floor breaks half-up rounding.').waitFor();
+  assert.equal(await c2.getByRole('radio', { name: 'Open' }).isChecked(), true, 'state reset to Open');
+  await shot(page, 'rereview-new');
+
+  await page.locator('.crumbs .crumb-title').click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('unresolved').getByText('No unresolved findings on the latest review.').waitFor();
+  const items = page.getByTestId('review-history').getByTestId('history-item');
+  assert.equal(await items.count(), 2);
+  await items.nth(0).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
+  await items.nth(1).getByText(FIX_SHORT).waitFor();
+  await items.nth(1).getByText('2 resolved').waitFor();
+  await shot(page, 'rereview-request');
+  await items.nth(0).getByRole('link').first().click();
+  await page.waitForURL(new RegExp(`/reviews/${first.id}$`));
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('stale-banner').getByText(`superseded by head ${FIX_SHORT}`).waitFor();
+  await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
+  await page.getByTestId('criterion-card').nth(1).getByText('Applies to old head').first().waitFor();
+});
+
+test('export: text and JSON links; the text footer digest verifies; tampering is detectable', async (page) => {
+  await openSeededReview(page);
+  const txtHref = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
+  const jsonHref = await page.getByRole('link', { name: 'Export JSON' }).getAttribute('href');
+  assert.match(jsonHref, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export\.json$/);
+  // fetched in the page so the workspace cookie (Secure on the real Worker) goes along
+  const text = await page.evaluate((u) => fetch(u).then((r) => r.text()), txtHref);
+  const m = text.match(/\nexport_sha256: sha256:([0-9a-f]{64})\n$/);
+  assert.ok(m, 'footer line');
+  const sha = (s) => require('node:crypto').createHash('sha256').update(s).digest('hex');
+  assert.equal(sha(text.slice(0, m.index + 1)), m[1]);
+  assert.notEqual(sha(text.slice(0, m.index + 1).replace('Human: open', 'Human: supported')), m[1]);
+  for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (2)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
+  const j = await page.evaluate((u) => fetch(u).then((r) => r.json()), jsonHref);
+  assert.equal(j.schema, 'cadence-review-export/1');
+  assert.match(j.export_sha256, /^sha256:[0-9a-f]{64}$/);
+});
+
+test('QB evidence binding problems are explained in plain language', async (page) => {
+  await openSeededReview(page);
+  const rv = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  await apiJson(page, 'POST', `/api/reviews/${rv.id}/evidence`, { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: 'f'.repeat(40), head_sha: rv.head_sha, run_id: 'run-1', problems: [] }, criteria: [] });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  await qb.getByText("Not bound: this QB run was not checked against this PR's code, so it cannot pass or fail any criterion.").waitFor();
+  await qb.getByText(/The run started from a different base commit \(fffffff\) than this PR/).waitFor();
+});
+
+test('copy: "1 referenced line" is singular and file counts pluralise', async (page) => {
+  const id = await approvedRequest(page, ['Existing tests keep running; none are skipped.']);
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  const head = page.locator('.review-diff .panel-head');
+  await head.getByText(/2 files · 1 referenced line$/).waitFor();
+  assert.equal(await page.getByText(/\b1 referenced lines\b/).count(), 0);
+  await openSeededReview(page);
+  await page.locator('.review-diff .panel-head').getByText(/2 files · 2 referenced lines$/).waitFor();
+  await go(page, `/requests/${id}`);
+  await page.getByTestId('linked-pr').first().getByText('2 files', { exact: true }).waitFor();
+});
+
+test('wrapped diff lines hang under the code column, not under the +/− sign', async (page) => {
+  await openSeededReview(page);
+  const rows = page.locator('[data-testid="diff-line"]');
+  const res = await rows.evaluateAll((els) => els.map((tr) => {
+    const t = tr.querySelector('.code-text'); const s = tr.querySelector('.sign');
+    const rects = [...t.getClientRects()];
+    return { n: rects.length, lefts: rects.map((r) => r.left), signLeft: s.getBoundingClientRect().left, signRight: s.getBoundingClientRect().right, text: t.textContent.slice(0, 40) };
+  }));
+  const wrapped = res.filter((r) => r.n > 1);
+  assert.ok(wrapped.length >= 1, 'at least one long line wraps at 1440');
+  for (const r of wrapped) {
+    for (const l of r.lefts.slice(1)) assert.ok(l >= r.signRight - 1, `continuation of "${r.text}" starts at ${l}, left of the code column (${r.signRight})`);
+  }
+  await shot(page, 'diff-hanging-indent');
 });
 
 // ---------------------------------------------------------------- runner
