@@ -273,8 +273,8 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
 ## AI review (KAN-139) and usage limits (KAN-142) — additive
 Paid inference is **not approved**. The engine is **off** unless ALL hold: the request comes from a **signed-in GitHub user** (KAN-135 session;
 guest workspaces get `403 sign_in_required` and the reason `sign_in_required` is listed first; no provider object is ever built for a guest), `ANTHROPIC_API_KEY` is set (secret),
-`AI_APPROVED === "yes"` (set by the owner), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
-`AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers; the Worker also needs the `USAGE`
+`AI_APPROVED === "yes"` (set by the owner as a secret, like the caps: a dashboard plain var is wiped by the next `wrangler deploy`; KAN-146), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
+`AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers (`AI_CAP_USER_DAILY_REVIEWS` a whole number); the Worker also needs the `USAGE`
 Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
 labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
 free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).

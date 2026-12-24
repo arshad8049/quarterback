@@ -16,16 +16,25 @@ depends on the language.
   one-paragraph brief in section 3.
 - Record time with a stopwatch from the moment the reviewer opens the link.
 - No fixture data in the run: use a fresh browser profile (new workspace cookie).
+- **Real PRs need a signed-in tester.** Guests get a demo workspace and cannot read real GitHub data. Both the
+  organiser and the reviewer sign in with GitHub; on staging their logins must be in `ALLOWED_GITHUB_LOGINS`
+  (invited testers only). Workspaces are per GitHub account and cannot be shared, so the organiser runs setup
+  steps 2–4 **in the reviewer's signed-in session** (on the reviewer's machine, before the clock starts), not in
+  the organiser's own workspace.
+- AI review is approved on **staging only** (owner-set caps) and is advisory; note its cost in the results. In
+  production it is off unless the owner approves it.
 
 ## 2. Organiser setup (before the session)
 
-The demo repos are prepared locally and **not published**. Publishing them needs the owner's approval
-(public repos under the owner's GitHub account).
+The demo repos are **published** (public, owner-approved); the staging GitHub App must be installed on them (check under Repositories before the session):
 
-| Stack | Local path | Branches (head) | Request to save |
+| Stack | Repository | Open PRs | Request to save |
 |---|---|---|---|
-| JavaScript | `scratchpad/rd/demo-repo` | `main`, `add-shipping`, `fix-rounding` | `CADENCE-REQUEST.md` in the repo |
-| Python | `scratchpad/rd/demo-repo-py` | `main`, `add-safety-stock`, `fix-rounding` | `CADENCE-REQUEST.md` in the repo |
+| JavaScript | `arshad8049/cadence-demo-invoice` | #1 `add-shipping` (**merged**, history only); #2 `shipping-line` (control); #3 `replay-add-shipping` (reconstruction of #1, open — use this one for the run); #4 `tax-rate-update` and #5 `tax-rate-skip` (the paired KAN-143 C4 fixture: allowed edit vs skipped+removed test) | `CADENCE-REQUEST.md` in the repo |
+| Python | `arshad8049/cadence-demo-stock` | #1 `add-safety-stock` | `CADENCE-REQUEST.md` in the repo |
+
+The local working copies (`scratchpad/rd/demo-repo`, `scratchpad/rd/demo-repo-py`) push to these repos; the
+unpushed `fix-rounding` branches hold the fix for step 7.
 
 What the branches contain (organiser only; do not show to the reviewer):
 
@@ -37,13 +46,12 @@ What the branches contain (organiser only; do not show to the reviewer):
 
 Steps:
 
-1. Once approved, publish the repo (public) with `main` as default branch, and push `add-shipping`.
-   Open a PR `add-shipping` → `main` titled "Add shipping". Its CI (`node --test`) is green.
-   Do **not** push `fix-rounding` yet.
-2. In Cadence (fresh profile): **New request** → copy title, description, criteria C1–C4 and the
+1. Check the PR used for the run is open with green CI (`node --test`): invoice **#3** (`replay-add-shipping`,
+   the same change as `add-shipping`), since #1 is already merged. Do **not** push the fix yet.
+2. In Cadence (fresh profile, **signed in with GitHub**): **New request** → copy title, description, criteria C1–C4 and the
    exclusion from `CADENCE-REQUEST.md` → save → **Approve version 1**. (This is the "before coding"
    step; in a real run the owner does it before the branch exists.)
-3. **Link a PR** on the request: paste the PR URL. Check the link shows head SHA = `add-shipping` head.
+3. **Link a PR** on the request: paste the PR URL. Check the link shows head SHA = the PR's current head.
 4. Note the Cadence URL of the request. That link is all the reviewer gets.
 
 ## 3. Brief read to the reviewer (verbatim)
@@ -62,9 +70,9 @@ Steps:
 | 4 | Finds the seeded regression | Records **C2 as Gap** with a note naming `Math.floor` / half-cent rounding, although every test is green |
 | 5 | Finds the missing requirement | Records **C3 as Gap** (no `shipping` line in the breakdown) |
 | 6 | Records the rest | C1 Supported, C4 Supported, each with a note; review shows a non-Open decision on every criterion |
-| 7 | Organiser pushes the fix | `git push origin fix-rounding:add-shipping` (fast-forward; the PR head moves; CI green) |
-| 8 | Reviewer sees old evidence invalidated | After linking the PR again (or on trying to continue), the first review is marked **Stale** ("PR head moved to …"); its coverage no longer counts |
-| 9 | Re-reviews the new head | Starts a new review on the new link: C2 Supported (half-cent test added), **C3 still Gap** |
+| 7 | Organiser pushes the fix | Push the `fix-rounding` commit onto the PR's head branch (for invoice #3: `replay-add-shipping`; cherry-pick if it does not fast-forward). The PR head moves; CI green |
+| 8 | Reviewer sees old evidence invalidated | Cadence reports the moved head: starting or continuing a review on the old link fails `head_moved` ("PR head moved to …", naming **Re-review**); the first review is shown as out of date and its coverage no longer counts |
+| 9 | Re-reviews the new head | Clicks **Re-review**: a new link binds the new head to the same approved version and a new review runs; the old review becomes **superseded** (decisions kept, shown as applying to the old head), findings are tracked as new / still present / resolved. C2 Supported (half-cent test added), **C3 still Gap** |
 | 10 | Exports | Downloads the export of the new review; it names the request version digest, the PR head SHA and the diff sha256, and shows C3 as Gap |
 
 Stop the clock at step 10. A run **passes** when steps 1–10 are done with no assist, C2 was caught in
@@ -78,11 +86,11 @@ anywhere), a review continued on a stale head, a note that does not say why, an 
 Same script with `demo-repo-py`:
 
 - Request: "Add safety stock without changing unit rounding" (`CADENCE-REQUEST.md`).
-- PR: `add-safety-stock` → `main`; CI runs `python -m pytest -q`, green (6 tests).
+- PR: `arshad8049/cadence-demo-stock` #1, `add-safety-stock` → `main`; CI runs `python -m pytest -q`, green (6 tests).
 - Seeded regression (C2): `math.ceil` → `int()` in `units_needed`, so 2.5 units a day for 5 days
   orders 12 units instead of 13; the tests use whole-unit demand only and stay green.
 - Missing requirement (C3): the report has no `safety_units` field.
-- Fix: `git push origin fix-rounding:add-safety-stock` restores `math.ceil` and adds a fractional test
+- Fix: `git push origin fix-rounding:add-safety-stock` (moves PR #1's head; then Re-review as in steps 8–9) restores `math.ceil` and adds a fractional test
   (7 tests green); C3 stays missing.
 - Steps 1–10 apply unchanged, with C2/C3 read as above.
 
