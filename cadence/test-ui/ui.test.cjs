@@ -949,7 +949,21 @@ test('settings: Usage & limits shows proposed caps, usage today/month and the fr
   const u = page.getByTestId('usage-limits');
   await u.waitFor();
   const txt = await u.innerText();
-  assert.match(txt, /proposed — awaiting owner approval/);
+  // KAN-153 follow-up 5: with AI on, the server reports the caps it enforces (caps_status "configured"), so they read
+  // as in force; otherwise they stay proposed. The free allowance is never in force yet, in any mode; no pricing is invented.
+  const ai = (await apiJson(page, 'GET', '/api/ai')).ai;
+  if (AI_ON) {
+    assert.equal(ai.enabled, true);
+    assert.equal(ai.caps_status, 'configured', 'like the Worker: AI on means the owner set the caps');
+    assert.match(txt, /Caps \(in force\)/);
+    assert.doesNotMatch(txt, /proposed — awaiting owner approval/);
+  } else {
+    assert.equal(ai.caps_status, 'proposed');
+    assert.match(txt, /proposed — awaiting owner approval/);
+    assert.doesNotMatch(txt, /in force\)/);
+  }
+  assert.match(txt, /Free allowance\s+5 reviews \/ month — proposed, not in force/);
+  assert.doesNotMatch(txt, /placeholder, proposed/);
   assert.match(txt, /\$1\.00 \/ day/);
   assert.match(txt, /5 reviews \/ day/);
   assert.match(txt, /\$10\.00 \/ day/);
