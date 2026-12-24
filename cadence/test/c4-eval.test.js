@@ -421,3 +421,46 @@ test('11216 (4) unique name, but the citation is in a different file than the na
   assert.deepEqual(it.ai.gate.evidence, []);
   assert.deepEqual(it.ai.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
 });
+
+// ---------------------------------------------------------------- KAN-143 senior 11220: a precise citation is scoped to its test span (same file, same title)
+// Fixture s11 = s10 with 'add returns the sum of two numbers' and both 'mul by zero is zero' replaced by 'handles empty input'
+// ('add sums two numbers' unchanged): two new-side tests titled 'handles empty input' in test/math.test.js, the one at
+// line 5 (renamed from 'add sums two numbers', still running) and the one at line 14 (now test.skip).
+const SAME_FILE_CLAIM = "The existing test 'handles empty input' was removed.";
+test('11220 fixture: two same-titled new-side tests in one file; only the line-14 one is skipped', () => {
+  const a = analyzeTestChanges(read('s11-same-file-duplicate-title.diff'));
+  assert.deepEqual(a.renamed.map(r => [r.from, r.to, r.to_line]), [['add sums two numbers', DUP, 5]]);
+  assert.deepEqual(a.disabled.map(d => [d.test, d.line]), [[DUP, 14]]);
+});
+
+test('11220 citing line 5 (the running renamed test): needs-human-review, no attached skip, line 14 only in other_evidence (Worker path)', async () => {
+  const diff = read('s11-same-file-duplicate-title.diff');
+  const { review, json, text } = await throughWorker(C4_REQUEST, diff, answerFor(diff, SAME_FILE_CLAIM, 'test/math.test.js', 5));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, GATED_STATUS, 'the line-5 test still runs; a skip elsewhere does not support this claim');
+  assert.equal(it.ai.model_status, 'at-risk');
+  assert.deepEqual(it.ai.gate.evidence, []);
+  assert.deepEqual(it.ai.gate.other_evidence.map(e => [e.kind, `${e.file}:${e.line}`]), [['disabled', 'test/math.test.js:14']]);
+  assert.deepEqual(json.criteria[0].ai.gate.evidence, []);
+  assert.ok(text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test '${DUP}'`));
+  assert.ok(!text.includes('      evidence: test/math.test.js:14'));
+});
+
+test('11220 citing line 14 (the skipped test): at-risk with that skip only (Worker path)', async () => {
+  const diff = read('s11-same-file-duplicate-title.diff');
+  const { review } = await throughWorker(C4_REQUEST, diff, answerFor(diff, `The test '${DUP}' is now skipped with test.skip.`, 'test/math.test.js', 14));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, 'at-risk');
+  assert.deepEqual(it.ai.gate.evidence.map(e => [e.kind, `${e.file}:${e.line}`]), [['disabled', 'test/math.test.js:14']]);
+  assert.deepEqual(it.ai.gate.other_evidence, []);
+});
+
+test('11220 name only, two same-titled tests in the cited file and the citation on no changed test -> ambiguous, human review', () => {
+  const diff = read('s11-same-file-duplicate-title.diff');
+  const a = analyzeTestChanges(diff);
+  const as = { C1: { status: 'at-risk', finding: SAME_FILE_CLAIM, confidence: 'high', citations: [{ file: 'test/math.test.js', line: 2, quote: 'x', verified: true }], uncited: false } };
+  gateTestFindings(as, { version: { criteria: [{ id: 'C1', text: C4_REQUEST.criteria[0] }] }, analysis: a });
+  assert.equal(as.C1.status, GATED_STATUS);
+  assert.equal(as.C1.gate.reason, 'ambiguous');
+  assert.deepEqual(as.C1.gate.evidence, []);
+});
