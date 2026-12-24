@@ -1176,7 +1176,6 @@ test('11175 B: a retrospective import whose PR moved shows the new revision on a
 
 // ---------------------------------------------------------------- KAN-134 brand + UX (KAN-131 brand, KAN-135 sign-in)
 const AVATAR_HOST = 'https://avatars.githubusercontent.com';
-const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
 // Mock-only switch (see mock-server.cjs): "on" = sign-in available (guest), "signed_in" = a signed-in GitHub session.
 async function mockAuth(page, mode) {
   await page.context().addCookies([{ name: 'mock_auth', value: mode, url: BASE }]);
@@ -1322,7 +1321,9 @@ test('signed in: avatar menu (login, Install on repositories, Sign out via POST 
   await page.locator('.sidebar').getByTestId('signin').waitFor();
 });
 
-test('signed in without an install link: "Install on repositories" falls back to the public GitHub App page', async (page) => {
+// KAN-146 D6: the install link comes only from this environment's GITHUB_APP_SLUG (auth.install_url). Without it there
+// is no install link at all: never a hardcoded App page (that was the staging App and would mislead production users).
+test('signed in without an install link (KAN-146 D6): no "Install on repositories" item and no install link to any GitHub App page', async (page) => {
   if (REAL) return;
   await mockAuth(page, 'signed_in');
   await page.route(BASE + '/api/session', async (r) => {
@@ -1333,8 +1334,65 @@ test('signed in without an install link: "Install on repositories" falls back to
   });
   await go(page, '/');
   await page.getByRole('button', { name: /Account menu/ }).click();
-  assert.equal(await page.getByRole('menuitem', { name: 'Install on repositories' }).getAttribute('href'), INSTALL_FALLBACK);
-  assert.equal(await page.getByTestId('connect-repo').getByRole('link', { name: /Install the GitHub App/ }).getAttribute('href'), INSTALL_FALLBACK);
+  await page.getByRole('menuitem', { name: 'Settings' }).waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: 'Install on repositories' }).count(), 0);
+  const connect = page.getByTestId('connect-repo');
+  await connect.waitFor();
+  assert.equal(await connect.getByRole('link', { name: /Install the GitHub App/ }).count(), 0);
+  await connect.getByTestId('install-unavailable').filter({ hasText: 'The GitHub App install link is not configured for this environment.' }).waitFor();
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.waitFor();
+  await dlg.getByRole('combobox').fill('install');
+  assert.equal(await dlg.getByRole('option', { name: /Install on repositories/ }).count(), 0);
+});
+
+test('repositories (signed in, KAN-146 D6): an install hint without install_url shows the message and no link', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await page.route(BASE + '/api/repos', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const res = await r.fetch();
+    const j = await res.json();
+    j.install_hint = { message: 'Install Quarterback Cadence on this repository to connect it', install_url: null, code: 'install_unavailable' };
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, '/repositories');
+  await page.getByLabel('Repository', { exact: true }).fill('arshad8049/cadence-demo-stock');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  const hint = page.getByTestId('install-hint');
+  await hint.waitFor();
+  assert.match(await hint.textContent(), /Install Quarterback Cadence on this repository to connect it\. The GitHub App install link is not configured for this environment\./);
+  assert.equal(await hint.getByRole('link').count(), 0);
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0);
+});
+
+// KAN-146 D15: the environment badge follows /api/health only. "Staging" only when health says staging; a failed
+// health call shows no badge (it must not claim an environment it does not know).
+test('env badge (KAN-146 D15): a failed health call shows no environment badge', async (page) => {
+  await page.route(BASE + '/api/health', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"down"}}' }));
+  await go(page, '/');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByTestId('env-badge').isVisible(), false);
+  assert.equal(await page.locator('.topbar').getByText('Staging', { exact: true }).count(), 0);
+  // The only console error is the browser's own report of the forced 503.
+  const rest = page.problems.filter((x) => !/status of 503/.test(x));
+  assert.deepEqual(rest, []);
+  page.problems.length = 0;
+});
+
+test('env badge (KAN-146 D15): health env production shows no badge; dev shows "Dev", never "Staging"', async (page) => {
+  let env = 'production';
+  await page.route(BASE + '/api/health', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, service: 'quarterback-cadence', env, revision: 'mock', schema_version: 1, storage_schema_version: 2 }) }));
+  await go(page, '/');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByTestId('env-badge').isVisible(), false);
+  env = 'dev';
+  await go(page, '/');
+  await page.getByTestId('env-badge').filter({ hasText: 'Dev' }).waitFor();
+  assert.equal(await page.getByTestId('env-badge').textContent(), 'Dev');
 });
 
 test('command palette: Ctrl+K / Cmd+K opens an in-page dialog; searches requests and reviews; runs actions', async (page) => {
@@ -1531,6 +1589,7 @@ const HANDOFF_REMINDER = 'Pasting shares this text with the agent you choose; re
 const HANDOFF_BLOCKED = 'Copy blocked by your browser — select the text above and copy manually (⌘C)';
 const HANDOFF_AFTER = 'Copying does not resolve this finding. Push your fix, then Re-review to see it change.';
 const HANDOFF_STALE = 'This review is out of date — Re-review first';
+const HANDOFF_SUPERSEDED = 'This review is superseded — Open latest review';
 const MISSING_CRIT = 'MISSING: this finding is not mapped to an approved criterion';
 // Records every request the page makes (any URL, any method) from now on.
 function requestSpy(page) {
@@ -1679,12 +1738,14 @@ test('hand-off (G): a superseded review (PR head moved, re-reviewed) disables ev
   assert.ok(await btns.count() >= 2, 'the old findings still show a (disabled) hand-off');
   for (const b of await btns.all()) {
     assert.equal(await b.isDisabled(), true, 'disabled on a superseded review');
-    assert.equal(await b.getAttribute('title'), HANDOFF_STALE);
+    assert.equal(await b.getAttribute('title'), HANDOFF_SUPERSEDED);
   }
-  await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+  await c3Rule(page).getByText(HANDOFF_SUPERSEDED).waitFor();
   await c3Rule(page).getByRole('button', { name: HANDOFF }).click({ force: true });
   await page.waitForTimeout(150);
   assert.equal(await page.getByRole('dialog').count(), 0, 'no preview from a stale review');
+  assert.equal(await page.getByText('Re-review first').count(), 0, 'no "Re-review first" where Re-review is not offered');
+  await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
   await shot(page, 'handoff-stale');
 });
 
@@ -1699,6 +1760,31 @@ test('hand-off (G): a review made stale by a new requirement version disables ha
   const b = c3Rule(page).getByRole('button', { name: HANDOFF });
   assert.equal(await b.isDisabled(), true);
   await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+  // This view offers Re-review (the link is still on the approved version), so "Re-review first" is right here.
+  await page.getByRole('button', { name: 'Re-review', exact: true }).waitFor();
+});
+
+test('hand-off (11192): the text Copy puts on the clipboard has no PEM body, API_KEY value or link; a benign control survives', async (page) => {
+  await grantClipboard(page);
+  await seed(page);
+  const BODY = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'DEMOPEMBODYLINEONLY0000000000000'];
+  const BENIGN = 'tax rounding uses Math.round; keyboard monkey';
+  const crit = ['Existing tests keep running; none are skipped. API_KEY=DEMO_VALUE_ONLY and api_key: "DEMO_VALUE_ONLY"; docs https://example.invalid/demo',
+    '-----BEGIN PRIVATE KEY-----', ...BODY, '-----END PRIVATE KEY-----', BENIGN].join('\n');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Redaction check', description: 'Synthetic sentinels only.', criteria: [crit], exclusions: ['export SECRET_TOKEN=DEMO_VALUE_ONLY'] })).request;
+  await apiJson(page, 'POST', `/api/requests/${r.id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${r.id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: r.id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  await page.getByTestId('criterion-card').first().locator('[data-evidence="rule"] [data-testid="finding"]').first().getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await dlg.getByTestId('handoff-status').getByText(/Copied/).waitFor();
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(clip.length > 200, 'something was copied');
+  for (const s of ['DEMO_VALUE_ONLY', ...BODY, 'PRIVATE KEY', 'example.invalid', 'https://']) assert.ok(!clip.includes(s), `copied text leaks ${s}`);
+  assert.ok(clip.includes('[link removed]'));
+  assert.ok(clip.includes('> ' + BENIGN), 'benign control survives unchanged');
 });
 
 test('390px hand-off (G): the preview modal fits the screen; Copy and Close stay reachable', async (page) => {

@@ -21,7 +21,6 @@ const SHA40 = /^[0-9a-f]{40}$/;
 const GH_HEADERS = { 'User-Agent': 'quarterback-cadence', 'X-GitHub-Api-Version': '2022-11-28' };
 export const PRIVATE_REPO_MESSAGE = 'Private repositories are not supported yet: Cadence connects public repositories only.';
 export const INSTALL_HINT_MESSAGE = 'Install Quarterback Cadence on this repository to connect it';
-export const DEFAULT_INSTALL_URL = 'https://github.com/apps/quarterback-cadence/installations/new';
 const FULL_NAME_RE = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/;
 const FIXTURE_ENTRY = {
   full_name: 'fixture/invoice-js', number: 1, url: 'fixture:invoice-js#1', title: 'Add shipping to invoice totals (fixture)',
@@ -439,7 +438,12 @@ function protectedRepo(state, method, path, body) {
 
 const out = (status, json, persist = false) => ({ status, json, persist });
 
-export const installUrl = env => (env.GITHUB_APP_SLUG ? '/auth/github/install' : DEFAULT_INSTALL_URL);
+// KAN-146 D6: the install link comes only from this environment's GITHUB_APP_SLUG. There is no cross-environment
+// fallback (a hardcoded App URL pointed every environment at the staging App): unset means no link.
+export const installUrl = env => (env.GITHUB_APP_SLUG ? '/auth/github/install' : null);
+const installHint = env => (installUrl(env)
+  ? { message: INSTALL_HINT_MESSAGE, install_url: installUrl(env) }
+  : { message: INSTALL_HINT_MESSAGE, install_url: null, code: 'install_unavailable' });
 
 // KAN-143: manual "Add a repository" for a signed-in user. A repo in one of the user's installations is connected
 // through that installation (as Repositories -> GitHub does). Otherwise the domain adds it as a public repo, read
@@ -460,7 +464,7 @@ async function manualAdd(dobj, { method, path, query, body }) {
   const res = await route(dobj.state, { method, path, body, query }, dobj.deps());
   if (res.status >= 400) return out(res.status, res.json, false);
   const repo = res.json && res.json.repo;
-  const json = repo && repo.source === 'github-app' ? res.json : { ...res.json, install_hint: { message: INSTALL_HINT_MESSAGE, install_url: installUrl(dobj.env) } };
+  const json = repo && repo.source === 'github-app' ? res.json : { ...res.json, install_hint: installHint(dobj.env) };
   return out(res.status, json, true);
 }
 const errOut = e => out(e.status, errorBody(e.code, e.message));

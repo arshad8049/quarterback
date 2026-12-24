@@ -79,7 +79,7 @@ people from entering real requests."
 On only when **all six** are set (Worker secrets): `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
 `GITHUB_PRIVATE_KEY` (PKCS#8 PEM, `BEGIN PRIVATE KEY`), `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` (>= 32 chars).
 A PKCS#1 key or a short session secret reports `auth.github: "misconfigured"` and stays off. Optional var `GITHUB_APP_SLUG`
-enables the "Install the GitHub App" button. When off: `/auth/*` and `/api/github/*` answer 404 `auth_disabled`
+enables the "Install the GitHub App" button (and is the only source of the install link: without it there is no install link anywhere in the UI, KAN-146). When off: `/auth/*` and `/api/github/*` answer 404 `auth_disabled`
 (the webhook answers 404), a `cad_session` cookie is ignored, and everything behaves exactly as guest mode.
 - `GET /auth/github/login?next=/path` → 302 to `github.com/login/oauth/authorize` with `state` (HMAC-SHA256-signed,
   purpose-tagged, 10-minute expiry) and PKCE S256; sets one-time cookie `cad_oauth` (HttpOnly, Secure, SameSite=Lax,
@@ -151,7 +151,7 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | GET | /api/session | – | `{workspace, user, fixtures_enabled}` |
 | GET | /api/overview | – | `{counts:{requests,awaiting_approval,approved_unlinked,reviews_open,stale}, recent:[Event]}` |
 | GET | /api/repos | – | `{repos:[Repo]}` |
-| POST | /api/repos | `{full_name}` | `{repo, install_hint?}` (guests: 401 `sign_in_required`, no GitHub call). Signed in (KAN-143): a repo in one of the user's installations is connected through it (`source:"github-app"`, same as `POST /api/github/repos`; private → 422 `private_repo_unsupported`); otherwise validated as a public repo with the user's token (404 → `repo_not_found`), added as `github-public`, and the answer carries `install_hint:{message:"Install Quarterback Cadence on this repository to connect it", install_url}` (`/auth/github/install` when `GITHUB_APP_SLUG` is set, else `https://github.com/apps/quarterback-cadence/installations/new`), shown next to the field |
+| POST | /api/repos | `{full_name}` | `{repo, install_hint?}` (guests: 401 `sign_in_required`, no GitHub call). Signed in (KAN-143): a repo in one of the user's installations is connected through it (`source:"github-app"`, same as `POST /api/github/repos`; private → 422 `private_repo_unsupported`); otherwise validated as a public repo with the user's token (404 → `repo_not_found`), added as `github-public`, and the answer carries `install_hint:{message:"Install Quarterback Cadence on this repository to connect it", install_url}` (`/auth/github/install` when this environment's `GITHUB_APP_SLUG` is set; otherwise `install_url:null` and `code:"install_unavailable"`, and the UI shows the message with no link — KAN-146: never a hardcoded App URL, so production never points at the staging App), shown next to the field |
 | DELETE | /api/repos/:id | – | `{ok:true}` |
 | GET | /api/requests | `?limit=1..200` (default 50), `?cursor=` | `{requests:[Request summary + latest version + status], next_cursor:string\|null}` (newest first; see Pagination) |
 | POST | /api/requests | `{title, repo_id?, description, criteria:[string], exclusions:[string]}` | `{request}` (mode pre-coding, version 1 unapproved) |
@@ -292,8 +292,8 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
 ## AI review (KAN-139) and usage limits (KAN-142) — additive
 Paid inference is **not approved**. The engine is **off** unless ALL hold: the request comes from a **signed-in GitHub user** (KAN-135 session;
 guest workspaces get `403 sign_in_required` and the reason `sign_in_required` is listed first; no provider object is ever built for a guest), `ANTHROPIC_API_KEY` is set (secret),
-`AI_APPROVED === "yes"` (set by the owner), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
-`AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers; the Worker also needs the `USAGE`
+`AI_APPROVED === "yes"` (set by the owner as a secret, like the caps: a dashboard plain var is wiped by the next `wrangler deploy`; KAN-146), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
+`AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers (`AI_CAP_USER_DAILY_REVIEWS` a whole number); the Worker also needs the `USAGE`
 Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
 labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
 free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
@@ -308,8 +308,9 @@ structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https:/
 | DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
 
 Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
-description are never sent. The diff is redacted (secret patterns from the Review Desk bridge, PEM blocks, quoted
-password/secret/token/api_key values; line count unchanged), lockfiles, binaries and minified files are dropped, and the rest is
+description are never sent. Every model-bound field is redacted with the shared spec (see "Redaction" below): the diff
+(line count and new-side numbers unchanged), the version description, each criterion text, each exclusion and each prior
+finding's text and file; `redactions` counts the hits across all of them. Lockfiles, binaries and minified files are dropped, and the rest is
 cut to the input budget; `review.ai.truncation = {truncated, dropped:[{file, reason:"lockfile"|"binary"|"generated"|"no-text-hunks"|"budget"|"partial"}], notice, budget_tokens, redactions}`.
 Re-assessment uses prior AI findings (at-risk + unrequested) of earlier heads of the SAME PR only (same owner/repo/number, or
 the same fixture PR, in the same request; KAN-143): first the KAN-140 link chain (`previous_review_id`, then back along it to the
@@ -375,3 +376,44 @@ pr_url, head_sha, previous_head_sha, pr:{...}}` and nothing is linked until `POS
 
 **C. Rule hints.** Keyword links stay as findings `kind:"rule"` with `advisory:true, hint:true`; UI: "Advisory hint — no credit, coverage or
 verdict change." and "→ C*n* (hint)" next to the diff-wide flag, which stays listed. They never change coverage, review status or automated.
+
+## Redaction (KAN-137 / KAN-142, senior review KAN-131 comment 11192), additive
+
+One module, `public/js/redact.js` (plain ES module), is the single spec. The browser hand-off brief imports it directly;
+the Worker imports the same file through `worker/ai/redact.js` (a re-export, bundled by wrangler), so the two cannot drift
+(a test asserts the Worker's functions are the shared ones). Marker: `<redacted>`; local paths become `<path>`.
+
+Rules, in order:
+- **(a) Whole blocks.** A line containing `-----BEGIN <LABEL>-----` (PEM, OpenSSH, PGP, certificates, any label) and every line
+  up to and including the matching `-----END <LABEL>-----` become `<redacted>` (header, body and footer; a block whose body sits on
+  the BEGIN line, e.g. a JSON string with `\n` escapes, goes with that line). Line count is kept. A block with no END is redacted
+  to the end of the field, or in a diff to the end of its hunk (block state resets at every `diff --git` and `@@` header).
+- **(b) Token shapes** anywhere: `sk-ant-…`, `sk-…`, `sk_/rk_/pk_live|test_…`, `gh[pousr]_…`, `github_pat_…`, `AKIA…`, `AIza…`,
+  `xox[abprs]-…`, `Bearer …`, `Basic …`, JWT-like `eyJ….….…`.
+- **(c) URLs**: `scheme://user:pass@` credentials and token-like query parameters (`token`, `access_token`, `key`, `api_key`,
+  `sig`, `signature`, `code`, `password`, `secret`, `session`, `client_secret`, AWS `x-amz-*`).
+- **(d) Assignments** to secret-like names: `NAME=value`, `NAME: value`, `NAME := value`, `NAME == value`, `"name": "value"`,
+  `export NAME=…`, quoted or unquoted, one line. The name is kept and the value becomes `<redacted>`. A name is secret-like when
+  one of its words (split on `_ - .` and camelCase) is key, secret(s), token, password, passwd, pwd, pass, passphrase,
+  credential(s), auth, authorization, private, bearer, cookie, session, sessionid, signature, or a compound apikey, accesskey,
+  secretkey, privatekey, clientsecret, authtoken, accesstoken, refreshtoken, sessiontoken. Prose words that merely contain
+  "key" ("keyboard", "monkey") are not names. Left alone: booleans/null, type names (`token: string`), code references
+  (`process.env.X`, `env.X`, `config.X`, `req.X`, …), calls (`getToken()`), 1–3 digit numbers, and after `:` a single lowercase
+  word (prose like "auth: users must sign in").
+- **(e) Local paths** (`/Users/…`, `/home/…`, `/tmp/…`, `~/…`, `C:\…`) become `<path>`.
+- **(f) Hand-off brief only:** every `http(s)://`, `ftp://`, `file://` URL and `www.` host becomes `[link removed]`.
+
+Where it runs: the AI prompt redacts the diff with `redactDiff` and every other field with `redactText` before building the
+prompt; the citation index is built from the redacted diff, so a citation is checked against exactly the text that was sent (a
+quote of a redacted line validates as `<redacted>`; a quote of the original value does not match and is dropped). The hand-off
+brief redacts the whole diff (block-aware) BEFORE extracting the cited line, and redacts every quoted field (finding text,
+criterion, exclusions, allowed paths, title, location) as a whole text, links stripped; the copied text is exactly the preview.
+
+Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
+date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This
+review is out of date — Open request".
+
+Limits: redaction is best-effort pattern matching. It does not catch secrets with no recognisable name or shape (a bare
+random string, a password in prose, a key split across a multi-line string literal without BEGIN/END markers, base64 blobs),
+may over-redact code values assigned to names such as `key` or `token`, and does not redact criterion ids or diff file paths
+beyond rules (b)–(e).

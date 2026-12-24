@@ -254,9 +254,9 @@ const AUTH_ERRORS = {
   not_allowed: 'This staging environment is restricted to invited testers.', // KAN-132 senior 11176
 };
 const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
-const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
 const authOf = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
-const installUrl = (auth) => (auth && auth.install_url) || INSTALL_FALLBACK;
+// KAN-146 D6: the install link is this environment's auth.install_url only; without it there is no install item.
+const installUrl = (auth) => (auth && auth.install_url) || null;
 // GitHub avatar (avatars.githubusercontent.com is allowed in img-src) over initials; initials stay if it fails.
 function avatar(user, cls = 'avatar') {
   const login = user.login || user.name || '?';
@@ -300,7 +300,7 @@ function applySession(s) {
     const sub = s.user.name && s.user.name !== login ? s.user.name : 'Signed in with GitHub';
     mount(els.topAuth, menuButton('Account', [
       { header: [avatar(s.user, 'avatar avatar-lg'), h('span', { class: 'menu-head-text' }, h('span', { class: 'menu-head-login', text: login }), h('span', { class: 'menu-head-sub', text: sub }))] },
-      { label: 'Install on repositories', icon: 'github', href: installUrl(auth), title: 'Choose the public repositories Cadence may read (GitHub App, read-only)' },
+      installUrl(auth) ? { label: 'Install on repositories', icon: 'github', href: installUrl(auth), title: 'Choose the public repositories Cadence may read (GitHub App, read-only)' } : null,
       { label: 'Repositories', icon: 'repo', href: '/repositories' },
       { label: 'Settings', icon: 'settings', href: '/settings' },
       { separator: true },
@@ -352,7 +352,7 @@ function paletteItems() {
     go('Settings', '/settings', 'settings', 'preferences usage limits reset'),
   ];
   if (auth.signed_in) {
-    items.push({ group: 'Account', label: 'Install on repositories', icon: 'github', keywords: 'github app connect', run: () => location.assign(installUrl(auth)) });
+    if (installUrl(auth)) items.push({ group: 'Account', label: 'Install on repositories', icon: 'github', keywords: 'github app connect', run: () => location.assign(installUrl(auth)) });
     items.push({ group: 'Account', label: 'Sign out', icon: 'logout', keywords: 'log out logout', run: () => signOut() });
   } else if (auth.github === 'on' && auth.login_url) {
     items.push({ group: 'Account', label: 'Sign in with GitHub', icon: 'github', keywords: 'login log in signin', run: () => location.assign(auth.login_url) });
@@ -443,13 +443,16 @@ async function boot() {
   applySession(state.session);
   api.health().then((hl) => {
     state.health = hl;
-    if (hl && hl.env !== 'production') {
+    // KAN-146 D15: the badge names only what health reports; production and anything unknown show none.
+    const label = hl && ({ staging: 'Staging', dev: 'Dev' })[hl.env];
+    if (label) {
       els.envBadge.hidden = false;
-      els.envBadge.textContent = 'Staging';
+      els.envBadge.textContent = label;
       els.envBadge.title = `Environment: ${hl.env} · revision ${hl.revision || 'unknown'}. Data here may be reset.`;
     }
   }).catch(() => {
-    els.envBadge.hidden = false; els.envBadge.textContent = 'Staging'; els.envBadge.title = 'Health check failed';
+    // A failed health call says nothing about the environment: no badge (never a guessed "Staging").
+    els.envBadge.hidden = true;
   });
   state.firstRender = true;
   await render();

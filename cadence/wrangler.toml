@@ -62,7 +62,10 @@ class_name = "UsageLedger"
 
 # Production (KAN-131/146). Prepared only: do not deploy without the senior review and the owner's go.
 # Secrets are set with `npx wrangler secret put <NAME> --env production`, never written here.
-# AI_APPROVED is deliberately absent: the owner sets it on the dashboard when paid inference is approved.
+# AI_APPROVED is deliberately absent. If the owner approves paid inference (KAN-146 gate 9), the owner sets the switch
+# and the caps as SECRETS, never as dashboard plain vars (wrangler.toml wins on every deploy, so a dashboard var is
+# wiped by the next `wrangler deploy`): `npx wrangler secret put AI_APPROVED --env production` (value: yes), and
+# the four AI_CAP_* values the same way as secrets (see docs/RUNBOOK.md "Environment variables").
 [env.production]
 name = "cadence"
 # Launch day only, after the owner's go (domain must be in the account):

@@ -6,7 +6,7 @@
 import { h, icon } from '../dom.js';
 import { button, modal, closeModal, pill, callout } from '../ui.js';
 import {
-  buildHandoff, isHandoffStale, HANDOFF_LABEL, HANDOFF_ADVISORY, HANDOFF_REMINDER, HANDOFF_COPY_BLOCKED, HANDOFF_AFTER_COPY, HANDOFF_STALE,
+  buildHandoff, isHandoffStale, handoffStaleReason, HANDOFF_LABEL, HANDOFF_ADVISORY, HANDOFF_REMINDER, HANDOFF_COPY_BLOCKED, HANDOFF_AFTER_COPY,
 } from '../handoff.js';
 
 const MISSING_LABEL = {
@@ -17,12 +17,13 @@ const MISSING_LABEL = {
 // page: {review, request, link, version, critById, diffText}. Returns a factory finding -> button (or a disabled one with the reason).
 export function handoffFactory(page) {
   const stale = isHandoffStale(page.review, page.link);
+  const why = stale ? handoffStaleReason(page.review, page.link, page.request) : null; // KAN-131 11192 #3
   return (finding) => {
     const btn = button(HANDOFF_LABEL, { kind: 'ghost', size: 'sm', icon: 'handoff', attrs: { class: 'btn btn-ghost btn-sm handoff-btn', 'data-testid': 'handoff-button' } });
     if (stale) {
       btn.disabled = true;
-      btn.title = HANDOFF_STALE;
-      return h('span', { class: 'handoff-wrap is-stale', title: HANDOFF_STALE }, btn, h('span', { class: 'handoff-stale small muted', text: HANDOFF_STALE }));
+      btn.title = why;
+      return h('span', { class: 'handoff-wrap is-stale', title: why }, btn, h('span', { class: 'handoff-stale small muted', text: why }));
     }
     btn.title = 'Preview a plain-text brief for your coding agent (generated in your browser)';
     btn.addEventListener('click', () => openHandoff(page, finding));

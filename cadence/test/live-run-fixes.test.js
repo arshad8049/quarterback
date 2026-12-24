@@ -34,7 +34,8 @@ test('signed-in manual add of a public repo outside any installation uses the us
     const call = t.world.calls.slice(before).find(c => c.url === 'https://api.github.com/repos/octo/pub');
     assert.ok(call, 'the repository was read on GitHub');
     assert.equal(call.auth, 'Bearer ' + userToken(t), 'user-to-server token (the user\'s own 5,000/h quota)');
-    assert.deepEqual(add.json.install_hint, { message: INSTALL_MSG, install_url: 'https://github.com/apps/quarterback-cadence/installations/new' });
+    // KAN-146 D6: no GITHUB_APP_SLUG in this environment -> no link at all (never another environment's App).
+    assert.deepEqual(add.json.install_hint, { message: INSTALL_MSG, install_url: null, code: 'install_unavailable' });
     assert.ok(!add.text.includes(userToken(t)), 'the user token never reaches the browser');
     for (const c of apiCalls(t)) assert.ok(c.auth, `authenticated: ${c.url}`);
   } finally { t.restore(); }
@@ -48,6 +49,29 @@ test('install link is the App install route when GITHUB_APP_SLUG is set', async 
     assert.equal(add.status, 201);
     assert.deepEqual(add.json.install_hint, { message: INSTALL_MSG, install_url: '/auth/github/install' });
   } finally { t.restore(); }
+});
+
+// KAN-146 D6: the install link comes only from the current environment's GITHUB_APP_SLUG. No source file carries a
+// hardcoded App install URL (that was the staging App and would send production users to it).
+test('KAN-146 D6: without GITHUB_APP_SLUG the install route answers install_unavailable and no source hardcodes an App install URL', async () => {
+  const t = await setup();
+  try {
+    const a = await alice(t);
+    const r = await a.fetch('/auth/github/install', { redirect: 'manual' });
+    assert.equal(r.status, 404);
+    const body = await r.json();
+    assert.equal(body.error && body.error.code, 'install_unavailable');
+    assert.equal(r.headers.get('location'), null);
+    const ses = await a.json('/api/session');
+    assert.equal(ses.json.auth.install_url, null);
+  } finally { t.restore(); }
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const root = new URL('..', import.meta.url).pathname;
+  const files = [];
+  const walk = d => { for (const n of readdirSync(d)) { const f = join(d, n); if (statSync(f).isDirectory()) walk(f); else if (/\.(m?js|html)$/.test(n)) files.push(f); } };
+  walk(join(root, 'worker')); walk(join(root, 'public'));
+  for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /github\.com\/apps\/[a-z0-9-]+\/installations/i, `${f} hardcodes a GitHub App install URL`);
 });
 
 test('signed-in: PR import, link, review diff, re-review and inbox refresh of a public repo all use the user token', async () => {
