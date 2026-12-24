@@ -570,6 +570,96 @@ test('security headers on HTML and static responses', async (page) => {
   assert.ok(!(await hf.text()).includes('X-Frame-Options:'), '_headers itself is not served');
 });
 
+// ---------------------------------------------------------------- AI review + usage (KAN-139/142)
+// No model is ever called: the real Worker has no key and AI_APPROVED unset; the mock's "enabled"
+// mode returns a scripted answer (test-only switch POST /api/__mock/ai, mock server only).
+const ADVISORY = 'Advisory — never a pass';
+async function mockAi(page, cfg) { await apiJson(page, 'POST', '/api/__mock/ai', cfg); }
+
+test('AI row while disabled: notice plus the precise reasons; no Run button', async (page) => {
+  await openSeededReview(page);
+  const ai = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await ai.getByText(AI_DISABLED).waitFor();
+  const reasons = ai.getByTestId('ai-reasons');
+  await reasons.waitFor();
+  const txt = await reasons.innerText();
+  assert.match(txt, /AI_APPROVED is not "yes"/);
+  assert.match(txt, /AI_CAP_USER_DAILY_USD/);
+  assert.match(txt, /ANTHROPIC_API_KEY is not set/);
+  assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0);
+  await ai.getByText(ADVISORY).waitFor();
+});
+
+test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls the diff to the cited line', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const run = page.getByRole('button', { name: 'Run AI review' });
+  await run.waitFor();
+  await run.click();
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await c2.getByText('at-risk').first().waitFor();
+  await c2.getByText(ADVISORY).waitFor();
+  const chip = c2.getByTestId('citation-chip').first();
+  assert.equal((await chip.innerText()).trim(), 'src/invoice.js:6');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await chip.click();
+  const line = page.locator('#L-src_invoice_js-6');
+  await line.waitFor();
+  await page.waitForFunction(() => { const r = document.getElementById('L-src_invoice_js-6').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+  await page.getByTestId('ai-unrequested').getByText(/Math\.floor/).first().waitFor();
+  assert.equal(await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="automated"]').getByText('None attached').count(), 1, 'AI never fills Automated');
+  await shot(page, 'ai-enabled');
+  await mockAi(page, { enabled: false });
+});
+
+test('AI failure (mock): ai_failed shows the reason and a Retry AI review button', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true, fail: 'malformed_output' });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByTestId('ai-failed').waitFor();
+  assert.match(await page.getByTestId('ai-failed').innerText(), /malformed/i);
+  await page.getByRole('button', { name: 'Retry AI review' }).waitFor();
+  await mockAi(page, { enabled: true });
+  await page.getByRole('button', { name: 'Retry AI review' }).click();
+  await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]').getByTestId('citation-chip').first().waitFor();
+  await mockAi(page, { enabled: false });
+});
+
+test('settings: Usage & limits shows proposed caps, usage today/month and the free allowance placeholder', async (page) => {
+  await go(page, '/settings');
+  const u = page.getByTestId('usage-limits');
+  await u.waitFor();
+  const txt = await u.innerText();
+  assert.match(txt, /proposed — awaiting owner approval/);
+  assert.match(txt, /\$1\.00 \/ day/);
+  assert.match(txt, /5 reviews \/ day/);
+  assert.match(txt, /\$10\.00 \/ day/);
+  assert.match(txt, /\$25\.00 \/ month/);
+  assert.match(txt, /Used today/);
+  assert.match(txt, /Used this month/);
+  assert.match(txt, /5 reviews \/ month/);
+  assert.match(txt, /claude-sonnet-5-5/);
+  await shot(page, 'settings-usage');
+});
+
+test('Delete this review: confirmation, then the review and its diff are gone', async (page) => {
+  await openSeededReview(page);
+  const id = page.url().split('/').pop();
+  await page.getByRole('button', { name: 'Delete this review' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByRole('button', { name: 'Delete review' }).click();
+  await page.waitForURL(/\/reviews$/);
+  const r = await page.evaluate(async (u) => (await fetch(u)).status, `/api/reviews/${id}`);
+  assert.equal(r, 404);
+  const d = await page.evaluate(async (u) => (await fetch(u)).status, `/api/reviews/${id}/diff`);
+  assert.equal(d, 404);
+  page.problems.splice(0); // the two 404 probes above are expected
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
