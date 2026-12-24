@@ -3,10 +3,10 @@ import { api, latestVersion, requestState } from '../api.js';
 import { state } from '../state.js';
 import {
   pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill,
-  field, callout, kv, inlineError, RETRO_TEXT,
+  field, callout, kv, inlineError, RETRO_TEXT, menuButton,
 } from '../ui.js';
 import { requestRow, stateBadge, STEPS } from './overview.js';
-import { plainPrText, plural } from '../text.js';
+import { plainPrText, plural, reviewStaleKind } from '../text.js';
 
 export const NEW_REQUEST_SUB = 'Write down what the change must do — before any code exists.';
 
@@ -281,69 +281,109 @@ export async function requestDetailView(ctx) {
     cardHeader('Link a pull request', { icon: 'pr', sub: isRetro ? 'Link another PR to this retrospective request.' : 'After your agent opens a PR, bind it to the approved version.' }),
     linkForm);
 
-  // ---- linked PRs
+  // ---- linked PRs: one card per PR (live link); older heads / older-version links fold under it.
   const links = r.links || [];
   const reviewsByLink = (id) => reviews.filter((v) => v.link_id === id);
   const critCount = (n) => ((versions.find((v) => v.n === n) || {}).criteria || []).length;
-  const linkedCard = card({ class: 'card-list' },
+  const prKey = (l) => (l.pr && l.pr.url) || l.id;
+  const liveFor = new Map(); // pr url -> newest link not superseded by a newer head
+  links.forEach((l) => { if (!l.superseded_by) liveFor.set(prKey(l), l); });
+  const liveLinks = [...liveFor.values()].reverse();
+  const orphans = links.filter((l) => !liveFor.has(prKey(l))); // defensive: chain with no live link
+  const earlierOf = (live) => links.filter((l) => l !== live && prKey(l) === prKey(live)).reverse();
+  const prMeta = (pr, l) => h('div', { class: 'pr-meta' },
+    h('span', { class: 'mono', text: `${pr.owner || ''}/${pr.repo || ''}` }),
+    h('span', {}, 'head ', h('code', { class: 'sha', title: pr.head_sha || '', text: shortSha(pr.head_sha) })),
+    h('span', { class: 'diffstat' }, h('span', { class: 'add', text: `+${pr.additions ?? 0}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions ?? 0}` })),
+    pr.changed_files != null ? h('span', {}, plural(pr.changed_files, 'file', 'files')) : null,
+    pr.author_login ? h('span', {}, `by ${pr.author_login}`) : null,
+    h('span', {}, 'linked ', time(l.linked_at)));
+  const startReview = (l, btn) => busy(btn, async () => {
+    const res = await api.startReview(r.id, l.id);
+    state.invalidateSearch();
+    ctx.navigate(`/reviews/${res.review.id}`);
+  });
+
+  const earlierItem = (l) => {
+    const pr = l.pr || {};
+    const by = l.superseded_by ? links.find((x) => x.id === l.superseded_by) : null;
+    const rv = reviewsByLink(l.id);
+    const last = rv[rv.length - 1];
+    return h('li', { class: 'earlier-item', 'data-testid': 'linked-pr-superseded' },
+      h('div', { class: 'earlier-main' },
+        h('span', { class: 'earlier-top' },
+          h('code', { class: 'sha', title: pr.head_sha || '', text: shortSha(pr.head_sha) }),
+          h('span', { class: 'v-tag mono', text: `v${l.version}` }),
+          by ? pill('Superseded', 'neutral', { class: 'pill pill-neutral pill-sm', title: `Superseded by head ${shortSha(by.pr && by.pr.head_sha)}` })
+            : pill(`Bound to v${l.version}`, 'warn', { class: 'pill pill-warn pill-sm', title: 'An older link of this PR' })),
+        h('span', { class: 'small muted' }, by ? `by head ${shortSha(by.pr && by.pr.head_sha)} · ` : '', 'linked ', time(l.linked_at), rv.length ? ` · ${plural(rv.length, 'review', 'reviews')}` : '')),
+      last ? linkButton('Open old review', `/reviews/${last.id}`, { kind: 'ghost', size: 'sm' }) : null);
+  };
+
+  const liveItem = (l) => {
+    const pr = l.pr || {};
+    const rv = reviewsByLink(l.id);
+    const live = rv.find((v) => !v.stale);
+    const prReviews = reviews.filter((v) => { const lk = links.find((x) => x.id === v.link_id); return lk && prKey(lk) === prKey(l); });
+    const canRereview = approved != null && l.version === approved && prReviews.length > 0;
+    const superseded = approved != null && l.version < approved;
+    const noCrit = critCount(l.version) === 0;
+    // Primary: open the current review, or start the first one.
+    let primary;
+    if (live) primary = linkButton('Open review', `/reviews/${live.id}`, { kind: 'primary', size: 'sm', icon: 'reviews' });
+    else {
+      primary = button('Start review', { kind: 'primary', size: 'sm', icon: 'reviews' });
+      if (noCrit) { primary.disabled = true; primary.title = `v${l.version} has no criteria to review against`; }
+      primary.addEventListener('click', () => startReview(l, primary));
+    }
+    const rereviewBtn = canRereview ? button('Re-review (fetch latest commits)', { kind: 'secondary', size: 'sm', icon: 'refresh', attrs: { title: 'Fetch the PR head again; a moved head gets a new review' } }) : null;
+    if (rereviewBtn) rereviewBtn.addEventListener('click', () => busy(rereviewBtn, () => doRereview(ctx, r.id, l.id)));
+    const menuItems = [
+      live && !noCrit ? { label: 'Start another review', icon: 'reviews', onClick: (_, trig) => startReview(l, trig) } : null,
+      l.fixture && fixturesOn ? {
+        label: 'Simulate fix push (fixture)', icon: 'flask', extra: fixturePill('Fixture only: moves the fixture PR to its labelled fix revision. No real repository changes.'),
+        title: 'Moves the fixture PR to its labelled fix revision. No real repository changes.',
+        onClick: (_, trig) => busy(trig, async () => {
+          const res = await api.fixturePush(pr.url);
+          toast(`Fixture PR head moved to ${shortSha(res.head_sha)} (simulated fix push). Press Re-review to review the new head.`, 'success');
+          ctx.rerender();
+        }),
+      } : null,
+    ].filter(Boolean);
+    const more = menuItems.length ? menuButton('More', menuItems, { kind: 'ghost', size: 'sm', ariaLabel: `More actions for #${pr.number ?? ''}`.trim(), menuLabel: 'More actions' }) : null;
+    const earlier = earlierOf(l);
+    const allHeads = earlier.every((x) => x.superseded_by);
+    return h('li', { class: 'pr-item', 'data-testid': 'linked-pr' },
+      h('div', { class: 'pr-head' },
+        h('span', { class: ['pr-state', `pr-state-${pr.state || 'open'}`] }, icon('pr')),
+        h('div', { class: 'pr-title-wrap' },
+          h('div', { class: 'pr-title' }, h('span', { text: pr.title || pr.url }), h('span', { class: 'pr-num', text: pr.number != null ? ` #${pr.number}` : '' })),
+          prMeta(pr, l))),
+      h('div', { class: 'pr-foot' },
+        h('div', { class: 'pr-tags' },
+          pill(`Bound to v${l.version}`, superseded ? 'warn' : 'info', { icon: 'lock', title: superseded ? `v${approved} is now approved; this link still points at v${l.version}` : `Reviewed against v${l.version}` }),
+          superseded ? pill(`v${approved} approved since`, 'warn') : null,
+          l.fixture ? fixturePill() : null,
+          noCrit ? h('span', { class: 'pr-note', text: approved != null && approved > l.version ? `v${l.version} has no criteria. Link the PR again to bind it to v${approved}.` : `v${l.version} has no criteria. Add criteria, approve, then link the PR again.` }) : null,
+          pr.url && /^https:/.test(pr.url) ? h('a', { class: 'link-ext', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub', icon('external')) : null),
+        h('div', { class: 'pr-actions' }, primary, rereviewBtn, more)),
+      earlier.length ? h('details', { class: 'pr-earlier', 'data-testid': 'earlier-heads' },
+        h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: `${allHeads ? 'Earlier heads' : 'Earlier links'} (${earlier.length})` })),
+        h('ul', { class: 'earlier-list' }, earlier.map(earlierItem))) : null);
+  };
+
+  const linkedCard = card({ class: 'card-list card-menus' },
     cardHeader('Linked pull requests', { sub: links.length ? null : 'None yet.' }),
-    links.length ? h('ul', { class: 'pr-list' }, [...links.filter((l) => !l.superseded_by).reverse(), ...links.filter((l) => l.superseded_by).reverse()].map((l) => {
-      const pr = l.pr || {};
-      const rv = reviewsByLink(l.id);
-      const live = rv.find((v) => !v.stale);
-      const supersededLink = l.superseded_by ? links.find((x) => x.id === l.superseded_by) : null;
-      const prReviews = reviews.filter((v) => { const lk = links.find((x) => x.id === v.link_id); return lk && lk.pr && pr.url && lk.pr.url === pr.url; });
-      const canRereview = !supersededLink && approved != null && l.version === approved && prReviews.length > 0;
-      const rereviewBtn = canRereview ? button('Re-review', { kind: 'secondary', size: 'sm', icon: 'refresh', attrs: { title: 'Fetch the PR head again; a moved head gets a new review' } }) : null;
-      if (rereviewBtn) rereviewBtn.addEventListener('click', () => busy(rereviewBtn, () => doRereview(ctx, r.id, l.id)));
-      const pushBtn = l.fixture && fixturesOn && !supersededLink ? button('Simulate fix push (fixture)', { kind: 'ghost', size: 'sm', icon: 'flask', attrs: { title: 'Moves the fixture PR to its labelled fix revision. No real repository changes.' } }) : null;
-      if (pushBtn) pushBtn.addEventListener('click', () => busy(pushBtn, async () => {
-        const res = await api.fixturePush(pr.url);
-        toast(`Fixture PR head moved to ${shortSha(res.head_sha)} (simulated fix push). Press Re-review to review the new head.`, 'success');
-        ctx.rerender();
-      }));
-      const superseded = approved != null && l.version < approved;
-      const startBtn = button(live ? 'Start another review' : 'Start review', { kind: live ? 'ghost' : 'primary', size: 'sm', icon: 'reviews' });
-      const noCrit = critCount(l.version) === 0;
-      if (noCrit) { startBtn.disabled = true; startBtn.title = `v${l.version} has no criteria to review against`; }
-      startBtn.addEventListener('click', () => busy(startBtn, async () => {
-        const res = await api.startReview(r.id, l.id);
-        state.invalidateSearch();
-        ctx.navigate(`/reviews/${res.review.id}`);
-      }));
-      if (supersededLink) startBtn.hidden = true;
-      return h('li', { class: ['pr-item', supersededLink && 'is-superseded'], 'data-testid': supersededLink ? 'linked-pr-superseded' : 'linked-pr' },
-        h('div', { class: 'pr-head' },
-          h('span', { class: ['pr-state', `pr-state-${pr.state || 'open'}`] }, icon('pr')),
-          h('div', { class: 'pr-title-wrap' },
-            h('div', { class: 'pr-title' }, h('span', { text: pr.title || pr.url }), h('span', { class: 'pr-num', text: pr.number != null ? ` #${pr.number}` : '' })),
-            h('div', { class: 'pr-meta' },
-              h('span', { class: 'mono', text: `${pr.owner || ''}/${pr.repo || ''}` }),
-              h('span', {}, 'head ', h('code', { class: 'sha', title: pr.head_sha || '', text: shortSha(pr.head_sha) })),
-              h('span', { class: 'diffstat' }, h('span', { class: 'add', text: `+${pr.additions ?? 0}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions ?? 0}` })),
-              pr.changed_files != null ? h('span', {}, plural(pr.changed_files, 'file', 'files')) : null,
-              pr.author_login ? h('span', {}, `by ${pr.author_login}`) : null,
-              h('span', {}, 'linked ', time(l.linked_at))))),
-        h('div', { class: 'pr-foot' },
-          h('div', { class: 'pr-tags' },
-            pill(`Bound to v${l.version}`, superseded ? 'warn' : 'info', { icon: 'lock', title: superseded ? `v${approved} is now approved; this link still points at v${l.version}` : `Reviewed against v${l.version}` }),
-            superseded ? pill(`v${approved} approved since`, 'warn') : null,
-            supersededLink ? pill(`Superseded by head ${shortSha(supersededLink.pr && supersededLink.pr.head_sha)}`, 'neutral', { class: 'pill pill-neutral pill-sm' }) : null,
-            l.fixture ? fixturePill() : null,
-            noCrit ? h('span', { class: 'pr-note', text: approved != null && approved > l.version ? `v${l.version} has no criteria. Link the PR again to bind it to v${approved}.` : `v${l.version} has no criteria. Add criteria, approve, then link the PR again.` }) : null,
-            pr.url && /^https:/.test(pr.url) ? h('a', { class: 'link-ext', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub', icon('external')) : null),
-          h('div', { class: 'pr-actions' },
-            live ? linkButton('Open review', `/reviews/${live.id}`, { kind: 'secondary', size: 'sm' }) : null,
-            pushBtn, rereviewBtn, startBtn)));
-    })) : h('div', { class: 'pr-empty' }, icon('pr'), h('span', { text: approved == null ? 'Approve a version, code with your agent, then link the PR here.' : 'Waiting for a PR. Code with your agent, then paste the PR URL above.' })));
+    links.length ? h('ul', { class: 'pr-list' }, liveLinks.map(liveItem), orphans.length ? h('li', { class: 'pr-item' }, h('ul', { class: 'earlier-list' }, orphans.map(earlierItem))) : null)
+      : h('div', { class: 'pr-empty' }, icon('pr'), h('span', { text: approved == null ? 'Approve a version, code with your agent, then link the PR here.' : 'Waiting for a PR. Code with your agent, then paste the PR URL above.' })));
 
   // ---- reviews
-  const reviewsCard = reviews.length ? card({ class: 'card-list' },
+  const reviewsCard = reviews.length ? card({ class: 'card-list request-reviews' },
     cardHeader('Reviews'),
     h('div', { class: 'rows' }, reviews.map((v) => h('a', { class: 'row', href: `/reviews/${v.id}`, 'data-link': '' },
       h('span', { class: 'row-icon' }, icon('reviews')),
       h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, `Review against v${v.version}`), h('span', { class: 'row-meta' }, h('code', { class: 'sha', text: shortSha(v.head_sha) }), time(v.created_at))),
-      h('span', { class: 'row-tags' }, v.stale ? pill('Stale', 'danger') : pill(v.status === 'done' ? 'Done' : 'Open', v.status === 'done' ? 'ok' : 'info')),
+      h('span', { class: 'row-tags' }, reviewStaleKind(v) === 'superseded' ? pill('Superseded', 'neutral', { title: v.stale_reason || '' }) : v.stale ? pill('Stale', 'danger', { title: v.stale_reason || '' }) : pill(v.status === 'done' ? 'Done' : 'Open', v.status === 'done' ? 'ok' : 'info')),
       icon('chevron', 'row-chev'))))) : null;
 
   // ---- unresolved findings (KAN-140): new + still present on the latest review of each PR
@@ -365,18 +405,19 @@ export async function requestDetailView(ctx) {
 
   // ---- review history (KAN-140): heads, dates, coverage, oldest first
   const historyCard = history.length ? card({ class: 'timeline-card', 'data-testid': 'review-history' },
-    cardHeader('Review history', { sub: 'Each head of each PR gets its own review. Older ones stay, marked stale.' }),
+    cardHeader('Review history', { sub: 'Each head of each PR gets its own review. Older heads stay, marked superseded.' }),
     h('ol', { class: 'timeline' }, history.map((e) => {
       const cv = e.coverage || {};
       const fc = e.finding_changes || { new: 0, still_present: 0, resolved: 0 };
-      const status = e.superseded_by ? (e.stale_reason || 'superseded') : e.stale ? 'Stale' : 'Current';
+      const kind = reviewStaleKind(e);
+      const status = e.stale_reason || (kind === 'superseded' ? 'Superseded by a newer head' : 'Requirements changed');
       return h('li', { class: ['tl-item', !e.stale && 'is-current'], 'data-testid': 'history-item' },
         h('span', { class: 'tl-dot', 'aria-hidden': 'true' }, !e.stale ? icon('check') : null),
         h('a', { class: 'tl-body', href: `/reviews/${e.review_id}`, 'data-link': '' },
           h('span', { class: 'tl-top' },
             h('code', { class: 'sha', title: e.head_sha || '', text: shortSha(e.head_sha) }),
             h('span', { class: 'v-tag mono', text: `v${e.version}` }),
-            e.stale ? pill(e.superseded_by ? 'Superseded' : 'Stale', e.superseded_by ? 'neutral' : 'danger', { class: `pill pill-${e.superseded_by ? 'neutral' : 'danger'} pill-sm` }) : pill('Current', 'ok', { class: 'pill pill-ok pill-sm' })),
+            e.stale ? pill(kind === 'superseded' ? 'Superseded' : 'Stale', kind === 'superseded' ? 'neutral' : 'danger', { class: `pill pill-${kind === 'superseded' ? 'neutral' : 'danger'} pill-sm` }) : pill('Current', 'ok', { class: 'pill pill-ok pill-sm' })),
           h('span', { class: 'tl-meta' }, time(e.created_at), ` · ${cv.supported || 0} supported · ${cv.gap || 0} gap · ${cv.open || 0} open`),
           h('span', { class: 'tl-meta hist-changes', text: e.previous_review_id ? `${fc.resolved} resolved · ${fc.still_present} still present · ${fc.new} new` : plural(fc.new, 'finding', 'findings') }),
           e.stale ? h('span', { class: 'tl-meta hist-status', text: status }) : null));

@@ -1,14 +1,45 @@
 // AI review UI pieces (KAN-139/142). AI results are advisory, always labelled so, and never fill
-// the Automated row. While the engine is switched off the row says why, reason by reason.
+// the Automated row. While the engine is switched off the review shows one plain notice and each
+// criterion a single muted "AI review off" line; the reason list (with codes) lives in Settings only.
 import { h, icon, time } from '../dom.js';
 import { api } from '../api.js';
-import { button, busy, pill, toast } from '../ui.js';
+import { button, busy, pill, toast, callout } from '../ui.js';
+import { state } from '../state.js';
 
-export const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
 export const ADVISORY = 'Advisory — never a pass';
 const STATUS = { 'at-risk': ['at-risk', 'danger'], 'no-evidence-of-violation': ['no evidence of violation', 'neutral'], 'cannot-tell': ['cannot-tell', 'warn'] };
 const PRIOR = { resolved: 'ok', 'still-present': 'danger', 'cannot-tell': 'warn', 'not-assessed': 'neutral' };
-const FALLBACK_REASONS = [{ code: 'unknown', message: 'The AI switch state could not be loaded.' }];
+export const AI_OFF = 'AI review off';
+export const AI_GUEST_NOTICE = 'Sign in with GitHub to use AI review';
+export const AI_LIMITS_NOTICE = 'AI review is off until usage limits are approved.';
+
+// Plain-language text for each switch-off reason (Settings → Details for administrators only).
+const CAP_NAMES = {
+  AI_CAP_USER_DAILY_USD: 'per-user daily spend', AI_CAP_USER_DAILY_REVIEWS: 'per-user daily reviews',
+  AI_CAP_GLOBAL_DAILY_USD: 'service-wide daily spend', AI_CAP_GLOBAL_MONTHLY_USD: 'service-wide monthly spend',
+};
+export function plainAiReason(r) {
+  switch (r && r.code) {
+    case 'sign_in_required': return 'This is a guest workspace. AI review needs a GitHub sign-in.';
+    case 'no_api_key': return 'No AI provider key is configured on the server.';
+    case 'not_approved': return 'The owner has not approved paid AI usage yet.';
+    case 'cap_missing': return `A usage limit is not set yet: ${CAP_NAMES[r.env] || 'a spending limit'}.`;
+    case 'ledger_unbound': return 'The usage ledger that enforces the limits is not connected.';
+    case 'no_provider': return 'No AI provider is configured.';
+    default: return 'AI review is unavailable right now.';
+  }
+}
+const isGuestAi = (info) => (info && info.reasons ? info.reasons.some((r) => r.code === 'sign_in_required')
+  : !(state.session && state.session.user && state.session.user.kind === 'github'));
+
+// The one notice per review while AI is off (top of the criteria panel).
+export function aiNotice(info) {
+  if (info && info.enabled) return null;
+  const guest = isGuestAi(info);
+  const signInOn = state.session && state.session.auth && state.session.auth.github === 'on';
+  const text = guest ? `${AI_GUEST_NOTICE}${signInOn ? '.' : ' (coming soon)'}` : AI_LIMITS_NOTICE;
+  return callout('info', null, h('span', {}, h('span', { text }), ' ', h('span', { class: 'muted', text: 'Rules, QB evidence and your decisions work as usual.' })), { 'data-testid': 'ai-notice', class: 'callout callout-info ai-notice' });
+}
 
 const advisoryPill = () => h('span', { class: 'pill pill-neutral pill-sm ai-advisory', title: 'AI output is advisory evidence only. A person decides.', text: ADVISORY });
 const chips = (cites, lineRef) => (cites && cites.length
@@ -30,11 +61,20 @@ export function aiRowContent(item, info, lineRef) {
   if (info && info.enabled) {
     return h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'Not run on this head yet' }), advisoryPill());
   }
-  const reasons = (info && info.reasons && info.reasons.length ? info.reasons : FALLBACK_REASONS);
-  return h('div', { class: 'ev-empty' },
-    h('span', { class: 'ev-value ev-disabled' }, icon('lock'), h('span', { text: AI_DISABLED })),
-    h('ul', { class: 'ai-reasons', 'data-testid': 'ai-reasons', 'aria-label': 'Why AI review is off' }, reasons.map((r) => h('li', { text: r.message }))),
-    advisoryPill());
+  return h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value ev-disabled ev-off muted' }, AI_OFF));
+}
+
+// Settings → Usage & limits: collapsed reason list for administrators (plain language, codes in monospace).
+export function aiAdminDetails(info) {
+  const reasons = (info && info.reasons) || [];
+  if (!reasons.length) return null;
+  return h('details', { class: 'admin-details', 'data-testid': 'ai-admin-details' },
+    h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: 'Details for administrators' })),
+    h('div', { class: 'admin-details-body' },
+      h('p', { class: 'small muted', text: 'Why AI review is off. Every item must be resolved before any model is called.' }),
+      h('ul', { class: 'admin-reasons' }, reasons.map((r) => h('li', {},
+        h('span', { text: plainAiReason(r) }), ' ',
+        h('code', { class: 'mono small admin-code', text: r.env ? `${r.code} · ${r.env}` : r.code }))))));
 }
 
 // Diff annotations for every verified AI citation (so citation chips can scroll to them).

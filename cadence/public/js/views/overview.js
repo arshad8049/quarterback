@@ -101,7 +101,7 @@ export async function overviewView(ctx) {
     stat('awaiting', 'Awaiting approval', counts.awaiting_approval, 'Latest version not pinned', '/requests', counts.awaiting_approval ? 'warn' : null),
     stat('approved', 'Approved · no PR', counts.approved_unlinked, 'Ready for your agent', '/requests'),
     stat('reviews', 'Open reviews', counts.reviews_open, 'Decisions still open', '/reviews'),
-    stat('stale', 'Stale reviews', counts.stale, 'Requirements changed since', '/reviews', counts.stale ? 'danger' : null));
+    stat('stale', 'Out-of-date reviews', counts.stale, 'Stale or superseded', '/reviews', counts.stale ? 'danger' : null));
 
   let mainCol;
   if (!requests.length) {

@@ -859,6 +859,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('stale-banner').getByText(`superseded by head ${FIX_SHORT}`).waitFor();
   await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
+  await page.getByTestId('criterion-card').nth(1).getByText('Applies to old head').first().waitFor();
   await page.locator('.page-badges').getByText('Superseded', { exact: true }).waitFor();
   assert.equal(await page.locator('.page-badges').getByText('Stale', { exact: true }).count(), 0, 'a replaced head is Superseded, not Stale');
   await page.locator('.review-meta').getByText('coverage not counted (superseded)').waitFor();
@@ -867,7 +868,6 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   assert.equal(await page.getByTestId('review-row').count(), 1);
   await go(page, '/reviews?filter=stale');
   assert.equal(await page.getByTestId('review-row').count(), 0, 'Stale is only for requirement changes');
-  await page.getByTestId('criterion-card').nth(1).getByText('Applies to old head').first().waitFor();
 });
 
 test('export: text and JSON links; the text footer digest verifies; tampering is detectable', async (page) => {
@@ -997,6 +997,7 @@ test('toast on a plain page sits at the bottom at 390', async (page) => {
   await page.getByRole('button', { name: 'Refresh' }).click();
   const t = page.locator('.toast').first();
   await t.waitFor();
+  await page.waitForTimeout(300);
   const tb = await t.boundingBox();
   const vp = page.viewportSize();
   assert.ok(tb.y > vp.height / 2, 'toast at the bottom');

@@ -1,4 +1,4 @@
-import { h, icon, clear } from './dom.js';
+import { h, icon, clear, nextId } from './dom.js';
 
 // ---------------- toasts (aria-live) ----------------
 let toastRegion;
@@ -17,8 +17,36 @@ export function toast(message, kind = 'info', { timeout } = {}) {
   close.addEventListener('click', remove);
   region.append(el);
   while (region.children.length > 3) region.firstElementChild.remove();
+  placeToasts();
   setTimeout(remove, timeout || (kind === 'error' ? 7000 : 3800));
   return el;
+}
+// Toasts sit at the bottom with safe margins. If they would cover a visible action row
+// (card or page actions, decision footer, form buttons), the region moves to the top instead.
+const ACTION_ROWS = '.pr-actions, .page-actions, .card-actions, .dec-foot, .form-actions, .stale-actions, .empty-actions';
+let placeTimer = 0;
+function placeToasts() {
+  if (!toastRegion) return;
+  const run = () => {
+    if (!toastRegion.children.length) { toastRegion.classList.remove('toasts-top'); return; }
+    toastRegion.classList.remove('toasts-top');
+    const t = toastRegion.getBoundingClientRect();
+    const covers = [...document.querySelectorAll(ACTION_ROWS)].some((row) => {
+      if (row.closest('.toasts')) return false;
+      const r = row.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      return r.bottom > t.top && r.top < t.bottom && r.right > t.left && r.left < t.right;
+    });
+    toastRegion.classList.toggle('toasts-top', covers);
+  };
+  run();
+  requestAnimationFrame(run);
+  clearTimeout(placeTimer);
+  placeTimer = setTimeout(run, 250); // again after a re-render settles
+}
+if (typeof window !== 'undefined') {
+  let raf = 0;
+  window.addEventListener('scroll', () => { if (!toastRegion || !toastRegion.children.length || raf) return; raf = requestAnimationFrame(() => { raf = 0; placeToasts(); }); }, { passive: true });
 }
 // On navigation: drop toasts shown more than `maxAge` ms ago so they do not carry onto the next page.
 export function clearOldToasts(maxAge = 1000) {
@@ -70,11 +98,11 @@ export async function busy(btn, fn, onError) {
 }
 
 // ---------------- layout pieces ----------------
-export function pageHeader({ title, eyebrow, subtitle, actions, badges }) {
-  return h('header', { class: 'page-header' },
+export function pageHeader({ title, eyebrow, subtitle, actions, badges, truncate }) {
+  return h('header', { class: ['page-header', truncate && 'page-header-truncate'] },
     h('div', { class: 'page-header-main' },
       eyebrow ? h('div', { class: 'eyebrow' }, eyebrow) : null,
-      h('div', { class: 'page-title-row' }, h('h1', { class: 'page-title', text: title }), badges ? h('div', { class: 'page-badges' }, badges) : null),
+      h('div', { class: 'page-title-row' }, h('h1', { class: ['page-title', truncate && 'page-title-truncate'], text: title, title: truncate ? title : null }), badges ? h('div', { class: 'page-badges' }, badges) : null),
       subtitle ? h('p', { class: 'page-subtitle' }, subtitle) : null),
     actions ? h('div', { class: 'page-actions' }, actions) : null);
 }
@@ -126,6 +154,61 @@ export function callout(kind, title, body, attrs = {}) {
   const ic = { warn: 'alert', info: 'info', danger: 'alert', retro: 'clock', ok: 'check' }[kind] || 'info';
   return h('div', { class: `callout callout-${kind}`, ...attrs }, h('span', { class: 'callout-icon' }, icon(ic)),
     h('div', { class: 'callout-text' }, title ? h('strong', { class: 'callout-title', text: title }) : null, body ? h('div', { class: 'callout-body' }, body) : null));
+}
+
+// ---------------- in-page menu (menu button pattern) ----------------
+// items: { label, onClick(event, trigger), href, download, icon, danger, title, disabled, extra } or { separator: true }.
+let openMenuClose = null;
+export function menuButton(label, items, { kind = 'secondary', icon: ic, size, ariaLabel, caret = true, menuLabel } = {}) {
+  const id = nextId('menu');
+  const trigger = h('button', { class: ['btn', `btn-${kind}`, size && `btn-${size}`, 'menu-trigger'], type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': ariaLabel || null },
+    ic ? icon(ic) : null, h('span', { class: 'btn-label', text: label }), caret ? icon('chevronDown', 'menu-caret') : null);
+  const menu = h('div', { class: 'menu', role: 'menu', id, hidden: true, 'aria-label': menuLabel || ariaLabel || label });
+  const wrap = h('span', { class: 'menu-wrap' }, trigger, menu);
+  const entries = () => [...menu.querySelectorAll('.menu-item')].filter((x) => !x.disabled);
+  const onDoc = (e) => { if (!wrap.contains(e.target)) close(false); };
+  function close(refocus = true) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', onDoc, true);
+    if (openMenuClose === close) openMenuClose = null;
+    if (refocus && trigger.isConnected) trigger.focus();
+  }
+  function open(focusIdx = 0) {
+    if (openMenuClose && openMenuClose !== close) openMenuClose(false);
+    menu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    const r = trigger.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    menu.classList.toggle('menu-end', r.left > vw / 2 || r.left + Math.max(menu.offsetWidth, 220) > vw - 8);
+    document.addEventListener('mousedown', onDoc, true);
+    openMenuClose = close;
+    const list = entries();
+    if (list.length) list[(focusIdx + list.length) % list.length].focus();
+  }
+  for (const it of items.filter(Boolean)) {
+    if (it.separator) { menu.append(h('div', { class: 'menu-sep', role: 'separator' })); continue; }
+    const attrs = { class: ['menu-item', it.danger && 'menu-item-danger'], role: 'menuitem', tabindex: '-1', title: it.title || null };
+    const inner = [it.icon ? icon(it.icon) : null, h('span', { class: 'menu-label', text: it.label }), it.extra || null];
+    const el = it.href ? h('a', { ...attrs, href: it.href, download: it.download || null }, inner) : h('button', { ...attrs, type: 'button', disabled: it.disabled }, inner);
+    el.addEventListener('click', (e) => { close(true); if (it.onClick) it.onClick(e, trigger); });
+    menu.append(el);
+  }
+  trigger.addEventListener('click', () => (menu.hidden ? open(0) : close(false)));
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); open(0); } else if (e.key === 'ArrowUp') { e.preventDefault(); open(-1); }
+  });
+  menu.addEventListener('keydown', (e) => {
+    const list = entries(); const i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); list[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); list[list.length - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === 'Tab') close(false);
+  });
+  return wrap;
 }
 
 // ---------------- modal ----------------

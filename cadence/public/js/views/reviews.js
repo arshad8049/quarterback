@@ -2,15 +2,14 @@ import { h, icon, time, shortSha, shortDigest, nextId, mount } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import {
-  pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, retroLabel, pill, callout, FIXTURE_TIP,
+  pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, retroLabel, pill, FIXTURE_TIP, menuButton,
 } from '../ui.js';
 import { parseDiff, renderDiff, anchorId } from '../diff.js';
 import { prDescriptionFor, retroCallout, doRereview } from './requests.js';
-import { plainPrText, plural, qbBindingSummary } from '../text.js';
-import { aiRowContent, aiPanel, aiAnnotations } from './ai.js';
+import { plainPrText, plural, qbBindingSummary, reviewStaleKind } from '../text.js';
+import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
 
-export const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
 const STATE_TEXT = { open: 'Open', supported: 'Supported', gap: 'Gap', 'not-applicable': 'N.A.' };
@@ -21,8 +20,17 @@ function counts(v) {
   (v.items || []).forEach((i) => { const s = (i.human && i.human.state) || 'open'; c[s] = (c[s] || 0) + 1; });
   return c;
 }
+// Badge for a review's state: Superseded (newer head) / Stale (requirements changed) / Done / Open.
+export function reviewStatePill(v, { small = false } = {}) {
+  const k = reviewStaleKind(v);
+  const sm = small ? ' pill-sm' : '';
+  if (k === 'superseded') return pill('Superseded', 'neutral', { icon: 'refresh', class: `pill pill-neutral${sm}`, title: v.stale_reason || 'A newer PR head was reviewed' });
+  if (k === 'stale') return pill('Stale', 'danger', { icon: 'alert', class: `pill pill-danger${sm}`, title: v.stale_reason || 'The requirements changed' });
+  const done = v.status === 'done';
+  return pill(done ? 'Done' : 'Open', done ? 'ok' : 'info', { class: `pill pill-${done ? 'ok' : 'info'} pill-dot${sm}` });
+}
 function coverageBar(c, stale = false) {
-  if (stale) return h('span', { class: 'cov cov-stale' }, h('span', { class: 'cov-text', text: 'coverage not counted (stale)' }));
+  if (stale) return h('span', { class: 'cov cov-stale' }, h('span', { class: 'cov-text', text: `coverage not counted (${stale === 'superseded' ? 'superseded' : 'stale'})` }));
   const total = (c.open || 0) + (c.supported || 0) + (c.gap || 0) + (c['not-applicable'] || 0);
   const seg = (k, cls) => (c[k] ? h('span', { class: `cov-seg ${cls}`, 'data-n': String(c[k]), title: `${STATE_TEXT[k]}: ${c[k]}` }) : null);
   const bar = h('span', { class: 'cov-bar', 'aria-hidden': 'true' }, seg('supported', 'cov-ok'), seg('gap', 'cov-gap'), seg('not-applicable', 'cov-na'), seg('open', 'cov-open'));
@@ -32,12 +40,12 @@ function coverageBar(c, stale = false) {
 }
 
 // ================================================================ list
-const FILTERS = [['all', 'All'], ['open', 'Open'], ['stale', 'Stale'], ['done', 'Done']];
+const FILTERS = [['all', 'All'], ['open', 'Open'], ['superseded', 'Superseded'], ['stale', 'Stale'], ['done', 'Done']];
 export async function reviewsListView(ctx) {
   ctx.setTitle('Reviews');
   const { reviews = [] } = await api.reviews();
   const filter = ctx.query.filter || 'all';
-  const test = (v, k) => (k === 'all' ? true : k === 'stale' ? v.stale : k === 'open' ? !v.stale && v.status !== 'done' : !v.stale && v.status === 'done');
+  const test = (v, k) => (k === 'all' ? true : k === 'stale' || k === 'superseded' ? reviewStaleKind(v) === k : k === 'open' ? !v.stale && v.status !== 'done' : !v.stale && v.status === 'done');
   const shown = reviews.filter((v) => test(v, filter));
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Filter reviews' }, FILTERS.map(([k, label]) =>
     h('a', { class: ['tab', k === filter && 'is-active'], role: 'tab', 'aria-selected': String(k === filter), href: k === 'all' ? '/reviews' : `/reviews?filter=${k}`, 'data-link': '' }, label, h('span', { class: 'tab-count', text: String(reviews.filter((v) => test(v, k)).length) }))));
@@ -56,15 +64,15 @@ export async function reviewsListView(ctx) {
       h('span', { class: 'row-main' },
         h('span', { class: 'row-title' }, v.request_title || v.id),
         h('span', { class: 'row-meta' }, h('span', { class: 'mono', text: `v${v.version}` }), h('code', { class: 'sha', text: shortSha(v.head_sha) }), time(v.created_at))),
-      h('span', { class: 'row-cov' }, coverageBar(counts(v), v.stale)),
+      h('span', { class: 'row-cov' }, coverageBar(counts(v), reviewStaleKind(v))),
       h('span', { class: 'row-tags' },
         v.mode === 'retrospective' ? retroLabel(true) : null,
         v.fixture ? fixturePill() : null,
-        v.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(v.status === 'done' ? 'Done' : 'Open', v.status === 'done' ? 'ok' : 'info', { class: `pill pill-${v.status === 'done' ? 'ok' : 'info'} pill-dot` })),
+        reviewStatePill(v)),
       icon('chevron', 'row-chev')))));
   }
   return h('div', { class: 'page' },
-    pageHeader({ title: 'Reviews', subtitle: 'Each review checks one PR head against one approved version. Edits never rewrite a review; they make it stale.' }),
+    pageHeader({ title: 'Reviews', subtitle: 'Each review checks one PR head against one approved version. Editing the requirements makes a review stale; new commits make it superseded.' }),
     tabs, body);
 }
 
@@ -280,21 +288,23 @@ export async function reviewView(ctx) {
       ctx.rerender();
     });
   });
-  const exportLink = h('a', { class: 'btn btn-secondary', href: api.exportUrl(review.id), download: `cadence-${review.id}.txt`, title: 'Text report; its last line is the SHA-256 of everything above it' }, icon('download'), h('span', { class: 'btn-label', text: 'Export' }));
-  const exportJson = h('a', { class: 'btn btn-ghost', href: api.exportJsonUrl(review.id), download: `cadence-${review.id}.json`, title: 'cadence-review-export/1 JSON with export_sha256' }, h('span', { class: 'btn-label', text: 'Export JSON' }));
+  const exportMenu = menuButton('Export', [
+    { label: 'Export text report', icon: 'file', href: api.exportUrl(review.id), download: `cadence-${review.id}.txt`, title: 'Text report; its last line is the SHA-256 of everything above it' },
+    { label: 'Export JSON', icon: 'download', href: api.exportJsonUrl(review.id), download: `cadence-${review.id}.json`, title: 'cadence-review-export/1 JSON with export_sha256' },
+  ], { icon: 'download' });
   const versionOk = request.approved_version != null && link && link.version === request.approved_version;
   const rereviewBtn = link && !review.superseded_by && !link.superseded_by && versionOk
     ? button('Re-review', { kind: 'secondary', icon: 'refresh', attrs: { title: 'Fetch the PR head again; a moved head gets a new review' } }) : null;
   if (rereviewBtn) rereviewBtn.addEventListener('click', () => busy(rereviewBtn, () => doRereview(ctx, request.id, link.id)));
 
   // KAN-142: deleting a review removes its stored diff and AI output.
-  const deleteBtn = button('Delete this review', { kind: 'ghost', icon: 'trash' });
-  deleteBtn.addEventListener('click', () => confirmModal({
+  const openDelete = () => confirmModal({
     title: 'Delete this review?',
     body: h('div', {}, h('p', { text: 'This deletes the review, its decisions, its stored copy of the diff and any AI output. The request and its PR link stay.' }), h('p', { class: 'muted', text: 'This cannot be undone.' })),
     confirmLabel: 'Delete review',
     onConfirm: async () => { await api.deleteReview(review.id); state.invalidateSearch(); toast('Review deleted with its diff and AI output.', 'success'); ctx.navigate('/reviews'); },
-  }));
+  });
+  const moreMenu = menuButton('More', [{ label: 'Delete this review', icon: 'trash', danger: true, onClick: openDelete }], { kind: 'ghost', ariaLabel: 'More actions', menuLabel: 'More actions' });
 
   const c = counts(review);
   const summary = h('div', { class: 'review-meta' },
@@ -302,12 +312,13 @@ export async function reviewView(ctx) {
     h('span', { class: 'meta-chip' }, icon('lock'), 'Against ', h('strong', { class: 'mono', text: `v${review.version}` }), h('span', { class: 'mono muted', title: version.digest || '', text: ` ${shortDigest(version.digest)}` })),
     h('span', { class: 'meta-chip' }, 'head ', h('code', { class: 'sha', title: review.head_sha || '', text: shortSha(review.head_sha) })),
     pr.additions != null ? h('span', { class: 'meta-chip diffstat' }, h('span', { class: 'add', text: `+${pr.additions}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions}` })) : null,
-    coverageBar(c, review.stale));
+    coverageBar(c, reviewStaleKind(review)));
 
-  const staleBanner = review.stale ? h('div', { class: 'stale-banner', 'data-testid': 'stale-banner', role: 'alert' },
-    h('span', { class: 'stale-icon' }, icon('alert')),
+  const staleKind = reviewStaleKind(review);
+  const staleBanner = review.stale ? h('div', { class: ['stale-banner', staleKind === 'superseded' && 'is-superseded'], 'data-testid': 'stale-banner', role: 'alert' },
+    h('span', { class: 'stale-icon' }, icon(staleKind === 'superseded' ? 'refresh' : 'alert')),
     h('div', { class: 'stale-text' },
-      h('strong', { text: 'This review is stale. Its coverage no longer counts.' }),
+      h('strong', { text: staleKind === 'superseded' ? 'This review is superseded by a newer PR head. Its coverage no longer counts.' : 'This review is stale. Its coverage no longer counts.' }),
       h('p', { text: review.stale_reason || 'The requirements or the PR head changed after this review was opened.' })),
     h('div', { class: 'stale-actions' },
       latestReviewId ? linkButton('Open latest review', `/reviews/${latestReviewId}`, { kind: 'primary', size: 'sm' }) : null,
@@ -340,7 +351,7 @@ export async function reviewView(ctx) {
   const items = review.items || [];
   const critPanel = h('section', { class: 'review-criteria', 'aria-label': 'Criteria and evidence' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Criteria' }), h('span', { class: 'muted small', text: `${items.length} from v${review.version}` })),
-    findingChangesCard(review), qbCard, flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
+    aiNotice(aiInfo), findingChangesCard(review), qbCard, flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
     items.length ? items.map((it) => criterionCard(review, it, critById.get(it.criterion_id), ctx, locked)) : emptyState({ icon: 'requests', title: 'No criteria in this version' }),
     (version.exclusions || []).length ? h('div', { class: 'excl-box' }, h('h3', { class: 'section-label', text: 'Exclusions' }), h('ul', { class: 'excl-list' }, version.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))) : null);
 
@@ -362,9 +373,9 @@ export async function reviewView(ctx) {
     pageHeader({
       eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, icon('chevron', 'crumb-back'), 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', title: request.title }, request.title.length > 60 ? request.title.slice(0, 59) + '…' : request.title)),
       title: request.title,
-      badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null,
-        review.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(review.status === 'done' ? 'Done' : 'Open', review.status === 'done' ? 'ok' : 'info', { class: `pill pill-${review.status === 'done' ? 'ok' : 'info'} pill-dot` })],
-      actions: [fileInput, rereviewBtn, attachBtn, exportLink, exportJson, deleteBtn],
+      truncate: true,
+      badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null, reviewStatePill(review)],
+      actions: [fileInput, rereviewBtn, attachBtn, exportMenu, h('span', { class: 'actions-sep', 'aria-hidden': 'true' }), moreMenu],
     }),
     summary,
     staleBanner,

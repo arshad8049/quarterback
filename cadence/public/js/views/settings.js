@@ -2,6 +2,7 @@ import { h, icon, fullDate } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { pageHeader, card, cardHeader, button, kv, pill, toast, confirmModal } from '../ui.js';
+import { aiAdminDetails } from './ai.js';
 
 export async function settingsView(ctx) {
   ctx.setTitle('Settings');
@@ -38,15 +39,16 @@ export async function settingsView(ctx) {
     card({}, cardHeader('Appearance', { icon: 'sun' }),
       h('div', { class: 'theme-opts', role: 'group', 'aria-label': 'Theme' }, themeBtn('dark', 'Dark', 'moon'), themeBtn('light', 'Light', 'sun')),
       h('p', { class: 'field-hint', text: 'Saved in this browser. Press T anywhere to toggle.' })),
-    card({ class: 'usage' }, cardHeader('Usage & limits', { icon: 'cpu', sub: 'What this workspace can and cannot spend or run.' }),
+    card({ class: 'usage', id: 'usage' }, cardHeader('Usage & limits', { icon: 'cpu', sub: 'What this workspace can and cannot spend or run.' }),
       h('ul', { class: 'limits' },
         ai && ai.enabled
           ? limitRow('sparkle', 'AI review: enabled (advisory only)', 'Enabled', 'info', 'Each run is checked against your caps and the service-wide caps before any model call.')
-          : limitRow('sparkle', 'AI review: disabled — awaiting spending caps (KAN-132)', 'Disabled', 'neutral', 'No model is called. Fixture findings only illustrate the format.'),
+          : limitRow('sparkle', 'AI review: off — awaiting approved usage limits', 'Off', 'neutral', 'No model is called. Fixture findings only illustrate the format.'),
         limitRow('bolt', 'Automated evidence', 'Upload only', 'info', 'QB evidence files you attach. Cadence never executes PR code.'),
         limitRow('pr', 'GitHub access', 'Public, unauthenticated', 'info', 'Public REST API, shared rate limit. Private repos arrive with sign-in.'),
         limitRow('flask', 'Fixture data', session.fixtures_enabled === false ? 'Off' : 'On', session.fixtures_enabled === false ? 'neutral' : 'warn', 'Labelled sample data for trying the flow.')),
-      ai ? usageLimits(ai) : null),
+      ai ? usageLimits(ai) : null,
+      ai && !ai.enabled ? aiAdminDetails(ai) : null),
     card({ class: 'danger-zone' }, cardHeader('Danger zone', { icon: 'alert' }),
       h('div', { class: 'danger-row' },
         h('div', {}, h('strong', { text: 'Reset this workspace' }), h('p', { class: 'muted small', text: 'Delete everything in this workspace and start empty.' })),

@@ -63,3 +63,13 @@ export function qbBindingSummary(qb, { superseded = false, headSha = null } = {}
       : "Not bound: this QB run was not checked against this PR's code, so it cannot pass or fail any criterion.";
   return { bound, title, reasons, old_head: !!superseded };
 }
+
+// KAN-134: a review replaced by a newer PR head is "superseded"; "stale" is kept for requirement-version changes.
+export function isSupersededReview(v) {
+  if (!v) return false;
+  return !!v.superseded_by || /^superseded by head|PR head moved/i.test(String(v.stale_reason || ''));
+}
+export function reviewStaleKind(v) {
+  if (!v || !v.stale) return null;
+  return isSupersededReview(v) ? 'superseded' : 'stale';
+}
