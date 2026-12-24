@@ -1807,6 +1807,43 @@ test('390px hand-off (G): the preview modal fits the screen; Copy and Close stay
   await shot(page, 'handoff-copied');
 });
 
+// KAN-132 senior 11176: staging is restricted to invited testers (ALLOWED_GITHUB_LOGINS).
+const RESTRICTED = 'Restricted staging — invited testers only';
+const NOT_ALLOWED = 'This staging environment is restricted to invited testers.';
+test('restricted staging (KAN-132): guests see the restricted notice in the top bar and on the sign-in tooltip; not_allowed bounce explains it', async (page) => {
+  const s = await (await page.request.get(BASE + '/api/session')).json();
+  if (s.access !== 'restricted') { // wrangler dev (CADENCE_ENV dev, no list) is open
+    await go(page, '/');
+    assert.equal(await page.locator('.topbar').getByTestId('access-pill').isVisible(), false);
+    return;
+  }
+  if (!REAL) await mockAuth(page, 'on');
+  await go(page, '/');
+  const pill = page.locator('.topbar').getByTestId('access-pill');
+  await pill.waitFor();
+  assert.equal(await pill.getAttribute('title'), RESTRICTED);
+  assert.match(await pill.innerText(), /Restricted staging|Restricted/);
+  if (!REAL) {
+    assert.match(await page.getByTestId('topbar-signin').getAttribute('title'), new RegExp(RESTRICTED));
+    assert.match(await page.locator('.sidebar').getByTestId('signin').getAttribute('title'), new RegExp(RESTRICTED));
+    await page.locator('.sidebar').getByTestId('access-note').filter({ hasText: RESTRICTED }).waitFor();
+  }
+  await shot(page, 'restricted-staging');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 with the restricted notice: ${sw} > ${cw}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, '/?auth_error=not_allowed');
+  await page.getByText(NOT_ALLOWED).waitFor();
+  assert.equal(new URL(page.url()).search, '');
+  if (!REAL) {
+    await mockAuth(page, 'signed_in');
+    await go(page, '/');
+    assert.equal(await page.locator('.topbar').getByTestId('access-pill').isVisible(), false, 'no notice once signed in');
+  }
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });

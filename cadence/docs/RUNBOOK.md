@@ -60,7 +60,7 @@ Bindings: `WORKSPACE`, `USAGE`, `ASSETS` (all from `wrangler.toml`).
 | `FIXTURES` | var (`wrangler.toml`) | `on` enables the labelled fixture demo; anything else → fixtures answer 403 `fixtures_disabled` |
 | `REVISION` | var (`--var REVISION:<sha>` at deploy) | reported by `/api/health` and Settings |
 | `GITHUB_APP_SLUG` | var (`wrangler.toml`, public, not a secret) | the environment's own App slug; the only source of the install link |
-| `ALLOWED_GITHUB_LOGINS` | var (staging) | invited-tester allow-list for sign-in on staging (being added in a separate change; see CONTRACT.md once merged) |
+| `ALLOWED_GITHUB_LOGINS` | var (staging) | invited-tester allow-list for sign-in on staging (comma-separated, case-insensitive; empty on staging = nobody signs in; see A0 and CONTRACT.md "Staging access") |
 | `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` | secrets | all six required for sign-in; any missing → sign-in off |
 | `ANTHROPIC_API_KEY` | secret | AI provider key (only after the owner approves paid inference) |
 | `AI_APPROVED` | **secret** | AI is on only when the value is exactly `yes` (`AI_APPROVED === "yes"`); anything else or unset → off |
@@ -91,6 +91,24 @@ is **unverified**; see B5.)
 
 ---
 
+## A0. Staging access (KAN-132 senior 11176)
+
+Staging is restricted to invited testers before real data, authentication secrets or live integrations are used there.
+
+- Who can sign in: the GitHub logins in `ALLOWED_GITHUB_LOGINS` under `[env.staging.vars]` in `cadence/wrangler.toml`
+  (comma-separated, case-insensitive). Everyone else gets "This staging environment is restricted to invited testers." and
+  stays a demo-only guest (no GitHub, no AI). An empty or missing list on staging means nobody can sign in.
+- Add a tester (owner): append their GitHub login, e.g. `ALLOWED_GITHUB_LOGINS = "arshad8049,their-login"`, commit, then
+  redeploy staging (section A, step 2 below). Check: `curl -s $H/api/session` shows `"access":"restricted"`; the tester signs in.
+- Remove a tester: delete the login and redeploy. Their existing session is rejected on their next request (treated as guest).
+  Their stored workspace is kept, not deleted.
+- Do not set the list with `wrangler secret put` or the dashboard alone: the next `wrangler deploy` replaces dashboard vars
+  with wrangler.toml. Keep wrangler.toml the source of truth.
+- Recommended additional layer (owner-managed): put Cloudflare Access (Zero Trust → Access → Applications → self-hosted,
+  `cadence-staging.velorallc.workers.dev`) in front of staging with an email/GitHub policy for the same testers. Exempt
+  `/api/github/webhook` (a bypass policy on that path) so GitHub can still deliver signed webhooks. This sits in front of the
+  allowlist; it does not replace it.
+
 ## A. Staging runbook
 
 1. Tests green locally and on CI for the commit (Node 20, 22 and 24):
@@ -108,6 +126,8 @@ is **unverified**; see B5.)
    curl -s $H/api/health                         # {"ok":true,"service":"quarterback-cadence","env":"staging","revision":"<sha>","schema_version":1,"storage_schema_version":2}
    curl -si $H/api/session | grep -i set-cookie  # cad_ws=...; HttpOnly; Secure; SameSite=Lax
    curl -s -X POST $H/api/fixtures/seed          # {"ok":true}  (fixtures are on in staging)
+   curl -s $H/api/session | grep -o '"access":"[a-z]*"'   # "access":"restricted" (A0)
+   curl -sI $H/auth/github/login | grep -i location        # github.com/login/oauth/authorize… (sign-in on) — only listed logins get a session
    curl -sI $H/ | grep -iE 'content-security-policy|x-frame-options|x-content-type-options|referrer-policy'
    ```
    Then open the URL in a browser: the "Staging" badge shows, and the browser tests pass:
