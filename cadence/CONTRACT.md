@@ -369,7 +369,9 @@ evidence row a "Needs human review" pill with the same icon, the gate message, "
 set-apart line after everything about the finding. Request page outstanding findings: the row adds "Needs human review" (icon + text),
 "Model said: <status> · <gate message>" and a "View finding" link to the review at that criterion. Counting: Overview and the Requests /
 Reviews lists count human decisions only (gaps, undecided), so a needs-human-review criterion counts as undecided (needs attention) until a
-person decides it, never as a gap, at-risk or passed; on the request page it is one of the "N outstanding findings", labelled distinctly.
+person decides it, never as a gap, at-risk or passed; on the request page it is one of the "N outstanding findings", labelled distinctly. The review page's "Next unresolved" jump
+(senior 11212) follows the same rule: an Open criterion with an outstanding needs-human-review finding is unresolved; once a person decides
+it (Supported, Gap or N.A.) the human decision governs. Every outstanding finding, needs-human-review included, has the 11212 "View finding" link.
 Hand-off brief (`public/js/handoff.js`): after `Kind:` it adds `Status: needs human review (model said at-risk; the diff shows <reason>)`
 (reason text from the gate reason code, not model text) and asks the agent to verify whether coverage was actually lost before changing
 anything; `other_evidence` never enters the brief; nothing else in the brief changes. Tests: `test/handoff.test.js`,

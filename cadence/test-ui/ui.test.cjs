@@ -2598,6 +2598,42 @@ test('11213 request page: the outstanding list labels the gated finding "Needs h
 });
 
 
+test('11213 + 11212: "Next unresolved" counts an open criterion whose only outstanding finding is needs-human-review (needs attention), and drops it once a person decides it', async (page) => {
+  if (REAL) return;
+  const { reviewId } = await gatedRun(page);
+  // Isolate C3: no rule hint on it, C1/C2 decided, so the gated AI finding is the only thing that can make C3 unresolved.
+  const shape = (variant) => async (route) => {
+    const res = await route.fetch(); const j = await res.json();
+    j.review.findings = (j.review.findings || []).filter((f) => !(f.kind === 'rule' && f.criterion_id === 'C3') && !(f.kind === 'ai' && f.criterion_id !== 'C3'));
+    if (variant === 'no-nhr') j.review.findings = j.review.findings.filter((f) => !(f.criterion_id === 'C3' && f.status === 'needs-human-review'));
+    for (const it of j.review.items) {
+      if (it.criterion_id !== 'C3') it.human = { ...(it.human || {}), state: 'supported', note: 'checked' };
+      else if (variant === 'decided') it.human = { ...(it.human || {}), state: 'not-applicable', note: 'coverage checked by hand' };
+    }
+    await route.fulfill({ response: res, json: j });
+  };
+  const url = `**/api/reviews/${reviewId}`;
+  const jump = page.getByTestId('next-unresolved');
+  await page.route(url, shape('nhr'));
+  await go(page, `/reviews/${reviewId}`);
+  assert.equal(await page.getByTestId('criterion-card').nth(2).locator('.crit-summary').getByText('AI: needs human review').count(), 1);
+  await jump.waitFor();
+  assert.match((await jump.innerText()).replace(/\s+/g, ' '), /^Next unresolved: C3\b/);
+  await page.unroute(url);
+  // Control: the same review without the gated finding has nothing unresolved, so it was the gated finding that counted.
+  await page.route(url, shape('no-nhr'));
+  await go(page, `/reviews/${reviewId}`);
+  assert.equal(await jump.isVisible(), false, 'no jump without the needs-human-review finding');
+  await page.unroute(url);
+  // A human decision settles it: needs-human-review never blocks or overrides the person's call.
+  await page.route(url, shape('decided'));
+  await go(page, `/reviews/${reviewId}`);
+  assert.equal(await jump.isVisible(), false, 'decided criterion is not unresolved');
+  await page.unroute(url);
+  await mockAi(page, { enabled: false });
+});
+
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
