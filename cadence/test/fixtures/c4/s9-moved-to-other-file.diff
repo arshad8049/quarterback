@@ -1,0 +1,25 @@
+diff --git a/test/math.test.js b/test/math.test.js
+index dc1b353..d678138 100644
+--- a/test/math.test.js
++++ b/test/math.test.js
+@@ -10,7 +10,3 @@ test('add sums two numbers', () => {
+ test('mul multiplies two numbers', () => {
+   assert.equal(mul(2, 3), 6);
+ });
+-
+-test('mul by zero is zero', () => {
+-  assert.equal(mul(7, 0), 0);
+-});
+diff --git a/test/zero.test.js b/test/zero.test.js
+new file mode 100644
+index 0000000..a265ed5
+--- /dev/null
++++ b/test/zero.test.js
+@@ -0,0 +1,7 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { mul } from '../src/math.js';
++
++test('mul by zero is zero', () => {
++  assert.equal(mul(7, 0), 0);
++});

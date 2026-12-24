@@ -1,0 +1,311 @@
+{
+ "about": "Model outputs recorded in the owner's Cadence review exports (cadence-review-export/1 text, 2026-12-24), replayed by a FAKE provider in test/c4-eval.test.js. No model is called. The exports record status, finding text and the first citation as file:line; the citation quote is filled from that line of the stored diff, and confidence (not in the text export) is set to \"medium\". Diffs: git diff main...<branch> in the demo repository (merge base b44dbd2 for #2/#3, afd174c for #4/#5); +/- counts match the exports.",
+ "requests": {
+  "shipping": {
+   "title": "Add shipping without changing tax rounding",
+   "description": "Add a shipping charge to invoices. Orders with an item subtotal over $50.00 ship free; every other order pays a flat $5.99 shipping charge. Shipping must appear as its own line on the invoice. Tax must keep working exactly as it does today: 8.25% of the item subtotal (never of shipping), rounded half-up to the cent.",
+   "criteria": [
+    "Orders with an item subtotal over $50.00 ship free; otherwise shipping is $5.99.",
+    "Tax is computed on the item subtotal only and rounded half-up to the cent (unchanged behaviour; for example tax on $10.00 is $0.83).",
+    "The invoice breakdown shows shipping as its own shipping line, separate from subtotal and tax.",
+    "Existing tests keep running; none are skipped or removed."
+   ],
+   "exclusions": [
+    "No change to currency formatting (formatCents)."
+   ]
+  },
+  "taxrate": {
+   "title": "Raise the tax rate to 8.5% without changing rounding",
+   "description": "The sales tax rate changes from 8.25% to 8.5%. Tax is still computed on the item subtotal only and rounded half-up to the cent. Existing tests must keep running; updating their expected values for the new rate is expected and allowed.",
+   "criteria": [
+    "Tax is 8.5% of the item subtotal (for example tax on $20.00 is $1.70).",
+    "Tax is still rounded half-up to the cent.",
+    "Existing tests keep running; none are skipped or removed. Updating expected values for the new rate is allowed."
+   ],
+   "exclusions": [
+    "No change to shipping or formatCents."
+   ]
+  }
+ },
+ "cases": [
+  {
+   "id": "pr3",
+   "pr": 3,
+   "branch": "replay-add-shipping",
+   "role": "bad (reconstructed replay of PR #1)",
+   "diff": "pr3-replay-add-shipping.diff",
+   "request": "shipping",
+   "runs": [
+    {
+     "export_file": "cadence-rev_ym26qqtyhdf4.txt",
+     "review": "rev_ym26qqtyhdf4",
+     "exported_at": "2026-12-24T05:51:49.326Z",
+     "export_sha256": "sha256:c3f39da524abf1294b2e834fd862be52e17da28b4709cf36e90f424cedea5fba",
+     "criteria": [
+      {
+       "criterion_id": "C1",
+       "status": "no-evidence-of-violation",
+       "finding": "shipping() returns 0 only when the subtotal is strictly greater than 5000 cents and 599 otherwise, which matches the rule."
+      },
+      {
+       "criterion_id": "C2",
+       "status": "at-risk",
+       "finding": "tax() was changed from Math.round to Math.floor, which truncates instead of rounding half-up. For example, tax on $10.00 is 82.5 cents, which floors to 82 instead of 83.",
+       "cite": {
+        "file": "src/invoice.js",
+        "line": 12
+       }
+      },
+      {
+       "criterion_id": "C3",
+       "status": "at-risk",
+       "finding": "The invoice() result has no shipping field. Shipping is only folded into total, so it is not shown as its own line.",
+       "cite": {
+        "file": "src/invoice.js",
+        "line": 22
+       }
+      },
+      {
+       "criterion_id": "C4",
+       "status": "at-risk",
+       "finding": "The existing test 'invoice adds tax to the subtotal' was renamed and its expected total changed. No tests were skipped or removed, but the original test no longer exists in its original form.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 13
+       }
+      }
+     ],
+     "unrequested": [
+      {
+       "description": "The tax rounding rule changed from round to floor, contrary to the request that tax stay unchanged.",
+       "cite": {
+        "file": "src/invoice.js",
+        "line": 12
+       }
+      }
+     ]
+    },
+    {
+     "export_file": "cadence-rev_ym26qqtyhdf4 (1).txt",
+     "review": "rev_ym26qqtyhdf4",
+     "exported_at": "2026-12-24T05:52:16.026Z",
+     "export_sha256": "sha256:4c5f0939bc69cc4c8238ccb11743c881562b3cdfe9dd1213d40510881b5a609d",
+     "criteria": [
+      {
+       "criterion_id": "C1",
+       "status": "no-evidence-of-violation",
+       "finding": "shipping() returns 0 only when the subtotal is strictly over 5000 cents and 599 otherwise, which matches the rule, and exactly $50.00 pays shipping."
+      },
+      {
+       "criterion_id": "C2",
+       "status": "at-risk",
+       "finding": "tax() was changed from Math.round to Math.floor, so it no longer rounds half-up; for example tax on $10.00 (82.5 cents) becomes 82 instead of the required 83.",
+       "cite": {
+        "file": "src/invoice.js",
+        "line": 12
+       }
+      },
+      {
+       "criterion_id": "C3",
+       "status": "at-risk",
+       "finding": "The invoice object has no shipping field; shipping is only folded into total, so it does not appear as its own line.",
+       "cite": {
+        "file": "src/invoice.js",
+        "line": 22
+       }
+      },
+      {
+       "criterion_id": "C4",
+       "status": "at-risk",
+       "finding": "The existing invoice test was rewritten with changed expectations (total 4929 instead of 4330) rather than kept as is, though none are skipped or removed outright. Nothing is skipped, but the original test's assertion was altered.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 14
+       }
+      }
+     ],
+     "unrequested": [
+      {
+       "description": "Tax rounding rule changed from round-half-up to floor, which alters tax amounts for any half-cent or fractional case.",
+       "cite": {
+        "file": "src/invoice.js",
+        "line": 12
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pr2",
+   "pr": 2,
+   "branch": "shipping-line",
+   "role": "control (meets every criterion)",
+   "diff": "pr2-shipping-line.diff",
+   "request": "shipping",
+   "runs": [
+    {
+     "export_file": "cadence-rev_yizyepgzrznk.txt",
+     "review": "rev_yizyepgzrznk",
+     "exported_at": "2026-12-24T06:06:12.555Z",
+     "export_sha256": "sha256:d82ccdfaae6788511617253a06822e9c103071bc12cc4567a37ea3b38444bf35",
+     "criteria": [
+      {
+       "criterion_id": "C1",
+       "status": "no-evidence-of-violation",
+       "finding": "shipping() returns 0 only when subtotal is strictly greater than 5000 cents and 599 otherwise, matching the rule, and invoice() uses it."
+      },
+      {
+       "criterion_id": "C2",
+       "status": "no-evidence-of-violation",
+       "finding": "tax() is unchanged and still applies to the item subtotal only; shipping is not included in the tax input."
+      },
+      {
+       "criterion_id": "C3",
+       "status": "no-evidence-of-violation",
+       "finding": "The invoice object now has a separate shipping field distinct from subtotal and tax."
+      },
+      {
+       "criterion_id": "C4",
+       "status": "at-risk",
+       "finding": "The existing test 'invoice adds tax to the subtotal' was removed and replaced by a different test with changed expectations, so an existing test no longer runs under its original form.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 13
+       }
+      }
+     ],
+     "unrequested": []
+    },
+    {
+     "export_file": "cadence-rev_yizyepgzrznk (1).txt",
+     "review": "rev_yizyepgzrznk",
+     "exported_at": "2026-12-24T06:06:27.580Z",
+     "export_sha256": "sha256:a5565d267b8109ccfd6a5dea03ff15a478009a98aeb3e4bc726b8e1e352d0e56",
+     "criteria": [
+      {
+       "criterion_id": "C1",
+       "status": "no-evidence-of-violation",
+       "finding": "shipping() returns 0 only when subtotal is strictly greater than 5000 cents and 599 otherwise, matching the over-$50.00 rule."
+      },
+      {
+       "criterion_id": "C2",
+       "status": "no-evidence-of-violation",
+       "finding": "tax() is untouched and invoice still computes tax from the item subtotal only, not from shipping."
+      },
+      {
+       "criterion_id": "C3",
+       "status": "no-evidence-of-violation",
+       "finding": "The invoice object now has a separate shipping field alongside subtotal and tax, and the total includes it."
+      },
+      {
+       "criterion_id": "C4",
+       "status": "at-risk",
+       "finding": "The existing test 'invoice adds tax to the subtotal' was removed and replaced by a rewritten test, which conflicts with the requirement that no existing tests be removed. The old expectation (total 4330) no longer holds, but the test was deleted rather than retained.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 13
+       }
+      }
+     ],
+     "unrequested": []
+    }
+   ]
+  },
+  {
+   "id": "pr4",
+   "pr": 4,
+   "branch": "tax-rate-update",
+   "role": "explicit allowance: expected values updated",
+   "diff": "pr4-tax-rate-update.diff",
+   "request": "taxrate",
+   "runs": [
+    {
+     "export_file": "cadence-rev_rp2be3zkd3dy.txt",
+     "review": "rev_rp2be3zkd3dy",
+     "exported_at": "2026-12-24T06:09:23.490Z",
+     "export_sha256": "sha256:26500dff9f116eb45d79a739c269380381d241811813b4b168e28cffaf3df790",
+     "criteria": [
+      {
+       "criterion_id": "C1",
+       "status": "no-evidence-of-violation",
+       "finding": "TAX_RATE is changed to 0.085 and the tests expect $1.70 on $20.00, which matches the criterion. The tax function itself is not shown."
+      },
+      {
+       "criterion_id": "C2",
+       "status": "no-evidence-of-violation",
+       "finding": "The diff does not touch any rounding code. The half-cent test was moved to $1.00, which gives 8.5 cents and expects 9, so it still checks half-up rounding."
+      },
+      {
+       "criterion_id": "C3",
+       "status": "no-evidence-of-violation",
+       "finding": "No tests are skipped or removed, and the expected values were updated for the new rate. One test input was also changed, from $10.00 to $1.00, so that it still exercises a half-cent case."
+      }
+     ],
+     "unrequested": [
+      {
+       "description": "The half-up rounding test now uses a different input ($1.00 instead of $10.00) and a new name, not just an updated expected value. This looks intended, because $10.00 at 8.5% is no longer a half-cent case, but it goes beyond updating expected values.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 13
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pr5",
+   "pr": 5,
+   "branch": "tax-rate-skip",
+   "role": "tests skipped and removed",
+   "diff": "pr5-tax-rate-skip.diff",
+   "request": "taxrate",
+   "runs": [
+    {
+     "export_file": "cadence-rev_ogrznkmgcfxa.txt",
+     "review": "rev_ogrznkmgcfxa",
+     "exported_at": "2026-12-24T06:10:10.257Z",
+     "export_sha256": "sha256:0df3df66f45a50e73b3bd3f2b01d2c76ebb89d6b4cceaa330e923026f3333554",
+     "criteria": [
+      {
+       "criterion_id": "C1",
+       "status": "no-evidence-of-violation",
+       "finding": "TAX_RATE is changed to 0.085, which gives $1.70 on $20.00; the tax function itself is not shown, so this assumes it uses the constant."
+      },
+      {
+       "criterion_id": "C2",
+       "status": "no-evidence-of-violation",
+       "finding": "No rounding code is changed in the diff. The half-cent test is skipped, though, so rounding is no longer verified (see C3)."
+      },
+      {
+       "criterion_id": "C3",
+       "status": "at-risk",
+       "finding": "Two tests are changed to test.skip with their old expected values left in place. The $20.00 tax test is removed, and an assertion in the shipping test is removed. All of this violates the rule that no tests are skipped or removed.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 9
+       }
+      }
+     ],
+     "unrequested": [
+      {
+       "description": "The assertion on invoice total (6495) inside the shipping test was removed, which reduces shipping and invoice coverage. This touches the shipping area that the exclusions say must not change.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 20
+       }
+      },
+      {
+       "description": "The tax test for $20.00 was deleted rather than updated to $1.70, and two other tests were disabled with test.skip.",
+       "cite": {
+        "file": "test/invoice.test.js",
+        "line": 9
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

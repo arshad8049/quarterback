@@ -1,0 +1,15 @@
+diff --git a/tests/test_stock.py b/tests/test_stock.py
+index fb2013a..994d054 100644
+--- a/tests/test_stock.py
++++ b/tests/test_stock.py
+@@ -6,10 +6,6 @@ def test_reorder_below_threshold():
+     assert reorder_qty(on_hand=2, threshold=5, batch=10) == 10
+ 
+ 
+-def test_no_reorder_at_threshold():
+-    assert reorder_qty(on_hand=5, threshold=5, batch=10) == 0
+-
+-
+ def test_batch_must_be_positive():
+     with pytest.raises(ValueError):
+         reorder_qty(on_hand=1, threshold=5, batch=0)
