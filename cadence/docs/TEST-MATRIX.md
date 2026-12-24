@@ -2,7 +2,7 @@
 
 Every UI test in `test-ui/ui.test.cjs` runs in all four mock scenarios. None is skipped there: a test that checks guest-only behaviour keeps those assertions in guest runs and makes the matching signed-in assertions in signed-in runs (marked "paired" below); tests that need a specific state set it themselves (mock cookie / `POST /api/__mock/ai`, mock only).
 
-| Mode | How to run | Detected as | Result on 8cb5056 |
+| Mode | How to run | Detected as | Result on bf971f9 (#82 after main 7d4c29e + integration) |
 |---|---|---|---|
 | guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 103 passed, 0 failed |
 | guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 103 passed, 0 failed |
@@ -10,6 +10,8 @@ Every UI test in `test-ui/ui.test.cjs` runs in all four mock scenarios. None is 
 | signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 103 passed, 0 failed |
 
 The mock's `GET /api/ai` now has three states like the Worker: guest (`sign_in_required` plus the server's reasons; the mock switch never enables AI for a guest), signed in with AI off (server reasons only), signed in with AI on (no reasons). `MOCK_AI=on` enables AI for every new signed-in workspace.
+
+#82 final (KAN-131 senior 11222): main 7d4c29e (#81 merged at 31a9c38) and kan153-c4-integration merged into kan153-redesign; the tree equals the integration branch plus the 11222 wording fix. The senior 11220 same-file duplicate-title case (fixture s11) is covered through the Worker, request list, both exports and the hand-off brief in `cadence/test/integration-nhr.test.js` (rows 7-9 there); the UI rows below cover the cross-file case.
 
 Integrated tree (kan153-c4-integration, KAN-131 senior 11213): the redesign plus #81 (KAN-143 C4 gate, needs-human-review) adds 8 UI tests (rows 27 and 97-103). They sign in first and turn AI on through the mock switch (`{gate:true}`, or `{gate:'dup', claim}` for the senior 11216 duplicate-name repro, which runs the Worker's real analyzeTestChanges + gateTestFindings), so they run with the same assertions in all four modes.
 
