@@ -55,7 +55,7 @@ test('text export: every required section, and the footer digest matches the bod
   assert.match(c2, /Fixture — shows the AI finding format; no model was called/);
   assert.match(c2, /Human: gap — Math\.floor breaks half-up rounding\. \(guest, 2026-12-23T/);
   const c3 = t.slice(t.indexOf('\nC3 '));
-  assert.match(c3, /Rule: \[Rule \(heuristic\) — matched by keywords\] test\/invoice\.test\.js:5/);
+  assert.match(c3, /Rule hint \(advisory; no credit, coverage or verdict change\): \[Rule \(heuristic\) — matched by keywords\] test\/invoice\.test\.js:5/);
   assert.match(c3, /Human: open/);
   assert.match(t, /\nUnresolved findings \(2\)\n/);
   assert.match(t, /\nStale: no\n/);
@@ -122,26 +122,27 @@ test('JSON export: schema cadence-review-export/1, complete fields, export_sha25
   assert.equal((await h.call('GET', '/api/reviews/rev_nope00000000/export.json')).status, 404);
 });
 
-test('export carries binding status of QB evidence: bound vs not bound with a plain reason', async () => {
+test('export carries the identifier check of imported QB evidence: matching vs not with a plain reason', async () => {
   const h = harness();
   const { id, linkId } = await approvedLinked(h);
   const rid = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review.id;
   const ev = (binding) => ({ schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-1', ...binding },
-    criteria: [{ id: 'C1', automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }] });
+    criteria: [{ id: 'C1', title: REQ.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }] });
   await h.call('POST', `/api/reviews/${rid}/evidence`, ev({}));
   let x = (await h.call('GET', `/api/reviews/${rid}/export.json`)).json;
-  assert.equal(x.criteria[0].automated.status, 'passed');
-  assert.equal(x.criteria[0].automated.binding, 'bound');
-  assert.equal(x.qb_evidence.bound, true);
+  assert.equal(x.criteria[0].automated.status, 'unknown');
+  assert.equal(x.criteria[0].automated.reported.status, 'passed');
+  assert.equal(x.criteria[0].automated.binding, 'identifiers-match');
+  assert.equal(x.qb_evidence.identifiers_match, true);
   let t = (await h.call('GET', `/api/reviews/${rid}/export`)).text;
-  assert.match(t, /Automated: passed \(executed-check\) — CHK-1 passed \(binding: bound to head aaaaaaa\)/);
+  assert.match(t, /Automated: unknown — Imported — unverified; reported by the file: passed \(executed-check\) — CHK-1 passed \(identifiers match head aaaaaaa; mapping: mapped\)/);
   await h.call('POST', `/api/reviews/${rid}/evidence`, ev({ base_sha: 'f'.repeat(40) }));
   x = (await h.call('GET', `/api/reviews/${rid}/export.json`)).json;
   assert.equal(x.criteria[0].automated.binding, 'not-bound');
-  assert.equal(x.qb_evidence.bound, false);
+  assert.equal(x.qb_evidence.identifiers_match, false);
   assert.match(x.qb_evidence.problems[0], /base commit/);
   t = (await h.call('GET', `/api/reviews/${rid}/export`)).text;
-  assert.match(t, /binding: NOT bound — QB base commit fffffff does not match the PR base bbbbbbb/);
+  assert.match(t, /NOT bound — QB base commit fffffff does not match the PR base bbbbbbb/);
   assert.ok(t.includes(`Diff sha256: sha256:${hex(GH_DIFF)}`));
   assert.equal(x.request.mode_label, 'Pre-coding — written before the change');
   assert.equal(REQ.title, x.request.title);
@@ -173,8 +174,9 @@ test('QB binding problems in plain language for the UI (public/js/text.js qbBind
   const { qbBindingSummary } = await import('../public/js/text.js');
   assert.equal(qbBindingSummary(null), null);
   const ok = qbBindingSummary({ matches_link: true, mismatch: [], binding: { status: 'bound', head_sha: HEAD, problems: [] } });
-  assert.equal(ok.bound, true);
-  assert.equal(ok.title, 'Bound to this PR head');
+  assert.equal(ok.bound, true, 'identifiers match');
+  assert.equal(ok.trust_label, 'Imported — unverified');
+  assert.equal(ok.title, 'Identifiers match this PR head. Imported — unverified: Cadence has not run these checks, so they cannot pass or fail any criterion.');
   assert.deepEqual(ok.reasons, []);
   const bad = qbBindingSummary({ matches_link: false, mismatch: ['QB run evidence is unbound, not bound.', 'QB base commit fffffff does not match the PR base bbbbbbb.'], binding: { status: 'unbound', problems: ['Artifact report is missing.'] } });
   assert.equal(bad.bound, false);
@@ -188,6 +190,9 @@ test('QB binding problems in plain language for the UI (public/js/text.js qbBind
   assert.deepEqual(head.reasons, ['The run tested a different commit (1234567) than this PR head (aaaaaaa).']);
   const patch = qbBindingSummary({ matches_link: false, mismatch: ['QB patch digest does not match the reviewed PR diff, so the run is not bound to this head.'], binding: { status: 'bound', problems: [] } });
   assert.deepEqual(patch.reasons, ["The patch QB tested is not byte-for-byte this PR's diff."]);
+  const neither = qbBindingSummary({ matches_link: false, mismatch: ['QB evidence names neither a head commit nor a patch digest, so it is not tied to this head.'], binding: { status: 'bound', problems: [] } });
+  assert.deepEqual(neither.reasons, ['The file names neither the commit nor the patch it tested.']);
+  assert.equal(neither.trust_label, 'Imported — unverified');
   const old = qbBindingSummary({ matches_link: true, mismatch: [], binding: { status: 'bound', head_sha: HEAD, problems: [] } }, { superseded: true, headSha: HEAD });
   assert.equal(old.title, 'Applies to old head aaaaaaa');
   assert.equal(old.old_head, true);

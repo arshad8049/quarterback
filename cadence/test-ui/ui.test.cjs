@@ -257,7 +257,7 @@ test('retrospective import is labelled everywhere; PR description kept separate'
   await page.getByTestId('request-row').first().getByText(RETRO).waitFor();
 });
 
-test('retrospective loop: add criteria, approve, re-link, review; unbound QB evidence stays Unknown', async (page) => {
+test('retrospective loop: add criteria, approve (imported PR linked automatically), review; unbound QB evidence stays Unknown', async (page) => {
   await go(page, '/import');
   await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
   await page.getByRole('button', { name: 'Import as retrospective' }).click();
@@ -270,10 +270,12 @@ test('retrospective loop: add criteria, approve, re-link, review; unbound QB evi
   await page.getByRole('button', { name: 'Save version 2' }).click();
   await page.waitForURL(reqUrl);
   await page.getByRole('button', { name: 'Approve v2' }).click();
-  const linkBox = page.getByTestId('link-pr');
-  await page.waitForFunction(() => { const i = document.querySelector('[data-testid="link-pr"] input'); return i && !i.disabled && i.value === 'fixture:invoice-js#1'; });
-  await linkBox.getByRole('button', { name: 'Link PR' }).click();
+  // Ruling 11175 B: the unchanged imported PR is re-checked and linked to v2 without asking for its URL again.
   const v2link = page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' });
+  await v2link.waitFor();
+  await page.getByText(/linked to v2 automatically/).first().waitFor();
+  assert.equal(await page.getByTestId('link-pr').locator('input').inputValue(), '', 'no URL re-entry needed');
+  await page.getByTestId('request-origin').getByText(RETRO).waitFor();
   await v2link.getByRole('button', { name: 'Start review' }).click();
   await page.waitForURL(/\/reviews\/rev_/);
   await page.waitForSelector('[data-ready="true"]');
@@ -1003,6 +1005,109 @@ test('toast on a plain page sits at the bottom at 390', async (page) => {
   assert.ok(tb.y > vp.height / 2, 'toast at the bottom');
   assert.ok(tb.y + tb.height <= vp.height - 8, 'bottom safe margin');
 }, { width: 390, height: 844 });
+
+// ---------------------------------------------------------------- senior ruling 11175 (KAN-131/134)
+async function seededReviewParts(page) {
+  await openSeededReview(page);
+  const id = page.url().split('/').pop();
+  return { id, ...(await apiJson(page, 'GET', `/api/reviews/${id}`)) };
+}
+test('11175 A: uploaded QB evidence is "Imported — unverified"; status stays Unknown; the file result is shown as reported by the file; rejected mapping explained', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  const crit = review.items.map((i) => i.text);
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, {
+    schema: 'qb-review-evidence/1', outcome: 'VERIFIED',
+    binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-11175', problems: [] },
+    criteria: [
+      { id: 'C1', title: crit[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } },
+      { id: 'C2', title: 'The logo is blue.', automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-2 passed' } },
+    ],
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  await qb.getByText('Imported — unverified', { exact: true }).waitFor();
+  await qb.getByText(/Identifiers match this PR head/).waitFor();
+  assert.equal(await qb.getByText('Bound', { exact: true }).count(), 0, 'never a plain "Bound" badge');
+  const c1 = page.getByTestId('criterion-card').nth(0).locator('[data-evidence="automated"]');
+  await c1.getByText('Unknown', { exact: true }).waitFor();
+  await c1.getByText('Imported — unverified', { exact: true }).waitFor();
+  await c1.getByTestId('reported-by-file').getByText(/Reported by the file: Passed \(executed-check\)/).waitFor();
+  assert.equal(await c1.getByText('Passed', { exact: true }).count(), 0, 'no Passed status pill');
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="automated"]');
+  await c2.getByText('Unknown', { exact: true }).waitFor();
+  await c2.getByText(/Rejected: C2 in the file says "The logo is blue\."/).waitFor();
+  await qb.getByTestId('qb-mapping').getByText(/C2 .*rejected/i).waitFor();
+});
+
+test('11175 A: a matching head with a conflicting patch digest is shown as not matching', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, {
+    schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, patch_sha256: 'e'.repeat(64), run_id: 'r', problems: [] },
+    criteria: [{ id: 'C1', title: review.items[0].text, automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }],
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  await qb.getByText(/^Not bound:/).waitFor();
+  await qb.getByText("The patch QB tested is not byte-for-byte this PR's diff.").waitFor();
+  await qb.getByText('Imported — unverified', { exact: true }).waitFor();
+});
+
+test('11175 allowed paths: editor field, per-file scope on the review (in/out of scope), and "Scope not declared — unknown" without it', async (page) => {
+  await go(page, '/requests/new');
+  await page.getByLabel('Title').fill('Shipping only in src');
+  await page.getByLabel('Criterion C1', { exact: true }).fill('Orders over $50 ship free.');
+  await page.getByLabel('Files this change may touch (optional)').fill('src/**\n');
+  await page.getByRole('button', { name: 'Save version 1' }).click();
+  await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('allowed-paths').getByText('src/**').waitFor();
+  const id = page.url().split('/').pop();
+  await apiJson(page, 'POST', `/api/requests/${id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  const sc = page.getByTestId('scope-summary');
+  await sc.getByText('1 in scope · 1 out of scope').waitFor();
+  await sc.getByTestId('scope-file').filter({ hasText: 'src/invoice.js' }).getByText('In scope', { exact: true }).waitFor();
+  await sc.getByTestId('scope-file').filter({ hasText: 'test/invoice.test.js' }).getByText('Out of scope', { exact: true }).waitFor();
+  await shot(page, 'review-scope');
+  await openSeededReview(page);
+  const sc2 = page.getByTestId('scope-summary');
+  await sc2.getByText('Scope not declared — unknown').waitFor();
+  assert.equal(await sc2.getByTestId('scope-file').getByText('Unknown', { exact: true }).count(), 2);
+});
+
+test('11175 C: keyword rule links are labelled advisory hints; the diff-wide flag stays visible; coverage unchanged', async (page) => {
+  await openSeededReview(page);
+  const c3 = page.getByTestId('criterion-card').nth(2).locator('[data-evidence="rule"]');
+  await c3.getByText('Advisory hint — no credit, coverage or verdict change.').waitFor();
+  await page.locator('.flags').getByText('disabled-test', { exact: true }).waitFor();
+  await page.locator('.flags').getByText(/→ C3 \(hint\)/).waitFor();
+  await page.locator('.review-meta').getByText('0 supported · 0 gap · 3 open').waitFor();
+});
+
+test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
+  await go(page, '/import');
+  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+  await page.getByRole('button', { name: 'Import as retrospective' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
+  const id = page.url().split('/').pop();
+  await apiJson(page, 'POST', `/api/requests/${id}/versions`, { description: '', criteria: ['Shipping is added after tax.'], exclusions: [] });
+  const push = await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Approve v2' }).click();
+  const card = page.getByTestId('retro-relink');
+  await card.getByText('The imported PR has a new revision').waitFor();
+  await card.getByText(push.head_sha.slice(0, 7)).first().waitFor();
+  await card.getByText(push.previous_head_sha.slice(0, 7)).first().waitFor();
+  assert.equal(await page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' }).count(), 0, 'not linked before confirmation');
+  await shot(page, 'retro-relink');
+  await card.getByRole('button', { name: 'Link new head' }).click();
+  await page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' }).waitFor();
+  await page.getByTestId('retro-relink').waitFor({ state: 'detached' });
+  await page.getByTestId('request-origin').getByText(RETRO).waitFor();
+});
 
 // ---------------------------------------------------------------- runner
 (async () => {

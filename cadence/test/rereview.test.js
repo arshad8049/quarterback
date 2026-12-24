@@ -213,13 +213,14 @@ test('evidence on the superseded review is kept but refused afterwards; reviewSu
   const h = harness({ fetchGitHub: gh });
   const { id, linkId } = await approvedLinked(h, CRIT);
   const r1 = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
-  const ev = { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-1' }, criteria: [{ id: 'C1', automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }] };
+  const ev = { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-1' }, criteria: [{ id: 'C1', title: REQ.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }] };
   assert.equal((await h.call('POST', `/api/reviews/${r1.id}/evidence`, ev)).status, 200);
   s.head = NEW_HEAD;
   const r2 = (await h.call('POST', `/api/requests/${id}/links/${linkId}/rereview`)).json.review;
   const old = (await h.call('GET', `/api/reviews/${r1.id}`)).json.review;
   assert.equal(old.qb_evidence.matches_link, true, 'old evidence still shown');
-  assert.equal(old.items[0].automated.status, 'passed');
+  assert.equal(old.items[0].automated.reported.status, 'passed', 'old evidence still shown as reported by the file');
+  assert.equal(old.items[0].automated.status, 'unknown');
   assert.equal(old.superseded_by, r2.id);
   assert.equal(r2.qb_evidence, null, 'evidence never carries to a new head');
   assert.equal(r2.items[0].automated, null);

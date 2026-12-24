@@ -25,16 +25,17 @@ async function review(h) {
   return (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review.id;
 }
 
-test('bound evidence matching the link maps criteria; model judgment is never upgraded to passed', async () => {
+test('evidence matching the link maps criteria as reported by the file; verified status stays unknown (ruling 11175)', async () => {
   const h = harness();
   const rid = await review(h);
   const r = await h.call('POST', `/api/reviews/${rid}/evidence`, evidence());
   assert.equal(r.status, 200);
   const [c1, c2] = r.json.review.items;
-  assert.equal(c1.automated.status, 'passed');
-  assert.equal(c1.automated.source, 'executed-check');
-  assert.equal(c2.automated.status, 'not-verified');
-  assert.equal(c2.automated.source, 'model-judgment');
+  assert.equal(c1.automated.status, 'unknown');
+  assert.equal(c1.automated.reported.status, 'passed');
+  assert.equal(c1.automated.reported.source, 'executed-check');
+  assert.equal(c2.automated.status, 'unknown');
+  assert.equal(c2.automated.reported.source, 'model-judgment');
   assert.equal(r.json.review.qb_evidence.binding.status, 'bound');
   assert.equal(r.json.review.qb_evidence.matches_link, true);
   assert.equal(r.json.review.qb_evidence.patch, undefined, 'patch text is not stored in the summary');
@@ -57,25 +58,28 @@ test('binding base mismatch -> unknown', async () => {
   assert.match(r.json.review.qb_evidence.mismatch.join(' '), /base/i);
 });
 
-test('binding head mismatch (neither head_sha nor patch digest matches the link) -> unknown', async () => {
+test('binding head mismatch -> unknown; a matching head_sha no longer hides a conflicting patch digest (ruling 11175)', async () => {
   const h = harness();
   const rid = await review(h);
   const r = await h.call('POST', `/api/reviews/${rid}/evidence`, evidence({}, { patch_sha256: 'e'.repeat(64) }));
   for (const it of r.json.review.items) assert.equal(it.automated.status, 'unknown');
   const r2 = await h.call('POST', `/api/reviews/${rid}/evidence`, evidence({}, { patch_sha256: 'e'.repeat(64), head_sha: 'a'.repeat(40) }));
-  assert.equal(r2.json.review.items[0].automated.status, 'passed', 'explicit matching head_sha binds');
+  assert.equal(r2.json.review.qb_evidence.matches_link, false, 'conflicting digest wins over a matching head');
+  assert.equal(r2.json.review.items[0].automated.status, 'unknown');
 });
 
-test('unmatched criteria -> none; bad statuses -> unknown; secrets scrubbed', async () => {
+test('unmatched criteria -> not-in-file; bad reported statuses -> unknown; secrets scrubbed', async () => {
   const h = harness();
   const rid = await review(h);
   const r = await h.call('POST', `/api/reviews/${rid}/evidence`, evidence({
-    criteria: [{ id: 'C1', title: 'x', automated: { status: 'great', source: 'executed-check', evidence: 'token sk-ant-abcdefghijklmnop leaked' } }],
+    criteria: [{ id: 'C1', title: 'Orders over $50 ship free; otherwise shipping is $5.99.', automated: { status: 'great', source: 'executed-check', evidence: 'token sk-ant-abcdefghijklmnop leaked' } }],
   }));
   const [c1, c2] = r.json.review.items;
   assert.equal(c1.automated.status, 'unknown');
+  assert.equal(c1.automated.reported.status, 'unknown');
   assert.ok(!JSON.stringify(r.json).includes('sk-ant-abcdefghijklmnop'));
-  assert.equal(c2.automated.status, 'none');
+  assert.equal(c2.automated.status, 'unknown');
+  assert.equal(c2.automated.mapping, 'not-in-file');
 });
 
 test('evidence input validation', async () => {
