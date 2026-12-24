@@ -689,6 +689,10 @@ details[open] > summary .details-chev { transform: rotate(90deg); }
 .ai-cites { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .ai-result { display: flex; flex-direction: column; gap: 4px; }
 .ai-advisory { color: var(--text-3); }
+/* KAN-131 11213: needs-human-review. The other-evidence line (11211) is set apart from the finding: not its evidence. */
+.ai-result [data-testid="ai-gate-other"] { margin-top: var(--s2); padding: 2px 0 2px var(--s3); border-left: 2px dashed var(--line-strong); color: var(--text-2); }
+.finding-row.is-needs-review .crit-id { grid-row: span 4; }
+.finding-gate { max-width: var(--measure); }
 .ai-caps, .ai-trunc { color: var(--text-3); }
 .ai-failed { border-left: 2px solid var(--danger); padding-left: var(--s3); color: var(--text-2); }
 .ai-failed strong { color: var(--danger); }

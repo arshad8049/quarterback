@@ -46,7 +46,8 @@ export function aiNotice(info) {
 function aiFinding(item) {
   const ai = item.ai || {};
   const c = (ai.citations || [])[0] || {};
-  return { kind: 'ai', criterion_id: item.criterion_id, status: ai.status, file: c.file || null, line: c.line ?? null, text: ai.finding };
+  return { kind: 'ai', criterion_id: item.criterion_id, status: ai.status, file: c.file || null, line: c.line ?? null, text: ai.finding,
+    ...(ai.gate ? { model_status: ai.model_status, gate: ai.gate } : {}) }; // KAN-131 11213: the brief states needs-human-review
 }
 const unrequestedFinding = (u) => {
   const c = (u.citations || [])[0] || {};
@@ -62,16 +63,19 @@ export function aiRowContent(item, info, lineRef, handoff) {
   const ai = item.ai;
   if (ai && ai.status) {
     const [label, kind] = STATUS[ai.status] || [ai.status, 'neutral'];
+    // KAN-131 11213: needs-human-review carries an icon as well as its own label, so it never reads by colour alone.
+    const nhr = ai.status === 'needs-human-review';
     return h('div', { class: 'ai-result' },
-      h('div', { class: 'ev-line' }, pill(label, kind, { class: `pill pill-${kind} pill-sm pill-dot` }), ai.confidence ? h('span', { class: 'ev-src mono', text: `confidence ${ai.confidence}` }) : null, advisoryPill()),
+      h('div', { class: 'ev-line' }, pill(label, kind, nhr ? { class: `pill pill-${kind} pill-sm`, icon: 'user' } : { class: `pill pill-${kind} pill-sm pill-dot` }), ai.confidence ? h('span', { class: 'ev-src mono', text: `confidence ${ai.confidence}` }) : null, advisoryPill()),
       h('p', { class: 'ev-text', text: ai.finding || '' }),
       chips(ai.citations, lineRef),
       // KAN-143 (senior 11205): Cadence's test check; the label and the sentence carry the meaning, not the colour.
       ai.gate ? h('p', { class: 'ev-help ai-gate', 'data-testid': 'ai-gate', text: `${ai.gate.message || ''}${(ai.gate.evidence || []).length ? ` Evidence: ${ai.gate.evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` : ''}` }) : null,
-      ai.gate && (ai.gate.other_evidence || []).length ? h('p', { class: 'ev-help small', 'data-testid': 'ai-gate-other', text: `Also in this diff (not tied to this finding): ${ai.gate.other_evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` }) : null,
       ai.gate ? h('p', { class: 'ev-help small muted', 'data-testid': 'ai-model-said', text: `Model said: ${ai.model_status}` }) : null,
       ai.downgraded_from === 'at-risk' ? h('p', { class: 'ev-help', text: 'The model said at-risk, but its citation was not found in the diff, so this shows as cannot-tell.' })
         : ai.uncited && ai.status !== 'no-evidence-of-violation' ? h('p', { class: 'ev-help', text: 'No citation could be verified in the diff.' }) : null,
+      // KAN-131 11213 layout: lost coverage elsewhere comes after everything about this finding, set apart (styles.css).
+      ai.gate && (ai.gate.other_evidence || []).length ? h('p', { class: 'ev-help small', 'data-testid': 'ai-gate-other', text: `Also in this diff (not tied to this finding): ${ai.gate.other_evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` }) : null,
       // KAN-137 ruling G: a criterion AI row with a finding can be handed off (nothing to fix on no-evidence-of-violation).
       handoff && ai.finding && ai.status !== 'no-evidence-of-violation' ? h('div', { class: 'finding-foot' }, handoff(aiFinding(item))) : null);
   }

@@ -88,6 +88,26 @@ const KIND = (f) => (f.fixture || f.kind === 'fixture' ? 'Fixture example (shows
   : f.kind === 'rule' ? 'Rule (heuristic) — matched by keywords, advisory'
     : f.subkind === 'unrequested' ? 'AI (advisory) — unrequested change' : 'AI (advisory) — never a pass');
 
+// KAN-131 senior 11213: a KAN-143 gated finding (status needs-human-review) keeps that status in the brief. The reason
+// text is Cadence's own (from the gate reason code), never model or repository text; only a known model status is echoed.
+const GATE_SHOWS = {
+  renames: 'renames/updated expectations only',
+  'no-test-removal': 'no removed, disabled or renamed test',
+  uncertain: 'nothing conclusive: Cadence could not tell whether coverage was lost',
+  'not-this-test': 'the test it names or cites was not removed or disabled',
+  unaligned: 'no removed or disabled test that matches the finding',
+  ambiguous: 'a name shared by more than one test, and no cited line',
+  conflict: 'the named test is in a different file from the cited line',
+};
+const MODEL_STATUSES = new Set(['at-risk', 'cannot-tell', 'no-evidence-of-violation']);
+function needsReviewLines(f) {
+  if (f.status !== 'needs-human-review') return [];
+  const said = MODEL_STATUSES.has(f.model_status) ? f.model_status : 'at-risk';
+  const shows = GATE_SHOWS[f.gate && f.gate.reason] || 'no evidence of lost coverage';
+  return [`Status: needs human review (model said ${said}; the diff shows ${shows})`,
+    'Before changing anything, verify whether test coverage was actually lost. If it was not, stop and say so; change nothing.'];
+}
+
 // finding: {kind, criterion_id, file, line, text, fixture?, subkind?}; criterion: {id, text}|null;
 // version: the reviewed version {n, digest, approved_at, exclusions, allowed_paths}; diffText: used for the cited line only.
 export function buildHandoff({ review, request, link, finding, criterion, version, diffText } = {}) {
@@ -132,7 +152,7 @@ export function buildHandoff({ review, request, link, finding, criterion, versio
   else push(`Criterion: ${miss('criterion', MISSING_CRITERION)}`);
   push('');
 
-  push('FINDING', `Kind: ${KIND(f)}`);
+  push('FINDING', `Kind: ${KIND(f)}`, ...needsReviewLines(f));
   if (!f.file) push(`Location: ${miss('location', 'MISSING: the finding cites no file')}`);
   else {
     if (f.line == null) miss('line', '');

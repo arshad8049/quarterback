@@ -303,7 +303,10 @@ function criterionCard(review, item, crit, ctx, locked) {
   const outstanding = findings.filter((f) => f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'));
   const aiStatus = item.ai && item.ai.status;
   const summary = [
-    aiStatus === 'at-risk' ? statusEl('danger', 'alert', 'AI: at risk') : aiStatus === 'cannot-tell' ? statusEl('warn', 'info', 'AI: cannot tell') : aiStatus ? statusEl('muted', 'check', 'AI: no evidence of violation') : null,
+    aiStatus === 'at-risk' ? statusEl('danger', 'alert', 'AI: at risk')
+      // KAN-131 11213: the KAN-143 gate's status has its own label; it must never fall through to "no evidence of violation".
+      : aiStatus === 'needs-human-review' ? statusEl('warn', 'user', 'AI: needs human review')
+      : aiStatus === 'cannot-tell' ? statusEl('warn', 'info', 'AI: cannot tell') : aiStatus ? statusEl('muted', 'check', 'AI: no evidence of violation') : null,
     ruleFindings.length ? statusEl('warn', 'rule', plural(ruleFindings.length, 'rule hint', 'rule hints')) : null,
     fxFindings.length ? h('span', { class: 'status status-muted', text: 'fixture example' }) : null,
     item.previous ? h('span', { text: `was ${STATE_TEXT[item.previous.state] || item.previous.state} on ${shortSha(item.previous.head_sha)}` }) : null,
