@@ -88,14 +88,27 @@ function entryFrom(repo, p, source, at) {
 
 // ---------- webhook (pure apply on one workspace) ----------
 // msg = slimWebhook(...) output. Idempotent on msg.delivery.
+// Returns an explicit acknowledgement (senior 11199): ack "applied" (state changed; the caller must persist
+// before answering), "noop" (intentional: nothing to write, e.g. a repo this workspace has not connected) or
+// "duplicate" (this delivery was already applied here). Anything else is not an ack and fails the delivery.
+const noop = reason => ({ ack: 'noop', reason, applied: false, ignored: true });
 export function applyWebhook(state, deps, msg) {
   const g = ghState(state);
-  if (!msg || typeof msg.delivery !== 'string') return { applied: false };
-  if (g.deliveries.includes(msg.delivery)) return { applied: false, duplicate: true };
-  g.deliveries.push(msg.delivery);
-  if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
+  if (!msg || typeof msg.delivery !== 'string') return { ack: null, applied: false };
+  if (g.deliveries.includes(msg.delivery)) return { ack: 'duplicate', applied: false, duplicate: true };
   const inst = msg.installation_id;
   const appRepos = () => state.repos.filter(r => r.source === 'github-app' && r.installation_id === inst);
+  let pr = null;
+  if (msg.event === 'pull_request') {
+    // Decide no-ops before recording the delivery, so a no-op writes nothing (a redelivery is a no-op again).
+    const repo = state.repos.find(r => r.source === 'github-app' && r.installation_id === inst && r.github_repo_id === msg.repository?.id && repoStatus(r) === 'active');
+    if (!repo) return noop('repo_not_connected');
+    if (msg.repository?.private) return noop('private_repo');
+    pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
+    if (!pr) return noop('unusable_pull_request');
+  } else if (msg.event !== 'installation' && msg.event !== 'installation_repositories') return noop('irrelevant_event');
+  g.deliveries.push(msg.delivery);
+  if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
   let invalidate = false;
   if (msg.event === 'installation') {
     invalidate = true;
@@ -116,10 +129,7 @@ export function applyWebhook(state, deps, msg) {
       }
     }
   } else if (msg.event === 'pull_request') {
-    const repo = state.repos.find(r => r.source === 'github-app' && r.installation_id === inst && r.github_repo_id === msg.repository?.id && repoStatus(r) === 'active');
-    if (!repo || msg.repository?.private) return { applied: true, ignored: true };
-    const e = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
-    if (!e) return { applied: true, ignored: true };
+    const e = pr;
     g.inbox[e.key] = { ...(g.inbox[e.key] || {}), ...e };
     if (msg.action === 'synchronize') {
       const links = new Map();
@@ -128,7 +138,7 @@ export function applyWebhook(state, deps, msg) {
     }
     event(state, deps, 'inbox.' + msg.action, e.key, `${e.full_name}#${e.number} ${msg.action} @ ${short(e.head_sha)}`);
   }
-  return { applied: true, invalidate };
+  return { ack: 'applied', applied: true, invalidate };
 }
 
 // Keeps only the fields Cadence uses; null for events it ignores.
@@ -487,8 +497,11 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     }
     if (path === '/internal/github/webhook' && method === 'POST') {
       const r = applyWebhook(s, dobj.deps(), body);
+      if (!r.ack) fail(400, 'bad_webhook', 'Bad webhook message.');
       if (r.invalidate) dobj.instCache = null;
-      return out(200, { ok: true, ...r }, !!r.applied);
+      // "applied" is answered only after the save succeeds (the caller persists first; a failed save answers the
+      // StoreError status, e.g. 413 record_too_large or 503, with no ack).
+      return out(200, { ok: true, ...r }, r.ack === 'applied');
     }
     const guest = !st.enabled || !dobj.ghUser;
     if (guest) { const refused = guestGate(s, { method, path, body }); if (refused) return refused; }
@@ -587,8 +600,9 @@ export async function handleIndex(dobj, request) {
   }
   // Two phases (senior 11176, webhook delivery failures): /index/route only reads (dedupe check + targets);
   // /index/done marks the delivery seen and applies index changes, and the Worker calls it only after every
-  // workspace stored the event. A failed delivery is therefore never remembered, and GitHub's redelivery of
-  // the same X-GitHub-Delivery is processed (workspaces dedupe on their own, so a partial fan-out is safe).
+  // workspace acknowledged the event (senior 11199). A failed delivery is therefore never remembered, and a
+  // manual redelivery of the same X-GitHub-Delivery (GitHub does not redeliver failed webhooks automatically)
+  // is processed; workspaces dedupe on their own, so a partial fan-out is applied exactly once per workspace.
   if (path === '/index/route') {
     const seen = (await storage.get('deliveries')) || [];
     if (seen.includes(b.delivery)) return j(200, { duplicate: true, workspaces: [] });
@@ -613,6 +627,7 @@ export async function handleIndex(dobj, request) {
 }
 
 // ---------- Worker side: POST /api/github/webhook ----------
+export const WEBHOOK_REDELIVER_MESSAGE = "Delivery failed; redeliver from the GitHub App's Advanced → Recent Deliveries after fixing the cause.";
 export async function handleWebhook(request, env, readBody, respond) {
   if (!authEnabled(env)) return respond(404, errorBody('not_found', 'No such API endpoint.'));
   if (request.method !== 'POST') return respond(405, errorBody('method_not_allowed', 'Use POST.'));
@@ -631,21 +646,28 @@ export async function handleWebhook(request, env, readBody, respond) {
   if (!msg || !msg.installation_id) return respond(202, { ok: true, ignored: true });
   const routed = await indexCall(env, '/index/route', { delivery, installation_id: msg.installation_id, event: msg.event, action: msg.action });
   if (routed.duplicate) return respond(200, { ok: true, duplicate: true });
-  let delivered = 0; let failed = 0;
+  const n = { applied: 0, noop: 0, duplicate: 0 }; let failed = 0;
   for (const w of routed.workspaces || []) {
     if (!/^gh:[1-9]\d{0,15}$/.test(w)) continue;
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(w));
-    let r;
+    // Success only on HTTP 2xx with an explicit ack (senior 11199); any other status (4xx incl. 413, 5xx),
+    // a missing, garbled or unknown ack, or a thrown fetch fails this workspace.
+    let ack = null;
     try {
-      r = await stub.fetch(new Request('https://workspace.internal/internal/github/webhook', {
+      const r = await stub.fetch(new Request('https://workspace.internal/internal/github/webhook', {
         method: 'POST', headers: { 'x-cadence-workspace': await publicWorkspaceId(w), 'x-cadence-gh-user': w.slice(3), 'content-type': 'application/json' }, body: JSON.stringify(msg),
       }));
-    } catch (e) { r = { status: 503 }; console.error('cadence webhook workspace error', e && e.name); }
-    if (r.status < 400) delivered++;
-    else if (r.status >= 500) failed++;
+      if (r.status >= 200 && r.status < 300) { const b = await r.json().catch(() => null); if (isObj(b) && Object.hasOwn(n, b.ack)) ack = b.ack; }
+    } catch (e) { console.error('cadence webhook workspace error', e && e.name); }
+    if (ack) n[ack]++; else failed++;
   }
-  // Any workspace failed to store it: answer 5xx so GitHub redelivers, and do not mark the delivery seen.
-  if (failed) return respond(503, errorBody('delivery_failed', 'The event could not be stored; GitHub will redeliver it.'));
+  const delivered = n.applied + n.noop + n.duplicate;
+  // Any workspace failed: answer 503 (it shows in the App's Recent Deliveries) and do not mark the delivery
+  // seen, so the operator's redelivery is processed. GitHub does not redeliver on its own. Ids only in the log.
+  if (failed) {
+    console.error(`cadence webhook delivery_failed ${delivery} failed=${failed}`);
+    return respond(503, { ...errorBody('delivery_failed', WEBHOOK_REDELIVER_MESSAGE), failed, delivered });
+  }
   await indexCall(env, '/index/done', { delivery, installation_id: msg.installation_id, event: msg.event, action: msg.action });
-  return respond(200, { ok: true, delivered });
+  return respond(200, { ok: true, delivered, applied: n.applied, noop: n.noop, duplicates: n.duplicate });
 }
