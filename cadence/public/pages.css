@@ -104,3 +104,4 @@
   .pg-overview .att-row .btn { justify-self: start; }
   .pg-perms .kv-row, .pg-settings .kv-row, .pg-kv-wide .kv-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+.unresolved-summary { margin: 0 0 var(--s2); color: var(--text-2); }

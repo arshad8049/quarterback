@@ -8,6 +8,12 @@ import {
 import { requestRow, stateBadge, STEPS } from './overview.js';
 import { plainPrText, plural, reviewStaleKind } from '../text.js';
 import { requestActionState, prActionState, latestReviewOf, newestInChain, ACTION_LABEL } from '../next-action.js';
+import { findingCategory, countCategories, categorySummary } from '../categories.js';
+
+// Senior 11227 #2: the Worker tags each unresolved entry; an older response without `category` is classified the same way.
+const catOf = (f) => f.category || findingCategory(f, f.human_state ?? undefined);
+const DECIDED_TEXT = { supported: 'Supported', gap: 'Gap', 'not-applicable': 'Not applicable' };
+const needText = (n) => `${n} ${n === 1 ? 'needs' : 'need'} a decision`;
 
 export const NEW_REQUEST_SUB = 'Write down what the change must do — before any code exists.';
 
@@ -282,7 +288,7 @@ export async function requestDetailView(ctx) {
   const reqState = requestActionState({ latestN: latest.n, approvedN: approved, liveLinks });
   // One primary action on the page: the request's own (draft / no PR) or the most urgent PR row.
   const URGENCY = { changed: 0, rebind: 1, current_out: 2, linked: 3, current: 4, superseded: 5 };
-  const rank = (l) => { const st = prActionState({ link: l, approvedN: approved, reviews }); return URGENCY[st === 'current' && (Array.isArray(data.unresolved) ? data.unresolved : []).some((f) => reviews.some((v) => v.id === f.review_id && v.link_id === l.id)) ? 'current_out' : st] ?? 9; };
+  const rank = (l) => { const st = prActionState({ link: l, approvedN: approved, reviews }); return URGENCY[st === 'current' && (Array.isArray(data.unresolved) ? data.unresolved : []).some((f) => catOf(f) !== 'decided' && reviews.some((v) => v.id === f.review_id && v.link_id === l.id)) ? 'current_out' : st] ?? 9; };
   const primaryLink = reqState ? null : [...liveLinks].sort((a, b) => rank(a) - rank(b))[0];
   const hist = Array.isArray(history) ? history : null;
 
@@ -429,7 +435,8 @@ export async function requestDetailView(ctx) {
     const earlier = earlierOf(l);
     const allHeads = earlier.every((x) => x.superseded_by);
     const stateText = {
-      linked: status('muted', 'clock', 'Not reviewed'), current: last && outstanding.length ? status('warn', 'alert', `${plural(outstanding.length, 'outstanding finding', 'outstanding findings')}`) : status('ok', 'check', 'Review current'),
+      // Senior 11227 #2: "2 findings · 1 needs a decision"; decided cannot-tell / needs-human-review items are not active work.
+      linked: status('muted', 'clock', 'Not reviewed'), current: last && categorySummary(countCategories(outstanding)) ? status('warn', 'alert', categorySummary(countCategories(outstanding))) : status('ok', 'check', 'Review current'),
       changed: status('warn', 'refresh', 'Head moved since review'), superseded: status('muted', 'refresh', 'Superseded'), rebind: status('warn', 'alert', `Bound to v${l.version}`),
     }[st];
     return h('li', { class: 'pr-item', 'data-testid': 'linked-pr', 'data-state': st },
@@ -481,16 +488,20 @@ export async function requestDetailView(ctx) {
     const l = links.find((x) => x.id === rv.link_id);
     // KAN-153 follow-up 3: a cannot-tell AI result is not a violation claim, so it is not shown as a new problem.
     const ct = f.kind === 'ai' && f.status === 'cannot-tell';
+    const cat = catOf(f);
     const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review')
       : ct ? status('muted', 'info', 'AI: cannot tell', { 'data-testid': 'finding-cannot-tell', title: 'The AI could not tell from the shown diff. This is not a finding of a problem; decide the criterion yourself.' })
         : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
+    // Senior 11227 #2: an undecided cannot-tell needs a person's decision; once decided it stays here as evidence.
+    const decision = cat === 'decided' ? status('muted', 'user', `Decided: ${DECIDED_TEXT[f.human_state] || f.human_state}`, { 'data-testid': 'finding-decided' })
+      : ct && cat === 'needs-decision' ? status('muted', 'user', 'Needs a decision', { 'data-testid': 'finding-needs-decision', title: 'Insufficient evidence: not counted as a finding. Decide the criterion in the review.' }) : null;
     // KAN-131 senior 11213: a KAN-143 gated finding is its own state here — "Needs human review" (icon + text), what the
     // model said, and a link to the finding — never shown as an at-risk finding and never as resolved or passed.
     const nhr = f.kind === 'ai' && f.status === 'needs-human-review';
     return h('li', { class: ['finding-row', nhr && 'is-needs-review'], 'data-testid': 'unresolved-item', ...(nhr ? { 'data-status': 'needs-human-review' } : {}) },
       f.criterion_id && f.review_id ? h('a', { class: 'crit-id crit-link', href: findingHref(f), 'data-link': '', 'aria-label': `${f.criterion_id}: open the review at this criterion${f.file ? ` and ${f.file}:${f.line ?? ''}` : ''}`, text: f.criterion_id }) : h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
       h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null,
-        nhr ? status('warn', 'user', 'Needs human review', { 'data-testid': 'finding-needs-review' }) : null),
+        nhr ? status('warn', 'user', 'Needs human review', { 'data-testid': 'finding-needs-review' }) : null, decision),
       nhr ? h('p', { class: 'finding-gate small muted', 'data-testid': 'finding-model-said', text: `Model said: ${f.model_status === 'at-risk' || f.model_status === 'cannot-tell' ? f.model_status : 'at-risk'}${f.gate && f.gate.message ? ` · ${f.gate.message}` : ''}` }) : null,
       h('p', { class: 'finding-text', text: f.text }),
       h('div', { class: 'finding-where' },
@@ -505,6 +516,12 @@ export async function requestDetailView(ctx) {
     h('div', { class: 'section-head' },
       h('h2', { class: 'section-title', id: 'out-title', text: 'Outstanding findings' }),
       h('span', { class: 'section-sub', text: 'Latest review of each PR' })),
+    unresolved && unresolved.length ? (() => {
+      const k = countCategories(unresolved);
+      const text = categorySummary(k) || 'Nothing needs action';
+      return h('p', { class: 'unresolved-summary small' }, h('span', { 'data-testid': 'unresolved-summary', text }),
+        k.decided ? h('span', { class: 'muted', 'data-testid': 'unresolved-decided', text: ` (${k.decided} decided, kept below as evidence)` }) : null);
+    })() : null,
     h('details', { class: 'help', 'data-testid': 'findings-help' },
       h('summary', {}, icon('info'), h('span', { text: 'About these findings' })),
       h('p', { class: 'help-body', text: 'Findings are new or still present on the latest review of each pull request. AI findings and keyword rule hints are advisory: never a pass, never a verdict. Human decisions are yours and are recorded on each criterion in the review. A resolved finding is not a verified pass.' })),
@@ -515,9 +532,10 @@ export async function requestDetailView(ctx) {
   // ---- criteria annotations: follow C3 to its line in the review (only with loaded findings for this version)
   const annotate = (c) => {
     if (!unresolved) return null;
-    const fs = unresolved.filter((f) => f.criterion_id === c.id && reviewOf(f.review_id).version === shownV.n);
+    const fs = unresolved.filter((f) => f.criterion_id === c.id && reviewOf(f.review_id).version === shownV.n && catOf(f) !== 'decided');
     if (!fs.length) return null;
-    return h('span', { class: 'crit-note' }, status('warn', 'alert', plural(fs.length, 'outstanding finding', 'outstanding findings')),
+    const k = countCategories(fs);
+    return h('span', { class: 'crit-note' }, k.findings ? status('warn', 'alert', categorySummary(k)) : status('muted', 'user', categorySummary(k)),
       fs.filter((f) => f.file).slice(0, 3).map((f) => h('a', { class: 'line-ref', href: findingHref(f), 'data-link': '', text: `${f.file}${f.line != null ? ':' + f.line : ''}` })));
   };
 
@@ -572,7 +590,7 @@ export async function requestDetailView(ctx) {
     return h('a', { class: 'vitem', href: `/reviews/${e.review_id}`, 'data-link': '', 'data-testid': 'history-item' },
       h('span', { class: 'vitem-top' }, h('code', { class: 'sha', title: e.head_sha || '', text: shortSha(e.head_sha) }), h('span', { class: 'mono', text: `v${e.version}` }), st),
       h('span', {}, time(e.created_at), ` · decisions: ${cv.supported || 0} supported, ${cv.gap || 0} gap, ${cv.open || 0} open`),
-      h('span', { class: 'hist-changes', text: e.previous_review_id ? `findings: ${fc.resolved} resolved · ${fc.still_present} still present · ${fc.new} new` : `findings: ${fc.new}` }),
+      h('span', { class: 'hist-changes', text: `${e.previous_review_id ? `findings: ${fc.resolved} resolved · ${fc.still_present} still present · ${fc.new} new` : `findings: ${fc.new}`}${fc.needs_decision ? ` · ${needText(fc.needs_decision)}` : ''}` }),
       e.stale ? h('span', { class: 'hist-status', text: e.stale_reason || (kind === 'superseded' ? 'Superseded by a newer head' : 'Requirements changed') }) : null);
   };
   const histDesc = hist ? [...hist].reverse() : [];

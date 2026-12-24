@@ -296,6 +296,19 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   In `history` and the export, `finding_changes` is counted from the review's current findings (KAN-153 follow-up 1): a finding with
   no `change` mark (added by an AI run after the review was created) counts as `new`, `resolved` is `resolved_findings.length`, so the
   request page's history agrees with its outstanding findings. The stored `review.finding_changes` stays the creation-time comparison.
+- Finding categories (senior 11227 #2; one pure module, `public/js/categories.js`, used by the Worker, the mock and the browser):
+  `finding` — rule hints, fixtures, AI at-risk, and an AI finding with a missing/null `status` (unknown; never an all-clear);
+  `needs-decision` — AI cannot-tell (cited or not: insufficient evidence) and needs-human-review (distinct and undecided per 11213;
+  never passed) on a criterion still Open; `decided` — those two once a person decided the criterion (kept as evidence, not active
+  work; the decision itself is in coverage). Each `unresolved` entry (request page and export) adds `category` and `human_state`
+  (the criterion's decision, null without a criterion). `finding_changes` in `history` and the export is
+  `{new, still_present, resolved, needs_decision, decided}`: new/still_present count only `finding`s, so new + still_present +
+  needs_decision + decided = the review's current findings (no double counting). The export adds
+  `unresolved_counts:{findings, needs_decision, decided}` and the text export a "Counts:" line plus `[needs a decision]` /
+  `[decided: <state>]` tags. The request page reads "2 findings · 1 needs a decision" on the PR row, above the outstanding list and
+  on criterion notes; history adds "· N need a decision"; cannot-tell rows say "Needs a decision" or "Decided: <state>". An
+  undecided cannot-tell stays in the review page's queue and "Next unresolved" on a current review; deciding it removes it. Stored
+  creation-time `review.finding_changes` (re-review toast and comparison card) are unchanged: they hold rule/fixture comparisons.
 - Fixture `fixture:invoice-js#1` has two labelled revisions: head 1 `8c27db9…` (`fixtures/invoice-js.diff`) and head 2 `3f9a1c2…`
   (`fixtures/invoice-js-fix.diff`: Math.floor reverted to Math.round, `test.skip` back to `test`), so a re-review shows the C3 rule finding
   and the C2 fixture AI-format finding resolved. The workspace keeps `fixture_heads`; reset returns to head 1.
