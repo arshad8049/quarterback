@@ -501,7 +501,9 @@ export async function requestDetailView(ctx) {
     return h('li', { class: ['finding-row', nhr && 'is-needs-review'], 'data-testid': 'unresolved-item', ...(nhr ? { 'data-status': 'needs-human-review' } : {}) },
       f.criterion_id && f.review_id ? h('a', { class: 'crit-id crit-link', href: findingHref(f), 'data-link': '', 'aria-label': `${f.criterion_id}: open the review at this criterion${f.file ? ` and ${f.file}:${f.line ?? ''}` : ''}`, text: f.criterion_id }) : h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
       h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null,
-        nhr ? status('warn', 'user', 'Needs human review', { 'data-testid': 'finding-needs-review' }) : null, decision),
+        nhr ? status('warn', 'user', 'Needs human review', { 'data-testid': 'finding-needs-review' }) : null, decision,
+        // Senior 11227 #3: no stored status (an older record) is unknown; it still counts as a finding.
+        f.kind === 'ai' && f.subkind !== 'unrequested' && f.status == null ? status('muted', 'info', 'AI status: unknown', { 'data-testid': 'finding-status-unknown', title: 'This finding was stored without an AI status. Open it to check.' }) : null),
       nhr ? h('p', { class: 'finding-gate small muted', 'data-testid': 'finding-model-said', text: `Model said: ${f.model_status === 'at-risk' || f.model_status === 'cannot-tell' ? f.model_status : 'at-risk'}${f.gate && f.gate.message ? ` · ${f.gate.message}` : ''}` }) : null,
       h('p', { class: 'finding-text', text: f.text }),
       h('div', { class: 'finding-where' },

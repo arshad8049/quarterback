@@ -309,6 +309,12 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   on criterion notes; history adds "· N need a decision"; cannot-tell rows say "Needs a decision" or "Decided: <state>". An
   undecided cannot-tell stays in the review page's queue and "Next unresolved" on a current review; deciding it removes it. Stored
   creation-time `review.finding_changes` (re-review toast and comparison card) are unchanged: they hold rule/fixture comparisons.
+- AI `status` on findings (senior 11227 #3): optional on `unresolved` entries and export findings; present (possibly `null`) on every
+  AI finding exported now. Missing or null means unknown: the request page labels it "AI status: unknown", the text export tags it
+  `[AI status: unknown]`, and it counts as a `finding` (never an all-clear, never "needs a decision"). Exports made before 11227 have
+  no `status`, `category` or `unresolved_counts`; their `export_sha256` / text footer still verify unchanged (digests cover whatever
+  fields the export holds), and re-rendering one tags its AI rows unknown and prints no Counts line
+  (`test/fixtures/exports/export-pre-11227.*`, made with the pre-11227 code).
 - Fixture `fixture:invoice-js#1` has two labelled revisions: head 1 `8c27db9…` (`fixtures/invoice-js.diff`) and head 2 `3f9a1c2…`
   (`fixtures/invoice-js-fix.diff`: Math.floor reverted to Math.round, `test.skip` back to `test`), so a re-review shows the C3 rule finding
   and the C2 fixture AI-format finding resolved. The workspace keeps `fixture_heads`; reset returns to head 1.

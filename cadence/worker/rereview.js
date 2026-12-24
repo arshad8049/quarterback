@@ -241,8 +241,10 @@ export async function verifyExportText(text) {
 }
 
 const gateTag = f => (f.gate && f.status === 'needs-human-review' ? ` [needs human review — model said ${f.model_status}]` : '');
+// Senior 11227 #3: an AI finding's `status` is optional (older records and exports have none): missing or null is unknown.
+const statusTag = f => (f.kind === 'ai' && f.subkind !== 'unrequested' && f.status == null ? ' [AI status: unknown]' : '');
 const catTag = f => (f.category === 'needs-decision' ? ' [needs a decision]' : f.category === 'decided' ? ` [decided: ${f.human_state || 'unknown'}]` : '');
-const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}`;
+const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${statusTag(f)}`;
 const changeText = c => (c === 'still-present' ? ' (still present)' : c === 'new' ? ' (new)' : c === 'resolved' ? ' (resolved)' : '');
 const who = x => (x.at ? ` (${x.by || 'unknown'}, ${x.at})` : '');
 
@@ -321,7 +323,7 @@ export async function exportText(x) {
     L.push(`  Counts: ${k.findings} ${k.findings === 1 ? 'finding' : 'findings'} · ${k.needs_decision} ${k.needs_decision === 1 ? 'needs' : 'need'} a decision · ${k.decided} decided (kept as evidence, not active work)`);
   }
   if (!x.unresolved.length) L.push('  none');
-  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${catTag(f)}${changeText(f.change)}`);
+  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${statusTag(f)}${catTag(f)}${changeText(f.change)}`);
   if (r.previous_review_id) {
     L.push('', `Resolved since the previous review (${x.resolved.length})`);
     if (!x.resolved.length) L.push('  none');
