@@ -277,8 +277,10 @@ export function analyzeTestChanges(diff) {
     let dels = entries.filter(e => e.type === 'del');
     let adds = entries.filter(e => e.type === 'add');
     // 1) same name in the same file: the test was edited (its declaration line changed).
-    const same = greedyPairs(dels, adds, (d, a) => (d.name === a.name && d.kind === a.kind ? { score: 1 } : null));
-    for (const p of same.pairs) { const d = dels[p.i]; const a = adds[p.j]; compareSides(f.path, a.name, d.old, a.new, out); }
+    // Same-titled tests can repeat in one file (senior 11220): prefer the same change position, then the nearest line.
+    const same = greedyPairs(dels, adds, (d, a) => (d.name === a.name && d.kind === a.kind
+      ? { score: 1 + (d.group != null && d.group === a.group && d.order === a.order ? 1 : 0) - Math.min(Math.abs((d.old.line ?? 0) - (a.new.line ?? 0)), 9999) / 10000 } : null));
+    for (const p of [...same.pairs].sort((u, v) => u.j - v.j)) { const d = dels[p.i]; const a = adds[p.j]; compareSides(f.path, a.name, d.old, a.new, out); }
     dels = same.restD; adds = same.restA;
     // 2) renames in the same file.
     const ren = greedyPairs(dels, adds, (d, a) => (d.kind === a.kind ? renameCandidate(d, a) : null));
@@ -387,24 +389,30 @@ export function alignClaim(a, { text = '', citations = [] } = {}) {
     ...a.assertionsRemoved.filter(x => x.test).map(x => key(x.file, x.test)), ...a.expectationsChanged.map(x => key(x.file, x.test))]);
   const claimed = new Set();
   let ambiguous = false; let conflict = false;
+  const groupOf = x => (x.pair != null ? 'p' + x.pair : 'i' + x.id);
+  // A name alone must resolve to exactly one test (a rename/move pair counts once); otherwise identity is unresolved.
+  const byName = list => { if (new Set(list.map(groupOf)).size > 1) { ambiguous = true; return; } for (const x of list) claimed.add(x.id); };
   if (cites.length) {
-    for (const c of cites) {
-      const hit = ids.filter(x => x.side === 'new' && x.file === c.file && x.from <= c.line && c.line <= x.to).sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
-      if (hit && touched.has(key(hit.file, hit.name))) claimed.add(hit.id);
-    }
     const inScope = named.filter(x => citedFiles.has(x.file));
-    for (const x of inScope) claimed.add(x.id);
-    if (named.length && !inScope.length) { conflict = true; claimed.clear(); }
-  } else if (named.length) {
-    const groups = new Set(named.map(x => (x.pair != null ? 'p' + x.pair : 'i' + x.id)));
-    if (groups.size > 1) ambiguous = true;
-    else for (const x of named) claimed.add(x.id);
-  }
+    if (named.length && !inScope.length) conflict = true;
+    else {
+      // Senior 11220: a precise citation (a line inside a changed test) selects THAT test span and its pair only;
+      // same-titled tests elsewhere in the file are not pulled in by the name.
+      let precise = false;
+      for (const c of cites) {
+        const hit = ids.filter(x => x.side === 'new' && x.file === c.file && x.from <= c.line && c.line <= x.to).sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
+        if (hit && touched.has(key(hit.file, hit.name))) { claimed.add(hit.id); precise = true; }
+      }
+      if (!precise && inScope.length) byName(inScope);
+    }
+  } else if (named.length) byName(named);
   // A rename/move pair stands for one test under both identities.
   for (const x of ids) if (x.pair != null && ids.some(y => claimed.has(y.id) && y.pair === x.pair)) claimed.add(x.id);
   const mine = ids.filter(x => claimed.has(x.id));
+  // New-side evidence (a skip/only marker) must fall inside a claimed new-side test span: a same-titled old-side
+  // identity, or a span elsewhere, never validates it. Old-side evidence matches by file and title.
   const supports = e => e.test != null && mine.some(x => x.file === e.file && x.name === e.test
-    && !(x.side === 'new' && e.side === 'new' && e.line != null && (e.line < x.from || e.line > x.to)));
+    && (e.side !== 'new' || (x.side === 'new' && e.line != null && x.from <= e.line && e.line <= x.to)));
   const unowned = conflict ? [] : cites.filter(c => !a.spans.some(x => x.file === c.file && x.from <= c.line && c.line <= x.to));
   const relevant = []; const other = [];
   for (const e of evidence) {

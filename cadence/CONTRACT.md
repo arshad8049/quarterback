@@ -362,7 +362,9 @@ coverage is lost elsewhere) and `not-this-test` (the named/cited test was not re
 message ends "Lost coverage elsewhere in this diff is listed separately." Senior 11216: test identity is (file, side, name, location), with
 rename/move pairs linked; citations scope the claim to the cited files (a name counts only for a test in a cited file), a name that exists
 only outside the cited files is reason `conflict`, and without citations a name shared by more than one test is reason `ambiguous` (both
-needs-human-review). `gate.claim_tests` = `[{file, name}]`. Text export: `      also in this diff (not tied to this finding): <file>:<line> <text>`.
+needs-human-review). Senior 11220: a precise citation (a line inside a changed test) selects that test span and its pair only, never
+other same-titled tests in the file; new-side evidence must lie inside a claimed new-side span; a name-only claim must resolve to one test.
+`gate.claim_tests` = `[{file, name}]`. Text export: `      also in this diff (not tied to this finding): <file>:<line> <text>`.
 The prompt (`prompt_version:"cadence-ai-review/2"`) adds rule 8 (renamed tests / updated expected values are not removals; cite the
 disabling line and name the test) and a `<test_change_analysis>` block: the analysis summary of the redacted diff, each line redacted with
 the shared spec, declared untrusted data. Evaluation: `docs/C4-EVAL.md`, `test/c4-eval.test.js`.
