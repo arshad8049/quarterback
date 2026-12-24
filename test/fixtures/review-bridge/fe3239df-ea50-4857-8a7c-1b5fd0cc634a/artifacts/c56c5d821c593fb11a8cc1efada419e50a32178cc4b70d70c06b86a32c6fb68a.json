@@ -1,0 +1,127 @@
+{
+  "id": "61eed8c0-1bb7-4045-bdfd-583b5feeffde",
+  "contract_id": "be860557-2ff0-4fe1-aa97-d11637671cc9",
+  "execution_id": "7fcf350d-8bd9-4443-a5d1-2d2eee2c1e38",
+  "generated_at": "2026-12-11T17:47:15.521Z",
+  "verdict": "error",
+  "criteria_results": [
+    {
+      "id": "AC-1",
+      "criterion": "src/utils.js exports clamp as a function",
+      "met": null,
+      "method": "not-run",
+      "evidence": "Agent execution execution_error: exit 1. Not judged."
+    },
+    {
+      "id": "AC-2",
+      "criterion": "below the lower bound: clamp(-5, 0, 10) returns 0",
+      "met": null,
+      "method": "not-run",
+      "evidence": "Agent execution execution_error: exit 1. Not judged."
+    },
+    {
+      "id": "AC-3",
+      "criterion": "above the upper bound: clamp(50, 0, 10) returns 10",
+      "met": null,
+      "method": "not-run",
+      "evidence": "Agent execution execution_error: exit 1. Not judged."
+    },
+    {
+      "id": "AC-4",
+      "criterion": "in range: clamp(7, 0, 10) returns 7, and the bounds themselves are kept: clamp(0, 0, 10) returns 0 and clamp(10, 0, 10) returns 10",
+      "met": null,
+      "method": "not-run",
+      "evidence": "Agent execution execution_error: exit 1. Not judged."
+    }
+  ],
+  "failures": [],
+  "test_results": null,
+  "test_outcome": {
+    "outcome": "not_run",
+    "reason": "no_test_evidence",
+    "runner": null,
+    "exit_code": null,
+    "state": null,
+    "duration_ms": null,
+    "tree": null
+  },
+  "outcomes": {
+    "execution": "failed",
+    "policy": "ok",
+    "tests": "not_run",
+    "criteria": "unknown"
+  },
+  "oracle": {
+    "approved": true,
+    "reason": "approved via contract-file",
+    "contract_hash": "3996b9d6e7b6e6b7b7edd0d74b97b43a013f170afbee7f2f8cbaf80e652cda76",
+    "via": "contract-file"
+  },
+  "checks": {
+    "registry": "qb-checks/2",
+    "requested": [
+      {
+        "id": "CHK-EXPORT",
+        "ac_id": "AC-1",
+        "adapter": "module_exports"
+      },
+      {
+        "id": "CHK-LOWER",
+        "ac_id": "AC-2",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-UPPER",
+        "ac_id": "AC-3",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-INRANGE",
+        "ac_id": "AC-4",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-AT-MIN",
+        "ac_id": "AC-4",
+        "adapter": "call_returns"
+      },
+      {
+        "id": "CHK-AT-MAX",
+        "ac_id": "AC-4",
+        "adapter": "call_returns"
+      }
+    ],
+    "results": [],
+    "rejected": [],
+    "error": "checks_not_run"
+  },
+  "policy": {
+    "allowed_changes": [
+      "src/utils.js",
+      "test/**"
+    ],
+    "protected_paths": [
+      "package.json",
+      "package-lock.json"
+    ],
+    "changed_files": [],
+    "out_of_scope": [],
+    "protected_touched": [],
+    "constraints": [],
+    "effect": "ok"
+  },
+  "verification_plan_status": [
+    {
+      "item": "run the executable checks for each criterion",
+      "checks": [],
+      "status": "not_executed"
+    },
+    {
+      "item": "run the repository's node:test suite",
+      "checks": [],
+      "status": "not_executed"
+    }
+  ],
+  "scope_violations": [],
+  "repair_hints": []
+}
