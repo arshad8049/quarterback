@@ -5,8 +5,8 @@ import {
   pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, retroLabel, pill, callout, FIXTURE_TIP,
 } from '../ui.js';
 import { parseDiff, renderDiff, anchorId } from '../diff.js';
-import { prDescriptionFor, retroCallout } from './requests.js';
-import { plainPrText } from '../text.js';
+import { prDescriptionFor, retroCallout, doRereview } from './requests.js';
+import { plainPrText, plural, qbBindingSummary } from '../text.js';
 import { aiRowContent, aiPanel, aiAnnotations } from './ai.js';
 import { confirmModal } from '../ui.js';
 
@@ -104,9 +104,16 @@ function decisionForm(review, item, ctx, locked) {
   note.value = human.note || '';
   autosize(note);
   const err = h('p', { class: 'field-error', role: 'alert' });
-  const status = h('span', { class: 'dec-status', 'aria-live': 'polite' }, human.at ? ['Saved ', time(human.at), human.by ? ` by ${human.by}` : ''] : 'Not decided yet');
+  const oldHead = review.superseded_by ? ` · Applies to old head ${shortSha(review.head_sha)}` : '';
+  const status = h('span', { class: 'dec-status', 'aria-live': 'polite' }, human.at ? ['Saved ', time(human.at), human.by ? ` by ${human.by}` : '', oldHead] : ['Not decided yet', oldHead]);
+  const prev = item.previous;
+  const prevHint = prev ? h('div', { class: 'prev-decision', 'data-testid': 'previous-decision' },
+    h('strong', { class: 'prev-title', text: `Previous decision (on ${shortSha(prev.head_sha)}): ${STATE_TEXT[prev.state] || prev.state}` }),
+    prev.note ? h('p', { class: 'prev-note', text: prev.note }) : null,
+    h('p', { class: 'small muted', text: 'A hint only. The code changed, so confirm the decision again on this head.' })) : null;
   const save = button('Save decision', { kind: 'secondary', size: 'sm', type: 'submit', attrs: { disabled: locked } });
   const form = h('form', { class: 'decision', novalidate: true },
+    prevHint,
     h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': `Decision for ${cid}` }, radios),
     h('label', { class: 'field-label field-label-sm', for: noteId }, 'Note', h('span', { class: 'req-hint', text: ' required for Supported or Gap' })),
     note, err,
@@ -149,6 +156,32 @@ function stateTag(st) {
   return pill(STATE_TEXT[st] || st, kind, { class: `pill pill-${kind} pill-sm pill-dot` });
 }
 
+const CHANGE_PILL = { new: ['New', 'warn'], 'still-present': ['Still present', 'danger'], resolved: ['Resolved', 'ok'] };
+// Only a re-review compares heads; on a first review every finding is simply a finding.
+function changePill(review, f) {
+  if (!review.previous_review_id || !f.change) return null;
+  const [t, k] = CHANGE_PILL[f.change] || [f.change, 'neutral'];
+  return pill(t, k, { class: `pill pill-${k} pill-sm` });
+}
+function findingChangesCard(review) {
+  if (!review.previous_review_id) return null;
+  const all = [...(review.resolved_findings || []), ...(review.findings || []).filter((f) => f.change === 'still-present'), ...(review.findings || []).filter((f) => f.change === 'new')];
+  const fc = review.finding_changes || { resolved: 0, still_present: 0, new: 0 };
+  return h('div', { class: 'finding-changes', 'data-testid': 'finding-changes' },
+    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-rule' }, icon('refresh')),
+      h('strong', { text: `Since head ${shortSha(review.previous_head_sha)}` }),
+      h('span', { class: 'muted small', text: ` · ${fc.resolved} resolved · ${fc.still_present} still present · ${fc.new} new` })),
+    all.length ? h('ul', { class: 'flags-list' }, all.map((f) => {
+      const [t, k] = CHANGE_PILL[f.change] || ['New', 'warn'];
+      return h('li', { 'data-testid': 'finding-change' }, pill(t, k, { class: `pill pill-${k} pill-sm` }),
+        f.criterion_id ? h('span', { class: 'crit-id mono', text: f.criterion_id }) : null,
+        h('span', { class: 'flag-text', text: `${f.label || f.kind}: ${f.text}` }),
+        f.change === 'resolved' ? h('span', { class: 'small muted mono', text: `${f.file || ''}${f.line != null ? ':' + f.line : ''}` }) : lineRef(f.file, f.line));
+    })) : h('p', { class: 'muted small', text: 'No findings on either head.' }),
+    h('p', { class: 'small muted' }, 'Earlier decisions are shown on each criterion as hints; every criterion starts Open on this head. ',
+      h('a', { href: `/reviews/${review.previous_review_id}`, 'data-link': '' }, 'Open the previous review')));
+}
+
 function criterionCard(review, item, crit, ctx, locked) {
   const cid = item.criterion_id;
   const findings = (review.findings || []).filter((f) => f.criterion_id === cid);
@@ -171,6 +204,7 @@ function criterionCard(review, item, crit, ctx, locked) {
   const findingEl = (f) => h('div', { class: ['finding', isFx(f) ? 'finding-fixture' : null], 'data-testid': 'finding' },
     h('div', { class: 'ev-line' },
       isFx(f) ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : pill('AI', 'info', { class: 'pill pill-info pill-sm' }),
+      changePill(review, f),
       lineRef(f.file, f.line)),
     h('p', { class: 'ev-text', text: f.text }));
   const fxFindings = aiFindings.filter(isFx);
@@ -179,7 +213,7 @@ function criterionCard(review, item, crit, ctx, locked) {
     fxFindings.length ? h('div', { class: 'fixture-example' }, h('h4', { class: 'fixture-example-title', text: FIXTURE_EXAMPLE }), fxFindings.map(findingEl)) : null);
   // Rules
   const ruleContent = ruleFindings.length
-    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
+    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), changePill(review, f), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
     : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? ' is' : 's are'} listed above for the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
 
   const st = (item.human && item.human.state) || 'open';
@@ -208,6 +242,14 @@ export async function reviewView(ctx) {
   const pr = (link && link.pr) || {};
   const isRetro = request.mode === 'retrospective';
   const latestN = (request.versions || []).length ? request.versions[request.versions.length - 1].n : review.version;
+  // A superseded review links to the newest review of the chain (history comes with the request).
+  let latestReviewId = null;
+  if (review.superseded_by) {
+    latestReviewId = review.superseded_by;
+    const hist = await api.request(request.id).then((x) => x.history || []).catch(() => []);
+    const seen = new Set();
+    for (let e = hist.find((x) => x.review_id === latestReviewId); e && e.superseded_by && !seen.has(e.review_id); e = hist.find((x) => x.review_id === latestReviewId)) { seen.add(e.review_id); latestReviewId = e.superseded_by; }
+  }
   const locked = !!review.stale;
 
   const annotations = [
@@ -233,13 +275,17 @@ export async function reviewView(ctx) {
       let json;
       try { json = JSON.parse(await file.text()); } catch { throw new Error('That file is not valid JSON.'); }
       const res = await api.attachEvidence(review.id, json);
-      const ev = res.review && res.review.qb_evidence;
-      const bound = ev ? (ev.bound ?? ev.matches_link) : undefined;
-      toast(bound === false ? 'Evidence attached but not bound to this PR head; items stay Unknown.' : 'QB evidence attached and bound to this PR head.', bound === false ? 'info' : 'success');
+      const sum = qbBindingSummary(res.review && res.review.qb_evidence);
+      toast(sum && !sum.bound ? `Evidence attached but not bound to this PR head, so items stay Unknown. ${sum.reasons[0] || ''}`.trim() : 'QB evidence attached and bound to this PR head.', sum && !sum.bound ? 'info' : 'success');
       ctx.rerender();
     });
   });
-  const exportLink = h('a', { class: 'btn btn-secondary', href: api.exportUrl(review.id), download: `cadence-${review.id}.txt` }, icon('download'), h('span', { class: 'btn-label', text: 'Export' }));
+  const exportLink = h('a', { class: 'btn btn-secondary', href: api.exportUrl(review.id), download: `cadence-${review.id}.txt`, title: 'Text report; its last line is the SHA-256 of everything above it' }, icon('download'), h('span', { class: 'btn-label', text: 'Export' }));
+  const exportJson = h('a', { class: 'btn btn-ghost', href: api.exportJsonUrl(review.id), download: `cadence-${review.id}.json`, title: 'cadence-review-export/1 JSON with export_sha256' }, h('span', { class: 'btn-label', text: 'Export JSON' }));
+  const versionOk = request.approved_version != null && link && link.version === request.approved_version;
+  const rereviewBtn = link && !review.superseded_by && !link.superseded_by && versionOk
+    ? button('Re-review', { kind: 'secondary', icon: 'refresh', attrs: { title: 'Fetch the PR head again; a moved head gets a new review' } }) : null;
+  if (rereviewBtn) rereviewBtn.addEventListener('click', () => busy(rereviewBtn, () => doRereview(ctx, request.id, link.id)));
 
   // KAN-142: deleting a review removes its stored diff and AI output.
   const deleteBtn = button('Delete this review', { kind: 'ghost', icon: 'trash' });
@@ -263,17 +309,21 @@ export async function reviewView(ctx) {
     h('div', { class: 'stale-text' },
       h('strong', { text: 'This review is stale. Its coverage no longer counts.' }),
       h('p', { text: review.stale_reason || 'The requirements or the PR head changed after this review was opened.' })),
-    h('div', { class: 'stale-actions' }, linkButton(latestN > review.version ? `Open request (v${latestN})` : 'Open request', `/requests/${request.id}`, { kind: 'secondary', size: 'sm' }))) : null;
+    h('div', { class: 'stale-actions' },
+      latestReviewId ? linkButton('Open latest review', `/reviews/${latestReviewId}`, { kind: 'primary', size: 'sm' }) : null,
+      linkButton(latestN > review.version ? `Open request (v${latestN})` : 'Open request', `/requests/${request.id}`, { kind: 'secondary', size: 'sm' }))) : null;
 
   const qb = review.qb_evidence;
-  const qbBound = qb ? (qb.bound ?? qb.matches_link) : null;
-  const qbProblems = qb ? (qb.problems || qb.mismatch || []) : [];
+  const qbSum = qbBindingSummary(qb, { superseded: !!review.superseded_by, headSha: review.head_sha });
+  const qbBound = qb ? qbSum.bound : null;
   const qbRun = qb ? (qb.run_id || (qb.binding && qb.binding.run_id)) : null;
-  const qbCard = qb ? h('div', { class: ['qb-summary', qbBound === false ? 'is-unbound' : 'is-bound'] },
+  const qbCard = qb ? h('div', { class: ['qb-summary', qbBound === false ? 'is-unbound' : 'is-bound'], 'data-testid': 'qb-summary' },
     h('div', { class: 'ev-line' }, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('strong', { text: 'QB evidence' }),
       qbBound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Bound', 'ok', { class: 'pill pill-ok pill-sm' }),
+      review.superseded_by ? pill(`Applies to old head ${shortSha(review.head_sha)}`, 'neutral', { class: 'pill pill-neutral pill-sm' }) : null,
       qb.outcome ? h('span', { class: 'mono small', text: qb.outcome }) : null),
-    qbProblems.length ? h('ul', { class: 'qb-problems' }, qbProblems.map((p) => h('li', { text: p }))) : null,
+    qbBound === false ? h('p', { class: 'qb-title small', text: qbSum.title }) : null,
+    qbSum.reasons.length ? h('ul', { class: 'qb-problems' }, qbSum.reasons.map((p) => h('li', { text: p }))) : null,
     qbRun ? h('p', { class: 'small muted mono', text: `run ${qbRun}` }) : null,
     qbBound === false ? h('p', { class: 'small muted', text: 'Unbound evidence never upgrades a criterion: every Automated row stays Unknown.' }) : null) : null;
 
@@ -290,13 +340,13 @@ export async function reviewView(ctx) {
   const items = review.items || [];
   const critPanel = h('section', { class: 'review-criteria', 'aria-label': 'Criteria and evidence' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Criteria' }), h('span', { class: 'muted small', text: `${items.length} from v${review.version}` })),
-    qbCard, flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
+    findingChangesCard(review), qbCard, flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
     items.length ? items.map((it) => criterionCard(review, it, critById.get(it.criterion_id), ctx, locked)) : emptyState({ icon: 'requests', title: 'No criteria in this version' }),
     (version.exclusions || []).length ? h('div', { class: 'excl-box' }, h('h3', { class: 'section-label', text: 'Exclusions' }), h('ul', { class: 'excl-list' }, version.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))) : null);
 
   const diffPanel = h('section', { class: 'review-diff', 'aria-label': 'Diff' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Changes' }),
-      h('span', { class: 'muted small', text: `${files.length} file${files.length === 1 ? '' : 's'}${annotations.length ? ` · ${annotations.filter((a) => a.file).length} referenced lines` : ''}` }),
+      h('span', { class: 'muted small', text: `${plural(files.length, 'file', 'files')}${annotations.some((a) => a.file) ? ` · ${plural(annotations.filter((a) => a.file).length, 'referenced line', 'referenced lines')}` : ''}` }),
       files.length > 1 ? h('span', { class: 'panel-tools' },
         h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = true; }) }, 'Expand all'),
         h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = false; }) }, 'Collapse all')) : null),
@@ -314,7 +364,7 @@ export async function reviewView(ctx) {
       title: request.title,
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null,
         review.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(review.status === 'done' ? 'Done' : 'Open', review.status === 'done' ? 'ok' : 'info', { class: `pill pill-${review.status === 'done' ? 'ok' : 'info'} pill-dot` })],
-      actions: [fileInput, attachBtn, exportLink, deleteBtn],
+      actions: [fileInput, rereviewBtn, attachBtn, exportLink, exportJson, deleteBtn],
     }),
     summary,
     staleBanner,

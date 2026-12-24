@@ -592,3 +592,38 @@ test('Workspace DO: delete review and workspace reset remove stored diffs and AI
   assert.ok(!st.includes('Tax is now floored') && !st.includes('Math.floor'), 'reset removes AI outputs');
   assert.equal(map.get('state').usage.runs.length, 2, 'usage ledger (numbers only) survives reset so caps cannot be bypassed');
 });
+
+test('re-assess follows the KAN-140 re-review chain: fixture fix push -> re-review -> prior AI findings of the superseded review', async () => {
+  const ai = aiDeps({ steps: [reply(invoiceAnswer())] });
+  const { h, rv } = await seeded(ai);
+  const first = (await h.call('POST', `/api/reviews/${rv.id}/ai`)).json.review;
+  const priorC2 = first.findings.find(f => f.kind === 'ai' && f.criterion_id === 'C2');
+  const q = h.state.requests[0];
+  const link = q.links[0];
+  assert.equal((await h.call('POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' })).status, 200);
+  const rr = await h.call('POST', `/api/requests/${q.id}/links/${link.id}/rereview`);
+  assert.equal(rr.status, 201, JSON.stringify(rr.json));
+  const second = rr.json.review;
+  assert.equal(second.previous_review_id, rv.id);
+  assert.equal(h.state.reviews.find(x => x.id === rv.id).stale, true, 'old review superseded');
+  h.deps.ai.provider = fakeProvider([req => {
+    assert.ok(req.user.includes(priorC2.id), 'prior finding of the superseded review is in the prompt');
+    assert.ok(!req.user.includes('Math.floor('), 'the fix head no longer floors');
+    return reply({
+      criteria: [
+        { criterion_id: 'C1', status: 'cannot-tell', finding: 'No threshold shown.', confidence: 'low', citations: [] },
+        { criterion_id: 'C2', status: 'no-evidence-of-violation', finding: 'Math.round is back.', confidence: 'medium', citations: [] },
+        { criterion_id: 'C3', status: 'no-evidence-of-violation', finding: 'The test runs again.', confidence: 'medium', citations: [] },
+      ],
+      unrequested_changes: [],
+      prior_findings: [{ prior_id: priorC2.id, outcome: 'resolved', note: 'Rounding restored to Math.round.' }],
+    });
+  }]);
+  const done = await h.call('POST', `/api/reviews/${second.id}/ai`);
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.equal(done.json.review.ai.prior_review_id, rv.id);
+  const c2 = done.json.review.ai.reassessment.find(x => x.prior_finding_id === priorC2.id);
+  assert.deepEqual(c2, { prior_finding_id: priorC2.id, prior_review_id: rv.id, prior_head_sha: rv.head_sha, criterion_id: 'C2', outcome: 'resolved', note: 'Rounding restored to Math.round.' });
+  assert.ok(done.json.review.ai.reassessment.every(x => x.prior_review_id === rv.id));
+  assert.equal((await h.call('POST', `/api/reviews/${rv.id}/ai`)).json.error.code, 'review_stale', 'the superseded review cannot be AI-reviewed');
+});

@@ -14,6 +14,28 @@ const crypto = require('node:crypto');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const FIXTURE_DIFF = fs.readFileSync(path.join(__dirname, 'fixtures', 'invoice-js.diff'), 'utf8');
+// KAN-140: the labelled "fix push" revision (head 2) and the shared re-review/export helpers, so
+// fingerprints, comparisons and the export format are the Worker's own code, not a copy.
+const FIXTURE_FIX_DIFF = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'invoice-js-fix.diff'), 'utf8');
+const FIXTURE_REVISIONS = [
+  { n: 1, head_sha: '8c27db94e1f0a3b5c6d7e8f90a1b2c3d4e5f6a7b', diff: FIXTURE_DIFF },
+  { n: 2, head_sha: '3f9a1c2b7d4e6f8091a2b3c4d5e6f708192a3b4c', diff: FIXTURE_FIX_DIFF },
+];
+const FIXTURE_BASE = 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13';
+const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
+let RR = null;
+const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
+const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
+const short = (sha) => String(sha || '').slice(0, 7);
+function diffStats(diff) {
+  let files = 0; let add = 0; let del = 0;
+  for (const l of diff.split('\n')) {
+    if (l.startsWith('diff --git ')) files++;
+    else if (l.startsWith('+') && !l.startsWith('+++ ')) add++;
+    else if (l.startsWith('-') && !l.startsWith('--- ')) del++;
+  }
+  return { files, additions: add, deletions: del };
+}
 
 // Static responses get the same headers as the Worker's public/_headers ("/*" block).
 const STATIC_HEADERS = (() => {
@@ -57,7 +79,7 @@ const workspaces = new Map();
 function newWorkspace(id) {
   return {
     workspace: { schema_version: 1, id, name: 'Guest workspace', created_at: now() },
-    repos: [], requests: [], reviews: [], events: [],
+    repos: [], requests: [], reviews: [], events: [], fixture_heads: {},
   };
 }
 function event(ws, type, ref, detail) {
@@ -113,6 +135,7 @@ function reviewSummary(ws, v) {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
     link_id: v.link_id, version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
+    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null,
   };
 }
 function findRequest(ws, id) {
@@ -128,15 +151,17 @@ function findReview(ws, id) {
 function hex40(seed) { return sha256(seed).slice(0, 40); }
 
 const FIXTURE_PR_BODY = 'Adds a shippingCents option to total() so checkout can pass a flat shipping fee.\n\nAlso simplifies the rounding so tax and discount are rounded once at the end.';
-function resolvePr(prUrl) {
+function resolvePr(prUrl, ws) {
   const s = String(prUrl || '').trim();
   if (s === 'fixture:invoice-js#1') {
+    const rev = ws ? fixtureRev(ws) : FIXTURE_REVISIONS[0];
+    const st = diffStats(rev.diff);
     return {
-      source: 'fixture', fixture: true, diff: FIXTURE_DIFF, body: FIXTURE_PR_BODY,
+      source: 'fixture', fixture: true, diff: rev.diff, body: FIXTURE_PR_BODY,
       pr: {
         owner: 'fixture', repo: 'invoice-js', number: 1, url: 'fixture:invoice-js#1',
-        title: 'Add shipping to invoice total', head_sha: hex40('invoice-js-head'), base_sha: hex40('invoice-js-base'),
-        state: 'open', additions: 4, deletions: 3, changed_files: 2, author_login: 'fixture-dev',
+        title: 'Add shipping to invoice total', head_sha: rev.head_sha, base_sha: FIXTURE_BASE,
+        state: 'open', additions: st.additions, deletions: st.deletions, changed_files: st.files, author_login: 'fixture-dev',
       },
     };
   }
@@ -165,9 +190,6 @@ function ruleFlags(diff) {
       removed.push({ file, text: raw.slice(1) });
     } else if (raw.startsWith(' ')) { line++; }
   }
-  const rmRound = removed.some((r) => /Math\.round\(/.test(r.text));
-  const addFloor = added.find((a) => /Math\.floor\(/.test(a.text));
-  if (rmRound && addFloor) flags.push({ kind: 'rounding-change', file: addFloor.file, line: addFloor.line, text: 'Rounding changed from Math.round to Math.floor.' });
   return flags;
 }
 
@@ -190,7 +212,8 @@ function ruleFindings(flags, items) {
   return out;
 }
 
-function createReview(ws, r, link, opts = {}) {
+async function createReview(ws, r, link, opts = {}) {
+  await loadRR();
   const versionN = link.version;
   const ver = r.versions.find((x) => x.n === versionN);
   const stale = latest(r).n > versionN;
@@ -206,22 +229,29 @@ function createReview(ws, r, link, opts = {}) {
       human: { state: 'open', note: '', by: null, at: null },
     })),
     flags: ruleFlags(diff), findings: [], qb_evidence: null,
+    base_sha: link.pr.base_sha, diff_stats: diffStats(diff),
+    previous_review_id: opts.previous ? opts.previous.id : null, previous_head_sha: opts.previous ? opts.previous.head_sha : null, superseded_by: null,
   };
   v.findings.push(...ruleFindings(v.flags, v.items));
-  if (opts.fixtureFinding) {
-    const floor = v.flags.find((f) => f.kind === 'rounding-change');
+  // As in the Worker: the AI-format example only on the seeded fixture request, and only while the diff has the cited line.
+  const hasFloor = link.fixture && r.fixture && r.mode === 'pre-coding' && diff.split('\n').some((l) => l.startsWith('+') && /Math\.floor/.test(l));
+  if (hasFloor) {
     v.findings.push({
-      id: 'fnd_fixture1', kind: 'fixture', criterion_id: 'C2', file: 'src/invoice.js', line: floor ? floor.line : 6,
+      id: rid('fnd_'), kind: 'fixture', criterion_id: 'C2', file: 'src/invoice.js', line: 6, status: 'at-risk',
       text: 'At risk: tax is now floored together with the discounted subtotal instead of being rounded half-up to the cent on the item subtotal.',
-      fixture: true,
+      fixture: true, label: FIXTURE_FINDING_LABEL,
     });
   }
+  RR.carryDecisions(opts.previous || null, v.items);
+  const cmp = await RR.compareFindings(opts.previous ? opts.previous.findings : null, v.findings);
+  v.resolved_findings = cmp.resolved;
+  v.finding_changes = cmp.counts;
   ws.reviews.unshift(v);
   event(ws, 'review.created', v.id, `Review started for "${r.title}" (v${versionN})`);
   return v;
 }
 
-function seed(ws) {
+async function seed(ws) {
   let repo = ws.repos.find((x) => x.full_name === 'fixture/invoice-js');
   if (!repo) {
     repo = { id: rid('repo_'), full_name: 'fixture/invoice-js', source: 'fixture', fixture: true, added_at: now(), html_url: null, default_branch: 'main' };
@@ -242,12 +272,45 @@ function seed(ws) {
   }, 'guest'));
   r.versions[0].approved_at = now(); r.versions[0].approved_by = 'guest'; r.approved_version = 1;
   ws.requests.unshift(r);
-  const res = resolvePr('fixture:invoice-js#1');
+  const res = resolvePr('fixture:invoice-js#1', ws);
   const link = { id: rid('lnk_'), version: 1, pr: res.pr, linked_at: now(), linked_by: 'guest', source: 'fixture', fixture: true };
   DIFFS.set(link.id, res.diff);
   r.links.push(link);
   event(ws, 'fixtures.seeded', r.id, 'Fixture demo loaded (fixture data, no model was called)');
-  createReview(ws, r, link, { fixtureFinding: true });
+  await createReview(ws, r, link);
+}
+
+// KAN-140 re-review: same rules as worker/domain.js rereview().
+async function rereview(ws, r, linkId) {
+  const link0 = r.links.find((l) => l.id === linkId);
+  if (!link0) throw new HttpError(404, 'link_not_found', 'No such link on this request.');
+  const sameUrl = (l) => l.pr.url === link0.pr.url;
+  const cur = [...r.links].reverse().find(sameUrl);
+  if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the request before re-reviewing.');
+  if (cur.version !== r.approved_version) throw new HttpError(409, 'version_superseded', `This PR is bound to v${cur.version}, but v${r.approved_version} is approved. Link the PR again to review it against v${r.approved_version}.`);
+  const res2 = resolvePr(cur.pr.url, ws);
+  const samePr = (v) => v.request_id === r.id && r.links.some((l) => l.id === v.link_id && sameUrl(l));
+  const previous = ws.reviews.find((v) => samePr(v) && v.version === cur.version) || null;
+  if (res2.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: previous, link: cur } };
+  const link = { id: rid('lnk_'), version: cur.version, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture, rereview_of: cur.id };
+  DIFFS.set(link.id, res2.diff);
+  r.links.push(link);
+  const v = await createReview(ws, r, link, { previous });
+  cur.superseded_by = link.id;
+  const reason = `superseded by head ${short(link.pr.head_sha)}`;
+  ws.reviews.forEach((o) => { if (o !== v && !o.superseded_by && samePr(o) && o.link_id !== link.id) { o.stale = true; o.stale_reason = reason; o.superseded_by = v.id; } });
+  event(ws, 'review.rereview', v.id, `${link.pr.url} re-reviewed at ${short(link.pr.head_sha)} (was ${short(cur.pr.head_sha)})`);
+  return { status: 201, out: { changed: true, head_sha: link.pr.head_sha, previous_head_sha: cur.pr.head_sha, review: v, link, previous_review_id: previous ? previous.id : null } };
+}
+async function exportObject(ws, v) {
+  await loadRR();
+  const r = findRequest(ws, v.request_id);
+  const link = r.links.find((l) => l.id === v.link_id);
+  const sameUrl = (x) => { const l = r.links.find((y) => y.id === x.link_id); return l && link && l.pr.url === link.pr.url; };
+  return RR.withDigest(RR.buildExport({
+    review: v, request: r, link, version: r.versions.find((x) => x.n === v.version), latestN: latest(r).n, approvedN: r.approved_version,
+    diffSha256: 'sha256:' + sha256(DIFFS.get(v.link_id) || ''), history: RR.requestHistory(ws.reviews.filter((x) => x.request_id === r.id && sameUrl(x))), exportedAt: now(),
+  }));
 }
 
 // ---------- AI (mock) ----------
@@ -358,7 +421,14 @@ async function api(req, res, url, ws, opts) {
   }
   if ((mm = /^\/api\/requests\/(\w+)$/.exec(p)) && m === 'GET') {
     const r = findRequest(ws, mm[1]);
-    return { request: r, reviews: ws.reviews.filter((v) => v.request_id === r.id).map((v) => reviewSummary(ws, v)) };
+    await loadRR();
+    const mine = ws.reviews.filter((v) => v.request_id === r.id);
+    const keyOf = (v) => { const l = r.links.find((x) => x.id === v.link_id); return l ? l.pr.url : v.link_id; };
+    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+  }
+  if ((mm = /^\/api\/requests\/(\w+)\/links\/(\w+)\/rereview$/.exec(p)) && m === 'POST') {
+    const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2]);
+    return status === 201 ? { ...out, __status: 201 } : out;
   }
   if ((mm = /^\/api\/requests\/(\w+)\/versions$/.exec(p)) && m === 'POST') {
     const r = findRequest(ws, mm[1]);
@@ -387,7 +457,7 @@ async function api(req, res, url, ws, opts) {
     const r = findRequest(ws, mm[1]);
     const body = await readJson(req);
     if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the requirements before linking a PR');
-    const res2 = resolvePr(body.pr_url);
+    const res2 = resolvePr(body.pr_url, ws);
     const link = { id: rid('lnk_'), version: r.approved_version, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture };
     DIFFS.set(link.id, res2.diff);
     r.links.push(link);
@@ -396,7 +466,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/imports') {
     const body = await readJson(req);
-    const res2 = resolvePr(body.pr_url);
+    const res2 = resolvePr(body.pr_url, ws);
     const title = String(body.title || '').trim() || res2.pr.title;
     const r = {
       id: rid('req_'), title, repo_id: null, mode: 'retrospective', label: 'Retrospective — written after the change', fixture: res2.fixture,
@@ -416,7 +486,12 @@ async function api(req, res, url, ws, opts) {
     const link = r.links.find((l) => l.id === body.link_id);
     if (!link) throw new HttpError(404, 'not_found', 'Link not found');
     if (!r.versions.find((x) => x.n === link.version).criteria.length) throw new HttpError(409, 'no_criteria', 'Add acceptance criteria before starting a review');
-    return { review: createReview(ws, r, link) };
+    if (link.fixture && link.pr.head_sha !== fixtureRev(ws).head_sha) {
+      const nowHead = fixtureRev(ws).head_sha;
+      ws.reviews.filter((x) => x.link_id === link.id && !x.stale).forEach((x) => { x.stale = true; x.stale_reason = `PR head moved to ${short(nowHead)}; this review covered head ${short(link.pr.head_sha)}.`; });
+      throw new HttpError(409, 'head_moved', `The PR head moved since it was linked (now ${short(nowHead)}, linked ${short(link.pr.head_sha)}). Press Re-review to review the new head, or link the PR again.`);
+    }
+    return { review: await createReview(ws, r, link) };
   }
   if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)) };
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
@@ -451,11 +526,15 @@ async function api(req, res, url, ws, opts) {
     const body = await readJson(req);
     if (!body || body.schema !== 'qb-review-evidence/1') throw new HttpError(400, 'invalid_evidence', 'Expected a qb-review-evidence/1 JSON file');
     const b = body.binding || {};
+    // Same checks and wording as worker/domain.js addEvidence().
     const problems = [];
-    if (b.base_sha !== link.pr.base_sha) problems.push('base_sha does not match the linked PR base');
-    if (b.patch_sha256 !== sha256(DIFFS.get(link.id) || '')) problems.push('patch_sha256 does not match the linked PR diff');
+    if (b.status !== 'bound') problems.push(`QB run evidence is ${b.status}, not bound.`);
+    if (b.base_sha !== link.pr.base_sha) problems.push(`QB base commit ${short(b.base_sha) || '(none)'} does not match the PR base ${short(link.pr.base_sha)}.`);
+    const hasHead = typeof b.head_sha === 'string' && b.head_sha;
+    const headOk = hasHead ? b.head_sha === link.pr.head_sha : b.patch_sha256 === sha256(DIFFS.get(link.id) || '');
+    if (!headOk) problems.push(hasHead ? `QB head commit ${short(b.head_sha)} does not match the PR head ${short(link.pr.head_sha)}.` : 'QB patch digest does not match the reviewed PR diff, so the run is not bound to this head.');
     const bound = problems.length === 0;
-    v.qb_evidence = { schema: body.schema, binding: { status: b.status || null, run_id: b.run_id || null, base_sha: b.base_sha || null, patch_sha256: b.patch_sha256 || null }, matches_link: bound, mismatch: problems, outcome: body.outcome || null, qb_revision: body.qb_revision || null, received_at: now() };
+    v.qb_evidence = { schema: body.schema, binding: { status: b.status || null, run_id: b.run_id || null, base_sha: b.base_sha || null, head_sha: hasHead ? b.head_sha : null, patch_sha256: b.patch_sha256 || null, problems: Array.isArray(b.problems) ? b.problems.map(String) : [] }, matches_link: bound, mismatch: problems, outcome: body.outcome || null, qb_revision: body.qb_revision || null, received_at: now() };
     v.items.forEach((i) => {
       const c = bound && Array.isArray(body.criteria) ? body.criteria.find((x) => x.id === i.criterion_id) : null;
       i.automated = c && c.automated
@@ -467,23 +546,21 @@ async function api(req, res, url, ws, opts) {
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/export$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
-    const r = findRequest(ws, v.request_id);
-    const ver = r.versions.find((x) => x.n === v.version);
-    const diff = DIFFS.get(v.link_id) || '';
-    const lines = [
-      'Quarterback Cadence review export (schema v1)', `review: ${v.id}`, `request: ${r.title} (${r.mode})`,
-      `version: v${v.version} ${ver.digest}`, `head_sha: ${v.head_sha}`, `diff_sha256: ${sha256(diff)}`,
-      `stale: ${v.stale}${v.stale_reason ? ' — ' + v.stale_reason : ''}`, '',
-    ];
-    v.items.forEach((i) => {
-      const c = ver.criteria.find((x) => x.id === i.criterion_id);
-      lines.push(`${i.criterion_id} ${c ? c.text : ''}`);
-      lines.push(`  automated: ${i.automated ? i.automated.status : 'none'}`);
-      lines.push(`  ai: ${i.ai ? i.ai.status : 'disabled'}`);
-      lines.push(`  human: ${i.human.state}${i.human.note ? ' — ' + i.human.note : ''}`);
-    });
-    v.flags.forEach((f) => lines.push(`rule ${f.kind} ${f.file}:${f.line || ''} ${f.text}`));
-    return { __text: lines.join('\n') + '\n', __filename: `cadence-${v.id}.txt` };
+    const { export_sha256, ...x } = await exportObject(ws, v);
+    return { __text: await RR.exportText(x), __filename: `cadence-${v.id}.txt` };
+  }
+  if ((mm = /^\/api\/reviews\/(\w+)\/export\.json$/.exec(p)) && m === 'GET') return exportObject(ws, findReview(ws, mm[1]));
+  if (m === 'POST' && p === '/api/fixtures/push') {
+    if (!opts.fixtures) throw new HttpError(403, 'fixtures_disabled', 'Fixture data is disabled in this environment');
+    const body = await readJson(req);
+    if (String(body.pr_url || '').trim() !== 'fixture:invoice-js#1') throw new HttpError(String(body.pr_url || '').startsWith('fixture:') ? 404 : 400, 'fixture_not_found', 'Use fixture:invoice-js#1.');
+    const before = fixtureRev(ws);
+    if (before.n >= FIXTURE_REVISIONS.length) throw new HttpError(409, 'no_more_revisions', `The fixture PR is already at its last revision (head ${short(before.head_sha)}).`);
+    ws.fixture_heads['invoice-js#1'] = before.n + 1;
+    const after = fixtureRev(ws);
+    event(ws, 'fixtures.push', 'fixture:invoice-js#1', `Fixture PR head moved to ${short(after.head_sha)} (simulated fix push)`);
+    await loadRR();
+    return { ok: true, fixture: true, label: RR.FIXTURE_PUSH_LABEL, pr_url: 'fixture:invoice-js#1', revision: after.n, head_sha: after.head_sha, previous_head_sha: before.head_sha };
   }
   // ---- KAN-139/142 AI review (mock: no model is ever called; "enabled" returns a scripted answer) ----
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
@@ -514,11 +591,11 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/fixtures/seed') {
     if (!opts.fixtures) throw new HttpError(403, 'fixtures_disabled', 'Fixture data is disabled in this environment');
-    seed(ws);
+    await seed(ws);
     return { ok: true };
   }
   if (m === 'POST' && p === '/api/workspace/reset') {
-    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; // ws.usage (numbers only) is kept, as in the Worker
+    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; ws.fixture_heads = {}; // ws.usage (numbers only) is kept, as in the Worker
     return { ok: true };
   }
   throw new HttpError(404, 'not_found', `No route for ${m} ${p}`);
@@ -568,7 +645,9 @@ function createServer(opts = {}) {
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
         return res.end(out.__text);
       }
-      res.writeHead(200, { ...headers, 'content-type': 'application/json' });
+      let status = 200;
+      if (out && out.__status) { status = out.__status; delete out.__status; }
+      res.writeHead(status, { ...headers, 'content-type': 'application/json' });
       res.end(JSON.stringify(out));
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;

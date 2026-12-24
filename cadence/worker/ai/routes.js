@@ -75,9 +75,20 @@ async function status(state, deps) {
   };
 }
 
-// Prior AI findings of the most recent earlier head of the same request (for re-assessment).
+// Prior AI findings for re-assessment. Follows the KAN-140 re-review chain (review.previous_review_id,
+// set when a re-review binds a new head and supersedes the old review) back to the nearest review
+// of an older head that has a completed AI run. Without a chain (a review started by hand), falls back
+// to the most recent earlier-head review of the same request.
 function priorFindings(state, r) {
-  const prev = state.reviews.find(x => x !== r && x.request_id === r.request_id && x.head_sha !== r.head_sha && x.ai && x.ai.status === 'done');
+  const byId = id => (id ? state.reviews.find(x => x.id === id) : null);
+  const aiDone = x => x && x.head_sha !== r.head_sha && x.ai && x.ai.status === 'done';
+  let prev = null;
+  const seen = new Set([r.id]);
+  for (let p = byId(r.previous_review_id); p && !seen.has(p.id); p = byId(p.previous_review_id)) {
+    seen.add(p.id);
+    if (aiDone(p)) { prev = p; break; }
+  }
+  if (!prev && !r.previous_review_id) prev = state.reviews.find(x => x !== r && x.request_id === r.request_id && aiDone(x)) || null;
   if (!prev) return { prev: null, list: [] };
   const list = (prev.findings || []).filter(f => f.kind === 'ai' && (f.status === 'at-risk' || f.subkind === 'unrequested')).slice(0, 30)
     .map(f => ({ id: f.id, review_id: prev.id, head_sha: prev.head_sha, criterion_id: f.criterion_id ?? null, status: f.status ?? null, text: f.text, file: f.file, line: f.line }));
