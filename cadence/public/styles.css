@@ -557,6 +557,13 @@ details[open] > summary .details-chev { transform: rotate(90deg); }
 .review-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 30%); gap: 0; align-items: stretch; border-top: 1px solid var(--line); min-height: 0; }
 .review-diff, .review-criteria { min-width: 0; display: flex; flex-direction: column; gap: var(--s3); }
 .review-diff > *, .review-criteria > * { flex-shrink: 0; }
+.review-diff, .review-criteria { min-height: 0; }
+.finding-changes .flags-list li .flag-text { flex-basis: 100%; order: 3; }
+.finding-changes .flags-list li { padding: 4px 0; }
+.crit-rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.review-criteria > .panel-title { margin-top: var(--s3); }
+.req-version-link { color: var(--text-2); border-radius: 3px; }
+.req-version-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .review-diff { padding: var(--s3) var(--s4) var(--s4) 0; }
 .review-criteria { padding: var(--s3) 0 var(--s4) var(--s4); border-left: 1px solid var(--line); }
 .panel-head { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; }
@@ -644,12 +651,12 @@ details[open] > summary .details-chev { transform: rotate(90deg); }
 .crit-card.is-collapsed .crit-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .crit-state { flex: none; display: flex; align-items: center; gap: var(--s2); }
 .crit-summary { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: var(--fs-small); color: var(--text-3); }
-.crit-body { padding: 0 var(--s2) var(--s3) calc(34px + var(--s4)); }
+.crit-body { padding: 0 var(--s2) var(--s3) calc(34px + var(--s2)); }
 .crit-card.is-collapsed .crit-body { display: none; }
 .ev-rows { display: flex; flex-direction: column; }
 .ev-row { display: flex; flex-direction: column; gap: 4px; padding: var(--s2) 0; }
 .ev-row + .ev-row { border-top: 1px dashed var(--line); }
-.ev-label { display: flex; gap: 6px; align-items: center; }
+.ev-label { display: flex; gap: 6px; align-items: flex-start; }
 .ev-label-text { display: flex; gap: var(--s2); align-items: baseline; min-width: 0; flex-wrap: wrap; }
 .ev-name { font-size: var(--fs-small); font-weight: 600; color: var(--text); }
 .ev-sub { font-size: var(--fs-small); color: var(--text-3); }
