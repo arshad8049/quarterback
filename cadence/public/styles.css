@@ -637,7 +637,7 @@ details > summary::-webkit-details-marker { display: none; }
 .diff-note-text { color: var(--text-2); flex-basis: 100%; }
 .diff-empty, .diff-binary { padding: var(--s8); text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: var(--s2); border: 1px dashed var(--border-strong); border-radius: var(--r-lg); }
 
-.qb-summary, .flags, .excl-box { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
+.qb-summary, .flags, .scope-summary, .excl-box { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
 .qb-summary.is-unbound { border-color: var(--warn-line); }
 .qb-problems { font-size: 12.5px; color: var(--warn); padding-left: var(--s4); list-style: disc; }
 .flags-head { display: flex; align-items: center; gap: var(--s2); font-size: 13px; }
@@ -967,3 +967,5 @@ details > summary::-webkit-details-marker { display: none; }
   .stale-text { flex: 1 1 calc(100% - 32px); }
   .stale-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--s2); padding-left: 28px; }
 }
+/* Ruling 11175: re-link confirmation and declared scope */
+.retro-relink-card .card-actions { margin-top: var(--s3); }

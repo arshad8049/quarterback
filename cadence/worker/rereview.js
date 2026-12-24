@@ -98,17 +98,34 @@ function slimFinding(f) {
   return {
     fingerprint: f.fingerprint ?? null, kind: f.kind, label: f.label ?? null, criterion_id: f.criterion_id ?? null,
     file: f.file ?? null, line: f.line ?? null, text: f.text ?? '', fixture: !!f.fixture, change: f.change ?? null,
+    ...(f.kind === 'rule' ? { advisory: true, hint: true } : {}),
   };
 }
-const qbBound = qb => (qb ? (qb.bound ?? qb.matches_link) === true : false);
+// Ruling 11175: uploaded QB evidence is imported and unverified. The export never shows a verified
+// pass or fail for it: status is "unknown", the file's own result is `reported`, and the identifier
+// check, mapping, rejections and problems are kept. (Records stored before the ruling are exported
+// the same way: their old status becomes the reported one.)
+export const QB_TRUST = 'imported-unverified';
+export const QB_TRUST_LABEL = 'Imported — unverified';
+const qbMatches = qb => (qb ? (qb.matches_link ?? qb.bound) === true : false);
 function automatedEntry(item, r) {
   const a = item.automated;
   const qb = r.qb_evidence;
-  const base = { status: a?.status || 'none', source: a?.source || 'none', evidence: a?.evidence || null };
-  if (!qb) return { ...base, binding: 'none', binding_detail: 'No QB evidence attached.' };
-  if (qbBound(qb)) return { ...base, binding: 'bound', binding_detail: `bound to head ${short(qb.binding?.head_sha || r.head_sha)}` };
+  if (!qb) return { status: a?.status || 'none', source: a?.source || 'none', evidence: a?.evidence || null, binding: 'none', binding_detail: 'No QB evidence attached.' };
+  const reported = a ? (a.reported !== undefined ? a.reported : (a.trust ? null : { status: a.status, source: a.source, evidence: a.evidence ?? null })) : null;
+  const base = {
+    status: 'unknown', source: 'none', evidence: a?.evidence || null, trust: QB_TRUST, trust_label: QB_TRUST_LABEL,
+    mapping: a?.mapping || (reported ? 'mapped' : 'not-in-file'), reported, problems: [...(a?.problems || [])],
+  };
+  if (qbMatches(qb)) return { ...base, binding: 'identifiers-match', binding_detail: `identifiers match head ${short(qb.binding?.head_sha || r.head_sha)}` };
   const why = (qb.mismatch || qb.problems || []).join(' ') || 'QB evidence is not bound to this PR.';
+  if (!base.problems.length) base.problems.push(...(qb.mismatch || []));
   return { ...base, binding: 'not-bound', binding_detail: why };
+}
+const UNDECLARED = 'Scope not declared — unknown';
+function scopeOf(r) {
+  if (r.scope) return r.scope;
+  return { declared: false, allowed_paths: [], files: [], counts: { in_scope: 0, out_of_scope: 0, unknown: 0 }, label: UNDECLARED };
 }
 
 // Builds the export object (without export_sha256). Inputs are plain stored records.
@@ -121,11 +138,14 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
     schema_version: schemaVersion,
     exported_at: exportedAt,
     fixture: !!r.fixture,
-    request: { id: q?.id ?? null, title: q?.title ?? null, mode: q?.mode ?? null, mode_label: MODE_LABELS[q?.mode] || null },
+    request: {
+      id: q?.id ?? null, title: q?.title ?? null, mode: q?.mode ?? null, mode_label: MODE_LABELS[q?.mode] || null,
+      origin: q ? (q.origin || (q.mode === 'retrospective' ? 'retrospective' : 'pre-coding')) : null, imported: q?.imported ?? null,
+    },
     version: {
       n: r.version, digest: v?.digest ?? null, approved_at: v?.approved_at ?? null, approved_by: v?.approved_by ?? null,
       latest: latestN ?? null, approved: approvedN ?? null,
-      description: v?.description ?? '', exclusions: v?.exclusions || [],
+      description: v?.description ?? '', exclusions: v?.exclusions || [], allowed_paths: v?.allowed_paths || [],
     },
     pull_request: {
       url: pr.url ?? null, title: pr.title ?? null, head_sha: pr.head_sha ?? r.head_sha ?? null, base_sha: pr.base_sha ?? r.base_sha ?? null,
@@ -138,10 +158,13 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
       head_sha: r.head_sha, coverage: coverage(r), finding_changes: changesOf(r),
     },
     qb_evidence: qb ? {
-      run_id: qb.binding?.run_id ?? qb.run_id ?? null, status: qb.binding?.status ?? null, bound: qbBound(qb),
-      head_sha: qb.binding?.head_sha ?? null, base_sha: qb.binding?.base_sha ?? null,
+      trust: QB_TRUST, trust_label: QB_TRUST_LABEL, verified: 'unknown',
+      run_id: qb.binding?.run_id ?? qb.run_id ?? null, status: qb.binding?.status ?? null, identifiers_match: qbMatches(qb),
+      head_sha: qb.binding?.head_sha ?? null, base_sha: qb.binding?.base_sha ?? null, patch_sha256: qb.binding?.patch_sha256 ?? null,
+      identifiers: (qb.identifiers || []).map(i => ({ name: i.name, asserted: i.asserted ?? null, expected: i.expected ?? null, status: i.status })),
       problems: [...(qb.mismatch || [])], reported_problems: [...(qb.binding?.problems || [])],
-      outcome: qb.outcome ?? null, negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
+      mapping: (qb.mapping || []).map(m => ({ evidence_id: m.evidence_id ?? null, title: m.title ?? null, criterion_id: m.criterion_id ?? null, status: m.status, reason: m.reason ?? null, problem: m.problem ?? null, reported: m.reported ?? null })),
+      outcome: qb.outcome ?? null, outcome_label: 'reported by the file', negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
     } : null,
     criteria: (r.items || []).map(i => ({
       id: i.criterion_id,
@@ -155,6 +178,7 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
       human: { state: i.human?.state || 'open', note: i.human?.note || '', by: i.human?.by ?? null, at: i.human?.at ?? null },
       previous_decision: i.previous ?? null,
     })),
+    scope: scopeOf(r),
     diff_flags: (r.flags || []).map(f => ({ kind: f.kind, file: f.file ?? null, line: f.line ?? null, text: f.text })),
     unresolved: findings.filter(f => !f.change || f.change === 'new' || f.change === 'still-present').map(f => ({ ...slimFinding(f), change: f.change || 'new' })),
     resolved: (r.resolved_findings || []).map(slimFinding),
@@ -212,22 +236,34 @@ export async function exportText(x) {
   const qb = x.qb_evidence;
   if (!qb) L.push('QB evidence: none attached');
   else {
-    L.push(`QB evidence: run ${qb.run_id ?? '-'}, status ${qb.status ?? '-'}; ${qb.bound ? `bound to head ${short(qb.head_sha || p.head_sha)}` : 'NOT bound to this PR — ' + (qb.problems.join(' ') || 'reason unknown')}`);
+    L.push(`QB evidence: ${qb.trust_label} (verified status: ${qb.verified})`);
+    L.push(`  run ${qb.run_id ?? '-'}, file binding status ${qb.status ?? '-'}${qb.outcome ? `, outcome ${qb.outcome} (reported by the file)` : ''}; ${qb.identifiers_match ? `identifiers match this PR head ${short(qb.head_sha || p.head_sha)}` : 'identifiers do NOT match this PR'}`);
+    for (const i of qb.identifiers || []) L.push(`  ${i.name}: ${i.status}${i.asserted ? ` (file ${short(i.asserted)}${i.expected ? `, PR ${short(i.expected)}` : ''})` : ''}`);
+    for (const s of qb.problems) L.push('  Problem: ' + s);
     for (const s of qb.reported_problems) L.push('  QB reported: ' + s);
+    for (const m of qb.mapping || []) L.push(`  Mapping: ${m.evidence_id ?? '(no id)'} "${m.title ?? ''}" -> ${m.status === 'mapped' ? `mapped to ${m.criterion_id}` : m.status === 'rejected' ? `rejected (${m.reason})${m.problem ? ' — ' + m.problem : ''}` : 'unmapped (unrelated check)'}${m.reported ? `; reported by the file: ${m.reported.status} (${m.reported.source})` : ''}`);
     for (const n of qb.negatives) L.push('  ! ' + n);
+  }
+  const sc = x.scope;
+  if (sc) {
+    L.push(sc.declared ? `Scope (changed files vs allowed paths: ${sc.allowed_paths.join(', ')}): ${sc.label}` : `Scope: ${sc.label}`);
+    for (const f of sc.files) L.push(`  ${f.status}  ${f.path}`);
   }
   L.push('', 'Criteria');
   for (const k of x.criteria) {
     L.push(`${k.id}  ${k.text}`);
     const a = k.automated;
-    const bind = a.binding === 'bound' ? a.binding_detail : a.binding === 'not-bound' ? 'NOT bound — ' + a.binding_detail : 'none';
-    L.push(a.binding === 'none' && a.status === 'none'
-      ? '  Automated: no QB evidence attached (binding: none)'
-      : `  Automated: ${a.status} (${a.source})${a.evidence ? ' — ' + a.evidence : ''} (binding: ${bind})`);
+    if (a.binding === 'none') L.push(a.status === 'none' ? '  Automated: no QB evidence attached (binding: none)' : `  Automated: ${a.status} (${a.source})${a.evidence ? ' — ' + a.evidence : ''} (binding: none)`);
+    else {
+      const bind = a.binding === 'identifiers-match' ? a.binding_detail : 'NOT bound — ' + a.binding_detail;
+      const rep = a.reported ? `reported by the file: ${a.reported.status} (${a.reported.source})${a.reported.evidence ? ' — ' + a.reported.evidence : ''}` : 'nothing reported by the file for this criterion';
+      L.push(`  Automated: ${a.status} — ${a.trust_label}; ${rep} (${bind}; mapping: ${a.mapping})`);
+      for (const pb of a.problems || []) L.push('    problem: ' + pb);
+    }
     L.push(`  AI (advisory): ${k.ai.status}${k.ai.finding ? ' — ' + k.ai.finding : ''}`);
     for (const f of k.ai.findings) L.push('    - ' + fLine(f) + changeText(f.change));
     if (!k.rule.length) L.push('  Rule: none tied to this criterion');
-    for (const f of k.rule) L.push('  Rule: ' + fLine(f) + changeText(f.change));
+    for (const f of k.rule) L.push('  Rule hint (advisory; no credit, coverage or verdict change): ' + fLine(f) + changeText(f.change));
     L.push(`  Human: ${k.human.state}${k.human.note ? ' — ' + k.human.note : ''}${who(k.human)}`);
     if (k.previous_decision) {
       const d = k.previous_decision;

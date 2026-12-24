@@ -8,6 +8,8 @@ import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { aiRoutes } from './ai/routes.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
+import * as EV from './evidence.js';
+import * as SC from './scope.js';
 
 export const SCHEMA_VERSION = 1;
 export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
@@ -20,9 +22,6 @@ export const AI_DISABLED = 'AI review is disabled until paid inference is approv
 export const RULE_FINDING_LABEL = 'Rule (heuristic) — matched by keywords';
 const EVENTS_CAP = 200;
 const HUMAN_STATES = ['open', 'supported', 'gap', 'not-applicable'];
-const AUTO_STATUSES = ['passed', 'failed', 'not-verified', 'unknown', 'none'];
-const AUTO_SOURCES = ['executed-check', 'test-suite', 'rule', 'model-judgment', 'none'];
-const EXECUTED_SOURCES = ['executed-check', 'test-suite', 'rule'];
 const ID_RE = { req: /^req_[a-z2-7]{12}$/, rev: /^rev_[a-z2-7]{12}$/, lnk: /^lnk_[a-z2-7]{12}$/, repo: /^repo_[a-z2-7]{12}$/ };
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -44,8 +43,10 @@ export async function sha256Hex(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-export async function versionDigest({ description, criteria, exclusions }) {
-  return 'sha256:' + await sha256Hex(canonicalJson({ description, criteria: criteria.map(c => ({ id: c.id, text: c.text })), exclusions }));
+// allowed_paths (ruling 11175) is part of the digest only when declared, so older digests are unchanged.
+export async function versionDigest({ description, criteria, exclusions, allowed_paths }) {
+  return 'sha256:' + await sha256Hex(canonicalJson({ description, criteria: criteria.map(c => ({ id: c.id, text: c.text })), exclusions,
+    allowed_paths: Array.isArray(allowed_paths) && allowed_paths.length ? allowed_paths : undefined }));
 }
 
 const SECRET = [
@@ -258,8 +259,14 @@ function normExclusions(input) {
   return input.map(e => { if (typeof e !== 'string') fail(400, 'invalid_input', 'exclusions must be strings.'); return e.trim(); })
     .filter(Boolean).map(e => { if (e.length > 500) fail(400, 'invalid_input', 'Each exclusion must be at most 500 characters.'); return e; });
 }
-async function makeVersion(deps, n, description, criteria, exclusions) {
-  const v = { n, description, criteria, exclusions, author: actor(deps), created_at: deps.now(), digest: null, approved_at: null, approved_by: null };
+function normAllowed(input, fallback = []) {
+  if (input === undefined) return [...fallback];
+  const r = SC.normAllowedPaths(input);
+  if (r.error) fail(400, 'invalid_input', r.error);
+  return r.paths;
+}
+async function makeVersion(deps, n, description, criteria, exclusions, allowed_paths = []) {
+  const v = { n, description, criteria, exclusions, allowed_paths, author: actor(deps), created_at: deps.now(), digest: null, approved_at: null, approved_by: null };
   v.digest = await versionDigest(v);
   return v;
 }
@@ -272,12 +279,14 @@ function requestStatus(q) {
 }
 function requestSummary(state, q) {
   return {
-    id: q.id, title: q.title, repo_id: q.repo_id, mode: q.mode, label: q.label, fixture: q.fixture,
+    id: q.id, title: q.title, repo_id: q.repo_id, mode: q.mode, origin: originOf(q), label: q.label, fixture: q.fixture,
     created_at: q.created_at, created_by: q.created_by, approved_version: q.approved_version, archived: q.archived,
     latest_version: latest(q), version_count: q.versions.length, links_count: q.links.length,
     reviews_count: state.reviews.filter(r => r.request_id === q.id).length, status: requestStatus(q),
   };
 }
+// Ruling 11175 B: where a request came from is fixed at creation and never changes.
+const originOf = q => q.origin || (q.mode === 'retrospective' ? 'retrospective' : 'pre-coding');
 function markStale(state, deps, pred, reason) {
   for (const r of state.reviews) if (!r.stale && pred(r)) {
     r.stale = true; r.stale_reason = typeof reason === 'function' ? reason(r) : reason;
@@ -293,10 +302,11 @@ async function createRequest(state, deps, b, { fixture = false } = {}) {
   if (b.repo_id !== undefined && b.repo_id !== null) repo_id = findOr404(state.repos, b.repo_id, 'repo', 'repo').id;
   const criteria = normCriteria(b.criteria, null);
   const exclusions = normExclusions(b.exclusions);
+  const allowed = normAllowed(b.allowed_paths);
   const q = {
-    id: newId(deps, 'req'), title, repo_id, mode: 'pre-coding', label: null, fixture,
+    id: newId(deps, 'req'), title, repo_id, mode: 'pre-coding', origin: 'pre-coding', label: null, fixture,
     created_at: deps.now(), created_by: actor(deps),
-    versions: [await makeVersion(deps, 1, description, criteria, exclusions)],
+    versions: [await makeVersion(deps, 1, description, criteria, exclusions, allowed)],
     approved_version: null, links: [], archived: false,
   };
   state.requests.unshift(q);
@@ -310,8 +320,9 @@ async function addVersion(state, deps, id, b) {
   const q0 = findOr404(state.requests, id, 'req', 'request');
   const criteria = normCriteria(b.criteria, q0);
   const exclusions = normExclusions(b.exclusions);
+  const allowed = normAllowed(b.allowed_paths, latest(q0).allowed_paths || []); // omitted: kept from the latest version
   const n = latest(q0).n + 1;
-  const v = await makeVersion(deps, n, description, criteria, exclusions);
+  const v = await makeVersion(deps, n, description, criteria, exclusions, allowed);
   const q = findOr404(state.requests, id, 'req', 'request'); // re-read after await
   if (latest(q).n + 1 !== n) fail(409, 'conflict', 'The request changed meanwhile. Reload and try again.');
   if (v.digest === latest(q).digest) fail(409, 'no_change', 'Nothing changed: this matches the latest version.');
@@ -321,7 +332,7 @@ async function addVersion(state, deps, id, b) {
   return q;
 }
 
-function approve(state, deps, id, b) {
+function approveVersion(state, deps, id, b) {
   b = body(b);
   const q = findOr404(state.requests, id, 'req', 'request');
   if (!Number.isInteger(b.version) || b.version < 1) fail(400, 'invalid_input', 'version must be a positive integer.');
@@ -335,6 +346,77 @@ function approve(state, deps, id, b) {
   q.approved_version = l.n;
   event(state, deps, 'request.approved', q.id, `Version ${l.n} approved`);
   return q;
+}
+async function approve(state, deps, id, b) {
+  const before = findOr404(state.requests, id, 'req', 'request').approved_version;
+  const q = approveVersion(state, deps, id, b);
+  const retro = originOf(q) === 'retrospective' && q.approved_version !== before ? await revalidateRetro(state, deps, q.id) : null;
+  return { q: findOr404(state.requests, id, 'req', 'request'), retro };
+}
+
+// ---------- retrospective re-link (ruling 11175 B) ----------
+// On approval of a retrospective request's criteria the imported PR is fetched again. An unchanged head
+// is linked to the approved version automatically (no second URL entry); a moved head is recorded in
+// request.retro_relink ("head-changed") and linked only through POST /retro-link {head_sha}.
+const linkPrRef = l => (l.source === 'fixture'
+  ? { kind: 'fixture', name: l.pr.repo, number: l.pr.number, url: l.pr.url }
+  : { kind: 'github', owner: l.pr.owner, repo: l.pr.repo, number: l.pr.number, url: l.pr.url });
+function importedLink(q) {
+  const first = q.links.find(l => l.id === q.imported?.link_id) || q.links[0] || null;
+  if (!first) return null;
+  return [...q.links].reverse().find(l => prKey(l.pr) === prKey(first.pr)) || first; // newest link of that PR
+}
+function bindRetro(state, deps, q, cur, pr, resolved, how) {
+  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, auto_linked: how, revalidated_from: cur.id };
+  const older = q.links.filter(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha !== pr.head_sha).map(l => l.id);
+  markStale(state, deps, r => older.includes(r.link_id), r => `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(r.head_sha)}.`);
+  q.links.push(link);
+  q.retro_relink = { status: 'linked', version: q.approved_version, pr_url: pr.url, head_sha: pr.head_sha, previous_head_sha: cur.pr.head_sha, link_id: link.id, how, checked_at: deps.now() };
+  event(state, deps, 'link.created', q.id, `${pr.url} @ ${short(pr.head_sha)} bound to version ${link.version} (${how === 'retrospective-revalidated' ? 'imported PR unchanged, linked automatically' : 'new head confirmed'})`);
+  return link;
+}
+async function revalidateRetro(state, deps, id, confirmHead = null) {
+  let q = findOr404(state.requests, id, 'req', 'request');
+  const cur0 = importedLink(q);
+  if (!cur0 || q.approved_version == null) return null;
+  const v = q.approved_version;
+  const bound = () => q.links.find(l => prKey(l.pr) === prKey(cur0.pr) && l.version === v && !l.superseded_by);
+  if (bound()) return { status: 'already-linked', version: v, link_id: bound().id };
+  let resolved;
+  try { resolved = await resolvePr(deps, linkPrRef(cur0), state); }
+  catch (e) {
+    if (!(e instanceof HttpError)) throw e;
+    q = findOr404(state.requests, id, 'req', 'request');
+    q.retro_relink = { status: 'error', version: v, pr_url: cur0.pr.url, code: e.code, message: e.message, checked_at: deps.now() };
+    if (confirmHead) throw e;
+    return q.retro_relink;
+  }
+  q = findOr404(state.requests, id, 'req', 'request');
+  if (q.approved_version !== v) fail(409, 'conflict', 'The request changed meanwhile. Reload and try again.');
+  if (bound()) return { status: 'already-linked', version: v, link_id: bound().id };
+  const cur = importedLink(q);
+  const pr = resolved.pr;
+  const how = confirmHead ? (pr.head_sha === confirmHead ? 'retrospective-confirmed' : null) : (pr.head_sha === cur.pr.head_sha ? 'retrospective-revalidated' : null);
+  if (how) { const link = bindRetro(state, deps, q, cur, pr, resolved, how); return { ...q.retro_relink, link }; }
+  q.retro_relink = {
+    status: 'head-changed', version: v, pr_url: pr.url, head_sha: pr.head_sha, previous_head_sha: cur.pr.head_sha,
+    pr: { title: pr.title, additions: pr.additions, deletions: pr.deletions, changed_files: pr.changed_files, state: pr.state }, checked_at: deps.now(),
+  };
+  event(state, deps, 'request.retro_head_changed', q.id, `Imported PR ${pr.url} moved ${short(cur.pr.head_sha)} → ${short(pr.head_sha)}; confirm to link v${v}`);
+  if (confirmHead) fail(409, 'head_changed', `The PR head is now ${short(pr.head_sha)}, not ${short(confirmHead)}. Check the new revision and confirm again.`);
+  return q.retro_relink;
+}
+async function retroLink(state, deps, id, b) {
+  b = body(b);
+  const q = findOr404(state.requests, id, 'req', 'request');
+  if (originOf(q) !== 'retrospective') fail(409, 'not_retrospective', 'Only an imported (retrospective) request re-links its imported PR.');
+  if (q.approved_version == null) fail(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
+  if (b.head_sha !== undefined && (typeof b.head_sha !== 'string' || !SHA40.test(b.head_sha))) fail(400, 'invalid_input', 'head_sha must be a 40-character commit SHA.');
+  const res = await revalidateRetro(state, deps, id, b.head_sha || null);
+  const q2 = findOr404(state.requests, id, 'req', 'request');
+  if (res && res.status === 'already-linked') return { status: 200, out: { request: q2, link: q2.links.find(l => l.id === res.link_id), retro_link: res } };
+  if (res && res.link) return { status: 201, out: { request: q2, link: res.link, retro_link: q2.retro_relink } };
+  return { status: 200, out: { request: q2, link: null, retro_link: res } };
 }
 
 async function addLink(state, deps, id, b) {
@@ -376,11 +458,12 @@ async function importPr(state, deps, b) {
   const v = await makeVersion(deps, 1, '', [], []);
   const q = {
     id: newId(deps, 'req'), title: title || (resolved.pr.title || `PR #${p.number}`).slice(0, 200), repo_id: repo ? repo.id : null,
-    mode: 'retrospective', label: RETRO_LABEL, fixture: resolved.fixture,
+    mode: 'retrospective', origin: 'retrospective', origin_label: RETRO_LABEL, label: RETRO_LABEL, fixture: resolved.fixture,
     created_at: deps.now(), created_by: actor(deps), versions: [v], approved_version: null, links: [], archived: false,
   };
   const link = { id: newId(deps, 'lnk'), version: 1, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture };
   q.links.push(link);
+  q.imported = { pr_url: resolved.pr.url, head_sha: resolved.pr.head_sha, base_sha: resolved.pr.base_sha, link_id: link.id, at: link.linked_at };
   state.requests.unshift(q);
   event(state, deps, 'request.imported', q.id, `${resolved.pr.url} imported (retrospective)`);
   // The PR body is returned for display only and never stored as (or in) the request.
@@ -436,6 +519,8 @@ function fixtureFinding(deps, diff, items) {
 }
 // Ties deterministic rule flags to criteria by keywords in the criterion text. A heuristic, labelled
 // as such: a flag with no matching criterion stays diff-wide only (it is always kept in review.flags).
+// Ruling 11175 C: these links are advisory hints only; they never give credit and never change
+// coverage, the review status or automated evidence.
 const RULE_KEYWORDS = [
   { kinds: ['disabled-test', 'no-tests'], re: /\b(tests?|skip|skips|skipped|skipping)\b/i },
   { kinds: ['sensitive-path'], re: /\b(ci|workflows?|pipelines?)\b/i },
@@ -450,7 +535,7 @@ export function ruleFindings(deps, flags, items) {
       if (!group.re.test(i.text || '')) continue;
       out.push({
         id: 'fnd_' + deps.randomId(), kind: 'rule', criterion_id: i.criterion_id, file: f.file ?? null, line: f.line ?? null,
-        flag_kind: f.kind, text: f.text, fixture: false, label: RULE_FINDING_LABEL,
+        flag_kind: f.kind, text: f.text, fixture: false, label: RULE_FINDING_LABEL, advisory: true, hint: true,
       });
     }
   }
@@ -491,6 +576,7 @@ async function createReview(state, deps, b, { previous = null } = {}) {
     items, flags: analysis.flags, findings: [], qb_evidence: null,
     diff_sha256: 'sha256:' + diffSha, diff_stats: { files: analysis.files.length, additions: analysis.plus, deletions: analysis.minus },
     previous_review_id: previous ? previous.id : null, previous_head_sha: previous ? previous.head_sha : null, superseded_by: null,
+    scope: SC.scopeReport(SC.changedPaths(diff), version.allowed_paths || []), // ruling 11175: compared separately from rule hints
   };
   r.findings.push(...ruleFindings(deps, r.flags, items));
   // The illustrative AI-format finding belongs to the seeded fixture scenario only, never to a
@@ -530,58 +616,24 @@ function setDecision(state, deps, id, cid, b) {
   return r;
 }
 
-function cleanAutomated(a) {
-  if (!isObj(a)) return { status: 'unknown', source: 'none', evidence: 'QB evidence item has no automated result.' };
-  let status = AUTO_STATUSES.includes(a.status) ? a.status : 'unknown';
-  const source = AUTO_SOURCES.includes(a.source) ? a.source : 'none';
-  // Only independently executed evidence may pass or fail; model judgment is never upgraded.
-  if ((status === 'passed' || status === 'failed') && !EXECUTED_SOURCES.includes(source)) status = 'not-verified';
-  const out = { status, source, evidence: scrub(a.evidence ?? '', 2000) };
-  if (Array.isArray(a.checks)) out.checks = a.checks.slice(0, 50).filter(isObj).map(k => ({ id: scrub(k.id, 200), status: scrub(k.status, 40), detail: scrub(k.detail, 1000) }));
-  return out;
-}
-const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-
+// Ruling 11175 A: uploaded evidence is imported and unverified (worker/evidence.js). Items keep
+// status "unknown"; the file's own result is stored as `reported`, mapping needs id AND approved text.
 function addEvidence(state, deps, id, b) {
   if (!isObj(b)) fail(400, 'invalid_input', 'Send qb-review-evidence/1 JSON.');
   if (b.schema !== 'qb-review-evidence/1') fail(400, 'invalid_input', 'schema must be "qb-review-evidence/1".');
   if (!isObj(b.binding) || typeof b.binding.status !== 'string') fail(400, 'invalid_input', 'binding must be an object with a status.');
   if (!Array.isArray(b.criteria) || b.criteria.length > 500) fail(400, 'invalid_input', 'criteria must be an array (at most 500).');
-  const { r, link } = reviewParts(state, id);
+  const { r, q, link } = reviewParts(state, id);
   if (r.stale) fail(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
   if (!link) fail(409, 'link_missing', 'The link for this review no longer exists.');
-  const bd = b.binding;
-  const mismatch = [];
-  if (bd.status !== 'bound') mismatch.push(`QB run evidence is ${scrub(bd.status, 40)}, not bound.`);
-  if (bd.base_sha !== link.pr.base_sha) mismatch.push(`QB base commit ${short(scrub(bd.base_sha, 64)) || '(none)'} does not match the PR base ${short(link.pr.base_sha)}.`);
-  const hasHead = typeof bd.head_sha === 'string' && bd.head_sha;
-  const headOk = hasHead ? bd.head_sha === link.pr.head_sha : ('sha256:' + bd.patch_sha256) === r.diff_sha256;
-  if (!headOk) mismatch.push(hasHead
-    ? `QB head commit ${short(bd.head_sha)} does not match the PR head ${short(link.pr.head_sha)}.`
-    : 'QB patch digest does not match the reviewed PR diff, so the run is not bound to this head.');
-  const matches = mismatch.length === 0;
-  const crit = b.criteria.filter(isObj);
-  for (const item of r.items) {
-    if (!matches) { item.automated = { status: 'unknown', source: 'none', evidence: 'QB evidence is not bound to this PR: ' + mismatch[0] }; continue; }
-    const c = crit.find(x => x.id === item.criterion_id) || crit.find(x => norm(x.title) && norm(x.title) === norm(item.text));
-    item.automated = c ? cleanAutomated(c.automated) : { status: 'none', source: 'none', evidence: 'No QB criterion maps to this item.' };
-  }
-  const strs = (a, n, max) => (Array.isArray(a) ? a.slice(0, n).map(x => scrub(x, max)) : []);
-  r.qb_evidence = {
-    schema: b.schema,
-    binding: {
-      status: scrub(bd.status, 40), run_id: scrub(bd.run_id, 64), base_sha: scrub(bd.base_sha, 64), head_sha: hasHead ? scrub(bd.head_sha, 64) : null,
-      patch_sha256: scrub(bd.patch_sha256, 64), problems: strs(bd.problems, 50, 500),
-    },
-    matches_link: matches, mismatch,
-    qb_revision: scrub(b.qb_revision, 64), agent: scrub(b.agent, 200), started_at: scrub(b.started_at, 40), finished_at: scrub(b.finished_at, 40),
-    outcome: scrub(b.outcome, 40), allowed_paths: strs(b.allowed_paths, 200, 300), negatives: strs(b.negatives, 100, 1000),
-    patch_withheld: scrub(b.patch_withheld, 300), criteria_count: crit.length,
-    unmapped: crit.filter(c => !r.items.some(i => i.criterion_id === c.id || (norm(c.title) && norm(c.title) === norm(i.text)))).slice(0, 50)
-      .map(c => ({ id: scrub(c.id, 100), title: scrub(c.title, 500), automated: matches ? cleanAutomated(c.automated) : null })),
-    received_at: deps.now(),
-  };
-  event(state, deps, 'review.evidence', r.id, matches ? 'QB evidence bound' : 'QB evidence not bound: ' + mismatch[0]);
+  const version = q?.versions[r.version - 1];
+  const items = r.items.map(i => ({ criterion_id: i.criterion_id, text: (version?.criteria || []).find(c => c.id === i.criterion_id)?.text ?? i.text }));
+  const { summary, automated } = EV.assessEvidence({ body: b, link, diffSha256: r.diff_sha256, items, clean: scrub, now: deps.now() });
+  for (const item of r.items) item.automated = automated[item.criterion_id];
+  r.qb_evidence = summary;
+  event(state, deps, 'review.evidence', r.id, summary.matches_link
+    ? `QB evidence imported (unverified): identifiers match; ${summary.mapping.filter(m => m.status === 'mapped').length} mapped, ${summary.rejected_count} rejected`
+    : 'QB evidence imported (unverified), not bound: ' + summary.mismatch[0]);
   return r;
 }
 
@@ -697,7 +749,7 @@ async function seed(state, deps) {
     state.repos.push(repo);
   }
   const q = await createRequest(state, deps, { ...FIXTURE_REQUEST, repo_id: repo.id }, { fixture: true });
-  approve(state, deps, q.id, { version: 1 });
+  approveVersion(state, deps, q.id, { version: 1 });
   const { link } = await addLink(state, deps, q.id, { pr_url: 'fixture:invoice-js#1' });
   const r = await createReview(state, deps, { request_id: q.id, link_id: link.id });
   event(state, deps, 'fixtures.seeded', q.id, 'Fixture scenario seeded');
@@ -736,7 +788,8 @@ const ROUTES = [
     return ok({ request: q, reviews: s.reviews.filter(r => r.request_id === q.id).map(r => reviewSummary(s, r)), ...requestExtras(s, q) });
   }],
   ['POST', /^\/api\/requests\/([^/]+)\/versions$/, async (s, d, b, [id]) => ok({ request: await addVersion(s, d, id, b) })],
-  ['POST', /^\/api\/requests\/([^/]+)\/approve$/, (s, d, b, [id]) => ok({ request: approve(s, d, id, b) })],
+  ['POST', /^\/api\/requests\/([^/]+)\/approve$/, async (s, d, b, [id]) => { const { q, retro } = await approve(s, d, id, b); return ok({ request: q, retro_link: retro }); }],
+  ['POST', /^\/api\/requests\/([^/]+)\/retro-link$/, async (s, d, b, [id]) => { const { status, out } = await retroLink(s, d, id, b); return ok(out, status); }],
   ['POST', /^\/api\/requests\/([^/]+)\/links\/([^/]+)\/rereview$/, async (s, d, b, [id, lid]) => { const { status, out } = await rereview(s, d, id, lid); return ok(out, status); }],
   ['POST', /^\/api\/requests\/([^/]+)\/links$/, async (s, d, b, [id]) => { const { q, link, created } = await addLink(s, d, id, b); return ok({ request: q, link }, created ? 201 : 200); }],
   ['POST', /^\/api\/imports$/, async (s, d, b) => ok(await importPr(s, d, b), 201)],

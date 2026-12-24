@@ -213,7 +213,7 @@ test('evidence on the superseded review is kept but refused afterwards; reviewSu
   const h = harness({ fetchGitHub: gh });
   const { id, linkId } = await approvedLinked(h, CRIT);
   const r1 = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
-  const ev = { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-1' }, criteria: [{ id: 'C1', title: REQ.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }] };
+  const ev = { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-1' }, criteria: [{ id: 'C1', title: CRIT.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }] };
   assert.equal((await h.call('POST', `/api/reviews/${r1.id}/evidence`, ev)).status, 200);
   s.head = NEW_HEAD;
   const r2 = (await h.call('POST', `/api/requests/${id}/links/${linkId}/rereview`)).json.review;

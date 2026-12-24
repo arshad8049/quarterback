@@ -6,7 +6,7 @@ import {
 } from '../ui.js';
 import { parseDiff, renderDiff, anchorId } from '../diff.js';
 import { prDescriptionFor, retroCallout, doRereview } from './requests.js';
-import { plainPrText, plural, qbBindingSummary, reviewStaleKind } from '../text.js';
+import { plainPrText, plural, qbBindingSummary, reviewStaleKind, QB_TRUST_LABEL } from '../text.js';
 import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
 
@@ -83,6 +83,20 @@ function evRow(kind, label, sub, iconName, content) {
     h('div', { class: 'ev-content' }, content));
 }
 const AUTO_PILL = { passed: ['Passed', 'ok'], failed: ['Failed', 'danger'], 'not-verified': ['Not verified', 'warn'], unknown: ['Unknown', 'neutral'] };
+const REPORTED_TEXT = { passed: 'Passed', failed: 'Failed', 'not-verified': 'Not verified', unknown: 'Unknown', none: 'None' };
+const HINT_NOTE = 'Advisory hint — no credit, coverage or verdict change.';
+const SCOPE_PILL = { 'in-scope': ['In scope', 'ok'], 'out-of-scope': ['Out of scope', 'danger'], unknown: ['Unknown', 'neutral'] };
+// Ruling 11175: changed files vs the version's declared allowed paths, separate from the rule hints.
+function scopeCard(review) {
+  const sc = review.scope || { declared: false, files: [], allowed_paths: [], label: 'Scope not declared — unknown' };
+  return h('div', { class: ['scope-summary', sc.declared ? 'is-declared' : 'is-undeclared'], 'data-testid': 'scope-summary' },
+    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-rule' }, icon('file')), h('strong', { text: 'Files vs allowed paths' }), h('span', { class: 'muted small', text: ` · ${sc.label}` })),
+    sc.declared ? h('p', { class: 'small muted' }, 'Allowed: ', h('span', { class: 'mono', text: sc.allowed_paths.join(', ') })) : h('p', { class: 'small muted', text: 'The approved version lists no files this change may touch, so every changed file is Unknown.' }),
+    sc.files.length ? h('ul', { class: 'flags-list' }, sc.files.map((f) => {
+      const [t, k] = SCOPE_PILL[f.status] || [f.status, 'neutral'];
+      return h('li', { 'data-testid': 'scope-file' }, pill(t, k, { class: `pill pill-${k} pill-sm` }), h('span', { class: 'flag-text mono', text: f.path }), f.matched ? h('span', { class: 'small muted mono', text: f.matched }) : null);
+    })) : null);
+}
 function jumpTo(file, line) {
   const el = document.getElementById(anchorId(file, line));
   if (!el) return;
@@ -203,9 +217,16 @@ function criterionCard(review, item, crit, ctx, locked) {
   if (!a || !a.status || a.status === 'none') {
     autoContent = h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'None attached' }), h('span', { class: 'ev-help', text: a && a.evidence ? a.evidence : 'Attach a qb-review-evidence/1 file bound to this PR head.' }));
   } else {
-    const [lbl, kind] = AUTO_PILL[a.status] || [a.status, 'neutral'];
-    autoContent = h('div', {}, h('div', { class: 'ev-line' }, pill(lbl, kind, { class: `pill pill-${kind} pill-sm pill-dot` }), a.source && a.source !== 'none' ? h('span', { class: 'ev-src mono', text: a.source }) : null),
-      a.evidence ? h('p', { class: 'ev-text', text: a.evidence }) : null);
+    // Ruling 11175: uploaded evidence is imported and unverified; its own result is shown separately.
+    const imported = !!review.qb_evidence;
+    const st = imported ? 'unknown' : a.status;
+    const [lbl, kind] = AUTO_PILL[st] || [st, 'neutral'];
+    const rep = a.reported !== undefined ? a.reported : (imported && !a.trust ? { status: a.status, source: a.source, evidence: null } : null);
+    autoContent = h('div', {}, h('div', { class: 'ev-line' }, pill(lbl, kind, { class: `pill pill-${kind} pill-sm pill-dot` }),
+      imported ? pill(QB_TRUST_LABEL, 'warn', { class: 'pill pill-warn pill-sm', title: 'Uploaded file; Cadence has not run or verified these checks' }) : null,
+      !imported && a.source && a.source !== 'none' ? h('span', { class: 'ev-src mono', text: a.source }) : null),
+    rep ? h('p', { class: 'ev-text', 'data-testid': 'reported-by-file', text: `Reported by the file: ${REPORTED_TEXT[rep.status] || rep.status} (${rep.source})${rep.evidence ? ' — ' + rep.evidence : ''}` }) : null,
+    a.evidence && !(rep && a.mapping === 'mapped') ? h('p', { class: 'ev-text', text: a.evidence }) : null);
   }
   // AI
   const isFx = (f) => f.fixture || f.kind === 'fixture';
@@ -221,7 +242,8 @@ function criterionCard(review, item, crit, ctx, locked) {
     fxFindings.length ? h('div', { class: 'fixture-example' }, h('h4', { class: 'fixture-example-title', text: FIXTURE_EXAMPLE }), fxFindings.map(findingEl)) : null);
   // Rules
   const ruleContent = ruleFindings.length
-    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), changePill(review, f), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))))
+    ? h('div', {}, ruleFindings.map((f) => h('div', { class: 'finding', 'data-testid': 'finding' }, h('div', { class: 'ev-line' }, pill(f.label || RULE_LABEL, 'warn', { class: 'pill pill-warn pill-sm' }), changePill(review, f), lineRef(f.file, f.line)), h('p', { class: 'ev-text', text: f.text }))),
+      h('p', { class: 'small muted', text: HINT_NOTE }))
     : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value', text: 'No rule tied to this criterion' }), flags.length ? h('span', { class: 'ev-help', text: `${flags.length} diff-wide flag${flags.length === 1 ? ' is' : 's are'} listed above for the whole PR.` }) : h('span', { class: 'ev-help', text: 'No diff-wide flags either.' }));
 
   const st = (item.human && item.human.state) || 'open';
@@ -284,7 +306,7 @@ export async function reviewView(ctx) {
       try { json = JSON.parse(await file.text()); } catch { throw new Error('That file is not valid JSON.'); }
       const res = await api.attachEvidence(review.id, json);
       const sum = qbBindingSummary(res.review && res.review.qb_evidence);
-      toast(sum && !sum.bound ? `Evidence attached but not bound to this PR head, so items stay Unknown. ${sum.reasons[0] || ''}`.trim() : 'QB evidence attached and bound to this PR head.', sum && !sum.bound ? 'info' : 'success');
+      toast(sum && !sum.bound ? `Evidence imported but not bound to this PR head, so items stay Unknown. ${sum.reasons[0] || ''}`.trim() : `QB evidence imported (${QB_TRUST_LABEL.toLowerCase()}): identifiers match this PR head; items stay Unknown.`, 'info');
       ctx.rerender();
     });
   });
@@ -330,13 +352,17 @@ export async function reviewView(ctx) {
   const qbRun = qb ? (qb.run_id || (qb.binding && qb.binding.run_id)) : null;
   const qbCard = qb ? h('div', { class: ['qb-summary', qbBound === false ? 'is-unbound' : 'is-bound'], 'data-testid': 'qb-summary' },
     h('div', { class: 'ev-line' }, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('strong', { text: 'QB evidence' }),
-      qbBound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Bound', 'ok', { class: 'pill pill-ok pill-sm' }),
+      pill(QB_TRUST_LABEL, 'warn', { class: 'pill pill-warn pill-sm', title: 'Uploaded file; until trusted ingestion exists its results stay Unknown' }),
+      qbBound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Identifiers match', 'neutral', { class: 'pill pill-neutral pill-sm' }),
       review.superseded_by ? pill(`Applies to old head ${shortSha(review.head_sha)}`, 'neutral', { class: 'pill pill-neutral pill-sm' }) : null,
       qb.outcome ? h('span', { class: 'mono small', text: qb.outcome }) : null),
-    qbBound === false ? h('p', { class: 'qb-title small', text: qbSum.title }) : null,
+    h('p', { class: 'qb-title small', text: qbSum.title }),
     qbSum.reasons.length ? h('ul', { class: 'qb-problems' }, qbSum.reasons.map((p) => h('li', { text: p }))) : null,
+    (qb.mapping || []).length ? h('ul', { class: 'qb-problems', 'data-testid': 'qb-mapping' }, qb.mapping.map((m) => h('li', {
+      text: `${m.evidence_id || '(no id)'} "${m.title || ''}": ${m.status === 'mapped' ? `mapped to ${m.criterion_id}` : m.status === 'rejected' ? `rejected — ${m.problem}` : 'unmapped (unrelated check)'}${m.reported ? ` · reported by the file: ${REPORTED_TEXT[m.reported.status] || m.reported.status}` : ''}`,
+    }))) : null,
     qbRun ? h('p', { class: 'small muted mono', text: `run ${qbRun}` }) : null,
-    qbBound === false ? h('p', { class: 'small muted', text: 'Unbound evidence never upgrades a criterion: every Automated row stays Unknown.' }) : null) : null;
+    h('p', { class: 'small muted', text: 'Uploaded evidence never upgrades a criterion: every Automated row stays Unknown.' })) : null;
 
   const flags = review.flags || [];
   const flagsCard = h('div', { class: 'flags' },
@@ -344,14 +370,14 @@ export async function reviewView(ctx) {
     flags.length ? h('ul', { class: 'flags-list' }, flags.map((f) => {
       const tied = (review.findings || []).filter((x) => x.kind === 'rule' && x.file === f.file && x.line === f.line && x.text === f.text).map((x) => x.criterion_id);
       return h('li', {}, pill(f.kind, 'warn', { class: 'pill pill-warn pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line),
-        tied.length ? h('span', { class: 'flag-tied small muted', title: RULE_LABEL, text: `→ ${tied.join(', ')} (heuristic)` }) : null);
+        tied.length ? h('span', { class: 'flag-tied small muted', title: `${RULE_LABEL}. ${HINT_NOTE}`, text: `→ ${tied.join(', ')} (hint)` }) : null);
     }))
       : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }));
 
   const items = review.items || [];
   const critPanel = h('section', { class: 'review-criteria', 'aria-label': 'Criteria and evidence' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Criteria' }), h('span', { class: 'muted small', text: `${items.length} from v${review.version}` })),
-    aiNotice(aiInfo), findingChangesCard(review), qbCard, flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
+    aiNotice(aiInfo), findingChangesCard(review), qbCard, scopeCard(review), flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
     items.length ? items.map((it) => criterionCard(review, it, critById.get(it.criterion_id), ctx, locked)) : emptyState({ icon: 'requests', title: 'No criteria in this version' }),
     (version.exclusions || []).length ? h('div', { class: 'excl-box' }, h('h3', { class: 'section-label', text: 'Exclusions' }), h('ul', { class: 'excl-list' }, version.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))) : null);
 

@@ -25,6 +25,10 @@ const FIXTURE_BASE = 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13';
 const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
 let RR = null;
 const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
+// Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
+let EV = null; let SC = null;
+const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -107,12 +111,17 @@ function makeVersion(n, body, author, prev) {
   const description = String(body.description || '').trim();
   const criteria = normCriteria(body.criteria || [], prev);
   const exclusions = (Array.isArray(body.exclusions) ? body.exclusions : []).map((e) => String(e).trim()).filter(Boolean);
+  // allowed_paths: omitted -> kept from the previous version (like the Worker); in the digest only when declared.
+  const ap = body.allowed_paths === undefined ? { paths: prev && prev.length ? [...(prev[prev.length - 1].allowed_paths || [])] : [] } : SC.normAllowedPaths(body.allowed_paths);
+  if (ap.error) throw new HttpError(400, 'invalid_input', ap.error);
+  const allowed_paths = ap.paths;
   return {
-    n, description, criteria, exclusions, author, created_at: now(),
-    digest: 'sha256:' + sha256(canonical({ description, criteria, exclusions })),
+    n, description, criteria, exclusions, allowed_paths, author, created_at: now(),
+    digest: 'sha256:' + sha256(canonical(allowed_paths.length ? { description, criteria, exclusions, allowed_paths } : { description, criteria, exclusions })),
     approved_at: null, approved_by: null,
   };
 }
+const originOf = (r) => r.origin || (r.mode === 'retrospective' ? 'retrospective' : 'pre-coding');
 const latest = (r) => r.versions[r.versions.length - 1];
 function requestStatus(r) {
   const l = latest(r);
@@ -121,7 +130,7 @@ function requestStatus(r) {
 }
 function requestSummary(ws, r) {
   return {
-    id: r.id, title: r.title, repo_id: r.repo_id, mode: r.mode, fixture: r.fixture,
+    id: r.id, title: r.title, repo_id: r.repo_id, mode: r.mode, origin: originOf(r), fixture: r.fixture,
     created_at: r.created_at, approved_version: r.approved_version, links_count: r.links.length,
     reviews_count: ws.reviews.filter((v) => v.request_id === r.id).length,
     latest_version: latest(r), status: requestStatus(r),
@@ -206,14 +215,14 @@ function ruleFindings(flags, items) {
     const group = RULE_KEYWORDS.find((g) => g.kinds.includes(f.kind));
     if (!group) continue;
     for (const i of items) {
-      if (group.re.test(i.text || '')) out.push({ id: rid('fnd_'), kind: 'rule', criterion_id: i.criterion_id, file: f.file || null, line: f.line ?? null, flag_kind: f.kind, text: f.text, fixture: false, label: RULE_FINDING_LABEL });
+      if (group.re.test(i.text || '')) out.push({ id: rid('fnd_'), kind: 'rule', criterion_id: i.criterion_id, file: f.file || null, line: f.line ?? null, flag_kind: f.kind, text: f.text, fixture: false, label: RULE_FINDING_LABEL, advisory: true, hint: true });
     }
   }
   return out;
 }
 
 async function createReview(ws, r, link, opts = {}) {
-  await loadRR();
+  await loadShared();
   const versionN = link.version;
   const ver = r.versions.find((x) => x.n === versionN);
   const stale = latest(r).n > versionN;
@@ -231,6 +240,7 @@ async function createReview(ws, r, link, opts = {}) {
     flags: ruleFlags(diff), findings: [], qb_evidence: null,
     base_sha: link.pr.base_sha, diff_stats: diffStats(diff),
     previous_review_id: opts.previous ? opts.previous.id : null, previous_head_sha: opts.previous ? opts.previous.head_sha : null, superseded_by: null,
+    scope: SC.scopeReport(SC.changedPaths(diff), ver.allowed_paths || []),
   };
   v.findings.push(...ruleFindings(v.flags, v.items));
   // As in the Worker: the AI-format example only on the seeded fixture request, and only while the diff has the cited line.
@@ -368,7 +378,43 @@ async function readJson(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'invalid_json', 'Body is not valid JSON'); }
 }
 
+// Ruling 11175 B: same re-link rules as worker/domain.js revalidateRetro().
+function importedLink(r) {
+  const first = r.links.find((l) => l.id === (r.imported && r.imported.link_id)) || r.links[0] || null;
+  if (!first) return null;
+  return [...r.links].reverse().find((l) => l.pr.url === first.pr.url) || first;
+}
+function revalidateRetro(ws, r, confirmHead = null) {
+  const cur = importedLink(r);
+  if (!cur || r.approved_version == null) return null;
+  const v = r.approved_version;
+  const bound = r.links.find((l) => l.pr.url === cur.pr.url && l.version === v && !l.superseded_by);
+  if (bound) return { status: 'already-linked', version: v, link_id: bound.id };
+  let res2;
+  try { res2 = resolvePr(cur.pr.url, ws); } catch (e) {
+    r.retro_relink = { status: 'error', version: v, pr_url: cur.pr.url, code: e.code, message: e.message, checked_at: now() };
+    if (confirmHead) throw e;
+    return r.retro_relink;
+  }
+  const pr = res2.pr;
+  const how = confirmHead ? (pr.head_sha === confirmHead ? 'retrospective-confirmed' : null) : (pr.head_sha === cur.pr.head_sha ? 'retrospective-revalidated' : null);
+  if (how) {
+    const link = { id: rid('lnk_'), version: v, pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture, auto_linked: how, revalidated_from: cur.id };
+    DIFFS.set(link.id, res2.diff);
+    ws.reviews.filter((x) => r.links.some((l) => l.id === x.link_id && l.pr.url === pr.url && l.pr.head_sha !== pr.head_sha) && !x.stale).forEach((x) => { x.stale = true; x.stale_reason = `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(x.head_sha)}.`; });
+    r.links.push(link);
+    r.retro_relink = { status: 'linked', version: v, pr_url: pr.url, head_sha: pr.head_sha, previous_head_sha: cur.pr.head_sha, link_id: link.id, how, checked_at: now() };
+    event(ws, 'link.created', r.id, `${pr.url} @ ${short(pr.head_sha)} bound to version ${v} (${how === 'retrospective-revalidated' ? 'imported PR unchanged, linked automatically' : 'new head confirmed'})`);
+    return { ...r.retro_relink, link };
+  }
+  r.retro_relink = { status: 'head-changed', version: v, pr_url: pr.url, head_sha: pr.head_sha, previous_head_sha: cur.pr.head_sha, pr: { title: pr.title, additions: pr.additions, deletions: pr.deletions, changed_files: pr.changed_files, state: pr.state }, checked_at: now() };
+  event(ws, 'request.retro_head_changed', r.id, `Imported PR ${pr.url} moved ${short(cur.pr.head_sha)} → ${short(pr.head_sha)}; confirm to link v${v}`);
+  if (confirmHead) throw new HttpError(409, 'head_changed', `The PR head is now ${short(pr.head_sha)}, not ${short(confirmHead)}. Check the new revision and confirm again.`);
+  return r.retro_relink;
+}
+
 async function api(req, res, url, ws, opts) {
+  await loadShared();
   const p = url.pathname; const m = req.method;
   let mm;
   if (m === 'GET' && p === '/api/health') return { ok: true, service: 'quarterback-cadence', env: opts.env, revision: 'mock', schema_version: 1 };
@@ -440,7 +486,7 @@ async function api(req, res, url, ws, opts) {
     if (!title) throw new HttpError(400, 'title_required', 'Give the request a title');
     if (body.repo_id && !ws.repos.some((x) => x.id === body.repo_id)) throw new HttpError(400, 'unknown_repo', 'That repository is not in this workspace');
     const r = {
-      id: rid('req_'), title, repo_id: body.repo_id || null, mode: 'pre-coding', fixture: false,
+      id: rid('req_'), title, repo_id: body.repo_id || null, mode: 'pre-coding', origin: 'pre-coding', fixture: false,
       created_at: now(), created_by: 'guest', versions: [makeVersion(1, body, 'guest')], approved_version: null, links: [], archived: false,
     };
     if (!r.versions[0].criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
@@ -480,7 +526,18 @@ async function api(req, res, url, ws, opts) {
     if (r.approved_version === l.n) throw new HttpError(409, 'already_approved', `v${l.n} is already approved`);
     l.approved_at = now(); l.approved_by = 'guest'; r.approved_version = l.n;
     event(ws, 'version.approved', r.id, `"${r.title}" v${l.n} approved`);
-    return { request: r };
+    const retro = originOf(r) === 'retrospective' ? revalidateRetro(ws, r) : null;
+    return { request: r, retro_link: retro };
+  }
+  if ((mm = /^\/api\/requests\/(\w+)\/retro-link$/.exec(p)) && m === 'POST') {
+    const r = findRequest(ws, mm[1]);
+    const body = await readJson(req);
+    if (originOf(r) !== 'retrospective') throw new HttpError(409, 'not_retrospective', 'Only an imported (retrospective) request re-links its imported PR.');
+    if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
+    const out = revalidateRetro(ws, r, body.head_sha || null);
+    if (out && out.status === 'already-linked') return { request: r, link: r.links.find((l) => l.id === out.link_id), retro_link: out };
+    if (out && out.link) return { request: r, link: out.link, retro_link: r.retro_relink, __status: 201 };
+    return { request: r, link: null, retro_link: out };
   }
   if ((mm = /^\/api\/requests\/(\w+)\/links$/.exec(p)) && m === 'POST') {
     const r = findRequest(ws, mm[1]);
@@ -498,13 +555,14 @@ async function api(req, res, url, ws, opts) {
     const res2 = resolvePr(body.pr_url, ws);
     const title = String(body.title || '').trim() || res2.pr.title;
     const r = {
-      id: rid('req_'), title, repo_id: null, mode: 'retrospective', label: 'Retrospective — written after the change', fixture: res2.fixture,
+      id: rid('req_'), title, repo_id: null, mode: 'retrospective', origin: 'retrospective', origin_label: 'Retrospective — written after the change', label: 'Retrospective — written after the change', fixture: res2.fixture,
       created_at: now(), created_by: 'guest', versions: [makeVersion(1, { description: '', criteria: [], exclusions: [] }, 'guest')],
       approved_version: null, links: [], archived: false,
     };
     const link = { id: rid('lnk_'), version: 1, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture };
     DIFFS.set(link.id, res2.diff);
     r.links.push(link);
+    r.imported = { pr_url: res2.pr.url, head_sha: res2.pr.head_sha, base_sha: res2.pr.base_sha, link_id: link.id, at: link.linked_at };
     ws.requests.unshift(r);
     event(ws, 'import.created', r.id, `Retrospective import of ${res2.pr.url}`);
     return { request: r, link, pr_description: { label: "PR description (author's, not pre-change intent)", text: res2.body } };
@@ -554,23 +612,15 @@ async function api(req, res, url, ws, opts) {
     const link = r.links.find((l) => l.id === v.link_id);
     const body = await readJson(req);
     if (!body || body.schema !== 'qb-review-evidence/1') throw new HttpError(400, 'invalid_evidence', 'Expected a qb-review-evidence/1 JSON file');
-    const b = body.binding || {};
-    // Same checks and wording as worker/domain.js addEvidence().
-    const problems = [];
-    if (b.status !== 'bound') problems.push(`QB run evidence is ${b.status}, not bound.`);
-    if (b.base_sha !== link.pr.base_sha) problems.push(`QB base commit ${short(b.base_sha) || '(none)'} does not match the PR base ${short(link.pr.base_sha)}.`);
-    const hasHead = typeof b.head_sha === 'string' && b.head_sha;
-    const headOk = hasHead ? b.head_sha === link.pr.head_sha : b.patch_sha256 === sha256(DIFFS.get(link.id) || '');
-    if (!headOk) problems.push(hasHead ? `QB head commit ${short(b.head_sha)} does not match the PR head ${short(link.pr.head_sha)}.` : 'QB patch digest does not match the reviewed PR diff, so the run is not bound to this head.');
-    const bound = problems.length === 0;
-    v.qb_evidence = { schema: body.schema, binding: { status: b.status || null, run_id: b.run_id || null, base_sha: b.base_sha || null, head_sha: hasHead ? b.head_sha : null, patch_sha256: b.patch_sha256 || null, problems: Array.isArray(b.problems) ? b.problems.map(String) : [] }, matches_link: bound, mismatch: problems, outcome: body.outcome || null, qb_revision: body.qb_revision || null, received_at: now() };
-    v.items.forEach((i) => {
-      const c = bound && Array.isArray(body.criteria) ? body.criteria.find((x) => x.id === i.criterion_id) : null;
-      i.automated = c && c.automated
-        ? { status: c.automated.status, source: c.automated.source || 'qb-review-evidence/1', evidence: c.automated.evidence || null }
-        : { status: 'unknown', source: 'qb-review-evidence/1', evidence: bound ? 'Criterion not present in the evidence file' : 'Evidence not bound to this PR: ' + problems.join('; ') };
-    });
-    event(ws, 'review.evidence', v.id, bound ? 'QB evidence attached (bound)' : 'QB evidence attached but not bound; items stay unknown');
+    if (!body.binding || typeof body.binding !== 'object' || typeof body.binding.status !== 'string') throw new HttpError(400, 'invalid_evidence', 'binding must be an object with a status');
+    if (!Array.isArray(body.criteria)) throw new HttpError(400, 'invalid_evidence', 'criteria must be an array');
+    // Same checks, mapping and wording as worker/domain.js addEvidence() (shared worker/evidence.js).
+    const ver = r.versions.find((x) => x.n === v.version) || { criteria: [] };
+    const items = v.items.map((i) => ({ criterion_id: i.criterion_id, text: ((ver.criteria || []).find((c) => c.id === i.criterion_id) || {}).text ?? i.text }));
+    const { summary, automated } = EV.assessEvidence({ body, link, diffSha256: 'sha256:' + sha256(DIFFS.get(link.id) || ''), items, now: now() });
+    v.items.forEach((i) => { i.automated = automated[i.criterion_id]; });
+    v.qb_evidence = summary;
+    event(ws, 'review.evidence', v.id, summary.matches_link ? 'QB evidence imported (unverified): identifiers match' : 'QB evidence imported (unverified), not bound; items stay unknown');
     return { review: v };
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/export$/.exec(p)) && m === 'GET') {

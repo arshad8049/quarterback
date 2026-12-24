@@ -130,7 +130,7 @@ export async function overviewView(ctx) {
   const legend = card({ class: 'legend' },
     cardHeader('Four kinds of evidence', { sub: 'Shown side by side for every criterion. Never merged into one verdict.' }),
     h('ul', { class: 'legend-list' },
-      h('li', {}, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('span', {}, h('strong', { text: 'Automated' }), ' Executable QB evidence bound to the exact PR head.')),
+      h('li', {}, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('span', {}, h('strong', { text: 'Automated' }), ' QB evidence files, shown as imported and unverified; they never pass a criterion.')),
       h('li', {}, h('span', { class: 'ev-dot ev-ai' }, icon('sparkle')), h('span', {}, h('strong', { text: 'AI review' }), ' Advisory. Disabled on staging until paid inference is approved.')),
       h('li', {}, h('span', { class: 'ev-dot ev-rule' }, icon('rule')), h('span', {}, h('strong', { text: 'Rules' }), ' Deterministic Review Desk heuristics over the diff.')),
       h('li', {}, h('span', { class: 'ev-dot ev-human' }, icon('user')), h('span', {}, h('strong', { text: 'Your decision' }), ' Supported, Gap or N.A., with a note.'))));

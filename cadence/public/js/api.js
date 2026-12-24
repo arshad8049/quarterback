@@ -43,6 +43,7 @@ export const api = {
   request: (id) => call('GET', `/api/requests/${enc(id)}`),
   newVersion: (id, body) => call('POST', `/api/requests/${enc(id)}/versions`, body),
   approve: (id, version) => call('POST', `/api/requests/${enc(id)}/approve`, { version }),
+  retroLink: (id, head_sha) => call('POST', `/api/requests/${enc(id)}/retro-link`, head_sha ? { head_sha } : {}),
   link: (id, pr_url) => call('POST', `/api/requests/${enc(id)}/links`, { pr_url }),
   importPr: (pr_url, title) => call('POST', '/api/imports', title ? { pr_url, title } : { pr_url }),
   startReview: (request_id, link_id) => call('POST', '/api/reviews', { request_id, link_id }),

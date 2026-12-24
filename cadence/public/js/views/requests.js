@@ -114,6 +114,11 @@ export async function requestEditorView(ctx) {
   const critErr = h('p', { class: 'field-error', role: 'alert' });
   const excl = listEditor({ kind: 'exclusions', items: base ? base.exclusions || [] : [], placeholder: 'Out of scope, e.g. No change to currency formatting', addLabel: 'Add exclusion', minRows: 0, idPrefix: 'exclusions' });
 
+  // Ruling 11175: optional declared scope, one path or glob per line.
+  const pathsId = nextId('paths');
+  const pathsInput = h('textarea', { id: pathsId, class: 'input textarea mono-input', rows: '3', spellcheck: 'false', placeholder: 'src/invoice.js\nsrc/**/*.test.js' });
+  if (base) pathsInput.value = (base.allowed_paths || []).join('\n');
+  const pathsErr = h('p', { class: 'field-error', role: 'alert' });
   const saveBtn = button(`Save version ${nextN}`, { kind: 'primary', type: 'submit', icon: 'check' });
   const form = h('form', { class: 'editor', novalidate: true },
     editing ? null : field({ label: 'Title', id: titleId, input: titleInput, error: titleErr }),
@@ -125,6 +130,7 @@ export async function requestEditorView(ctx) {
     h('fieldset', { class: 'fieldset' },
       h('legend', { class: 'field-label' }, 'Exclusions', h('span', { class: 'legend-hint', text: 'What this change must not touch.' })),
       excl.el),
+    field({ label: 'Files this change may touch (optional)', id: pathsId, input: pathsInput, error: pathsErr, hint: 'One path or glob per line (* within a folder, ** across folders, a trailing / for a whole folder). Leave empty if undecided: the review then shows scope as unknown.' }),
     h('div', { class: 'form-actions' },
       linkButton('Cancel', editing ? `/requests/${request.id}` : '/requests', { kind: 'ghost' }),
       saveBtn));
@@ -138,7 +144,7 @@ export async function requestEditorView(ctx) {
     if (!criteria.length) { critErr.textContent = 'Add at least one acceptance criterion.'; bad = true; }
     if (bad) { (form.querySelector('[aria-invalid="true"]') || form.querySelector('.list-criteria textarea')).focus(); return; }
     busy(saveBtn, async () => {
-      const body = { description: desc.value.trim(), criteria, exclusions: excl.values() };
+      const body = { description: desc.value.trim(), criteria, exclusions: excl.values(), allowed_paths: pathsInput.value.split('\n').map((x) => x.trim()).filter(Boolean) };
       let r;
       if (editing) r = (await api.newVersion(request.id, body)).request;
       else r = (await api.createRequest({ title: titleInput.value.trim(), repo_id: repoSelect.value || undefined, ...body })).request;
@@ -200,7 +206,11 @@ function versionBody(v) {
     h('h3', { class: 'section-label', text: 'Exclusions' }),
     (v.exclusions || []).length
       ? h('ul', { class: 'excl-list' }, v.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))
-      : h('p', { class: 'muted-block', text: 'None.' }));
+      : h('p', { class: 'muted-block', text: 'None.' }),
+    h('h3', { class: 'section-label', text: 'Files this change may touch' }),
+    h('div', { 'data-testid': 'allowed-paths' }, (v.allowed_paths || []).length
+      ? h('ul', { class: 'excl-list' }, v.allowed_paths.map((x) => h('li', {}, icon('file'), h('span', { class: 'mono', text: x }))))
+      : h('p', { class: 'muted-block', text: 'Scope not declared — unknown.' })));
 }
 
 // Re-review a link (KAN-140): a moved head opens the new review; an unchanged head says so.
@@ -228,8 +238,12 @@ export async function requestDetailView(ctx) {
   const canApprove = shownV.n === latest.n && approved !== latest.n && (latest.criteria || []).length > 0;
   const approveBtn = canApprove ? button(`Approve v${latest.n}`, { kind: 'primary', icon: 'check' }) : null;
   if (approveBtn) approveBtn.addEventListener('click', () => busy(approveBtn, async () => {
-    await api.approve(r.id, latest.n);
-    toast(`v${latest.n} approved. It is now the baseline for linked PRs.`, 'success');
+    const res = await api.approve(r.id, latest.n);
+    const rl = res && res.retro_link;
+    if (rl && rl.status === 'linked') toast(`v${latest.n} approved. The imported PR is unchanged (head ${shortSha(rl.head_sha)}) and was linked to v${latest.n} automatically.`, 'success');
+    else if (rl && rl.status === 'head-changed') toast(`v${latest.n} approved. The imported PR has new commits; check the new revision below and confirm to link it.`, 'info');
+    else if (rl && rl.status === 'error') toast(`v${latest.n} approved. The imported PR could not be re-checked: ${rl.message || 'try again'}`, 'info');
+    else toast(`v${latest.n} approved. It is now the baseline for linked PRs.`, 'success');
     ctx.rerender();
   }));
   const versionStatus = shownV.approved_at
@@ -250,8 +264,7 @@ export async function requestDetailView(ctx) {
   // ---- link PR box
   const prId = nextId('pr');
   const linkInput = h('input', { id: prId, class: 'input mono-input', type: 'text', placeholder: 'https://github.com/owner/repo/pull/123', autocomplete: 'off', spellcheck: 'false', disabled: approved == null, 'aria-describedby': `${prId}-hint` });
-  // Retrospective: after criteria are approved, the imported PR has to be linked again to bind it to that version.
-  if (isRetro && approved != null && (r.links || []).length && !(r.links || []).some((l) => l.version === approved)) linkInput.value = r.links[0].pr && r.links[0].pr.url || '';
+  // Retrospective (ruling 11175 B): approving re-checks the imported PR and links it itself; no URL re-entry.
   const linkBtn = button('Link PR', { kind: 'primary', type: 'submit', icon: 'link', attrs: { disabled: approved == null } });
   const linkErr = h('p', { class: 'field-error', role: 'alert', 'data-testid': 'link-error' });
   const fixturesOn = !state.session || state.session.fixtures_enabled !== false;
@@ -281,8 +294,32 @@ export async function requestDetailView(ctx) {
     cardHeader('Link a pull request', { icon: 'pr', sub: isRetro ? 'Link another PR to this retrospective request.' : 'After your agent opens a PR, bind it to the approved version.' }),
     linkForm);
 
-  // ---- linked PRs: one card per PR (live link); older heads / older-version links fold under it.
+  // ---- retrospective re-link (ruling 11175 B): a moved head waits for an explicit confirmation.
   const links = r.links || [];
+  const rl = r.retro_relink;
+  const rlOpen = isRetro && rl && approved != null && rl.version === approved && (rl.status === 'head-changed' || rl.status === 'error')
+    && !links.some((l) => l.version === approved && l.pr && l.pr.url === rl.pr_url);
+  let retroCard = null;
+  if (rlOpen) {
+    const confirmBtn = button(rl.status === 'head-changed' ? 'Link new head' : 'Try again', { kind: 'primary', size: 'sm', icon: rl.status === 'head-changed' ? 'link' : 'refresh' });
+    confirmBtn.addEventListener('click', () => busy(confirmBtn, async () => {
+      const res = await api.retroLink(r.id, rl.status === 'head-changed' ? rl.head_sha : undefined);
+      const st = res.retro_link && res.retro_link.status;
+      toast(st === 'linked' || st === 'already-linked' ? `Linked head ${shortSha(res.link && res.link.pr && res.link.pr.head_sha)} to v${approved}.` : 'The imported PR moved again; check the new revision.', st === 'linked' || st === 'already-linked' ? 'success' : 'info');
+      ctx.rerender();
+    }, (e) => { toast(e.message, 'error'); ctx.rerender(); }));
+    const prs = rl.pr || {};
+    retroCard = card({ class: 'retro-relink-card', 'data-testid': 'retro-relink' },
+      rl.status === 'head-changed'
+        ? callout('warn', 'The imported PR has a new revision', h('div', {},
+          h('p', {}, 'Imported at head ', h('code', { class: 'sha', title: rl.previous_head_sha || '', text: shortSha(rl.previous_head_sha) }), '; the PR is now at head ', h('code', { class: 'sha', title: rl.head_sha || '', text: shortSha(rl.head_sha) }),
+            prs.additions != null ? ` (+${prs.additions} −${prs.deletions}, ${plural(prs.changed_files || 0, 'file', 'files')})` : '', '.'),
+          h('p', { text: `The criteria were written for the imported code. Link the new head to v${approved} only if you want to review the new revision.` })))
+        : callout('warn', 'The imported PR could not be re-checked', h('p', { text: rl.message || 'GitHub could not be reached.' })),
+      h('div', { class: 'card-actions' }, confirmBtn));
+  }
+
+  // ---- linked PRs: one card per PR (live link); older heads / older-version links fold under it.
   const reviewsByLink = (id) => reviews.filter((v) => v.link_id === id);
   const critCount = (n) => ((versions.find((v) => v.n === n) || {}).criteria || []).length;
   const prKey = (l) => (l.pr && l.pr.url) || l.id;
@@ -442,6 +479,8 @@ export async function requestDetailView(ctx) {
     cardHeader('Details'),
     kv([
       ['Mode', isRetro ? h('span', { class: 'retro-text', text: 'Retrospective' }) : 'Pre-coding'],
+      ['Origin', h('span', { 'data-testid': 'request-origin' }, isRetro ? h('span', { class: 'retro-text', text: RETRO_TEXT }) : 'Pre-coding — written before the change',
+        isRetro && r.imported ? h('span', { class: 'small muted' }, ' · imported ', h('span', { class: 'mono', text: r.imported.pr_url }), ' at head ', h('code', { class: 'sha', text: shortSha(r.imported.head_sha) })) : null)],
       ['Repository', repo ? h('span', { class: 'mono', text: repo.full_name }) : (r.repo_id ? h('span', { class: 'mono', text: r.repo_id }) : h('span', { class: 'muted', text: 'None' }))],
       ['Created', h('span', { title: fullDate(r.created_at), text: fullDate(r.created_at) })],
       ['ID', h('code', { class: 'mono small', text: r.id })],
@@ -459,6 +498,6 @@ export async function requestDetailView(ctx) {
       h('div', { class: 'col' },
         isRetro ? retroCallout() : null,
         isRetro ? prDescriptionBox(prDesc) : null,
-        versionCard, linkCard, linkedCard, unresolvedCard, reviewsCard),
+        versionCard, retroCard, linkCard, linkedCard, unresolvedCard, reviewsCard),
       h('div', { class: 'col col-side' }, timeline, historyCard, details)));
 }

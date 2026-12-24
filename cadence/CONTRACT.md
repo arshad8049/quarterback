@@ -65,8 +65,8 @@ Repo       { id, full_name:"owner/name", source:"github-public"|"github-app"|"fi
 Request    { id, title, repo_id|null, mode:"pre-coding"|"retrospective", fixture,
              created_at, created_by, versions:[Version], approved_version:int|null,
              links:[Link], archived:false }
-Version    { n, description, criteria:[{id:"C1",text}], exclusions:[string],
-             author, created_at, digest:"sha256:<hex of canonical JSON {description,criteria,exclusions}>",
+Version    { n, description, criteria:[{id:"C1",text}], exclusions:[string], allowed_paths:[glob],   // allowed_paths optional (ruling 11175)
+             author, created_at, digest:"sha256:<hex of canonical JSON {description,criteria,exclusions[,allowed_paths when non-empty]}>",
              approved_at|null, approved_by|null }
 Link       { id, version:int, pr:{ owner, repo, number, url, title, head_sha, base_sha, state,
              additions, deletions, changed_files, author_login }, linked_at, linked_by,
@@ -108,7 +108,8 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/requests | `{title, repo_id?, description, criteria:[string], exclusions:[string]}` | `{request}` (mode pre-coding, version 1 unapproved) |
 | GET | /api/requests/:id | – | `{request, reviews:[Review summary]}` |
 | POST | /api/requests/:id/versions | `{description, criteria:[string|{id,text}], exclusions}` | `{request}` (new version; marks reviews on older versions stale) |
-| POST | /api/requests/:id/approve | `{version}` | `{request}` (409 if not latest) |
+| POST | /api/requests/:id/approve | `{version}` | `{request, retro_link}` (409 if not latest; `retro_link` null unless retrospective, see ruling 11175 B) |
+| POST | /api/requests/:id/retro-link | `{head_sha?}` | 11175 B. `{request, link, retro_link}`: with `head_sha` confirms a moved head (201; 409 `head_changed` if the PR is no longer at it); without it re-checks after an error (201 when linked). 409 `not_retrospective` / `not_approved` |
 | POST | /api/requests/:id/links | `{pr_url}` | `{request, link}` (409 `not_approved` if no approved version) |
 | POST | /api/imports | `{pr_url, title?}` | `{request, link}` (mode retrospective, version 1 empty criteria; PR body returned as `pr_description`, never stored as the request) |
 | POST | /api/reviews | `{request_id, link_id}` | `{review}` (runs rule flags on the diff; AI marked disabled) |
@@ -243,3 +244,37 @@ the per-call maximum (`estimated:true`). An unsettled global reservation expires
 
 Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
 the generic error handlers log the error name only.
+
+## Senior ruling 11175 (KAN-131 comment, PR #80), additive
+**A. Imported QB evidence is never verified.** `worker/evidence.js` (shared with the mock). Every uploaded qb-review-evidence/1
+file is labelled **"Imported — unverified"** (`qb_evidence.trust:"imported-unverified"`, `trust_label`, `verified:"unknown"`). Every
+asserted identifier must agree with the PR: `base_sha` required; `head_sha` and `patch_sha256` each checked when present (a matching head
+never overrides a conflicting digest); at least one of them must be present. `qb_evidence.identifiers:[{name, asserted, expected,
+status:"match"|"mismatch"|"missing"|"not-asserted"}]`, `matches_link` (all agree), `mismatch` (problems). Mapping: a file criterion maps to
+item C*n* only when its `id` equals C*n* AND its normalized `title` equals the normalized text of C*n* in the approved version the review
+is bound to. Normalization: Unicode NFKC, lower case, whitespace runs collapsed to one space, trimmed (punctuation and wording kept).
+Rejected (`reason`): `duplicate_id`, `duplicate_text`, `conflicting_text` (id matches, text differs), `missing_text`, `ambiguous` (text
+matches a criterion under another or no id; never mapped by text alone). Anything else is `unmapped` (unrelated check).
+`qb_evidence.mapping:[{evidence_id, title, criterion_id, status:"mapped"|"rejected"|"unmapped", reason, problem, reported}]`.
+Item: `automated = {status:"unknown", source:"none", trust, trust_label, mapping:"mapped"|"rejected"|"not-in-file",
+reported:{status, source, evidence, checks?}|null ("reported by the file"), identifiers_match, problems:[...], evidence}`. Status is
+always `unknown`; the UI shows the file's result only as "Reported by the file: …". Export JSON: `qb_evidence.{trust, trust_label,
+verified, identifiers_match, identifiers, problems, reported_problems, mapping}` (no `bound` flag); per criterion `automated.{status:"unknown",
+trust, mapping, reported, problems, binding:"identifiers-match"|"not-bound"|"none"}`. Text export prints the trust label, each identifier,
+problems, mapping lines and "reported by the file".
+
+**Scope.** `worker/scope.js` (shared). Version `allowed_paths` (≤ 100 relative globs, no leading `/`, no `..`; omitted on a new version =
+kept from the latest). Globs: `*` one segment, `**` any depth, `?` one char, trailing `/` = whole folder. Each review stores
+`scope = {declared, allowed_paths, files:[{path, status:"in-scope"|"out-of-scope"|"unknown", matched}], counts, label}`; with no allowed
+paths every file is `unknown` and `label` = "Scope not declared — unknown". Shown on the review page ("Files vs allowed paths") and in both
+exports. Scope never changes coverage, item state or automated evidence, and is separate from the rule hints.
+
+**B. Retrospective origin.** `request.origin` = `"pre-coding"` | `"retrospective"` (fixed at creation; never changed by edits, approvals or
+request bodies); imports also store `origin_label` and `imported:{pr_url, head_sha, base_sha, link_id, at}`. Approving a retrospective
+request re-fetches the imported PR (newest link of that PR): unchanged head → a link bound to the approved version is created automatically
+(`auto_linked:"retrospective-revalidated"`, no URL re-entry); moved head → `request.retro_relink = {status:"head-changed", version,
+pr_url, head_sha, previous_head_sha, pr:{...}}` and nothing is linked until `POST /retro-link {head_sha}` ("Link new head",
+`auto_linked:"retrospective-confirmed"`); a GitHub failure keeps the approval and records `status:"error"` (retry with `{}`).
+
+**C. Rule hints.** Keyword links stay as findings `kind:"rule"` with `advisory:true, hint:true`; UI: "Advisory hint — no credit, coverage or
+verdict change." and "→ C*n* (hint)" next to the diff-wide flag, which stays listed. They never change coverage, review status or automated.
