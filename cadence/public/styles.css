@@ -274,9 +274,9 @@ kbd, .kbd-hint {
 .callout-danger .callout-icon { color: var(--danger); }
 
 /* ================================================================== page frame */
-.page { width: 100%; max-width: 1120px; padding: var(--s8) var(--s8) var(--s10); display: flex; flex-direction: column; gap: var(--s6); }
+.page { width: 100%; max-width: 1120px; margin-inline: auto; padding: var(--s8) var(--s8) var(--s10); display: flex; flex-direction: column; gap: var(--s6); }
 .page-narrow { max-width: 880px; }
-.page-detail { max-width: 1320px; }
+.page-detail { max-width: 1360px; }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3) var(--s4); flex-wrap: wrap; }
 .page-header-main { min-width: 0; flex: 1 1 420px; display: flex; flex-direction: column; gap: var(--s1); }
 .eyebrow { font-size: var(--fs-meta); color: var(--text-3); display: flex; align-items: center; gap: var(--s2); min-width: 0; }
@@ -354,12 +354,12 @@ a.row:hover { background: var(--hover); }
 .empty-note .icon { width: 13px; height: 13px; margin-top: 2px; display: inline-block; }
 .sk { background: var(--sk); border-radius: 3px; animation: sk-pulse 1.4s ease-in-out infinite; }
 @keyframes sk-pulse { 50% { opacity: .55; } }
-.sk-page { max-width: 1120px; padding: var(--s8); display: flex; flex-direction: column; gap: var(--s3); }
+.sk-page { max-width: 1120px; margin-inline: auto; padding: var(--s8); display: flex; flex-direction: column; gap: var(--s3); }
 .sk-title { height: 26px; width: 360px; max-width: 80%; margin-bottom: var(--s3); }
 .sk-line { height: 12px; }
 .sk-w20 { width: 20%; } .sk-w40 { width: 40%; } .sk-w60 { width: 60%; } .sk-w80 { width: 80%; }
 .sk-block { height: 220px; margin-top: var(--s4); }
-.sk-rows { max-width: 1120px; padding: var(--s8); display: flex; flex-direction: column; gap: var(--s4); }
+.sk-rows { max-width: 1120px; margin-inline: auto; padding: var(--s8); display: flex; flex-direction: column; gap: var(--s4); }
 .sk-row { display: flex; align-items: center; gap: var(--s4); }
 .sk-row .sk-w60 { flex: 1; }
 

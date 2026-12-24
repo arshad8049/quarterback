@@ -472,7 +472,7 @@ export async function requestDetailView(ctx) {
   const findingRow = (f) => {
     const rv = reviewOf(f.review_id);
     const l = links.find((x) => x.id === rv.link_id);
-    const change = f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
+    const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review') : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
     return h('li', { class: 'finding-row', 'data-testid': 'unresolved-item' },
       h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
       h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null),
@@ -482,7 +482,7 @@ export async function requestDetailView(ctx) {
         h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(f.head_sha) })),
         l && l.pr && l.pr.number != null ? h('span', { text: `PR #${l.pr.number}` }) : null,
         rv.version ? h('span', { text: `against v${rv.version}` }) : null,
-        f.review_stale ? status('muted', 'alert', 'review stale') : null));
+        null));
   };
   const outstanding = reviews.length ? h('section', { class: 'section', 'aria-labelledby': 'out-title', 'data-testid': 'unresolved' },
     h('div', { class: 'section-head' },

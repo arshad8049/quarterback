@@ -2071,6 +2071,30 @@ test('KAN-153 review: outstanding comparison findings come before resolved; reso
   page.problems.length = 0; // the forced 503 is logged by the browser
 });
 
+test('KAN-153 keyboard only: skip link first, shell then page in reading order, visible focus ring on every stop; 200% zoom does not scroll sideways', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  const stops = [];
+  for (let i = 0; i < 26; i++) {
+    await page.keyboard.press('Tab');
+    stops.push(await page.evaluate(() => { const e = document.activeElement; const cs = getComputedStyle(e); return { t: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' '), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; }));
+  }
+  assert.equal(stops[0].t, 'Skip to content');
+  const at = (re) => stops.findIndex((x) => re.test(x.t));
+  assert.ok(at(/^Account menu/) < at(/^Edit request$/) && at(/^Edit request$/) < at(/^Open review$/) && at(/^Open review$/) < at(/^stock\.py:17$/), `reading order: ${stops.map((x) => x.t).join(' | ')}`);
+  assert.deepEqual(stops.filter((x) => !x.ring).map((x) => x.t), [], 'every focus stop shows a ring');
+  await page.focus('.skip-link'); await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main', 'skip link moves focus to the page');
+  await page.setViewportSize({ width: 720, height: 450 }); // 1440x900 at 200% zoom
+  for (const p of [`/requests/${ids.request_id}`, `/reviews/${ids.reviews.current}`]) {
+    await go(page, p);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(sw <= cw, `${p} at 200%: ${sw} > ${cw}`);
+  }
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });

@@ -73,6 +73,12 @@ function onDocClick(e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = e.target.closest('a[href]');
   if (!a || a.target || a.hasAttribute('download')) return;
+  const raw = a.getAttribute('href') || '';
+  if (raw.startsWith('#')) { // in-page anchor (skip link): move focus, keep the route
+    const t = document.getElementById(raw.slice(1));
+    if (t) { e.preventDefault(); t.focus(); }
+    return;
+  }
   const url = new URL(a.href, location.href);
   if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/auth/')) return;
   e.preventDefault();
