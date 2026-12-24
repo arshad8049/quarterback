@@ -2,7 +2,7 @@ import { h, icon, time } from '../dom.js';
 import { plural } from '../text.js';
 import { api, latestVersion, requestState, STATE_LABEL } from '../api.js';
 import { state } from '../state.js';
-import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill, brandMark, illustration } from '../ui.js';
+import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toast, fixturePill, retroLabel, pill } from '../ui.js';
 
 export const STEPS = [
   ['Save requirements', 'Write the request and acceptance criteria before any code exists.'],
@@ -63,7 +63,7 @@ function hero(seedBtn, fixturesEnabled) {
   if (seedBtn) seedBtn.className = 'btn btn-primary btn-lg';
   return h('section', { class: 'hero', 'data-testid': 'hero', 'aria-labelledby': 'hero-title' },
     h('div', { class: 'hero-copy' },
-      h('span', { class: 'hero-eyebrow' }, brandMark(18), 'Quarterback Cadence'),
+      h('span', { class: 'hero-eyebrow' }, 'Quarterback Cadence'),
       h('h2', { class: 'hero-title', id: 'hero-title' }, 'Review every pull request against ', h('em', { text: 'what you meant to build' }), '.'),
       h('p', { class: 'hero-sub', text: 'Write the requirements before the code. Approve a version. Let any agent write the change. Then review the PR against that approved version, criterion by criterion, with every kind of evidence kept separate.' }),
       h('div', { class: 'hero-actions' }, fixturesEnabled ? seedBtn : null, signIn),
@@ -92,8 +92,8 @@ function connectCard() {
         step(1, 'Install the GitHub App', 'Pick the public repositories Cadence may read.', (install ? h('a', { class: 'btn btn-primary btn-sm btn-github', href: install }, icon('github'), h('span', { class: 'btn-label', text: 'Install the GitHub App' }))
           : h('span', { class: 'field-hint', 'data-testid': 'install-unavailable', text: 'The GitHub App install link is not configured for this environment.' })), true),
         step(2, 'Connect it', 'Choose the repository under Repositories.', linkButton('Open Repositories', '/repositories', { kind: 'secondary', size: 'sm', icon: 'repo' })),
-        step(3, 'Write your first request', 'Say what the change must do before anyone codes it.', linkButton('New request', '/requests/new', { kind: 'ghost', size: 'sm', icon: 'plus' })))),
-    illustration('mascot', 140, 'connect-illus'));
+        step(3, 'Write your first request', 'Say what the change must do before anyone codes it.', linkButton('New request', '/requests/new', { kind: 'ghost', size: 'sm', icon: 'plus' }))))
+  );
 }
 
 export async function overviewView(ctx) {
