@@ -6,7 +6,8 @@
 
 import { readAiConfig, CAPS_LABEL } from './config.js';
 import { PRICING, PRICING_SOURCE, PRICING_READ_AT, costUsd, maxCallCostUsd, round6 } from './pricing.js';
-import { buildPrompt, parseModelJson, validateOutput, AI_FINDING_LABEL, PROMPT_VERSION } from './review.js';
+import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, AI_FINDING_LABEL, PROMPT_VERSION, GATED_STATUS } from './review.js';
+import { compactAnalysis } from '../testpreserve.js';
 import { userUsage, userReserve, userSettle, ledgerClient } from './ledger.js';
 import { anthropicProvider } from './provider.js';
 
@@ -113,7 +114,7 @@ function priorFindings(state, r) {
   }
   if (!prev && !r.previous_review_id) prev = state.reviews.find(x => x !== r && aiDone(x)) || null;
   if (!prev) return { prev: null, list: [] };
-  const list = (prev.findings || []).filter(f => f.kind === 'ai' && (f.status === 'at-risk' || f.subkind === 'unrequested')).slice(0, 30)
+  const list = (prev.findings || []).filter(f => f.kind === 'ai' && (f.status === 'at-risk' || f.status === GATED_STATUS || f.subkind === 'unrequested')).slice(0, 30)
     .map(f => ({ id: f.id, review_id: prev.id, head_sha: prev.head_sha, criterion_id: f.criterion_id ?? null, status: f.status ?? null, text: f.text, file: f.file, line: f.line }));
   return { prev, list };
 }
@@ -212,6 +213,9 @@ async function runAi(state, deps, h, id) {
   }
 
   const v = validateOutput(result.output, { version, index: prompt.index, prior });
+  // KAN-143 (senior 11205): test-removal findings need deterministic evidence of lost coverage; otherwise
+  // needs-human-review, with the model's status and text kept as recorded.
+  const gated = gateTestFindings(v.assessments, { version, analysis: prompt.test_analysis });
   r.findings = (r.findings || []).filter(f => f.kind !== 'ai');
   const fid = () => 'fnd_' + deps.randomId();
   for (const item of r.items) {
@@ -219,8 +223,9 @@ async function runAi(state, deps, h, id) {
     if (!a) continue;
     const c0 = a.citations[0];
     item.ai = { ...a, line_ref: c0 ? `${c0.file}:${c0.line}` : null, advisory: true, run_id: runId, at: settleAt };
-    if (a.status === 'at-risk' || a.status === 'cannot-tell') {
-      r.findings.push({ id: fid(), kind: 'ai', criterion_id: item.criterion_id, status: a.status, confidence: a.confidence, file: c0 ? c0.file : null, line: c0 ? c0.line : null, citations: a.citations, uncited: a.uncited, text: a.finding, fixture: false, label: AI_FINDING_LABEL, run_id: runId });
+    if (a.status === 'at-risk' || a.status === 'cannot-tell' || a.status === GATED_STATUS) {
+      r.findings.push({ id: fid(), kind: 'ai', criterion_id: item.criterion_id, status: a.status, confidence: a.confidence, file: c0 ? c0.file : null, line: c0 ? c0.line : null, citations: a.citations, uncited: a.uncited, text: a.finding, fixture: false, label: AI_FINDING_LABEL, run_id: runId,
+        ...(a.gate ? { model_status: a.model_status, gate: a.gate } : {}) });
     }
   }
   for (const u2 of v.unrequested) {
@@ -231,6 +236,7 @@ async function runAi(state, deps, h, id) {
     status: 'done', run_id: runId, model: config.model, prompt_version: PROMPT_VERSION, at: settleAt, attempts: result.attempts, advisory: true,
     note: AI_DONE_NOTE, usage, truncation: prompt.truncation, unrequested: v.unrequested,
     reassessment: v.reassessment, prior_review_id: prev ? prev.id : null,
+    test_analysis: compactAnalysis(prompt.test_analysis), gated,
   };
   r.ai_status = 'done';
   r.ai_note = AI_DONE_NOTE;

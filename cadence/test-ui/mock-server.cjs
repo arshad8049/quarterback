@@ -364,7 +364,15 @@ function mockAiRun(ws, v, runId) {
     i.ai = risky
       ? { status: 'at-risk', finding: 'Tax is now floored with Math.floor instead of rounded half-up to the cent.', confidence: 'high', citations: cite, dropped_citations: 0, uncited: false, downgraded_from: null, line_ref: 'src/invoice.js:6', advisory: true, run_id: runId, at }
       : { status: 'cannot-tell', finding: 'The shown diff does not settle this criterion.', confidence: 'low', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at };
-    v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: i.criterion_id, status: i.ai.status, confidence: i.ai.confidence, file: i.ai.citations[0] ? 'src/invoice.js' : null, line: i.ai.citations[0] ? 6 : null, citations: i.ai.citations, uncited: i.ai.uncited, text: i.ai.finding, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId });
+    // KAN-143 UI scenario (mock only, {gate:true}): the shape the Worker's evidence gate stores when a model
+    // "test removed" finding has no lost-coverage evidence (renames / updated expectations only).
+    if (ws.aiMock.gate && /tests? keep running/i.test(i.text || '')) {
+      i.ai = { status: 'needs-human-review', model_status: 'at-risk', finding: "The existing test 'invoice adds tax to the subtotal' was renamed and its expected total changed. No tests were skipped or removed, but the original test no longer exists in its original form.", confidence: 'medium', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at,
+        gate: { decision: 'needs-human-review', reason: 'renames', message: 'The model reported a removed test, but the diff shows renames/updated expectations only. Check whether coverage was lost. Lost coverage elsewhere in this diff is listed separately.', evidence: [],
+          other_evidence: [{ kind: 'disabled', file: 'test/invoice.test.js', line: 5, side: 'new', test: 'adds shipping after tax', text: "test.skip on new test 'adds shipping after tax'" }], analysis: { version: 'testpreserve/1', lost_coverage: false, confidence: 'high', counts: { removed: 0, added: 1, disabled: 0, renamed: 1, moved: 0, expectations_changed: 1, assertions_removed: 0 }, renamed: [], notes: [] } } };
+    }
+    v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: i.criterion_id, status: i.ai.status, confidence: i.ai.confidence, file: i.ai.citations[0] ? 'src/invoice.js' : null, line: i.ai.citations[0] ? 6 : null, citations: i.ai.citations, uncited: i.ai.uncited, text: i.ai.finding, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId,
+      ...(i.ai.gate ? { model_status: i.ai.model_status, gate: i.ai.gate } : {}) });
   });
   const unrequested = floor ? [{ description: 'Rounding changed from Math.round (half-up) to Math.floor; no criterion asked for this.', citations: cite, dropped_citations: 0, uncited: false }] : [];
   const usage = { input_tokens: 2300, output_tokens: 600, cost_usd: 0.0106, estimated: false };
@@ -670,7 +678,7 @@ async function api(req, res, url, ws, opts) {
   // ---- KAN-139/142 AI review (mock: no model is ever called; "enabled" returns a scripted answer) ----
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
-    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null };
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: !!body.gate };
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws) };
