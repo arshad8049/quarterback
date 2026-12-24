@@ -139,8 +139,7 @@ const dupDiff = () => read('pr2-shipping-line.diff').replace("test('invoice adds
   + read('s4-skip-added.diff').replaceAll('mul by zero is zero', DUP);
 const KEEP = { title: 'Duplicate test names', description: 'Add shipping.', criteria: ['Keep the invoice tests running. None may be skipped or removed.'], exclusions: [] };
 const ALSO = 'also in this diff (not tied to this finding): ';
-async function dupThroughWorker(finding, cites) {
-  const diff = dupDiff();
+async function dupThroughWorker(finding, cites, diff = dupDiff()) {
   const answer = { criteria: [{ criterion_id: 'C1', status: 'at-risk', finding, confidence: 'high', citations: cites.map(([file, line]) => ({ file, line, quote: lineOf(diff, file, line) })) }], unrequested_changes: [], prior_findings: [] };
   const gh = fakeGitHub({ 'https://api.github.com/repos/octo/demo/pulls/7|diff': () => ({ status: 200, body: diff }) });
   const ai = aiDeps({ steps: [reply(answer)] });
@@ -217,6 +216,67 @@ test('11216 dup via integration: no citation -> the Worker never lets an uncited
   assert.equal(as.C1.gate.reason, 'ambiguous');
   assert.deepEqual(as.C1.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
   const t = buildHandoff({ review: { id: 'r', head_sha: 'a'.repeat(40) }, request: { approved_version: 1 }, link: null, finding: { kind: 'ai', criterion_id: 'C1', ...as.C1, text: as.C1.finding }, criterion: null, version: { n: 1, digest: 'sha256:x', approved_at: 'now' } }).text;
-  assert.ok(t.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line)'), t);
+  assert.ok(t.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line inside a changed test)'), t);
   assert.doesNotMatch(t, /math\.test\.js/);
+});
+
+// ---------------------------------------------------------------- KAN-131 senior 11222: same-file duplicate title (senior 11220, fixture s11) on the integrated tree
+// Two new-side tests titled 'handles empty input' in test/math.test.js: line 5 (renamed, still running) and line 14 (now test.skip).
+// Through the real Worker, then the request page data, both exports and the hand-off brief.
+const s11 = () => read('s11-same-file-duplicate-title.diff');
+const S11_CLAIM = `The existing test '${DUP}' was removed.`;
+
+test('11222 s11 via integration: citing test/math.test.js:5 -> needs-human-review (renames), no attached skip; :14 only as other_evidence in storage, request list, both exports; brief has the status line and does not cite :14', async () => {
+  const r = await dupThroughWorker(S11_CLAIM, [['test/math.test.js', 5]], s11());
+  assert.equal(r.item.ai.status, GATED_STATUS);
+  assert.equal(r.item.ai.model_status, 'at-risk');
+  assert.equal(r.item.ai.gate.reason, 'renames');
+  assert.deepEqual(r.item.ai.gate.evidence, []);
+  assert.deepEqual(r.item.ai.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  const u = r.unres.find((f) => f.kind === 'ai' && f.criterion_id === 'C1');
+  assert.equal(u.status, 'needs-human-review');
+  assert.deepEqual(u.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  const x = r.json.criteria[0].ai;
+  assert.equal(x.status, 'needs-human-review');
+  assert.equal(x.model_status, 'at-risk');
+  assert.deepEqual(x.gate.evidence, []);
+  assert.deepEqual(x.gate.other_evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.ok(r.text.includes('  AI (advisory): needs-human-review — '));
+  assert.ok(r.text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test '${DUP}'`));
+  assert.ok(!r.text.includes('      evidence: test/math.test.js:14'));
+  await exportsVerify(r);
+  assert.ok(r.brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows renames/updated expectations only)'), r.brief);
+  assert.doesNotMatch(r.brief, /math\.test\.js:14/);
+});
+
+test('11222 s11 via integration: citing test/math.test.js:14 -> at-risk with that skip only; exports say kept at-risk; brief has no status line', async () => {
+  const r = await dupThroughWorker(`The test '${DUP}' is now skipped with test.skip.`, [['test/math.test.js', 14]], s11());
+  assert.equal(r.item.ai.status, 'at-risk');
+  assert.deepEqual(r.item.ai.gate.evidence.map((e) => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.deepEqual(r.item.ai.gate.other_evidence, []);
+  assert.equal(r.unres.find((f) => f.kind === 'ai' && f.criterion_id === 'C1').status, 'at-risk');
+  assert.equal(r.json.criteria[0].ai.status, 'at-risk');
+  assert.ok(r.text.includes('    Cadence test check: kept at-risk — '));
+  assert.ok(r.text.includes(`      evidence: test/math.test.js:14 test.skip on existing test '${DUP}'`));
+  assert.ok(!r.text.includes(ALSO));
+  assert.ok(!r.text.includes('needs-human-review') && !r.text.includes('[needs human review'));
+  await exportsVerify(r);
+  assert.doesNotMatch(r.brief, /^Status: /m);
+});
+
+test('11222 s11 via integration: name only, citation on an unchanged line -> needs-human-review (ambiguous) in storage, both exports and the brief', async () => {
+  const r = await dupThroughWorker(S11_CLAIM, [['test/math.test.js', 2]], s11());
+  assert.equal(r.item.ai.status, GATED_STATUS);
+  assert.equal(r.item.ai.gate.reason, 'ambiguous');
+  assert.deepEqual(r.item.ai.gate.evidence, []);
+  assert.equal(r.json.criteria[0].ai.status, 'needs-human-review');
+  assert.equal(r.json.criteria[0].ai.gate.reason, 'ambiguous');
+  assert.ok(r.text.includes('  AI (advisory): needs-human-review — '));
+  await exportsVerify(r);
+  // A line IS cited here (an unchanged one), so the wording must not say "no cited line" (KAN-131 senior 11222 integration).
+  const msg = 'more than one test in this diff has, and cited no line inside a changed test.';
+  assert.ok(r.item.ai.gate.message.includes(msg), r.item.ai.gate.message);
+  assert.ok(r.json.criteria[0].ai.gate.message.includes(msg));
+  assert.ok(r.text.includes(msg), r.text);
+  assert.ok(r.brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line inside a changed test)'), r.brief);
 });

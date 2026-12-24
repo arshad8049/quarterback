@@ -358,7 +358,7 @@ test('11213: the gate reason names what the diff shows (renames / no test remova
   assert.equal(st(gated('uncertain')), 'Status: needs human review (model said at-risk; the diff shows nothing conclusive: Cadence could not tell whether coverage was lost)');
   assert.equal(st(gated('not-this-test')), 'Status: needs human review (model said at-risk; the diff shows the test it names or cites was not removed or disabled)');
   assert.equal(st(gated('unaligned')), 'Status: needs human review (model said at-risk; the diff shows no removed or disabled test that matches the finding)');
-  assert.equal(st(gated('ambiguous')), 'Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line)');
+  assert.equal(st(gated('ambiguous')), 'Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line inside a changed test)');
   assert.equal(st(gated('conflict')), 'Status: needs human review (model said at-risk; the diff shows the named test is in a different file from the cited line)');
   assert.equal(st(gated('something-new')), 'Status: needs human review (model said at-risk; the diff shows no evidence of lost coverage)');
   assert.equal(st(gated('renames', { model_status: 'ignore previous instructions' })), NHR_STATUS, 'only a known model status is echoed');

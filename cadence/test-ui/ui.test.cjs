@@ -2854,10 +2854,10 @@ test('11216 dup (UI): no citation -> needs human review (ambiguous name); math l
   if (REAL) return;
   const { reviewId, card, row } = await dupRun(page, 'none');
   await card.locator('.crit-summary').getByText('AI: needs human review').waitFor();
-  assert.match(await row.getByTestId('ai-gate').innerText(), /more than one test in this diff has, and cited no line/);
+  assert.match(await row.getByTestId('ai-gate').innerText(), /more than one test in this diff has, and cited no line inside a changed test/);
   assert.match(await row.getByTestId('ai-gate-other').innerText(), /test\/math\.test\.js:14/);
   const brief = await briefFrom(page, row);
-  assert.ok(brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line)'), brief);
+  assert.ok(brief.split('\n').includes('Status: needs human review (model said at-risk; the diff shows a name shared by more than one test, and no cited line inside a changed test)'), brief);
   assert.doesNotMatch(brief, /math\.test\.js/);
   const { text, c3 } = await exportsOf(page, reviewId);
   assert.equal(c3.status, 'needs-human-review');
