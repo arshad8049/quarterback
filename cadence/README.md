@@ -27,6 +27,15 @@ curl https://cadence-staging.velorallc.workers.dev/api/health     # {ok, service
 Rollback: `npx wrangler deployments list --env staging` then `npx wrangler rollback <version-id> --env staging`
 (Durable Object data is kept across rollbacks; schema_version guards future migrations).
 
+## Staging access — invited testers only (KAN-132 senior 11176)
+Staging is publicly reachable but sign-in is restricted: only GitHub logins in `ALLOWED_GITHUB_LOGINS`
+(`[env.staging.vars]` in wrangler.toml, comma-separated, case-insensitive; currently `arshad8049`) can sign in and use live
+GitHub integrations and AI review. Anyone else is sent back with "This staging environment is restricted to invited testers."
+and stays a guest (demo-only, sample data). An empty or missing list on staging lets nobody sign in (fails closed). Sessions
+are re-checked on every request, so removing a login takes effect on that user's next request after the redeploy. Guests see
+"Restricted staging — invited testers only". To add a tester, see docs/RUNBOOK.md "A0. Staging access". Production has no
+allowlist committed (the owner decides).
+
 ## Guest demo workspaces (senior ruling E, KAN-131 comment 11175)
 Without a GitHub sign-in a visitor gets a **demo workspace**: isolated per browser (cookie `cad_ws`), sample data only, and
 deleted after 24 hours without a write (Durable Object alarm). Guests can write, edit and approve requests and review the

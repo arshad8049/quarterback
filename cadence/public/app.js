@@ -251,7 +251,9 @@ const AUTH_ERRORS = {
   sign_in_failed: 'GitHub sign-in failed. Try again.',
   github_unreachable: 'Could not reach GitHub. Try again shortly.',
   github_error: 'GitHub reported an error during sign-in. Try again.',
+  not_allowed: 'This staging environment is restricted to invited testers.', // KAN-132 senior 11176
 };
+const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
 const authOf = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
 // KAN-146 D6: the install link is this environment's auth.install_url only; without it there is no install item.
 const installUrl = (auth) => (auth && auth.install_url) || null;
@@ -279,6 +281,12 @@ function applySession(s) {
   const ws = (s && s.workspace) || {};
   els.demoPill.hidden = !(ws.demo || (!auth.signed_in && ws.kind !== 'github'));
   els.demoPill.title = ws.label || 'Demo workspace — sample data, deleted after 24 hours of inactivity';
+  // KAN-132 senior 11176: only invited testers (ALLOWED_GITHUB_LOGINS) can sign in here.
+  const restricted = !!(s && s.access === 'restricted');
+  const restrictedText = (s && s.access_label) || RESTRICTED_LABEL;
+  els.accessPill.hidden = !(restricted && !auth.signed_in);
+  els.accessPill.title = restrictedText;
+  const signinTip = restricted ? `Sign in with GitHub — ${restrictedText}` : 'Sign in with GitHub';
   const slot = els.authSlot;
   if (auth.signed_in && s.user) {
     const login = s.user.login || s.user.name || 'GitHub user';
@@ -300,9 +308,14 @@ function applySession(s) {
     ], { kind: 'ghost', ariaLabel: `Account menu for ${login}`, menuLabel: 'Account', content: [avatar(s.user), h('span', { class: 'account-login', text: login })], triggerClass: 'account-trigger', testid: 'account-menu' }));
   } else if (auth.github === 'on' && auth.login_url) {
     mount(slot,
-      githubBtn('btn btn-primary btn-block btn-github', 'Sign in with GitHub', auth.login_url, { 'data-testid': 'signin' }),
-      h('p', { class: 'auth-note', text: 'Connect real repositories and run AI review.' }));
-    mount(els.topAuth, githubBtn('btn btn-secondary btn-github topbar-signin', 'Sign in', auth.login_url, { 'data-testid': 'topbar-signin', 'aria-label': 'Sign in with GitHub', title: 'Sign in with GitHub' }));
+      githubBtn('btn btn-primary btn-block btn-github', 'Sign in with GitHub', auth.login_url, { 'data-testid': 'signin', title: signinTip }),
+      h('p', { class: 'auth-note', text: 'Connect real repositories and run AI review.' }),
+      restricted ? h('p', { class: 'auth-note access-note', 'data-testid': 'access-note', text: restrictedText }) : null);
+    mount(els.topAuth, githubBtn('btn btn-secondary btn-github topbar-signin', 'Sign in', auth.login_url, { 'data-testid': 'topbar-signin', 'aria-label': 'Sign in with GitHub', title: signinTip }));
+  } else if (auth.github === 'restricted') {
+    mount(els.topAuth);
+    mount(slot, h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'data-testid': 'signin', title: `${restrictedText}. No testers are invited yet.` },
+      icon('lock'), h('span', { class: 'btn-label', text: 'Invited testers only' })));
   } else {
     mount(els.topAuth);
     mount(slot, h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'data-testid': 'signin', title: 'GitHub sign-in is not switched on in this environment yet. This workspace stays private to this browser.' },
@@ -387,6 +400,7 @@ function buildShell() {
   const menuBtn = h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', 'aria-controls': 'sidebar', 'aria-expanded': 'false', onclick: openDrawer }, icon('menu'));
   const envBadge = h('span', { class: 'env-badge', 'data-testid': 'env-badge', hidden: true });
   const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, icon('flask'), h('span', { class: 'demo-long', text: 'Demo workspace' }), h('span', { class: 'demo-short', text: 'Demo' }));
+  const accessPill = h('span', { class: 'demo-pill access-pill', 'data-testid': 'access-pill', role: 'note', 'aria-label': RESTRICTED_LABEL, hidden: true }, icon('lock'), h('span', { class: 'access-long', text: RESTRICTED_LABEL }), h('span', { class: 'access-short', text: 'Restricted staging' }));
   const topAuth = h('span', { class: 'topbar-auth', 'data-auth-top': '' });
   const paletteBtn = h('button', { class: 'icon-btn topbar-palette', type: 'button', 'aria-label': 'Open command palette', title: `Search and commands (${paletteKeys()})`, onclick: () => openCommandPalette() }, icon('search'));
   const topbar = h('header', { class: 'topbar' },
@@ -396,6 +410,7 @@ function buildShell() {
       h('span', { class: 'wordmark-text' }, h('span', { class: 'wm-qb', text: 'Quarterback' }), ' ', h('span', { class: 'wm-cad', text: 'Cadence' }))),
     envBadge,
     demoPill,
+    accessPill,
     h('div', { class: 'topbar-search' }, buildSearch()),
     h('div', { class: 'topbar-actions' },
       paletteBtn,
@@ -410,7 +425,7 @@ function buildShell() {
   mount(app, shell);
   app.classList.remove('boot');
   app.removeAttribute('aria-busy');
-  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, demoPill, topAuth, authSlot: sidebar.querySelector('[data-auth-slot]') };
+  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, demoPill, accessPill, topAuth, authSlot: sidebar.querySelector('[data-auth-slot]') };
   syncThemeButtons();
 }
 

@@ -426,11 +426,14 @@ async function api(req, res, url, ws, opts) {
   // opts.auth / MOCK_AUTH / a `mock_auth` cookie switch it: "on" (sign-in available, guest) or "signed_in"
   // (the session shape of a signed-in GitHub user, CONTRACT "GET /api/session (additions)"). No GitHub call is made.
   const mode = opts.authMode;
+  // KAN-132: staging is restricted to invited testers (the Worker's ALLOWED_GITHUB_LOGINS); the mock's
+  // signed_in user stands for an invited tester.
+  const access = opts.env === 'staging' ? { access: 'restricted', access_label: 'Restricted staging — invited testers only' } : { access: 'open', access_label: null };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
-      return { workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
+      return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
     }
-    return { workspace: { ...ws.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: mode === 'on' ? { github: 'on', signed_in: false, login_url: '/auth/github/login', install_url: null, logout_url: null } : { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
+    return { ...access, workspace: { ...ws.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: mode === 'on' ? { github: 'on', signed_in: false, login_url: '/auth/github/login', install_url: null, logout_url: null } : { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
   }
   if (p.startsWith('/api/github/')) {
     if (mode === 'off') throw new HttpError(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');

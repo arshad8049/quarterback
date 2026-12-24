@@ -1280,3 +1280,13 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* KAN-132 senior 11176: restricted staging notice (guests only) */
+.access-pill { border-color: var(--warn-border, var(--border-strong)); }
+.access-short { display: none; }
+@media (max-width: 1599px) { .access-long { display: none; } .access-short { display: inline; } }
+@media (max-width: 520px) {
+  .access-pill > span.access-short { display: none; }
+  .access-pill { padding: 0 6px; }
+  .topbar:has(.access-pill:not([hidden])) .env-badge { display: none; }
+}

@@ -175,6 +175,18 @@ test('KAN-135: /auth/* and /api/* run the Worker first in every env (assets inhe
   assert.ok(!/BEGIN (RSA )?PRIVATE KEY/.test(text));
 });
 
+// KAN-132 senior 11176: staging is restricted to invited testers before live sign-in, paid AI or real data.
+test('KAN-132: staging defines a non-empty ALLOWED_GITHUB_LOGINS; production ships no allowlist var (owner decides)', () => {
+  const list = staging.vars && staging.vars.ALLOWED_GITHUB_LOGINS;
+  assert.equal(typeof list, 'string', '[env.staging.vars] ALLOWED_GITHUB_LOGINS is missing');
+  const logins = list.split(',').map(s => s.trim()).filter(Boolean);
+  assert.ok(logins.length > 0, 'staging allowlist must not be empty');
+  for (const l of logins) assert.match(l, /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/, `not a GitHub login: ${l}`);
+  assert.ok(logins.map(l => l.toLowerCase()).includes('arshad8049'), 'the owner is on the staging list');
+  assert.ok(!('ALLOWED_GITHUB_LOGINS' in (prod.vars || {})), 'production allowlist is the owner\'s decision, not committed');
+  assert.ok(!('ALLOWED_GITHUB_LOGINS' in (cfg.vars || {})), 'dev (top-level) vars carry no allowlist');
+});
+
 // KAN-146 D5: plain vars set on the dashboard are wiped by the next `wrangler deploy` (wrangler.toml wins), so the AI
 // switch and caps must be set as secrets. The comments in wrangler.toml must say so and never point at the dashboard.
 test('KAN-146 D5: wrangler.toml says AI_APPROVED and AI_CAP_* are set with `wrangler secret put`, never as dashboard vars', () => {

@@ -31,6 +31,25 @@ export function authStatus(env) {
 }
 export const authEnabled = env => authStatus(env).enabled;
 
+// ---------- access policy (KAN-132 senior 11176) ----------
+// ALLOWED_GITHUB_LOGINS: comma-separated GitHub logins, case-insensitive. Set (non-empty) -> only those logins
+// may sign in. Unset/empty -> open, except CADENCE_ENV "staging", which fails closed (nobody signs in).
+// Checked in the OAuth callback (before any token is stored) and again on every request carrying a session.
+export const NOT_ALLOWED_MESSAGE = 'This staging environment is restricted to invited testers.';
+export const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
+export function accessPolicy(env) {
+  const raw = typeof env?.ALLOWED_GITHUB_LOGINS === 'string' ? env.ALLOWED_GITHUB_LOGINS : '';
+  const list = new Set(raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  const staging = env?.CADENCE_ENV === 'staging';
+  return { list, restricted: list.size > 0 || staging, closed: staging && list.size === 0 };
+}
+export function loginAllowed(env, login) {
+  const p = accessPolicy(env);
+  if (p.closed) return false;
+  if (!p.list.size) return true;
+  return typeof login === 'string' && login.length > 0 && p.list.has(login.trim().toLowerCase());
+}
+
 // ---------- encoding / crypto ----------
 const enc = new TextEncoder();
 export function b64u(bytes) {
@@ -132,6 +151,7 @@ export async function sessionFromRequest(request, env, now = nowSec()) {
   if (!raw) return { session: null, present: false };
   const p = await verifyToken(env.SESSION_SECRET, 'session', raw, now);
   if (!p || !/^[1-9]\d{0,15}$/.test(String(p.uid))) return { session: null, present: true };
+  if (!loginAllowed(env, String(p.login || ''))) return { session: null, present: true }; // removed from the allowlist: guest
   return { session: { uid: String(p.uid), login: String(p.login || '').slice(0, 100), name: String(p.name || p.login || '').slice(0, 200), exp: p.exp }, present: true };
 }
 export const githubWorkspaceName = uid => 'gh:' + uid;
@@ -227,6 +247,7 @@ export async function handleAuth(request, env, url, { deliverAuth }) {
     return jsonRes(200, { ok: true }, [clearSessionCookie()]);
   }
   if (request.method !== 'GET') return err(405, 'method_not_allowed', 'Use GET.');
+  if (accessPolicy(env).closed) return authFail('not_allowed'); // staging without a list: nobody signs in
   if (path === '/auth/github/login') return startFlow(env, url, 'login');
   if (path === '/auth/github/install') {
     if (!env.GITHUB_APP_SLUG) return err(404, 'install_unavailable', 'The GitHub App install link is not configured (GITHUB_APP_SLUG).');
@@ -250,6 +271,10 @@ export async function handleAuth(request, env, url, { deliverAuth }) {
   try {
     tokens = await exchangeToken(env, { code, redirect_uri: callbackUrl(url), code_verifier: oc.v });
     user = await fetchGitHubUser(tokens.access_token);
+    if (!loginAllowed(env, user.login)) {
+      console.warn('cadence sign-in refused: login not on ALLOWED_GITHUB_LOGINS');
+      return authFail('not_allowed'); // no session, no token stored, no workspace touched
+    }
     await deliverAuth(env, user, tokens);
   } catch (e) {
     console.error('cadence sign-in failed', e && e.code, e && e.detail);

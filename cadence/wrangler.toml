@@ -43,6 +43,10 @@ name = "cadence-staging"
 CADENCE_ENV = "staging"
 FIXTURES    = "on"
 GITHUB_APP_SLUG = "quarterback-cadence"   # public app slug (github.com/apps/quarterback-cadence), not a secret
+# KAN-132 senior 11176: staging is restricted to invited testers. Only these GitHub logins (comma-separated,
+# case-insensitive) can sign in; an empty or missing list on staging lets nobody in (fails closed).
+# Add a tester: append their login here and redeploy (docs/RUNBOOK.md "Staging access").
+ALLOWED_GITHUB_LOGINS = "arshad8049"
 # GitHub sign-in (KAN-135) stays OFF until the owner sets all six secrets with `wrangler secret put --env staging`:
 # GITHUB_APP_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_PRIVATE_KEY (PKCS#8 PEM), GITHUB_WEBHOOK_SECRET,
 # SESSION_SECRET (>= 32 chars). Optional plain var for the "Install the GitHub App" button:

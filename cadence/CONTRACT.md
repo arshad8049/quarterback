@@ -56,6 +56,25 @@ so two browsers never see each other's data. User shown as `{ id: "guest", name:
 - **No automatic adoption.** Signing in switches to the `gh:<id>` Durable Object; no code path reads, copies, merges or migrates
   the guest workspace, which stays untouched (and still expires) and reappears after sign-out.
 
+## Staging access — invited testers only (KAN-132 senior 11176)
+"Restrict staging access before real data, authentication secrets or live integrations. A fixture label does not prevent
+people from entering real requests."
+- Var `ALLOWED_GITHUB_LOGINS`: comma-separated GitHub logins, trimmed, case-insensitive. Set (non-empty) → only those logins
+  may sign in. Unset/empty → open (any GitHub user), **except** `CADENCE_ENV = "staging"`, which fails closed: nobody signs in.
+  Staging ships `ALLOWED_GITHUB_LOGINS = "arshad8049"` (wrangler.toml); production ships no allowlist (owner decides).
+- OAuth callback: after `GET /user`, a login not on the list → 302 `/?auth_error=not_allowed` ("This staging environment is
+  restricted to invited testers."): no `cad_session`, no `gh_auth`, no `gh:<id>` workspace, no installation lookup or index
+  registration (the short-lived OAuth token is used for `GET /user` only and then dropped).
+- Staging with an empty list: `/auth/github/login` and `/auth/github/install` 302 straight to `/?auth_error=not_allowed` (no
+  GitHub call); `/api/session` reports `auth.github:"restricted"`, `login_url:null`.
+- Every request carrying `cad_session` re-checks the session's login against the current list; a login no longer listed is
+  treated as guest and the cookie is cleared. Guests stay demo-only (ruling E): GitHub endpoints → 401 `not_signed_in` /
+  `sign_in_required`, AI → 403 `sign_in_required`, zero GitHub or model calls.
+- `/api/session` adds `access:"restricted"|"open"` and `access_label` ("Restricted staging — invited testers only" or null).
+  The UI shows that notice in the top bar for guests (short "Restricted staging" below 1600 px, lock icon only at <= 520 px;
+  full text in its tooltip and accessible name), under the sidebar sign-in button and on the sign-in tooltips.
+- Recommended extra layer (owner-managed, outside this code): Cloudflare Access in front of the staging hostname.
+
 ## Identity — GitHub sign-in (KAN-135), switched off by default
 On only when **all six** are set (Worker secrets): `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
 `GITHUB_PRIVATE_KEY` (PKCS#8 PEM, `BEGIN PRIVATE KEY`), `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` (>= 32 chars).
@@ -69,7 +88,7 @@ enables the "Install the GitHub App" button (and is the only source of the insta
 - `GET /auth/github/callback` → verifies state signature, expiry and the `cad_oauth` nonce; exchanges the code at
   `github.com/login/oauth/access_token` (with the PKCE verifier), reads `GET /user`, hands the tokens to the user's
   Durable Object, sets `cad_session` and 302s to `next` (or `/repositories?installed=1` after an install). Failures 302 to
-  `/?auth_error=<bad_state|access_denied|sign_in_failed|github_unreachable|github_error>`. An install callback without
+  `/?auth_error=<bad_state|access_denied|sign_in_failed|github_unreachable|github_error|not_allowed>`. An install callback without
   our state restarts sign-in (`/auth/github/login?next=%2Frepositories`) instead of being trusted.
 - `cad_session` = `b64url(JSON{uid, login, name, iat, exp, p:"s"}).b64url(HMAC-SHA256)`; HttpOnly, Secure, SameSite=Lax,
   Path=/, 12 h. Tampered / expired / wrong-purpose cookies are treated as guest and cleared. `POST /auth/logout` (same
@@ -155,12 +174,12 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | GET | /api/reviews/:id/export.json | – | KAN-141. `cadence-review-export/1` JSON with `export_sha256` |
 | POST | /api/fixtures/push | `{pr_url:"fixture:invoice-js#1"}` | KAN-140. `{ok, fixture:true, label, pr_url, revision, head_sha, previous_head_sha}`; 403 `fixtures_disabled`, 409 `no_more_revisions` |
 | POST | /api/workspace/reset | – | `{ok}` (clears this workspace only) |
-| GET | /api/session (additions) | – | `+ auth:{github:"off"|"on"|"misconfigured", signed_in, login_url, install_url, logout_url}`, `workspace.kind:"guest"|"github"`; signed in: `user:{id:"gh:<id>", login, name, kind:"github"}` |
+| GET | /api/session (additions) | – | `+ auth:{github:"off"|"on"|"misconfigured"|"restricted", signed_in, login_url, install_url, logout_url}`, `access:"restricted"|"open"`, `access_label`, `workspace.kind:"guest"|"github"`; signed in: `user:{id:"gh:<id>", login, name, kind:"github"}` |
 | GET | /api/github/installations[?fresh=1] | – | `{fetched_at, installations:[{id, account_login, account_type, suspended, repos:[{id, full_name, private, html_url, default_branch, connectable, connected_repo_id, connected_status}]}]}` (401 `not_signed_in`, 404 `auth_disabled`) |
 | POST | /api/github/repos | `{installation_id, repo_id}` | `{repo}` 201 (200 when reconnecting/upgrading a manual repo); 404 `installation_not_found` / `repo_not_in_installation`; 422 `private_repo_unsupported` |
 | GET | /api/inbox[?state=all] | – | `{github:{enabled, signed_in}, entries:[InboxEntry + linked:[{request_id, request_title, mode, link_id, version, head_sha, current}]], repos:[{id, full_name, source, status, status_reason, fixture, in_inbox, last_refreshed_at}], jobs:[queued]}`; runs due queued refreshes |
 | POST | /api/inbox/refresh | `{repo_id?}` | inbox body + `results:[{repo_id, full_name, status:"refreshed"|"throttled"|"error", open?, retry_after_s?, error?}]`; ≤ 1 GitHub call per repo per minute (a throttled refresh is queued once) |
-| POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off |
+| POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off. Success: 200 `{ok, delivered, applied, noop, duplicates}`. Delivery failures (senior 11176, 11199): see "Webhook delivery failures" below; a failure answers 503 `{error:{code:"delivery_failed"}, failed, delivered}` and the delivery is not marked seen |
 
 Inbox sources: active `github-app` repos (webhooks + refresh with an installation token), `github-public` repos (refresh
 with the user's token; signed-in users only) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to
@@ -172,6 +191,25 @@ inbox entry). A repo leaving `active` drops its inbox entries and cancels its qu
 links bound to an older head stale through `rereview.js markHeadMoved` (same semantics as a re-review, without creating
 the new review): `stale_reason: "superseded by head <new7> — new commits pushed (head <old7> → <new7>)"`, `stale_head_sha`;
 the next re-review sets `superseded_by`.
+
+### Webhook delivery failures (KAN-132 senior 11199)
+
+Each target workspace answers the Worker's fan-out with an explicit acknowledgement: `{ack:"applied"}` only after the
+event was saved, `{ack:"noop", reason}` when intentionally nothing needs writing (`repo_not_connected`, `private_repo`,
+`unusable_pull_request`, `irrelevant_event`; nothing is stored, not even the delivery id), `{ack:"duplicate"}` when this
+delivery was already applied in that workspace. The Worker counts a workspace as successful **only** on HTTP 2xx with one
+of those acks; any other status (4xx including 413 `record_too_large`, 5xx), a missing, garbled or unknown ack, or a
+thrown fetch is a failure. Only when every workspace succeeded does the index mark the delivery seen and apply index
+changes (`installation.deleted` removes the installation mapping); otherwise the answer is 503
+`{error:{code:"delivery_failed", message:"Delivery failed; redeliver from the GitHub App's Advanced → Recent Deliveries after fixing the cause."}, failed:<n>, delivered:<m>}`
+and the Worker logs `cadence webhook delivery_failed <delivery id> failed=<n>` (ids only, no payload).
+
+**GitHub does not redeliver failed deliveries automatically.** Recovery is manual at this stage: the operator fixes the
+cause and redelivers the same delivery (App settings → Advanced → Recent Deliveries → Redeliver, or
+`POST /app/hook/deliveries/{delivery_id}/attempts` with an App JWT;
+https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks). Because workspaces dedupe
+per delivery id, the redelivery applies exactly once per workspace (workspaces that already applied it answer
+`duplicate`); a later replay of a completed delivery answers 200 `{duplicate:true}`. Runbook: docs/RUNBOOK.md section C.
 
 Attribution: `deps.user.id` (the GitHub login when signed in) is recorded as `created_by`, version `author`, `approved_by`,
 `linked_by` and decision `by`; guests record `"guest"`.
@@ -365,12 +403,21 @@ the Worker imports the same file through `worker/ai/redact.js` (a re-export, bun
 (a test asserts the Worker's functions are the shared ones). Marker: `<redacted>`; local paths become `<path>`.
 
 Rules, in order:
+- **(0) Unicode first.** Each line is normalised before matching: zero-width, bidi and control characters (except tab) are
+  removed and NFKC folds look-alikes (fullwidth `ＡＰＩ_ＫＥＹ` becomes `API_KEY`). Only characters inside lines change, so line
+  counts and diff line numbers stay valid; the normalised text is what is sent or copied.
 - **(a) Whole blocks.** A line containing `-----BEGIN <LABEL>-----` (PEM, OpenSSH, PGP, certificates, any label) and every line
   up to and including the matching `-----END <LABEL>-----` become `<redacted>` (header, body and footer; a block whose body sits on
-  the BEGIN line, e.g. a JSON string with `\n` escapes, goes with that line). Line count is kept. A block with no END is redacted
-  to the end of the field, or in a diff to the end of its hunk (block state resets at every `diff --git` and `@@` header).
+  the BEGIN line, e.g. a JSON string with `\n` escapes, goes with that line). Labels match with any run of spaces
+  (`-----BEGIN  DEMO   PRIVATE  KEY-----`) and in any case. Line count is kept. A block with no END is redacted to the end of the
+  field. In a diff an open block stays open across `@@` and `diff --git` boundaries until its END, or to the end of the diff
+  when there is none; structural lines (`diff --git`, `index`, `---`/`+++`, `@@` ranges) are never blanked.
 - **(b) Token shapes** anywhere: `sk-ant-…`, `sk-…`, `sk_/rk_/pk_live|test_…`, `gh[pousr]_…`, `github_pat_…`, `AKIA…`, `AIza…`,
   `xox[abprs]-…`, `Bearer …`, `Basic …`, JWT-like `eyJ….….…`.
+- **(b2) Long values near a secret word.** A 32+ character hex value, or a 32+ character base64-like value with letters and
+  digits, within three words after secret/token/key/password/passphrase/credential/signature/api key/bearer/auth (or a word
+  ending in `_secret`, `_token`, `_key`, `-password`, …) is redacted ("webhook secret 0123…"). A commit SHA in ordinary
+  context ("commit <sha>", "head <sha>") has no secret word nearby and is kept.
 - **(c) URLs**: `scheme://user:pass@` credentials and token-like query parameters (`token`, `access_token`, `key`, `api_key`,
   `sig`, `signature`, `code`, `password`, `secret`, `session`, `client_secret`, AWS `x-amz-*`).
 - **(d) Assignments** to secret-like names: `NAME=value`, `NAME: value`, `NAME := value`, `NAME == value`, `"name": "value"`,
@@ -379,10 +426,15 @@ Rules, in order:
   credential(s), auth, authorization, private, bearer, cookie, session, sessionid, signature, or a compound apikey, accesskey,
   secretkey, privatekey, clientsecret, authtoken, accesstoken, refreshtoken, sessiontoken. Prose words that merely contain
   "key" ("keyboard", "monkey") are not names. Left alone: booleans/null, type names (`token: string`), code references
-  (`process.env.X`, `env.X`, `config.X`, `req.X`, …), calls (`getToken()`), 1–3 digit numbers, and after `:` a single lowercase
+  (`process.env.X`, `env.X`, `config.X`, `req.X`, …), member access without digits (`form.password`), calls (`getToken()`),
+  1–3 digit numbers, and after `:` a single lowercase
   word (prose like "auth: users must sign in").
 - **(e) Local paths** (`/Users/…`, `/home/…`, `/tmp/…`, `~/…`, `C:\…`) become `<path>`.
-- **(f) Hand-off brief only:** every `http(s)://`, `ftp://`, `file://` URL and `www.` host becomes `[link removed]`.
+- **(f) Hand-off brief only:** every link becomes `[link removed]`: any `scheme://…`; `javascript:`, `vbscript:`, `data:`,
+  `mailto:`, `about:`, `blob:`, `tel:`, `sms:`, `intent:`; `www.` hosts; and a bare host whose last label looks like a TLD
+  followed by a path (`evil.example.invalid/payload.sh`). Ordinary file paths (`src/invoice.js`, `test/test_stock.py`) are kept:
+  a last label that is a code file extension (js, py, md, json, …) is not a host. Model-bound text keeps ordinary links
+  (only credentials and token query parameters are redacted there).
 
 Where it runs: the AI prompt redacts the diff with `redactDiff` and every other field with `redactText` before building the
 prompt; the citation index is built from the redacted diff, so a citation is checked against exactly the text that was sent (a
@@ -393,6 +445,9 @@ criterion, exclusions, allowed paths, title, location) as a whole text, links st
 Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
 date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This
 review is out of date — Open request".
+
+Regression corpus: `test/fixtures/redaction-corpus.mjs` (81 synthetic red-team cases) runs through `redactText`/`redactDiff`,
+the final hand-off text and the serialized provider HTTP body in `test/redaction-corpus.test.js`.
 
 Limits: redaction is best-effort pattern matching. It does not catch secrets with no recognisable name or shape (a bare
 random string, a password in prose, a key split across a multi-line string literal without BEGIN/END markers, base64 blobs),
