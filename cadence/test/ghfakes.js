@@ -133,17 +133,24 @@ export function ghWorld() {
   return w;
 }
 
+// Durable Object ctx fake with storage and a single alarm (like workerd: setAlarm replaces it).
 export function fakeCtx() {
   const map = new Map();
-  return {
+  const ctx = {
     map,
+    alarm: null,
     storage: {
       async get(k) { return map.has(k) ? structuredClone(map.get(k)) : undefined; },
       async put(k, v) { if (typeof k === 'object') { for (const [kk, vv] of Object.entries(k)) map.set(kk, structuredClone(vv)); } else map.set(k, structuredClone(v)); },
       async delete(k) { return map.delete(k); },
+      async deleteAll() { map.clear(); ctx.alarm = null; },
       async list({ prefix } = {}) { return new Map([...map].filter(([kk]) => !prefix || kk.startsWith(prefix)).map(([kk, v]) => [kk, structuredClone(v)])); },
+      async getAlarm() { return ctx.alarm; },
+      async setAlarm(t) { ctx.alarm = typeof t === 'number' ? t : t.getTime(); },
+      async deleteAlarm() { ctx.alarm = null; },
     },
   };
+  return ctx;
 }
 
 // Durable Object namespace hosting real Workspace instances (one per name), like workerd does.
@@ -161,6 +168,7 @@ export function liveNamespace(getEnv) {
     // Simulates a DO restart (memory caches gone, storage kept).
     restart(name) { const o = objects.get(name); if (o) o.instance = null; },
     instance(name) { return objects.get(name)?.instance; },
+    ctx(name) { return objects.get(name)?.ctx; },
   };
   return ns;
 }

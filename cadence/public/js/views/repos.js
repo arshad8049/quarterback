@@ -1,7 +1,7 @@
 import { h, icon, time, nextId } from '../dom.js';
 import { api } from '../api.js';
 import { pageHeader, card, cardHeader, emptyState, button, busy, toast, fixturePill, pill, confirmModal, inlineError, callout } from '../ui.js';
-import { authInfo, githubOn, COMING_SOON } from './inbox.js';
+import { authInfo, githubOn, COMING_SOON, isGuest, signInGate } from './inbox.js';
 
 // KAN-135: repositories connected through the GitHub App, with removed / revoked / suspended states.
 const STATUS = {
@@ -13,11 +13,9 @@ const STATUS = {
 function githubCard(ctx) {
   const auth = authInfo();
   if (!githubOn()) {
-    return callout('info', COMING_SOON, 'Connecting repositories through the Quarterback Cadence GitHub App (public repositories, read-only) arrives with sign-in. Until then, add public repositories by hand below.', { 'data-testid': 'repos-coming-soon' });
+    return callout('info', COMING_SOON, 'Connecting repositories through the Quarterback Cadence GitHub App (public repositories, read-only) arrives with sign-in.', { 'data-testid': 'repos-coming-soon' });
   }
-  if (!auth.signed_in) {
-    return callout('info', 'Connect repositories with GitHub', h('span', {}, h('a', { href: '/auth/github/login?next=%2Frepositories' }, 'Sign in with GitHub'), ' to connect public repositories from your GitHub App installation.'));
-  }
+  if (!auth.signed_in) return null; // the sign-in card below covers it
   const body = h('div', { class: 'gh-installs', 'data-testid': 'gh-installs' }, h('p', { class: 'muted', text: 'Loading your GitHub App installations…' }));
   const install = auth.install_url ? h('a', { class: 'btn btn-secondary btn-sm', href: auth.install_url }, icon('plus'), h('span', { class: 'btn-label', text: 'Install the GitHub App' })) : null;
   api.installations().then(({ installations = [] }) => {
@@ -83,14 +81,15 @@ export async function reposView(ctx) {
   };
   const connected = repos.filter((r) => r.source === 'github-app');
   const manual = repos.filter((r) => r.source !== 'github-app');
+  const guest = isGuest();
   const list = manual.length
     ? h('ul', { class: 'rows' }, manual.map(repoRow))
-    : emptyState({ icon: 'repo', title: 'No repositories yet', body: 'Adding one is optional. It lets you file requests under a repository and checks that linked PRs come from it.' });
+    : emptyState({ icon: 'repo', title: 'No repositories yet', body: guest ? 'This demo workspace uses the sample repository from the sample demo. Real repositories need a GitHub sign-in.' : 'Adding one is optional. It lets you file requests under a repository and checks that linked PRs come from it.' });
 
   return h('div', { class: 'page page-narrow' },
     pageHeader({ title: 'Repositories', subtitle: 'Repositories this workspace files requests under.' }),
     githubCard(ctx),
     connected.length ? card({ class: 'card-list' }, cardHeader('Connected via GitHub', { sub: `${connected.length} repositor${connected.length === 1 ? 'y' : 'ies'}` }), h('ul', { class: 'rows' }, connected.map(repoRow))) : null,
-    card({}, cardHeader('Add a repository', { icon: 'plus' }), form),
+    guest ? signInGate('repos-sign-in', '/repositories') : card({}, cardHeader('Add a repository', { icon: 'plus' }), form),
     card({ class: 'card-list' }, cardHeader(connected.length ? 'Added manually (public)' : 'In this workspace', { sub: manual.length ? `${manual.length} repositor${manual.length === 1 ? 'y' : 'ies'}` : null }), list));
 }

@@ -243,6 +243,10 @@ const AUTH_ERRORS = {
 };
 function applySession(s) {
   const auth = (s && s.auth) || { github: 'off', signed_in: false };
+  // Senior ruling E: a guest workspace is a disposable demo on sample data.
+  const ws = (s && s.workspace) || {};
+  els.demoPill.hidden = !(ws.demo || (!auth.signed_in && ws.kind !== 'github'));
+  els.demoPill.title = ws.label || 'Demo workspace — sample data, deleted after 24 hours of inactivity';
   const slot = els.authSlot;
   if (auth.signed_in && s.user) {
     const login = s.user.login || s.user.name || 'GitHub user';
@@ -297,12 +301,14 @@ function buildShell() {
         themeBtn())));
   const menuBtn = h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', 'aria-controls': 'sidebar', 'aria-expanded': 'false', onclick: openDrawer }, icon('menu'));
   const envBadge = h('span', { class: 'env-badge', 'data-testid': 'env-badge', hidden: true });
+  const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, icon('flask'), h('span', { text: 'Demo workspace' }));
   const topbar = h('header', { class: 'topbar' },
     menuBtn,
     h('a', { class: 'wordmark', href: '/', 'data-link': '', 'data-testid': 'wordmark', 'aria-label': 'Quarterback Cadence home' },
       h('img', { class: 'wordmark-logo', src: '/assets/logo-mark.svg', alt: '', width: '28', height: '14' }),
       h('span', { class: 'wordmark-text' }, h('span', { class: 'wm-qb', text: 'Quarterback' }), ' ', h('span', { class: 'wm-cad', text: 'Cadence' }))),
     envBadge,
+    demoPill,
     h('div', { class: 'topbar-search' }, buildSearch()),
     h('div', { class: 'topbar-actions' },
       themeBtn(),
@@ -315,7 +321,7 @@ function buildShell() {
   mount(app, shell);
   app.classList.remove('boot');
   app.removeAttribute('aria-busy');
-  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, authSlot: sidebar.querySelector('[data-auth-slot]') };
+  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, demoPill, authSlot: sidebar.querySelector('[data-auth-slot]') };
   syncThemeButtons();
 }
 

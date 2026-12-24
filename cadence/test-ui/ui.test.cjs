@@ -24,6 +24,9 @@ const RATE_MSG = "GitHub's public API rate limit is exhausted for this server (u
 const RATE_HELP = "GitHub's public API limit for this server was reached; try again in a few minutes";
 const RETRO = 'Retrospective — written after the change';
 const FIXTURE_TIP = 'Illustrates the finding format; no model was called';
+// KAN-135 senior ruling E: guests are demo-only (sample data), real GitHub needs sign-in.
+const SIGN_IN_MSG = 'Sign in with GitHub to review real repositories. Guest demos use sample data only.';
+const DEMO_LABEL = 'Demo workspace — sample data, deleted after 24 hours of inactivity';
 
 let BASE; let browser; let server;
 const tests = [];
@@ -61,8 +64,15 @@ async function shot(page, name) {
 }
 async function seed(page) {
   await go(page, '/');
-  await page.getByRole('button', { name: 'Load fixture demo' }).click();
+  await page.getByRole('button', { name: 'Load sample demo' }).click();
   await page.getByText('Add shipping without changing tax rounding').first().waitFor();
+}
+// Guest Import page: the sample (fixture) PR is the only thing a guest can import.
+async function importSample(page) {
+  await go(page, '/import');
+  await page.getByTestId('import-sample').getByRole('button', { name: 'Import sample as retrospective' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
 }
 async function createRequest(page, title = 'Export invoices as CSV') {
   await go(page, '/requests/new');
@@ -85,6 +95,9 @@ test('shell: title, wordmark, staging badge, nav, primary actions', async (page)
   await page.getByTestId('wordmark').filter({ hasText: 'Quarterback Cadence' }).waitFor();
   await page.getByTestId('env-badge').filter({ hasText: 'Staging' }).waitFor();
   await page.getByText('Guest workspace').first().waitFor();
+  const demo = page.locator('.topbar').getByTestId('demo-pill');
+  await demo.filter({ hasText: 'Demo workspace' }).waitFor();
+  assert.equal(await demo.getAttribute('title'), DEMO_LABEL);
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (const n of ['Overview', 'Requests', 'Reviews', 'Repositories', 'Settings']) await nav.getByRole('link', { name: n }).waitFor();
   await page.getByRole('link', { name: /New request/ }).first().waitFor();
@@ -244,10 +257,8 @@ test('retrospective import is labelled everywhere; PR description kept separate'
   await go(page, '/import');
   await page.getByText(RETRO).first().waitFor();
   await shot(page, 'import');
-  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
-  await page.getByRole('button', { name: 'Import as retrospective' }).click();
-  await page.waitForURL(/\/requests\/req_/);
-  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('import-sample').getByText('Fixture', { exact: true }).first().waitFor();
+  await importSample(page);
   await page.getByTestId('retro-label').getByText(RETRO).waitFor();
   const box = page.locator('details', { hasText: "PR description (author's, not pre-change intent)" });
   await box.waitFor();
@@ -258,11 +269,7 @@ test('retrospective import is labelled everywhere; PR description kept separate'
 });
 
 test('retrospective loop: add criteria, approve (imported PR linked automatically), review; unbound QB evidence stays Unknown', async (page) => {
-  await go(page, '/import');
-  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
-  await page.getByRole('button', { name: 'Import as retrospective' }).click();
-  await page.waitForURL(/\/requests\/req_/);
-  await page.waitForSelector('[data-ready="true"]');
+  await importSample(page);
   const reqUrl = page.url();
   assert.equal(await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).isDisabled(), true, 'no criteria yet');
   await page.getByRole('link', { name: /Edit/ }).first().click();
@@ -289,29 +296,30 @@ test('retrospective loop: add criteria, approve (imported PR linked automaticall
   await shot(page, 'review-retro');
 });
 
-test('repositories: add and remove', async (page) => {
-  if (REAL) {
-    // No external network in tests: the real Worker validates new repos on api.github.com, so only exercise remove.
-    await seed(page);
-    await go(page, '/repositories');
-    const fx = page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' });
-    await fx.getByText('Fixture', { exact: true }).waitFor();
-    await fx.getByRole('button', { name: /Remove/ }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
-    await fx.waitFor({ state: 'detached' });
-    await page.getByText(/No repositories yet/).waitFor();
-    return;
-  }
+test('repositories (guest): "Add repository" shows the sign-in requirement instead of a form; fixture repo can be removed', async (page) => {
   await go(page, '/repositories');
   await page.getByText(/No repositories yet/).waitFor();
-  await page.getByLabel('Repository').fill('octocat/hello-world');
-  await page.getByRole('button', { name: 'Add repository' }).click();
-  const row = page.getByTestId('repo-row').filter({ hasText: 'octocat/hello-world' });
-  await row.waitFor();
+  const gate = page.getByTestId('repos-sign-in');
+  await gate.getByText(SIGN_IN_MSG).waitFor();
+  const btn = gate.getByRole('button', { name: 'Sign in with GitHub', exact: true });
+  assert.equal(await btn.isDisabled(), true, 'disabled while sign-in is off');
+  await gate.getByText(/coming soon/i).first().waitFor();
+  assert.equal(await page.getByLabel('Repository').count(), 0, 'no working add form for guests');
+  assert.equal(await page.getByRole('button', { name: 'Add repository' }).count(), 0);
+  const add = await apiStatus(page, 'POST', '/api/repos', { full_name: 'octocat/hello-world' });
+  assert.equal(add.status, 401);
+  assert.equal(add.json.error.code, 'sign_in_required');
+  assert.equal(add.json.error.message, SIGN_IN_MSG);
+  await seed(page);
+  await go(page, '/repositories');
+  const fx = page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' });
+  await fx.getByText('Fixture', { exact: true }).waitFor();
   await shot(page, 'repositories');
-  await row.getByRole('button', { name: /Remove/ }).click();
+  await fx.getByRole('button', { name: /Remove/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
-  await row.waitFor({ state: 'detached' });
+  await fx.waitFor({ state: 'detached' });
+  await page.getByText(/No repositories yet/).waitFor();
+  page.problems.length = 0; // the refused POST logs a resource error
 });
 
 test('settings: usage card, typed-confirmation reset in an in-page modal', async (page) => {
@@ -389,6 +397,12 @@ async function apiJson(page, method, p, body) {
     return r.json();
   }, [method, p, body]);
 }
+async function apiStatus(page, method, p, body) {
+  return page.evaluate(async ([m, u, b]) => {
+    const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+    return { status: r.status, json: await r.json() };
+  }, [method, p, body]);
+}
 async function approvedRequest(page, criteria = ['Export includes one row per invoice.']) {
   await go(page, '/');
   const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Export invoices as CSV', description: 'CSV export.', criteria, exclusions: [] })).request;
@@ -412,23 +426,38 @@ async function openSeededReview(page) {
   await page.waitForSelector('[data-ready="true"]');
 }
 
-test('import and link errors stay inline next to the field with the API message; input kept', async (page) => {
-  await page.route('**/api/imports', rateLimited);
+test('guest: the Import page shows the sign-in requirement (no URL form); real PR imports are refused with sign_in_required', async (page) => {
   await go(page, '/import');
-  const url = 'https://github.com/octo/demo/pull/7';
-  await page.getByLabel('Pull request URL').fill(url);
-  await page.getByRole('button', { name: 'Import as retrospective' }).click();
-  const err = page.getByTestId('import-error');
-  await err.getByText(/rate limit is exhausted/).waitFor();
-  await err.getByText(RATE_HELP).waitFor();
-  assert.equal(await page.getByLabel('Pull request URL').inputValue(), url, 'input value kept');
-  assert.equal(await page.getByLabel('Pull request URL').getAttribute('aria-invalid'), 'true');
-  assert.equal(await page.locator('.toast').count(), 0, 'not a vanishing toast');
+  const gate = page.getByTestId('import-sign-in');
+  await gate.getByText(SIGN_IN_MSG).waitFor();
+  const btn = gate.getByRole('button', { name: 'Sign in with GitHub', exact: true });
+  assert.equal(await btn.isDisabled(), true, 'disabled while sign-in is off');
+  await gate.getByText(/coming soon/i).first().waitFor();
+  assert.equal(await page.getByLabel('Pull request URL').count(), 0, 'no working URL form for guests');
+  await page.getByTestId('import-sample').waitFor();
+  const r = await apiStatus(page, 'POST', '/api/imports', { pr_url: 'https://github.com/octo/demo/pull/7' });
+  assert.equal(r.status, 401);
+  assert.equal(r.json.error.code, 'sign_in_required');
+  assert.equal(r.json.error.message, SIGN_IN_MSG);
+  await shot(page, 'import-guest');
+  page.problems.length = 0; // the refused POST logs a resource error
+});
 
+test('link errors stay inline next to the field with the API message; input kept (guest real PR: sign-in required; rate limit)', async (page) => {
+  const url = 'https://github.com/octo/demo/pull/7';
   const id = await approvedRequest(page);
-  await page.route('**/api/requests/*/links', rateLimited);
   await go(page, `/requests/${id}`);
   const box = page.getByTestId('link-pr');
+  await box.getByLabel('Pull request URL').fill(url);
+  await box.getByRole('button', { name: 'Link PR' }).click();
+  const serr = page.getByTestId('link-error');
+  await serr.getByText(SIGN_IN_MSG).waitFor();
+  assert.equal(await box.getByLabel('Pull request URL').inputValue(), url, 'input value kept');
+  assert.equal(await box.getByLabel('Pull request URL').getAttribute('aria-invalid'), 'true');
+  assert.equal(await page.locator('.toast').count(), 0, 'not a vanishing toast');
+
+  await page.route('**/api/requests/*/links', rateLimited);
+  await go(page, `/requests/${id}`);
   await box.getByLabel('Pull request URL').fill(url);
   await box.getByRole('button', { name: 'Link PR' }).click();
   const lerr = page.getByTestId('link-error');
@@ -436,7 +465,7 @@ test('import and link errors stay inline next to the field with the API message;
   await lerr.getByText(RATE_HELP).waitFor();
   assert.equal(await box.getByLabel('Pull request URL').inputValue(), url);
   assert.equal(await page.locator('.toast').count(), 0);
-  page.problems.length = 0; // the intercepted 503s log resource errors
+  page.problems.length = 0; // the refused and intercepted requests log resource errors
 });
 
 test('PR description renders as safe plain text in the collapsed box', async (page) => {
@@ -447,11 +476,7 @@ test('PR description renders as safe plain text in the collapsed box', async (pa
     j.pr_description = { label: "PR description (author's, not pre-change intent)", text: md };
     await route.fulfill({ response: res, json: j });
   });
-  await go(page, '/import');
-  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
-  await page.getByRole('button', { name: 'Import as retrospective' }).click();
-  await page.waitForURL(/\/requests\/req_/);
-  await page.waitForSelector('[data-ready="true"]');
+  await importSample(page);
   const box = page.locator('details', { hasText: "PR description (author's, not pre-change intent)" });
   assert.equal(await box.evaluate((d) => d.open), false, 'still collapsed');
   await box.locator('summary').click();
@@ -1087,11 +1112,7 @@ test('11175 C: keyword rule links are labelled advisory hints; the diff-wide fla
 });
 
 test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
-  await go(page, '/import');
-  await page.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
-  await page.getByRole('button', { name: 'Import as retrospective' }).click();
-  await page.waitForURL(/\/requests\/req_/);
-  await page.waitForSelector('[data-ready="true"]');
+  await importSample(page);
   const id = page.url().split('/').pop();
   await apiJson(page, 'POST', `/api/requests/${id}/versions`, { description: '', criteria: ['Shipping is added after tax.'], exclusions: [] });
   const push = await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });

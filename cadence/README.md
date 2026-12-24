@@ -27,6 +27,14 @@ curl https://cadence-staging.velorallc.workers.dev/api/health     # health: {ok,
 Rollback: `npx wrangler deployments list --env staging` then `npx wrangler rollback <version-id> --env staging`
 (Durable Object data is kept across rollbacks; schema_version guards future migrations).
 
+## Guest demo workspaces (senior ruling E, KAN-131 comment 11175)
+Without a GitHub sign-in a visitor gets a **demo workspace**: isolated per browser (cookie `cad_ws`), sample data only, and
+deleted after 24 hours without a write (Durable Object alarm). Guests can write, edit and approve requests and review the
+labelled fixture PR (`fixture:invoice-js#1`, "Load sample demo"); anything that would read real GitHub data (importing or
+linking a github.com PR, adding a repository, refreshing or re-reviewing a real repo) answers 401 `sign_in_required`
+"Sign in with GitHub to review real repositories. Guest demos use sample data only." without calling GitHub. Signing in opens
+a separate workspace; nothing is copied from the guest one. Staging (sign-in off) therefore runs on synthetic examples only.
+
 ## GitHub sign-in (KAN-135/138) — off until the owner adds secrets
 GitHub App settings: callback `https://cadence-staging.velorallc.workers.dev/auth/github/callback`, webhook
 `https://cadence-staging.velorallc.workers.dev/api/github/webhook`, permissions Metadata / Contents / Pull requests read-only,
@@ -36,9 +44,10 @@ cd cadence
 for s in GITHUB_APP_ID GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GITHUB_PRIVATE_KEY GITHUB_WEBHOOK_SECRET SESSION_SECRET; do npx wrangler secret put $s --env staging; done
 openssl pkcs8 -topk8 -nocrypt -in app.private-key.pem   # GitHub downloads PKCS#1; paste this PKCS#8 output as GITHUB_PRIVATE_KEY
 ```
-Optional: `GITHUB_APP_SLUG` var for the "Install the GitHub App" button. With any secret missing the app stays in guest mode and
+Optional: `GITHUB_APP_SLUG` var for the "Install the GitHub App" button. With any secret missing the app stays in guest (demo) mode and
 shows "Sign in with GitHub — coming soon". Details: CONTRACT.md "Identity — GitHub sign-in".
 
 ## Production
 Not configured. `cadence.quarterbackdev.com` needs owner approval (KAN-146), the senior's bulk
-review, `FIXTURES = "off"`, GitHub sign-in (KAN-135) and spending caps (KAN-132).
+review, `FIXTURES = "off"`, GitHub sign-in (KAN-135) and spending caps (KAN-132). With fixtures off a guest has no sample
+data either, so production is useful only after sign-in (ruling E).
