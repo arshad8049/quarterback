@@ -40,3 +40,26 @@ export function plainPrText(input) {
 }
 
 export function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+
+// QB evidence binding in plain language (KAN-141). qb = review.qb_evidence; returns null when none.
+// {bound, title, reasons[], old_head} — reasons translate the Worker's mismatch lines and add what
+// QB itself reported. On a superseded review the evidence applies to the old head only.
+const sh = (s) => String(s || '').slice(0, 7);
+function plainReason(m) {
+  let x;
+  if ((x = /^QB run evidence is (.+), not bound\.$/.exec(m))) return `QB could not tie the run to a commit (binding status "${x[1]}").`;
+  if ((x = /^QB base commit (\S+) does not match the PR base (\S+)\.$/.exec(m))) return `The run started from a different base commit (${x[1]}) than this PR (${x[2]}).`;
+  if ((x = /^QB head commit (\S+) does not match the PR head (\S+)\.$/.exec(m))) return `The run tested a different commit (${x[1]}) than this PR head (${x[2]}).`;
+  if (/^QB patch digest does not match/.test(m)) return "The patch QB tested is not byte-for-byte this PR's diff.";
+  return m;
+}
+export function qbBindingSummary(qb, { superseded = false, headSha = null } = {}) {
+  if (!qb) return null;
+  const bound = (qb.bound ?? qb.matches_link) === true;
+  const reasons = bound ? [] : (qb.mismatch || qb.problems || []).map(plainReason);
+  if (!bound) for (const p of (qb.binding && qb.binding.problems) || []) reasons.push(`QB reported: ${p}`);
+  const title = superseded ? `Applies to old head ${sh(headSha || (qb.binding && qb.binding.head_sha))}`
+    : bound ? 'Bound to this PR head'
+      : "Not bound: this QB run was not checked against this PR's code, so it cannot pass or fail any criterion.";
+  return { bound, title, reasons, old_head: !!superseded };
+}
