@@ -1,0 +1,310 @@
+// Re-review and export helpers (KAN-140 / KAN-141). Pure, no I/O, no imports: shared by the Worker
+// (domain.js) and the local mock API (test-ui/mock-server.cjs loads it with import()), so the two
+// cannot drift. Uses only globalThis.crypto.subtle and TextEncoder (Workers and Node >= 20).
+
+export const EXPORT_SCHEMA = 'cadence-review-export/1';
+export const MODE_LABELS = Object.freeze({
+  'pre-coding': 'Pre-coding — written before the change',
+  retrospective: 'Retrospective — written after the change',
+});
+export const FIXTURE_PUSH_LABEL = 'Fixture — simulated fix push; no real repository changed';
+const short = sha => String(sha || '').slice(0, 7);
+
+// Same canonical form as domain.js canonicalJson (sorted keys, undefined dropped).
+function canon(v) {
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- findings across heads ----------
+// Stable identity of a finding: kind + criterion + normalized text + file. Line numbers (and any
+// digits in the text) are ignored so a finding that only moved is "still present", not "new".
+const normText = s => String(s || '').toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+export async function findingFingerprint(f) {
+  return 'fp_' + (await sha256Hex(canon([f.kind || '', f.criterion_id || '', normText(f.text), f.file || '']))).slice(0, 16);
+}
+
+// Sets fingerprint + change ("new" | "still-present") on each of `next` (in place) and returns
+// {resolved, counts}: findings of the previous review that no longer appear (change "resolved").
+// With no previous review every finding is "new".
+export async function compareFindings(prev, next) {
+  for (const f of next) f.fingerprint ||= await findingFingerprint(f);
+  const prevList = [];
+  for (const f of prev || []) prevList.push({ ...f, fingerprint: f.fingerprint || await findingFingerprint(f) });
+  const prevFps = new Set(prevList.map(f => f.fingerprint));
+  const nextFps = new Set(next.map(f => f.fingerprint));
+  for (const f of next) f.change = prevFps.has(f.fingerprint) ? 'still-present' : 'new';
+  const seen = new Set();
+  const resolved = prevList.filter(f => !nextFps.has(f.fingerprint) && !seen.has(f.fingerprint) && seen.add(f.fingerprint))
+    .map(f => ({ ...f, change: 'resolved' }));
+  return {
+    resolved,
+    counts: { new: next.filter(f => f.change === 'new').length, still_present: next.filter(f => f.change === 'still-present').length, resolved: resolved.length },
+  };
+}
+
+// Human decisions are never carried over as decisions: each item starts Open on the new head and
+// keeps the earlier non-Open decision as a hint ({state, note, by, at, head_sha, review_id}).
+export function carryDecisions(prevReview, items) {
+  for (const item of items) {
+    const p = prevReview?.items?.find(i => i.criterion_id === item.criterion_id);
+    item.previous = p && p.human && p.human.state && p.human.state !== 'open'
+      ? { state: p.human.state, note: p.human.note || '', by: p.human.by ?? null, at: p.human.at ?? null, head_sha: prevReview.head_sha, review_id: prevReview.id }
+      : null;
+  }
+  return items;
+}
+
+export function coverage(r) {
+  const n = s => (r.items || []).filter(i => (i.human?.state || 'open') === s).length;
+  return { items: (r.items || []).length, supported: n('supported'), gap: n('gap'), open: n('open'), not_applicable: n('not-applicable') };
+}
+const changesOf = r => r.finding_changes || { new: (r.findings || []).length, still_present: 0, resolved: 0 };
+
+// Review history of one request, oldest first. `reviews` is the workspace list (newest first).
+export function requestHistory(reviews) {
+  return [...reviews].reverse().map(r => ({
+    review_id: r.id, link_id: r.link_id, version: r.version, head_sha: r.head_sha, base_sha: r.base_sha ?? null,
+    created_at: r.created_at, status: r.status, stale: !!r.stale, stale_reason: r.stale_reason ?? null,
+    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null,
+    coverage: coverage(r), finding_changes: changesOf(r), fixture: !!r.fixture,
+  }));
+}
+
+// Unresolved = new + still-present findings of the latest review of each PR on the request.
+// keyOf(review) groups reviews by PR (owner/repo#n); `reviews` is newest first.
+export function unresolvedFor(reviews, keyOf) {
+  const seen = new Set();
+  const out = [];
+  for (const r of reviews) {
+    const k = keyOf(r);
+    if (seen.has(k) || r.superseded_by) continue;
+    seen.add(k);
+    for (const f of r.findings || []) {
+      if (f.change && f.change !== 'new' && f.change !== 'still-present') continue;
+      out.push({ ...slimFinding(f), change: f.change || 'new', review_id: r.id, head_sha: r.head_sha, review_stale: !!r.stale });
+    }
+  }
+  return out;
+}
+
+// ---------- export ----------
+function slimFinding(f) {
+  return {
+    fingerprint: f.fingerprint ?? null, kind: f.kind, label: f.label ?? null, criterion_id: f.criterion_id ?? null,
+    file: f.file ?? null, line: f.line ?? null, text: f.text ?? '', fixture: !!f.fixture, change: f.change ?? null,
+    ...(f.kind === 'rule' ? { advisory: true, hint: true } : {}),
+  };
+}
+// Ruling 11175: uploaded QB evidence is imported and unverified. The export never shows a verified
+// pass or fail for it: status is "unknown", the file's own result is `reported`, and the identifier
+// check, mapping, rejections and problems are kept. (Records stored before the ruling are exported
+// the same way: their old status becomes the reported one.)
+export const QB_TRUST = 'imported-unverified';
+export const QB_TRUST_LABEL = 'Imported — unverified';
+const qbMatches = qb => (qb ? (qb.matches_link ?? qb.bound) === true : false);
+function automatedEntry(item, r) {
+  const a = item.automated;
+  const qb = r.qb_evidence;
+  if (!qb) return { status: a?.status || 'none', source: a?.source || 'none', evidence: a?.evidence || null, binding: 'none', binding_detail: 'No QB evidence attached.' };
+  const reported = a ? (a.reported !== undefined ? a.reported : (a.trust ? null : { status: a.status, source: a.source, evidence: a.evidence ?? null })) : null;
+  const base = {
+    status: 'unknown', source: 'none', evidence: a?.evidence || null, trust: QB_TRUST, trust_label: QB_TRUST_LABEL,
+    mapping: a?.mapping || (reported ? 'mapped' : 'not-in-file'), reported, problems: [...(a?.problems || [])],
+  };
+  if (qbMatches(qb)) return { ...base, binding: 'identifiers-match', binding_detail: `identifiers match head ${short(qb.binding?.head_sha || r.head_sha)}` };
+  const why = (qb.mismatch || qb.problems || []).join(' ') || 'QB evidence is not bound to this PR.';
+  if (!base.problems.length) base.problems.push(...(qb.mismatch || []));
+  return { ...base, binding: 'not-bound', binding_detail: why };
+}
+const UNDECLARED = 'Scope not declared — unknown';
+function scopeOf(r) {
+  if (r.scope) return r.scope;
+  return { declared: false, allowed_paths: [], files: [], counts: { in_scope: 0, out_of_scope: 0, unknown: 0 }, label: UNDECLARED };
+}
+
+// Builds the export object (without export_sha256). Inputs are plain stored records.
+export function buildExport({ review: r, request: q, link, version: v, latestN, approvedN, diffSha256, history, exportedAt, schemaVersion = 1 }) {
+  const findings = r.findings || [];
+  const pr = link?.pr || {};
+  const qb = r.qb_evidence;
+  return {
+    schema: EXPORT_SCHEMA,
+    schema_version: schemaVersion,
+    exported_at: exportedAt,
+    fixture: !!r.fixture,
+    request: {
+      id: q?.id ?? null, title: q?.title ?? null, mode: q?.mode ?? null, mode_label: MODE_LABELS[q?.mode] || null,
+      origin: q ? (q.origin || (q.mode === 'retrospective' ? 'retrospective' : 'pre-coding')) : null, imported: q?.imported ?? null,
+    },
+    version: {
+      n: r.version, digest: v?.digest ?? null, approved_at: v?.approved_at ?? null, approved_by: v?.approved_by ?? null,
+      latest: latestN ?? null, approved: approvedN ?? null,
+      description: v?.description ?? '', exclusions: v?.exclusions || [], allowed_paths: v?.allowed_paths || [],
+    },
+    pull_request: {
+      url: pr.url ?? null, title: pr.title ?? null, head_sha: pr.head_sha ?? r.head_sha ?? null, base_sha: pr.base_sha ?? r.base_sha ?? null,
+      source: link?.source ?? null, fixture: !!link?.fixture,
+    },
+    diff: { sha256: diffSha256, files: r.diff_stats?.files ?? null, additions: r.diff_stats?.additions ?? null, deletions: r.diff_stats?.deletions ?? null },
+    review: {
+      id: r.id, created_at: r.created_at, status: r.status, stale: !!r.stale, stale_reason: r.stale_reason ?? null,
+      superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null,
+      head_sha: r.head_sha, coverage: coverage(r), finding_changes: changesOf(r),
+    },
+    qb_evidence: qb ? {
+      trust: QB_TRUST, trust_label: QB_TRUST_LABEL, verified: 'unknown',
+      run_id: qb.binding?.run_id ?? qb.run_id ?? null, status: qb.binding?.status ?? null, identifiers_match: qbMatches(qb),
+      head_sha: qb.binding?.head_sha ?? null, base_sha: qb.binding?.base_sha ?? null, patch_sha256: qb.binding?.patch_sha256 ?? null,
+      identifiers: (qb.identifiers || []).map(i => ({ name: i.name, asserted: i.asserted ?? null, expected: i.expected ?? null, status: i.status })),
+      problems: [...(qb.mismatch || [])], reported_problems: [...(qb.binding?.problems || [])],
+      mapping: (qb.mapping || []).map(m => ({ evidence_id: m.evidence_id ?? null, title: m.title ?? null, criterion_id: m.criterion_id ?? null, status: m.status, reason: m.reason ?? null, problem: m.problem ?? null, reported: m.reported ?? null })),
+      outcome: qb.outcome ?? null, outcome_label: 'reported by the file', negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
+    } : null,
+    criteria: (r.items || []).map(i => ({
+      id: i.criterion_id,
+      text: (v?.criteria || []).find(c => c.id === i.criterion_id)?.text ?? i.text ?? '',
+      automated: automatedEntry(i, r),
+      ai: {
+        advisory: true, status: i.ai?.status || r.ai_status || 'disabled', finding: i.ai?.finding ?? null,
+        findings: findings.filter(f => f.criterion_id === i.criterion_id && (f.kind === 'ai' || f.kind === 'fixture')).map(slimFinding),
+      },
+      rule: findings.filter(f => f.criterion_id === i.criterion_id && f.kind === 'rule').map(slimFinding),
+      human: { state: i.human?.state || 'open', note: i.human?.note || '', by: i.human?.by ?? null, at: i.human?.at ?? null },
+      previous_decision: i.previous ?? null,
+    })),
+    scope: scopeOf(r),
+    diff_flags: (r.flags || []).map(f => ({ kind: f.kind, file: f.file ?? null, line: f.line ?? null, text: f.text })),
+    unresolved: findings.filter(f => !f.change || f.change === 'new' || f.change === 'still-present').map(f => ({ ...slimFinding(f), change: f.change || 'new' })),
+    resolved: (r.resolved_findings || []).map(slimFinding),
+    history: history || [],
+  };
+}
+
+export async function withDigest(obj) {
+  const { export_sha256, ...rest } = obj;
+  return { ...rest, export_sha256: 'sha256:' + await sha256Hex(canon(rest)) };
+}
+export async function verifyExportJson(obj) {
+  if (!obj || typeof obj !== 'object' || typeof obj.export_sha256 !== 'string') return { ok: false, reason: 'export_sha256 missing' };
+  const { export_sha256, ...rest } = obj;
+  const actual = 'sha256:' + await sha256Hex(canon(rest));
+  return actual === export_sha256 ? { ok: true, sha256: actual } : { ok: false, reason: 'digest mismatch', expected: export_sha256, actual };
+}
+
+const FOOTER_RE = /\nexport_sha256: sha256:([0-9a-f]{64})\n$/;
+export async function verifyExportText(text) {
+  const m = typeof text === 'string' ? text.match(FOOTER_RE) : null;
+  if (!m) return { ok: false, reason: 'footer missing' };
+  const body = text.slice(0, m.index + 1);
+  const actual = await sha256Hex(body);
+  return actual === m[1] ? { ok: true, sha256: 'sha256:' + actual } : { ok: false, reason: 'digest mismatch', expected: 'sha256:' + m[1], actual: 'sha256:' + actual };
+}
+
+const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}`;
+const changeText = c => (c === 'still-present' ? ' (still present)' : c === 'new' ? ' (new)' : c === 'resolved' ? ' (resolved)' : '');
+const who = x => (x.at ? ` (${x.by || 'unknown'}, ${x.at})` : '');
+
+// Plain-text rendering of buildExport(); the last line is the SHA-256 of every byte above it.
+export async function exportText(x) {
+  const L = [];
+  L.push(`Quarterback Cadence — review export (${x.schema})`, `schema_version: ${x.schema_version}`, `exported_at: ${x.exported_at}`, '');
+  if (x.fixture) L.push('FIXTURE DATA — this review uses the labelled fixture pull request; it is not a real change.', '');
+  L.push(`Request: ${x.request.title ?? '(deleted)'} [${x.request.id ?? '-'}]`);
+  L.push(`Mode: ${x.request.mode_label ?? x.request.mode ?? '-'}`);
+  const v = x.version;
+  L.push(v.approved_at ? `Approved version: v${v.n}  ${v.digest}  approved by ${v.approved_by} at ${v.approved_at}` : `Version: v${v.n}  ${v.digest}  (not approved)`);
+  if (v.latest != null && v.latest !== v.n) L.push(`Note: the request is now at v${v.latest}${v.approved != null ? ` (v${v.approved} approved)` : ''}; this review covers v${v.n}.`);
+  if (v.description) L.push('Description:', ...v.description.split('\n').map(s => '  ' + s));
+  if (v.exclusions.length) L.push('Exclusions:', ...v.exclusions.map(e => '  - ' + e));
+  const p = x.pull_request;
+  L.push(`Pull request: ${p.url}  "${p.title ?? ''}"${p.fixture ? ' (Fixture)' : ''}`);
+  L.push(`Head: ${p.head_sha}`, `Base: ${p.base_sha}`, `Source: ${p.source ?? '-'}`);
+  L.push(`Diff sha256: ${x.diff.sha256}  (${x.diff.files ?? 0} files, +${x.diff.additions ?? 0} -${x.diff.deletions ?? 0})`, '');
+  const r = x.review;
+  const c = r.coverage;
+  L.push(`Review: ${r.id}  created ${r.created_at}  status ${r.status}`);
+  L.push(`Coverage: ${c.supported} supported · ${c.gap} gap · ${c.not_applicable} n/a · ${c.open} open of ${c.items}${r.stale ? ' (not counted: stale)' : ''}`);
+  L.push(r.stale ? `Stale: yes — ${r.stale_reason}` : 'Stale: no');
+  if (r.superseded_by) L.push(`Superseded by: ${r.superseded_by} (decisions and QB evidence below apply to the old head ${short(r.head_sha)})`);
+  if (r.previous_review_id) L.push(`Previous review: ${r.previous_review_id}`);
+  const qb = x.qb_evidence;
+  if (!qb) L.push('QB evidence: none attached');
+  else {
+    L.push(`QB evidence: ${qb.trust_label} (verified status: ${qb.verified})`);
+    L.push(`  run ${qb.run_id ?? '-'}, file binding status ${qb.status ?? '-'}${qb.outcome ? `, outcome ${qb.outcome} (reported by the file)` : ''}; ${qb.identifiers_match ? `identifiers match this PR head ${short(qb.head_sha || p.head_sha)}` : 'identifiers do NOT match this PR'}`);
+    for (const i of qb.identifiers || []) L.push(`  ${i.name}: ${i.status}${i.asserted ? ` (file ${short(i.asserted)}${i.expected ? `, PR ${short(i.expected)}` : ''})` : ''}`);
+    for (const s of qb.problems) L.push('  Problem: ' + s);
+    for (const s of qb.reported_problems) L.push('  QB reported: ' + s);
+    for (const m of qb.mapping || []) L.push(`  Mapping: ${m.evidence_id ?? '(no id)'} "${m.title ?? ''}" -> ${m.status === 'mapped' ? `mapped to ${m.criterion_id}` : m.status === 'rejected' ? `rejected (${m.reason})${m.problem ? ' — ' + m.problem : ''}` : 'unmapped (unrelated check)'}${m.reported ? `; reported by the file: ${m.reported.status} (${m.reported.source})` : ''}`);
+    for (const n of qb.negatives) L.push('  ! ' + n);
+  }
+  const sc = x.scope;
+  if (sc) {
+    L.push(sc.declared ? `Scope (changed files vs allowed paths: ${sc.allowed_paths.join(', ')}): ${sc.label}` : `Scope: ${sc.label}`);
+    for (const f of sc.files) L.push(`  ${f.status}  ${f.path}`);
+  }
+  L.push('', 'Criteria');
+  for (const k of x.criteria) {
+    L.push(`${k.id}  ${k.text}`);
+    const a = k.automated;
+    if (a.binding === 'none') L.push(a.status === 'none' ? '  Automated: no QB evidence attached (binding: none)' : `  Automated: ${a.status} (${a.source})${a.evidence ? ' — ' + a.evidence : ''} (binding: none)`);
+    else {
+      const bind = a.binding === 'identifiers-match' ? a.binding_detail : 'NOT bound — ' + a.binding_detail;
+      const rep = a.reported ? `reported by the file: ${a.reported.status} (${a.reported.source})${a.reported.evidence ? ' — ' + a.reported.evidence : ''}` : 'nothing reported by the file for this criterion';
+      L.push(`  Automated: ${a.status} — ${a.trust_label}; ${rep} (${bind}; mapping: ${a.mapping})`);
+      for (const pb of a.problems || []) L.push('    problem: ' + pb);
+    }
+    L.push(`  AI (advisory): ${k.ai.status}${k.ai.finding ? ' — ' + k.ai.finding : ''}`);
+    for (const f of k.ai.findings) L.push('    - ' + fLine(f) + changeText(f.change));
+    if (!k.rule.length) L.push('  Rule: none tied to this criterion');
+    for (const f of k.rule) L.push('  Rule hint (advisory; no credit, coverage or verdict change): ' + fLine(f) + changeText(f.change));
+    L.push(`  Human: ${k.human.state}${k.human.note ? ' — ' + k.human.note : ''}${who(k.human)}`);
+    if (k.previous_decision) {
+      const d = k.previous_decision;
+      L.push(`  Previous decision (on ${short(d.head_sha)}): ${d.state}${d.note ? ' — ' + d.note : ''}${who(d)} — hint only; re-confirm on this head`);
+    }
+  }
+  L.push('', 'Diff-wide rule flags (path and text heuristics only; a clean list proves nothing)');
+  if (!x.diff_flags.length) L.push('  none');
+  for (const f of x.diff_flags) L.push(`  - [${f.kind}] ${f.text}${f.line ? ' (line ' + f.line + ')' : ''}`);
+  L.push('', `Unresolved findings (${x.unresolved.length})`);
+  if (!x.unresolved.length) L.push('  none');
+  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${changeText(f.change)}`);
+  if (r.previous_review_id) {
+    L.push('', `Resolved since the previous review (${x.resolved.length})`);
+    if (!x.resolved.length) L.push('  none');
+    for (const f of x.resolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}`);
+  }
+  L.push('', 'Review history');
+  x.history.forEach((e, i) => {
+    const cv = e.coverage;
+    const state = e.superseded_by ? `superseded by ${e.superseded_by}${e.stale_reason ? ' (' + e.stale_reason + ')' : ''}` : e.stale ? `stale: ${e.stale_reason}` : 'current';
+    L.push(`  ${i + 1}. ${e.created_at}  head ${short(e.head_sha)}  v${e.version}  ${cv.supported} supported · ${cv.gap} gap · ${cv.open} open of ${cv.items}  ${state}${e.review_id === r.id ? '  <- this review' : ''}`);
+  });
+  const body = L.join('\n') + '\n';
+  return body + `export_sha256: sha256:${await sha256Hex(body)}\n`;
+}
+
+// ---------- head moved (webhook synchronize, KAN-138) ----------
+// Same staleness semantics as a re-review ("superseded by head <new>"), but without creating the new
+// review: the next re-review links the new head and sets superseded_by. Returns the reviews it marked.
+export function headMovedReason(oldHead, newHead) {
+  return `superseded by head ${short(newHead)} — new commits pushed (head ${short(oldHead)} → ${short(newHead)})`;
+}
+export function markHeadMoved(reviews, isAffected, newHead) {
+  const marked = [];
+  for (const r of reviews || []) {
+    if (r.stale || r.superseded_by || !isAffected(r)) continue;
+    r.stale = true;
+    r.stale_reason = headMovedReason(r.head_sha, newHead);
+    r.stale_head_sha = newHead;
+    marked.push(r);
+  }
+  return marked;
+}

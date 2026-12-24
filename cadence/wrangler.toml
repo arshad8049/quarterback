@@ -1,0 +1,84 @@
+# Quarterback Cadence (KAN-131/134). Separate Worker from the marketing site ("quarterback").
+# Deploy by hand from cadence/: `npx wrangler deploy --env staging` (see docs/RUNBOOK.md).
+# [env.production] below is prepared but NOT approved (KAN-146): no routes or custom domain yet,
+# and nothing deploys it automatically. Launch-day steps: docs/RUNBOOK.md.
+name               = "cadence-dev"
+main               = "worker/index.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory          = "public"
+binding            = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first   = ["/api/*", "/auth/*"]
+
+[[durable_objects.bindings]]
+name       = "WORKSPACE"
+class_name = "Workspace"
+
+# KAN-142: one global usage ledger DO (idFromName("usage-global")) for the service-wide AI caps.
+[[durable_objects.bindings]]
+name       = "USAGE"
+class_name = "UsageLedger"
+
+[[migrations]]
+tag                = "v1"
+new_sqlite_classes = ["Workspace"]
+
+[[migrations]]
+tag                = "v2"
+new_sqlite_classes = ["UsageLedger"]
+
+# AI review stays OFF: no ANTHROPIC_API_KEY secret, no AI_APPROVED, no AI_CAP_* vars are set here.
+# Switching it on is the owner's decision (see CONTRACT.md "AI review switch").
+
+[vars]
+CADENCE_ENV = "dev"
+FIXTURES    = "on"
+
+[env.staging]
+name = "cadence-staging"
+
+[env.staging.vars]
+CADENCE_ENV = "staging"
+FIXTURES    = "on"
+GITHUB_APP_SLUG = "quarterback-cadence"   # public app slug (github.com/apps/quarterback-cadence), not a secret
+# KAN-132 senior 11176: staging is restricted to invited testers. Only these GitHub logins (comma-separated,
+# case-insensitive) can sign in; an empty or missing list on staging lets nobody in (fails closed).
+# Add a tester: append their login here and redeploy (docs/RUNBOOK.md "Staging access").
+ALLOWED_GITHUB_LOGINS = "arshad8049"
+# GitHub sign-in (KAN-135) stays OFF until the owner sets all six secrets with `wrangler secret put --env staging`:
+# GITHUB_APP_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_PRIVATE_KEY (PKCS#8 PEM), GITHUB_WEBHOOK_SECRET,
+# SESSION_SECRET (>= 32 chars). Optional plain var for the "Install the GitHub App" button:
+# GITHUB_APP_SLUG = "<app slug from github.com/apps/<slug>>"
+
+[[env.staging.durable_objects.bindings]]
+name       = "WORKSPACE"
+class_name = "Workspace"
+
+[[env.staging.durable_objects.bindings]]
+name       = "USAGE"
+class_name = "UsageLedger"
+
+# Production (KAN-131/146). Prepared only: do not deploy without the senior review and the owner's go.
+# Secrets are set with `npx wrangler secret put <NAME> --env production`, never written here.
+# AI_APPROVED is deliberately absent. If the owner approves paid inference (KAN-146 gate 9), the owner sets the switch
+# and the caps as SECRETS, never as dashboard plain vars (wrangler.toml wins on every deploy, so a dashboard var is
+# wiped by the next `wrangler deploy`): `npx wrangler secret put AI_APPROVED --env production` (value: yes), and
+# the four AI_CAP_* values the same way as secrets (see docs/RUNBOOK.md "Environment variables").
+[env.production]
+name = "cadence"
+# Launch day only, after the owner's go (domain must be in the account):
+# routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]
+
+[env.production.vars]
+CADENCE_ENV = "production"
+FIXTURES    = "off"
+
+[[env.production.durable_objects.bindings]]
+name       = "WORKSPACE"
+class_name = "Workspace"
+
+[[env.production.durable_objects.bindings]]
+name       = "USAGE"
+class_name = "UsageLedger"

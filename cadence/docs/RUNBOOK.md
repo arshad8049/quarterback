@@ -1,0 +1,341 @@
+# Quarterback Cadence — deploy runbook (staging and production)
+
+Status: **production launch NOT approved; production is on hold** (KAN-146). Target: `cadence.quarterbackdev.com`
+(KAN-131/146). Nothing in this file has been run against production. Run the production section only after every
+precondition below is ticked, and log each step on Jira (KAN-131 plus the child card). The go/hold gates are listed in
+the KAN-146 go/hold checklist; this runbook is the procedure.
+
+All commands run from `cadence/` in a clean checkout of the commit being released. The build is
+reproducible: no bundler and no npm dependencies; wrangler uploads `worker/` and `public/` as committed.
+`npx wrangler` uses the wrangler already on the deploying machine; do not add dependencies for a deploy.
+
+## Environments (separate credentials and storage — senior comment KAN-132 11176)
+
+Staging and production share **nothing**: different Worker, different Durable Object namespaces (no data shared),
+different GitHub App, different secrets (every secret value is generated fresh for production, never copied from
+staging), and different Anthropic key/caps if AI is ever approved for production. **The owner sets every secret
+directly** in their own terminal with `npx wrangler secret put <NAME> --env <env>`; values never go in git, chat or Jira.
+
+| | Staging | Production |
+|---|---|---|
+| Worker name | `cadence-staging` | `cadence` |
+| URL | https://cadence-staging.velorallc.workers.dev | https://cadence.quarterbackdev.com (after the custom-domain step); `https://cadence.velorallc.workers.dev` before it |
+| `CADENCE_ENV` | `staging` | `production` |
+| `FIXTURES` | `on` | `off` (never changed) |
+| Binding `WORKSPACE` | → `Workspace` DO (own namespace) | → `Workspace` DO (own namespace; no data shared with staging) |
+| Binding `USAGE` | → `UsageLedger` DO (global AI usage ledger, own namespace) | → `UsageLedger` DO (own namespace) |
+| Binding `ASSETS` | `public/` | `public/` |
+| DO migrations | `v1` (`Workspace`) + `v2` (`UsageLedger`), applied | `v1` + `v2`, applied by the first deploy (inherited from the top level of `wrangler.toml`) |
+| Sign-in | live; restricted to invited testers (`ALLOWED_GITHUB_LOGINS`, see below) | off until the production App and its six secrets exist |
+| AI review | approved for **staging only** with owner-set caps (KAN-132 11179; no extension to production) | off: no `ANTHROPIC_API_KEY`, `AI_APPROVED` or `AI_CAP_*` unless the owner approves (gate 9) |
+| UI badge | "Staging" | none ("Production" in Settings) |
+
+### GitHub App per environment
+
+A GitHub App has exactly **one webhook URL**, so one App cannot serve both environments. Production needs its **own**
+GitHub App; the existing staging App (`quarterback-cadence`) stays staging-only. The Worker builds `redirect_uri`
+from the request origin (`worker/auth.js`), so every origin where sign-in is used must be listed as a callback.
+The install link comes only from the environment's own `GITHUB_APP_SLUG`; without it there is no install link at
+all (KAN-146 D6: there is no fallback to another environment's App).
+
+| | Staging App | Production App |
+|---|---|---|
+| App slug (`GITHUB_APP_SLUG` var) | `quarterback-cadence` (committed in `[env.staging.vars]`) | **OWNER-TO-FILL**: the new App's slug; added to `[env.production.vars]` in a reviewed commit (never the staging slug; `test/config.test.js` asserts this) |
+| Callback URL | `https://cadence-staging.velorallc.workers.dev/auth/github/callback` | `https://cadence.quarterbackdev.com/auth/github/callback` (add `https://cadence.velorallc.workers.dev/auth/github/callback` only if sign-in is tested on workers.dev before the domain) |
+| Webhook URL | `https://cadence-staging.velorallc.workers.dev/api/github/webhook` | `https://cadence.quarterbackdev.com/api/github/webhook` |
+| Install flow | Cadence → "Install on repositories" → `/auth/github/install` → `https://github.com/apps/quarterback-cadence/installations/new` → callback → `/repositories?installed=1` | Cadence → `/auth/github/install` → `https://github.com/apps/<prod-slug>/installations/new` → callback → `/repositories?installed=1` |
+| Permissions / events | Metadata, Contents, Pull requests: read-only; event `pull_request`; "Request user authorization (OAuth) during installation" on | same |
+| Secrets (owner sets, `--env staging` / `--env production`) | `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY` (PKCS#8), `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` (≥ 32 chars) — set | the same six names with **new values from the production App**; `SESSION_SECRET` freshly generated, never staging's — not set |
+
+`GITHUB_PRIVATE_KEY`: GitHub downloads PKCS#1; convert with `openssl pkcs8 -topk8 -nocrypt -in app.private-key.pem`
+and paste the output. With any of the six missing or malformed, sign-in stays off (guest/demo mode only).
+
+### Environment variables the Worker reads (complete list)
+
+Bindings: `WORKSPACE`, `USAGE`, `ASSETS` (all from `wrangler.toml`).
+
+| Name | Kind | Semantics |
+|---|---|---|
+| `CADENCE_ENV` | var (`wrangler.toml`) | `dev` / `staging` / `production`; reported by `/api/health`, drives the badge |
+| `FIXTURES` | var (`wrangler.toml`) | `on` enables the labelled fixture demo; anything else → fixtures answer 403 `fixtures_disabled` |
+| `REVISION` | var (`--var REVISION:<sha>` at deploy) | reported by `/api/health` and Settings |
+| `GITHUB_APP_SLUG` | var (`wrangler.toml`, public, not a secret) | the environment's own App slug; the only source of the install link |
+| `ALLOWED_GITHUB_LOGINS` | var (staging) | invited-tester allow-list for sign-in on staging (comma-separated, case-insensitive; empty on staging = nobody signs in; see A0 and CONTRACT.md "Staging access") |
+| `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` | secrets | all six required for sign-in; any missing → sign-in off |
+| `ANTHROPIC_API_KEY` | secret | AI provider key (only after the owner approves paid inference) |
+| `AI_APPROVED` | **secret** | AI is on only when the value is exactly `yes` (`AI_APPROVED === "yes"`); anything else or unset → off |
+| `AI_CAP_USER_DAILY_USD` | **secret** | positive number (USD per user per day) |
+| `AI_CAP_USER_DAILY_REVIEWS` | **secret** | positive **whole** number (AI reviews per user per day) |
+| `AI_CAP_GLOBAL_DAILY_USD` | **secret** | positive number (USD per day, whole service) |
+| `AI_CAP_GLOBAL_MONTHLY_USD` | **secret** | positive number (USD per month, whole service) |
+| `AI_MAX_INPUT_TOKENS` | optional | integer 1000–900000, default 60000 |
+| `AI_MAX_OUTPUT_TOKENS` | optional | integer 1000–64000, default 8000 |
+| `AI_TIMEOUT_MS` | optional | integer 1000–600000, default 90000 |
+
+AI is enabled only when the request is from a signed-in user **and** `ANTHROPIC_API_KEY` is set **and**
+`AI_APPROVED === "yes"` **and** all four `AI_CAP_*` are valid **and** `USAGE` is bound. Any missing cap → AI off.
+
+**Set `AI_APPROVED` and the four caps as secrets** (`npx wrangler secret put AI_APPROVED --env <env>`, and the same for
+each `AI_CAP_*`), **never as dashboard plain variables**: `wrangler deploy` replaces the Worker's plain vars with
+those in `wrangler.toml`, so a dashboard var is wiped by the next deploy (silently switching AI off, or leaving a
+stale value on the dashboard). Secrets survive deploys. (Whether a rollback restores the secrets of the older version
+is **unverified**; see B5.)
+
+### Security notes
+
+- Redaction: one shared module, `public/js/redact.js` (re-exported for the Worker by `worker/ai/redact.js`), redacts
+  the hand-off brief and everything sent to the model (diff, description, criteria, exclusions, prior findings). The
+  rules and their order are in **CONTRACT.md "Redaction"**; change them only there and in that module, with tests.
+- Guests (no sign-in) never call GitHub: real-GitHub actions answer 401 `sign_in_required` with zero fetches.
+- No secret names or values in `[vars]` (`test/config.test.js`).
+
+---
+
+## A0. Staging access (KAN-132 senior 11176)
+
+Staging is restricted to invited testers before real data, authentication secrets or live integrations are used there.
+
+- Who can sign in: the GitHub logins in `ALLOWED_GITHUB_LOGINS` under `[env.staging.vars]` in `cadence/wrangler.toml`
+  (comma-separated, case-insensitive). Everyone else gets "This staging environment is restricted to invited testers." and
+  stays a demo-only guest (no GitHub, no AI). An empty or missing list on staging means nobody can sign in.
+- Add a tester (owner): append their GitHub login, e.g. `ALLOWED_GITHUB_LOGINS = "arshad8049,their-login"`, commit, then
+  redeploy staging (section A, step 2 below). Check: `curl -s $H/api/session` shows `"access":"restricted"`; the tester signs in.
+- Remove a tester: delete the login and redeploy. Their existing session is rejected on their next request (treated as guest).
+  Their stored workspace is kept, not deleted.
+- Do not set the list with `wrangler secret put` or the dashboard alone: the next `wrangler deploy` replaces dashboard vars
+  with wrangler.toml. Keep wrangler.toml the source of truth.
+- Recommended additional layer (owner-managed): put Cloudflare Access (Zero Trust → Access → Applications → self-hosted,
+  `cadence-staging.velorallc.workers.dev`) in front of staging with an email/GitHub policy for the same testers. Exempt
+  `/api/github/webhook` (a bypass policy on that path) so GitHub can still deliver signed webhooks. This sits in front of the
+  allowlist; it does not replace it.
+
+## A. Staging runbook
+
+1. Tests green locally and on CI for the commit (Node 20, 22 and 24):
+   ```
+   node --test test/*.test.js
+   ```
+   Check the `cadence` workflow on the PR head, not just a local run.
+2. Deploy:
+   ```
+   CLOUDFLARE_ACCOUNT_ID=<owner account> npx wrangler deploy --env staging --var REVISION:$(git rev-parse --short HEAD)
+   ```
+3. Smoke checks (expected results in comments):
+   ```
+   H=https://cadence-staging.velorallc.workers.dev
+   curl -s $H/api/health                         # {"ok":true,"service":"quarterback-cadence","env":"staging","revision":"<sha>","schema_version":1,"storage_schema_version":2}
+   curl -si $H/api/session | grep -i set-cookie  # cad_ws=...; HttpOnly; Secure; SameSite=Lax
+   curl -s -X POST $H/api/fixtures/seed          # {"ok":true}  (fixtures are on in staging)
+   curl -s $H/api/session | grep -o '"access":"[a-z]*"'   # "access":"restricted" (A0)
+   curl -sI $H/auth/github/login | grep -i location        # github.com/login/oauth/authorize… (sign-in on) — only listed logins get a session
+   curl -sI $H/ | grep -iE 'content-security-policy|x-frame-options|x-content-type-options|referrer-policy'
+   ```
+   Then open the URL in a browser: the "Staging" badge shows, and the browser tests pass:
+   `CADENCE_URL=$H node test-ui/ui.test.cjs`.
+4. Rollback:
+   ```
+   npx wrangler deployments list --env staging
+   npx wrangler rollback <version-id> --env staging
+   curl -s $H/api/health                         # revision is the previous one
+   ```
+   Durable Object data is kept across rollbacks; `schema_version` guards future migrations.
+   Storage format 2 (KAN-142): a Worker from before format 2 shows migrated workspaces as an empty
+   "Workspace (newer storage format)" and deletes nothing; roll forward to see them (CONTRACT.md "Storage" → Rollback).
+
+---
+
+## B. Production launch day
+
+### B1. Preconditions (all must be ticked; stop if any is not)
+
+- [ ] **Senior review done**: the bulk review of the release commit is approved on Jira, and every
+      correction the senior posted since the plan was written is reconciled with this runbook.
+- [ ] **Owner go**: the owner's written "go" for production, on Jira, naming the commit SHA.
+- [ ] **Staging passed** section A on the same commit, including the browser tests.
+- [ ] **Release test done** (`docs/RELEASE-TEST.md`) with results recorded.
+- [ ] **Production GitHub App created** by the owner (table above): its own callback, webhook and slug; the
+      production slug committed to `[env.production.vars] GITHUB_APP_SLUG` in a reviewed commit.
+- [ ] **Secrets set by the owner** for `--env production` (names only here). Required for sign-in (all six or
+      sign-in stays off): `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`,
+      `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` — all from the **production** App / freshly generated.
+      AI only if the owner approves paid inference for production: Anthropic workspace spend limit first, then
+      `ANTHROPIC_API_KEY`, `AI_APPROVED` (= `yes`) and the four `AI_CAP_*`, **all as secrets**.
+      Check: `npx wrangler secret list --env production` shows exactly the expected names.
+- [ ] **Caps written** (KAN-132): the spending caps and who may raise them are written on Jira, and set
+      where the provider allows it (Cloudflare usage notifications; Anthropic workspace spend limit
+      before any `ANTHROPIC_API_KEY` is set).
+- [ ] **Monitoring & incident owners filled in** (section B7): no placeholder left.
+- [ ] **Domain in account**: the `quarterbackdev.com` zone is active in the same Cloudflare account
+      as the Worker, and no existing DNS record named `cadence` conflicts.
+- [ ] **Terms and Privacy** (`public/legal/`) approved by the owner, or the launch explicitly accepts
+      them as drafts. They are not linked from the app until approved.
+- [ ] **Config check**: `node --test test/config.test.js` passes (production has `FIXTURES = "off"`,
+      no `AI_APPROVED`, its own `WORKSPACE` and `USAGE` bindings, no secrets in vars, not the staging App slug).
+
+### B2. Deploy
+
+```
+git rev-parse HEAD                    # must equal the SHA in the owner's go
+git status --short                    # must be empty
+node --test test/*.test.js
+CLOUDFLARE_ACCOUNT_ID=<owner account> npx wrangler deploy --env production --dry-run --outdir /tmp/cad-prod-dry
+#   bindings WORKSPACE→Workspace, USAGE→UsageLedger, ASSETS; CADENCE_ENV "production"; FIXTURES "off"; no AI_APPROVED
+CLOUDFLARE_ACCOUNT_ID=<owner account> npx wrangler deploy --env production --var REVISION:$(git rev-parse --short HEAD)
+```
+
+The first production deploy creates the `cadence` Worker and applies **both** Durable Object migrations:
+`v1` (`new_sqlite_classes = ["Workspace"]`) **and** `v2` (`new_sqlite_classes = ["UsageLedger"]`). Wrangler's output
+should list both; if `v2` is missing, `USAGE` is unusable — stop and roll back (B5). Never pass `--var FIXTURES:on`
+or `--var AI_APPROVED:...` to a production deploy.
+
+Until the custom-domain step, the Worker is reachable on its workers.dev address
+(`https://cadence.velorallc.workers.dev`). Decide on launch day whether to keep it; to turn it off
+set `workers_dev = false` under `[env.production]` and redeploy, or use the dashboard
+(Workers & Pages → cadence → Settings → Domains & Routes → workers.dev → Disable).
+
+Then the owner sets the secrets (B1) in their own terminal:
+```
+for s in GITHUB_APP_ID GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GITHUB_PRIVATE_KEY GITHUB_WEBHOOK_SECRET SESSION_SECRET; do npx wrangler secret put $s --env production; done
+npx wrangler secret list --env production      # exactly the expected names
+```
+
+### B3. Smoke checks (production)
+
+```
+H=https://cadence.velorallc.workers.dev          # then repeat with https://cadence.quarterbackdev.com after B4
+curl -s $H/api/health
+#   expect {"ok":true,"service":"quarterback-cadence","env":"production","revision":"<released short sha>","schema_version":1,"storage_schema_version":2}
+curl -si $H/api/session
+#   expect 200, Set-Cookie: cad_ws=<32 hex>; HttpOnly; Secure; SameSite=Lax; and "fixtures_enabled":false
+curl -si -X POST $H/api/fixtures/seed
+#   expect 403 and {"error":{"code":"fixtures_disabled",...}}
+curl -sI $H/ | grep -iE 'content-security-policy|x-frame-options|x-content-type-options|referrer-policy'
+#   expect CSP containing img-src 'self' data: https://avatars.githubusercontent.com and frame-ancestors 'none';
+#   X-Frame-Options: DENY; X-Content-Type-Options: nosniff; Referrer-Policy: no-referrer
+curl -sI $H/api/health | grep -iE 'cache-control|content-security-policy'
+#   expect Cache-Control: no-store and default-src 'none'
+curl -si -X POST -H 'content-type: application/json' -d '{"full_name":"octocat/Hello-World"}' $H/api/repos | head -1
+#   expect 401, body code sign_in_required (guests make no GitHub call)
+curl -s $H/api/ai
+#   expect "enabled":false for a guest (and for everyone unless the owner approved AI for production)
+curl -s -o /dev/null -D - "$H/auth/github/login?next=/" | grep -i '^location'
+#   expect Location host github.com (https://github.com/login/oauth/authorize?client_id=<PRODUCTION App client id>...)
+#   and redirect_uri host = the host being tested, e.g. redirect_uri=https%3A%2F%2Fcadence.quarterbackdev.com%2Fauth%2Fgithub%2Fcallback
+#   (on workers.dev it is cadence.velorallc.workers.dev, which works only if that callback is registered on the production App)
+curl -sIL $H/legal/terms.html | grep -iE '^HTTP|content-type'
+#   expect a final 200 text/html (static assets may redirect to /legal/terms first)
+```
+
+In a browser: no "Staging" badge; Settings shows Environment "Production" with the released revision;
+there is no fixture data and no way to seed it. **The real-PR step needs a signed-in tester** (guests cannot touch
+real GitHub data): sign in with GitHub through the production App → install it on one demo repo → "New request" →
+approve → link a real public PR → review.
+Any failure: go to B5 (rollback) before investigating.
+
+### B4. Custom domain (only after B3 passes)
+
+Dashboard path: **Workers & Pages → cadence → Settings → Domains & Routes → Add → Custom domain →
+`cadence.quarterbackdev.com` → Add domain.** Cloudflare creates the DNS record and certificate; wait
+until the domain shows Active, then repeat B3 against `https://cadence.quarterbackdev.com`.
+
+The `wrangler.toml` change that makes the config match what is live is **already prepared and reviewed on branch
+`kan146-launch-routes`** (it uncomments
+`routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]` under `[env.production]` and flips
+`test/config.test.js` to require it). That branch is **not merged**; it is merged on launch day only, after the
+owner's go, so that the next deploy keeps the domain attached. After the next deploy, confirm the domain is still
+attached and still Active.
+
+### B5. Rollback
+
+**First launch (no previous version exists):** there is nothing to roll back to. Take the service off the internet
+instead, keeping its data:
+1. Remove the custom domain (dashboard: Workers & Pages → cadence → Settings → Domains & Routes → the domain → Remove).
+2. Disable workers.dev (same page → workers.dev → Disable).
+3. Confirm both addresses stop serving; post on Jira.
+
+**Later releases:**
+```
+npx wrangler deployments list --env production
+npx wrangler rollback <previous-version-id> --env production
+curl -s https://cadence.quarterbackdev.com/api/health     # revision is the previous one
+```
+Durable Object data is kept across rollbacks. Production starts at storage format 2, so rollbacks stay within
+format 2; if a future format change ships, roll forward instead (CONTRACT.md "Storage" → Rollback).
+
+**Unverified:** how `wrangler rollback` treats secrets (whether the older version runs with the current secrets or
+those it was deployed with) and whether it restores plain vars has **not been tested** on this account. After any
+rollback, check `npx wrangler secret list --env production` and `/api/ai` before declaring it done.
+**Never run `wrangler delete` on production**: it removes the Worker and its Durable Object data.
+
+### B6. Kill switches
+
+| What | How | Effect |
+|---|---|---|
+| Stop AI (paid inference) | `npx wrangler secret delete AI_APPROVED --env production` (or delete any `AI_CAP_*` secret) | AI is off at once: `AI_APPROVED` is no longer `"yes"` / a cap is missing, so no model call is made. Optionally also `npx wrangler secret delete ANTHROPIC_API_KEY --env production` and disable the key in the Anthropic console. |
+| Sign everyone out | Rotate `SESSION_SECRET`: `npx wrangler secret put SESSION_SECRET --env production` with a new value (≥ 32 chars) | Every existing `cad_session` cookie fails its signature and is treated as guest; users must sign in again |
+| Turn sign-in off | Delete **any one** of the six: `npx wrangler secret delete GITHUB_CLIENT_SECRET --env production` (or another of the six) | Sign-in is off; `/auth/*` and `/api/github/*` answer 404 `auth_disabled`; everyone is a guest. Guests make **no GitHub calls**, so GitHub traffic stops |
+| Cut GitHub access | Suspend the production App's installation(s) on GitHub (Settings → Applications → Installed GitHub Apps → Suspend), or suspend the App | Installation tokens stop working; connected repos read as suspended/revoked |
+| Fixtures | `FIXTURES` stays `off` in production; never change it | `/api/fixtures/seed` and fixture PR links return 403 `fixtures_disabled` |
+| Whole service | Remove the custom domain and disable workers.dev (B5, first-launch steps) | Public addresses stop serving; data is kept |
+
+After any kill switch: confirm with B3, post what was done and when on Jira.
+
+### B7. Monitoring & incident (OWNER-TO-FILL — owner decisions, required before launch)
+
+Every row below is an **owner decision**. Fill in a role address or a Jira mention, never a personal email address.
+Launch is on hold while any row still reads OWNER-TO-FILL.
+
+| Role | Who | Notes |
+|---|---|---|
+| Support contact (public, for users) | `OWNER-TO-FILL` | role address on quarterbackdev.com (to be created) |
+| Incident contact (first responder) | `OWNER-TO-FILL` | reachable during the beta; decides on kill switches |
+| Who can disable inference (B6 "Stop AI") | `OWNER-TO-FILL` | needs Cloudflare access to `wrangler secret delete`, and the Anthropic console |
+| Who monitors cost | `OWNER-TO-FILL` | watches Anthropic usage vs the global caps and Cloudflare usage notifications; how often: `OWNER-TO-FILL` |
+| Who rolls back (B5) | `OWNER-TO-FILL` | needs Cloudflare account access for the `cadence` Worker |
+| Rollback trigger | `OWNER-TO-FILL` | e.g. any failed B3 check, error spike, cost over cap, data exposure |
+| Senior reviewer | Jira mention on KAN-146 | |
+| Cloudflare account admin | `OWNER-TO-FILL` | |
+
+Monitoring available today: `npx wrangler tail --env production` (live logs), the Cloudflare dashboard metrics for
+the `cadence` Worker, `/api/health`, and `/api/ai` (`usage.global` for signed-in users). No alerting is configured
+in `wrangler.toml`; any alerting is an owner decision.
+
+---
+
+## C. Webhook delivery failures (KAN-132 senior 11199; both environments)
+
+**GitHub does not automatically redeliver failed webhook deliveries.** A delivery Cadence answered with a non-2xx
+status stays failed until an operator redelivers it. Manual recovery is acceptable at this stage (no automatic replay).
+Reference: https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks
+
+What Cadence does: each connected workspace must acknowledge the event explicitly (`applied` after a successful save,
+`noop` when there is intentionally nothing to write, e.g. an unconnected or private repository, `duplicate` when it was
+already applied there). Any other answer (4xx such as 413 `record_too_large`, 5xx, a missing or garbled
+acknowledgement, an unreachable workspace) fails the delivery: Cadence answers **503 `delivery_failed`** with
+`failed:<n>, delivered:<m>`, does **not** mark the delivery seen, and keeps index changes (e.g. the
+`installation.deleted` cleanup) until every workspace succeeded. Workspaces dedupe per delivery id, so a redelivery
+after a partial failure applies exactly once per workspace.
+
+1. **Detect.**
+   - GitHub App settings (staging or production App, see "GitHub App per environment") → **Advanced** →
+     **Recent Deliveries**: failed deliveries show a non-2xx status (503) and the body
+     `{"error":{"code":"delivery_failed","message":"Delivery failed; redeliver from the GitHub App's Advanced → Recent Deliveries after fixing the cause."},"failed":<n>,"delivered":<m>}`.
+   - Cadence logs (`npx wrangler tail --env staging` or `--env production`): one line per failed delivery,
+     ids only, no payload: `cadence webhook delivery_failed <delivery id> failed=<n>`. The line just before it,
+     `cadence storage error <code>` (5xx) or the absence of one (4xx such as `record_too_large`), names the cause.
+2. **Resolve the cause** before redelivering, or the redelivery fails again:
+   - `record_too_large` (413) / `limit_reached` (409): a workspace record or collection is over the storage limit (CONTRACT.md "Storage");
+     the owner of that workspace shortens or archives the oversized record, or the limit is raised in a release.
+   - `storage_failed` (503) or a Worker exception: check Cloudflare status and the Worker's errors in the dashboard;
+     roll back (B5) if a release caused it.
+3. **Redeliver** the same delivery (same `X-GitHub-Delivery` id), within GitHub's redelivery window:
+   - Recent Deliveries → select the delivery → **Redeliver**; or
+   - REST, authenticated with a JWT for the App: `POST /app/hook/deliveries/{delivery_id}/attempts`
+     (list ids with `GET /app/hook/deliveries`). See the GitHub doc above.
+4. **Verify.**
+   - Recent Deliveries shows the new attempt with **200** and a body with `applied` (workspaces that were missing
+     the event) and/or `duplicates` (workspaces that already had it), `delivered` equal to the number of connected
+     workspaces, and no `failed`.
+   - In Cadence, the affected workspace's Inbox / repository state shows the update (e.g. the PR entry, a review
+     marked stale, repositories `revoked` after an uninstall).
+   - Redelivering once more answers 200 `{"duplicate":true}` and changes nothing.

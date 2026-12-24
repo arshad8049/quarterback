@@ -1,0 +1,1880 @@
+'use strict';
+// Browser tests for the Quarterback Cadence UI (cadence/public) against the local mock API.
+//   node cadence/test-ui/ui.test.cjs            run all tests
+//   SHOTS=1 node cadence/test-ui/ui.test.cjs     also save screenshots (see SHOT_DIR)
+//   ONLY=<substring> node ...                    run matching tests only
+//   CADENCE_URL=http://127.0.0.1:8788 node ...   run against a real Worker (wrangler dev) instead of the mock;
+//                                                 GitHub-dependent steps (adding a public repo) are skipped there
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('/Users/Arshad_1/.vscode/extensions/vscjava.migrate-java-to-azure-1.25.0-darwin-arm64/node_modules/playwright-core');
+const { createServer } = require('./mock-server.cjs');
+
+const CHROME = '/Users/Arshad_1/Library/Caches/ms-playwright/chromium-1217/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const SHOT_DIR = process.env.SHOT_DIR || '/private/tmp/claude-501/s/126874797491/scratchpad/rd/cad-shots';
+const REAL = !!process.env.CADENCE_URL;
+const AI_OFF = 'AI review off';
+// QA round 4: tests follow the environment's sign-in state (GET /api/session auth.github), read once at start.
+// Mock: MOCK_AUTH=on simulates staging with sign-in on; default off. Real Worker: whatever it reports.
+let AUTH_ON = false;
+const aiGuest = () => (AUTH_ON ? 'Sign in with GitHub to run AI review.' : 'Sign in with GitHub to use AI review (coming soon)');
+const AI_LIMITS = 'AI review is off until usage limits are approved.';
+const ENV_NAMES = /ANTHROPIC_API_KEY|AI_APPROVED|AI_CAP_|sign_in_required|cap_missing|no_api_key|not_approved/;
+const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
+const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
+const RATE_MSG = "GitHub's public API rate limit is exhausted for this server (unauthenticated access only). Try again after 12:00 UTC.";
+const RATE_HELP = "GitHub's public API limit for this server was reached; try again in a few minutes";
+const RETRO = 'Retrospective — written after the change';
+const FIXTURE_TIP = 'Illustrates the finding format; no model was called';
+// KAN-135 senior ruling E: guests are demo-only (sample data), real GitHub needs sign-in.
+const SIGN_IN_MSG = 'Sign in with GitHub to review real repositories. Guest demos use sample data only.';
+const DEMO_LABEL = 'Demo workspace — sample data, deleted after 24 hours of inactivity';
+
+let BASE; let browser; let server;
+const tests = [];
+const test = (name, fn, viewport) => tests.push({ name, fn, viewport });
+
+async function newPage(viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('console', (m) => { if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) problems.push(`console ${m.type()}: ${m.text()}`); });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  page.on('dialog', async (d) => { problems.push(`native dialog used: ${d.type()} ${d.message()}`); await d.dismiss(); });
+  await page.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  page.problems = problems;
+  page.assertClean = async () => {
+    const csp = await page.evaluate(() => window.__csp || []).catch(() => []);
+    assert.deepEqual(csp, [], 'CSP violations: ' + csp.join(', '));
+    assert.deepEqual(problems, [], 'console/page problems:\n' + problems.join('\n'));
+  };
+  return page;
+}
+const h1 = (page) => page.locator('main h1').first();
+async function go(page, p) {
+  await page.goto(BASE + p);
+  await page.waitForSelector('[data-ready="true"]', { timeout: 5000 });
+}
+async function shot(page, name) {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(150);
+  const vp = page.viewportSize();
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}-${vp.width}.png`), fullPage: false });
+}
+// Sign-in card on guest pages: a live link when sign-in is on, a disabled "coming soon" control when off.
+async function expectGateSignIn(gate, next) {
+  if (AUTH_ON) {
+    const a = gate.getByRole('link', { name: 'Sign in with GitHub', exact: true });
+    assert.equal(await a.getAttribute('href'), `/auth/github/login?next=${encodeURIComponent(next)}`);
+    assert.equal(await gate.getByText(/coming soon/i).count(), 0, 'no "coming soon" while sign-in is on');
+  } else {
+    const btn = gate.getByRole('button', { name: 'Sign in with GitHub', exact: true });
+    assert.equal(await btn.isDisabled(), true, 'disabled while sign-in is off');
+    await gate.getByText(/coming soon/i).first().waitFor();
+  }
+}
+async function seed(page) {
+  await go(page, '/');
+  await page.getByRole('button', { name: 'Load sample demo' }).click();
+  await page.getByText('Add shipping without changing tax rounding').first().waitFor();
+}
+// Guest Import page: the sample (fixture) PR is the only thing a guest can import.
+async function importSample(page) {
+  await go(page, '/import');
+  await page.getByTestId('import-sample').getByRole('button', { name: 'Import sample as retrospective' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
+}
+async function createRequest(page, title = 'Export invoices as CSV') {
+  await go(page, '/requests/new');
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Description').fill('Finance needs a CSV export of invoices for reconciliation.');
+  await page.getByLabel('Criterion C1', { exact: true }).fill('Export includes one row per invoice with id, date, total.');
+  await page.getByRole('button', { name: 'Add criterion' }).click();
+  await page.getByLabel('Criterion C2', { exact: true }).fill('Totals use the same rounding as the invoice screen.');
+  await page.getByLabel('Exclusion 1', { exact: true }).fill('No PDF export in this change.');
+  await page.getByRole('button', { name: 'Save version 1' }).click();
+  await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
+  await h1(page).filter({ hasText: title }).waitFor();
+}
+
+// ---------------------------------------------------------------- tests
+test('shell: title, wordmark, staging badge, nav, primary actions', async (page) => {
+  await go(page, '/');
+  assert.match(await page.title(), /Quarterback Cadence/);
+  assert.match(await page.title(), /^Overview · Quarterback Cadence$/);
+  await page.getByTestId('wordmark').filter({ hasText: 'Quarterback Cadence' }).waitFor();
+  await page.getByTestId('env-badge').filter({ hasText: 'Staging' }).waitFor();
+  await page.getByText('Guest workspace').first().waitFor();
+  const demo = page.locator('.topbar').getByTestId('demo-pill');
+  await demo.filter({ hasText: 'Demo workspace' }).waitFor();
+  assert.equal(await demo.getAttribute('title'), DEMO_LABEL);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  for (const n of ['Overview', 'Requests', 'Reviews', 'Repositories', 'Settings']) await nav.getByRole('link', { name: n }).waitFor();
+  await page.getByRole('link', { name: /New request/ }).first().waitFor();
+  assert.equal(await page.getByRole('link', { name: /Start a review/ }).count(), 0, 'creating a request is not called starting a review');
+  await page.getByRole('link', { name: /Import a PR/ }).first().waitFor();
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  for (const d of ["default-src 'self'", "img-src 'self' data:", "style-src 'self'", "script-src 'self'", "connect-src 'self'"]) assert.ok(csp.includes(d), 'CSP missing ' + d);
+  const inline = await page.evaluate(() => [...document.querySelectorAll('script:not([src]), style, [style]')].length);
+  assert.equal(inline, 0, 'no inline scripts/styles');
+  await shot(page, 'overview-empty');
+});
+
+test('routes: nav clicks and deep-link reloads', async (page) => {
+  await go(page, '/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const map = [['Requests', '/requests', 'Requests'], ['Reviews', '/reviews', 'Reviews'], ['Inbox', '/inbox', 'Inbox'], ['Repositories', '/repositories', 'Repositories'], ['Settings', '/settings', 'Settings'], ['Overview', '/', 'Overview']];
+  for (const [label, url, title] of map) {
+    await nav.getByRole('link', { name: label }).click();
+    await page.waitForURL(BASE + url);
+    await h1(page).filter({ hasText: title }).waitFor();
+    assert.equal(await nav.getByRole('link', { name: label }).getAttribute('aria-current'), 'page');
+  }
+  const deep = [['/', 'Overview'], ['/requests', 'Requests'], ['/requests/new', 'New request'], ['/reviews', 'Reviews'], ['/repositories', 'Repositories'], ['/settings', 'Settings'], ['/import', 'Import a PR']];
+  for (const [url, title] of deep) {
+    await go(page, url);
+    await page.reload();
+    await page.waitForSelector('[data-ready="true"]');
+    await h1(page).filter({ hasText: title }).waitFor();
+    assert.equal(await page.title(), `${title} · Quarterback Cadence`);
+  }
+  await go(page, '/no/such/page');
+  await h1(page).filter({ hasText: 'Page not found' }).waitFor();
+  await go(page, '/requests/req_aaaaaaaaaaaa');
+  await page.getByText('Request not found').first().waitFor();
+  page.problems.length = 0; // the 404 fetch above is expected to log a resource error
+});
+
+test('request: create with no PR, persists across reload, approve, link refused then linked, review', async (page) => {
+  await createRequest(page);
+  const url = page.url();
+  await page.reload();
+  await page.waitForSelector('[data-ready="true"]');
+  await h1(page).filter({ hasText: 'Export invoices as CSV' }).waitFor();
+  assert.equal(page.url(), url);
+  const timeline = page.getByTestId('version-timeline');
+  await timeline.getByText('v1').first().waitFor();
+  await timeline.getByText(/sha256:[0-9a-f]{8}/).first().waitFor();
+  await page.getByText('Export includes one row per invoice').first().waitFor();
+  // Link refused before approval
+  const linkBox = page.getByTestId('link-pr');
+  await linkBox.getByText('Approve a version before linking a PR').waitFor();
+  assert.equal(await linkBox.getByLabel('Pull request URL').isDisabled(), true);
+  assert.equal(await linkBox.getByRole('button', { name: 'Link PR' }).isDisabled(), true);
+  await shot(page, 'request-draft');
+  // Approve
+  await page.getByRole('button', { name: 'Approve v1' }).click();
+  await timeline.getByText('Approved').first().waitFor();
+  assert.equal(await linkBox.getByLabel('Pull request URL').isDisabled(), false);
+  // Link the fixture PR
+  await linkBox.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+  await linkBox.getByRole('button', { name: 'Link PR' }).click();
+  const linked = page.getByTestId('linked-pr').first();
+  await linked.waitFor();
+  await linked.getByText('Bound to v1').waitFor();
+  const head7 = await page.evaluate(async (id) => (await (await fetch('/api/requests/' + id)).json()).request.links[0].pr.head_sha.slice(0, 7), url.split('/').pop());
+  await linked.getByText(head7).waitFor();
+  await linked.getByText('Fixture').first().waitFor();
+  await shot(page, 'request-linked');
+  // Start review
+  await linked.getByRole('button', { name: 'Start review' }).click();
+  await page.waitForURL(/\/reviews\/rev_[a-z2-7]{12}$/);
+  await page.waitForSelector('[data-ready="true"]');
+  const cards = page.getByTestId('criterion-card');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 2);
+  for (let i = 0; i < 2; i++) {
+    const card = cards.nth(i);
+    const kinds = await card.locator('[data-evidence]').evaluateAll((els) => els.map((e) => e.dataset.evidence));
+    assert.deepEqual(kinds, ['automated', 'ai', 'rule', 'human'], 'four separate evidence rows in order');
+    await card.locator('[data-evidence="automated"]').getByText('None attached').waitFor();
+    assert.equal((await card.locator('[data-evidence="ai"] .ev-content').innerText()).trim(), AI_OFF, 'one muted line per criterion');
+    await card.locator('[data-evidence="rule"]').getByText('Rules').first().waitFor();
+    await card.locator('[data-evidence="human"]').getByText('Your decision').first().waitFor();
+  }
+  assert.equal(await page.locator('[data-verdict], .verdict').count(), 0, 'no merged verdict');
+  assert.equal(await page.locator('.finding-fixture, .diff-note-fixture').count(), 0, 'fixture AI-format finding only on the seeded fixture request');
+  // Diff viewer
+  await page.getByTestId('diff-file').filter({ hasText: 'src/invoice.js' }).waitFor();
+  // Decision with empty note is refused
+  const first = cards.first().locator('[data-evidence="human"]');
+  await first.getByRole('radio', { name: 'Supported' }).check();
+  await first.getByRole('button', { name: 'Save decision' }).click();
+  await first.getByText('A note is required for Supported or Gap').waitFor();
+  await page.reload();
+  await page.waitForSelector('[data-ready="true"]');
+  const first2 = page.getByTestId('criterion-card').first().locator('[data-evidence="human"]');
+  assert.equal(await first2.getByRole('radio', { name: 'Open' }).isChecked(), true, 'still open after refusal');
+  await first2.getByRole('radio', { name: 'Gap' }).check();
+  await first2.getByLabel('Note').fill('Export omits the date column.');
+  await first2.getByRole('button', { name: 'Save decision' }).click();
+  await first2.getByText('Saved').waitFor();
+  await page.reload();
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('criterion-card').first().locator('[data-evidence="human"]').getByRole('radio', { name: 'Gap' }).isChecked(), true);
+  await shot(page, 'review-own');
+  // Edit creates v2 and stales the review
+  const reviewUrl = page.url();
+  await page.goto(url); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('link', { name: /Edit/ }).first().click();
+  await page.getByText('Saving creates v2').waitFor();
+  await page.getByText(/coverage .* stale/i).first().waitFor();
+  await page.getByLabel('Criterion C2', { exact: true }).fill('Totals use banker’s rounding.');
+  await page.getByRole('button', { name: 'Save version 2' }).click();
+  await page.waitForURL(url);
+  await page.getByTestId('version-timeline').getByText('v2').first().waitFor();
+  await page.getByRole('button', { name: 'Approve v2' }).waitFor();
+  await page.goto(reviewUrl); await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('stale-banner').getByText(/supersedes (v|version )1/).waitFor();
+  await page.locator('.review-meta').getByText('coverage not counted (stale)').waitFor();
+  await page.locator('.page-badges').getByText('Stale', { exact: true }).waitFor();
+  assert.equal(await page.locator('.review-meta').getByText(/supported ·/).count(), 0, 'stale coverage is not counted');
+  await shot(page, 'review-stale');
+  await go(page, '/reviews');
+  await page.getByTestId('review-row').filter({ hasText: 'coverage not counted (stale)' }).first().waitFor();
+});
+
+test('fixture demo: labelled seed, fixture finding pill, highlighted lines, export', async (page) => {
+  await go(page, '/');
+  await page.getByText(/fixture data/i).first().waitFor();
+  await seed(page);
+  await page.getByTestId('count-requests').getByText('1').waitFor();
+  await page.getByTestId('activity').getByText(/Fixture (demo loaded|scenario seeded)/).waitFor();
+  await shot(page, 'overview');
+  await go(page, '/requests');
+  await page.getByTestId('request-row').first().getByText('Fixture').waitFor();
+  await shot(page, 'requests');
+  await go(page, '/reviews');
+  await shot(page, 'reviews');
+  await page.getByTestId('review-row').first().click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+  const pill = page.getByTestId('finding').locator('.pill-fixture').first();
+  await pill.waitFor();
+  assert.equal(await pill.getAttribute('title'), FIXTURE_TIP);
+  const floorLine = page.locator('[data-testid="diff-line"].is-flagged').filter({ hasText: 'Math.floor' });
+  await floorLine.first().waitFor();
+  await page.locator('[data-testid="diff-line"].is-flagged').filter({ hasText: 'test.skip' }).first().waitFor();
+  const c3rules = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await c3rules.getByText('Fixture').first().waitFor();
+  const { txt: href } = await exportHrefs(page);
+  assert.match(href, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export$/);
+  // QA round 4: Attach QB evidence moved into the More menu so the review title fits.
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  await page.keyboard.press('Escape');
+  await shot(page, 'review');
+});
+
+test('retrospective import is labelled everywhere; PR description kept separate', async (page) => {
+  await go(page, '/import');
+  await page.getByText(RETRO).first().waitFor();
+  await shot(page, 'import');
+  await page.getByTestId('import-sample').getByText('Fixture', { exact: true }).first().waitFor();
+  await importSample(page);
+  await page.getByTestId('retro-label').getByText(RETRO).waitFor();
+  const box = page.locator('details', { hasText: "PR description (author's, not pre-change intent)" });
+  await box.waitFor();
+  assert.equal(await box.evaluate((d) => d.open), false, 'collapsed by default');
+  await shot(page, 'request-retro');
+  await go(page, '/requests');
+  await page.getByTestId('request-row').first().getByText(RETRO).waitFor();
+});
+
+test('retrospective loop: add criteria, approve (imported PR linked automatically), review; unbound QB evidence stays Unknown', async (page) => {
+  await importSample(page);
+  const reqUrl = page.url();
+  assert.equal(await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).isDisabled(), true, 'no criteria yet');
+  await page.getByRole('link', { name: /Edit/ }).first().click();
+  await page.getByLabel('Criterion C1', { exact: true }).fill('Shipping is added after tax.');
+  await page.getByRole('button', { name: 'Save version 2' }).click();
+  await page.waitForURL(reqUrl);
+  await page.getByRole('button', { name: 'Approve v2' }).click();
+  // Ruling 11175 B: the unchanged imported PR is re-checked and linked to v2 without asking for its URL again.
+  const v2link = page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' });
+  await v2link.waitFor();
+  await page.getByText(/linked to v2 automatically/).first().waitFor();
+  assert.equal(await page.getByTestId('link-pr').locator('input').inputValue(), '', 'no URL re-entry needed');
+  await page.getByTestId('request-origin').getByText(RETRO).waitFor();
+  await v2link.getByRole('button', { name: 'Start review' }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('retro-label').first().waitFor();
+  const card = page.getByTestId('criterion-card').first();
+  await card.locator('[data-evidence="automated"]').getByText('None attached').waitFor();
+  const ev = { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: '0'.repeat(40), head_sha: '1'.repeat(40), patch_sha256: '2'.repeat(64), run_id: 'r1', problems: [] }, outcome: 'VERIFIED', criteria: [{ id: 'C1', title: 'x', automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 ok' } }] };
+  await page.locator('#qb-evidence-file').setInputFiles({ name: 'evidence.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ev)) });
+  await page.getByTestId('criterion-card').first().locator('[data-evidence="automated"]').getByText('Unknown', { exact: true }).waitFor();
+  assert.equal(await page.getByTestId('criterion-card').first().locator('[data-evidence="automated"]').getByText('Passed', { exact: true }).count(), 0, 'unbound evidence must not pass');
+  await shot(page, 'review-retro');
+});
+
+test('repositories (guest): "Add repository" shows the sign-in requirement instead of a form; fixture repo can be removed', async (page) => {
+  await go(page, '/repositories');
+  await page.getByText(/No repositories yet/).waitFor();
+  const gate = page.getByTestId('repos-sign-in');
+  await gate.getByText(SIGN_IN_MSG).waitFor();
+  await expectGateSignIn(gate, '/repositories');
+  assert.equal(await page.getByLabel('Repository').count(), 0, 'no working add form for guests');
+  assert.equal(await page.getByRole('button', { name: 'Add repository' }).count(), 0);
+  const add = await apiStatus(page, 'POST', '/api/repos', { full_name: 'octocat/hello-world' });
+  assert.equal(add.status, 401);
+  assert.equal(add.json.error.code, 'sign_in_required');
+  assert.equal(add.json.error.message, SIGN_IN_MSG);
+  await seed(page);
+  await go(page, '/repositories');
+  const fx = page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' });
+  await fx.getByText('Fixture', { exact: true }).waitFor();
+  await shot(page, 'repositories');
+  await fx.getByRole('button', { name: /Remove/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+  await fx.waitFor({ state: 'detached' });
+  await page.getByText(/No repositories yet/).waitFor();
+  page.problems.length = 0; // the refused POST logs a resource error
+});
+
+test('settings: usage card, typed-confirmation reset in an in-page modal', async (page) => {
+  await seed(page);
+  await go(page, '/settings');
+  await page.getByText('AI review: off — awaiting approved usage limits').waitFor();
+  assert.ok(!(await page.locator('main').innerText()).includes('KAN-'), 'no internal ticket ids on Settings');
+  await shot(page, 'settings');
+  await page.getByRole('button', { name: 'Reset this workspace' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.waitFor();
+  const confirmBtn = dlg.getByRole('button', { name: 'Reset workspace' });
+  assert.equal(await confirmBtn.isDisabled(), true);
+  await dlg.getByLabel(/Type reset/).fill('reset');
+  await confirmBtn.click();
+  await dlg.waitFor({ state: 'detached' });
+  await go(page, '/requests');
+  await page.getByText(/No requests yet/).waitFor();
+});
+
+test('keyboard shortcuts, help overlay, search focus, theme persistence', async (page) => {
+  await go(page, '/');
+  await page.keyboard.press('c');
+  await page.waitForURL(BASE + '/requests/new');
+  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('g'); await page.keyboard.press('r');
+  await page.waitForURL(BASE + '/requests');
+  await page.keyboard.press('Shift+?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await help.waitFor();
+  await shot(page, 'shortcuts');
+  await page.keyboard.press('Escape');
+  await help.waitFor({ state: 'detached' });
+  await page.keyboard.press('/');
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('type')), 'search');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  await page.getByRole('button', { name: /theme/i }).first().click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  await shot(page, 'requests-light');
+});
+
+test('390px: no horizontal overflow on every screen; sidebar collapses to a menu', async (page) => {
+  await seed(page);
+  const reqId = await page.evaluate(async () => (await (await fetch('/api/requests')).json()).requests[0].id);
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  const routes = ['/', '/requests', '/requests/new', `/requests/${reqId}`, '/reviews', `/reviews/${revId}`, '/inbox', '/repositories', '/settings', '/import'];
+  const names = ['overview', 'requests', 'request-new', 'request', 'reviews', 'review', 'repositories', 'settings', 'import'];
+  for (let i = 0; i < routes.length; i++) {
+    await go(page, routes[i]);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(sw <= cw, `${routes[i]} overflows: scrollWidth ${sw} > ${cw}`);
+    await shot(page, names[i]);
+  }
+  await go(page, '/');
+  const cut = await page.$$eval('.stat-label, .stat-hint', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  assert.deepEqual(cut, [], 'stat tile text truncated at 390px');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  assert.equal(await nav.isVisible(), false, 'sidebar hidden at 390px');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await nav.waitFor({ state: 'visible' });
+  await shot(page, 'menu-open');
+  await nav.getByRole('link', { name: 'Requests' }).click();
+  await page.waitForURL(BASE + '/requests');
+  await nav.waitFor({ state: 'hidden' });
+});
+
+// ---------------------------------------------------------------- QA fixes (KAN-134)
+const rateLimited = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'github_rate_limited', message: RATE_MSG } }) });
+async function apiJson(page, method, p, body) {
+  return page.evaluate(async ([m, u, b]) => {
+    const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+    return r.json();
+  }, [method, p, body]);
+}
+async function apiStatus(page, method, p, body) {
+  return page.evaluate(async ([m, u, b]) => {
+    const r = await fetch(u, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined });
+    return { status: r.status, json: await r.json() };
+  }, [method, p, body]);
+}
+async function approvedRequest(page, criteria = ['Export includes one row per invoice.']) {
+  await go(page, '/');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Export invoices as CSV', description: 'CSV export.', criteria, exclusions: [] })).request;
+  await apiJson(page, 'POST', `/api/requests/${r.id}/approve`, { version: 1 });
+  return r.id;
+}
+async function exportHrefs(page) {
+  const btn = page.locator('.page-actions').getByRole('button', { name: 'Export' });
+  assert.equal(await btn.getAttribute('aria-haspopup'), 'menu');
+  await btn.click();
+  const txt = await page.getByRole('menuitem', { name: 'Export text report' }).getAttribute('href');
+  const json = await page.getByRole('menuitem', { name: 'Export JSON' }).getAttribute('href');
+  await page.keyboard.press('Escape');
+  return { txt, json };
+}
+async function openSeededReview(page) {
+  await seed(page);
+  await go(page, '/reviews');
+  await page.getByTestId('review-row').first().click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+}
+
+test('guest: the Import page shows the sign-in requirement (no URL form); real PR imports are refused with sign_in_required', async (page) => {
+  await go(page, '/import');
+  const gate = page.getByTestId('import-sign-in');
+  await gate.getByText(SIGN_IN_MSG).waitFor();
+  await expectGateSignIn(gate, '/import');
+  assert.equal(await page.getByLabel('Pull request URL').count(), 0, 'no working URL form for guests');
+  await page.getByTestId('import-sample').waitFor();
+  const r = await apiStatus(page, 'POST', '/api/imports', { pr_url: 'https://github.com/octo/demo/pull/7' });
+  assert.equal(r.status, 401);
+  assert.equal(r.json.error.code, 'sign_in_required');
+  assert.equal(r.json.error.message, SIGN_IN_MSG);
+  await shot(page, 'import-guest');
+  page.problems.length = 0; // the refused POST logs a resource error
+});
+
+test('link errors stay inline next to the field with the API message; input kept (guest real PR: sign-in required; rate limit)', async (page) => {
+  const url = 'https://github.com/octo/demo/pull/7';
+  const id = await approvedRequest(page);
+  await go(page, `/requests/${id}`);
+  const box = page.getByTestId('link-pr');
+  await box.getByLabel('Pull request URL').fill(url);
+  await box.getByRole('button', { name: 'Link PR' }).click();
+  const serr = page.getByTestId('link-error');
+  await serr.getByText(SIGN_IN_MSG).waitFor();
+  assert.equal(await box.getByLabel('Pull request URL').inputValue(), url, 'input value kept');
+  assert.equal(await box.getByLabel('Pull request URL').getAttribute('aria-invalid'), 'true');
+  assert.equal(await page.locator('.toast').count(), 0, 'not a vanishing toast');
+
+  await page.route('**/api/requests/*/links', rateLimited);
+  await go(page, `/requests/${id}`);
+  await box.getByLabel('Pull request URL').fill(url);
+  await box.getByRole('button', { name: 'Link PR' }).click();
+  const lerr = page.getByTestId('link-error');
+  await lerr.getByText(/rate limit is exhausted/).waitFor();
+  await lerr.getByText(RATE_HELP).waitFor();
+  assert.equal(await box.getByLabel('Pull request URL').inputValue(), url);
+  assert.equal(await page.locator('.toast').count(), 0);
+  page.problems.length = 0; // the refused and intercepted requests log resource errors
+});
+
+test('PR description renders as safe plain text in the collapsed box', async (page) => {
+  const md = '<!-- template: describe -->\n## Summary\n\n\n\nAdds **shipping** to `total()`. See [the issue](https://github.com/o/r/issues/1).\n<img src=x onerror="window.__pwned=1"><b>bold</b>';
+  await page.route('**/api/imports', async (route) => {
+    const res = await route.fetch();
+    const j = await res.json();
+    j.pr_description = { label: "PR description (author's, not pre-change intent)", text: md };
+    await route.fulfill({ response: res, json: j });
+  });
+  await importSample(page);
+  const box = page.locator('details', { hasText: "PR description (author's, not pre-change intent)" });
+  assert.equal(await box.evaluate((d) => d.open), false, 'still collapsed');
+  await box.locator('summary').click();
+  const text = await box.locator('.pr-desc-text').textContent();
+  assert.equal(text, 'Summary\n\nAdds shipping to total(). See the issue.\nbold');
+  assert.equal(await box.locator('.pr-desc-text *').count(), 0, 'text only, no injected elements');
+  assert.equal(await page.evaluate(() => window.__pwned), undefined);
+});
+
+test('naming: "New request" creates a request; "Start review" opens a review', async (page) => {
+  await go(page, '/');
+  const top = page.locator('.topbar');
+  await top.getByRole('link', { name: /New request/ }).click();
+  await page.waitForURL(BASE + '/requests/new');
+  await h1(page).filter({ hasText: 'New request' }).waitFor();
+  await page.getByText('Write down what the change must do — before any code exists').first().waitFor();
+  assert.equal(await page.title(), 'New request · Quarterback Cadence');
+  for (const p of ['/', '/requests', '/reviews', '/import', '/requests/new']) {
+    await go(page, p);
+    assert.ok(!(await page.locator('body').innerText()).includes('Start a review'), `${p} still says "Start a review"`);
+  }
+  await go(page, '/');
+  await page.locator('.steps').getByRole('link', { name: 'New request' }).waitFor();
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Shift+?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await help.getByText('New request', { exact: true }).waitFor();
+});
+
+test('steps agree: "What happens next" matches the 5-step checklist; complete needs a decision that is not Open', async (page) => {
+  await go(page, '/');
+  const overviewSteps = (await page.locator('.steps .step-title').allInnerTexts()).map((t) => t.trim());
+  assert.equal(overviewSteps.length, 5);
+  await go(page, '/requests/new');
+  const next = (await page.locator('.mini-steps li').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '').trim());
+  assert.deepEqual(next, overviewSteps);
+  await seed(page);
+  await go(page, '/');
+  assert.equal(await page.getByText('Getting started complete').count(), 0, 'a review with every decision Open is not complete');
+  await page.locator('.progress-text').filter({ hasText: '4 of 5' }).waitFor();
+  const revId = (await apiJson(page, 'GET', '/api/reviews')).reviews[0].id;
+  await apiJson(page, 'PUT', `/api/reviews/${revId}/items/C1`, { state: 'not-applicable', note: '' });
+  await go(page, '/');
+  await page.getByText('Getting started complete').waitFor();
+});
+
+test('fixture review: C3 gets the test.skip rule finding; AI row says not enabled, then a separate fixture example', async (page) => {
+  await openSeededReview(page);
+  const cards = page.getByTestId('criterion-card');
+  const c3rule = cards.nth(2).locator('[data-evidence="rule"]');
+  await c3rule.getByText(RULE_LABEL).waitFor();
+  await c3rule.getByRole('button', { name: 'test/invoice.test.js:5' }).waitFor();
+  await cards.nth(0).locator('[data-evidence="rule"]').getByText('No rule tied to this criterion').waitFor();
+  const ai = cards.nth(1).locator('[data-evidence="ai"]');
+  const txt = await ai.innerText();
+  const a = txt.indexOf(AI_OFF); const b = txt.indexOf(FIXTURE_EXAMPLE);
+  assert.ok(a >= 0 && b > a, 'disabled notice first, then the example sub-heading:\n' + txt);
+  await ai.getByRole('heading', { name: FIXTURE_EXAMPLE }).waitFor();
+  // breadcrumb ends with the request title, not a generic "Request"
+  const crumbs = page.locator('.crumbs .crumb');
+  assert.equal((await crumbs.last().innerText()).trim(), 'Add shipping without changing tax rounding');
+});
+
+test('review page: lines wrap by default with a "Wrap lines" toggle; decision notes grow to fit', async (page) => {
+  await openSeededReview(page);
+  const wrap = page.getByRole('checkbox', { name: 'Wrap lines' });
+  assert.equal(await wrap.isChecked(), true);
+  const hidden = () => page.$$eval('.diff-scroll', (els) => els.map((e) => e.scrollWidth - e.clientWidth));
+  for (const d of await hidden()) assert.ok(d <= 1, `diff content hidden sideways by ${d}px while wrapping`);
+  const skip = page.locator('[data-testid="diff-line"]').filter({ hasText: 'test.skip' }).first();
+  const [tb, sb] = await Promise.all([skip.locator('.code-text').boundingBox(), skip.locator('xpath=ancestor::div[contains(@class,"diff-scroll")]').boundingBox()]);
+  assert.ok(tb.x + tb.width <= sb.x + sb.width + 1, 'flagged line fully readable');
+  await wrap.uncheck();
+  assert.ok((await hidden()).some((d) => d > 1), 'unwrapped long lines scroll sideways');
+  assert.equal(await page.locator('.diff-scroll').first().evaluate((e) => getComputedStyle(e).overflowX), 'auto');
+
+  const human = page.getByTestId('criterion-card').first().locator('[data-evidence="human"]');
+  const note = human.getByLabel('Note');
+  const fits = () => note.evaluate((t) => t.scrollHeight <= t.clientHeight + 2);
+  await note.fill(['Checked the shipping branch:', 'over $50 free', 'under $50 is 5.99', 'tests cover both', 'and the boundary at exactly $50', 'see src/invoice.js:6'].join('\n'));
+  assert.equal(await fits(), true, 'grows on input');
+  await human.getByRole('radio', { name: 'Supported' }).check();
+  await human.getByRole('button', { name: 'Save decision' }).click();
+  await human.getByText('Saved').waitFor();
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.waitForTimeout(100);
+  assert.equal(await page.getByTestId('criterion-card').first().locator('[data-evidence="human"]').getByLabel('Note').evaluate((t) => t.scrollHeight <= t.clientHeight + 2), true, 'sized on load');
+});
+
+test('reviews list at 1440: coverage text does not overlap the tags', async (page) => {
+  await seed(page);
+  await go(page, '/reviews');
+  const row = page.getByTestId('review-row').first();
+  const cov = await row.locator('.cov-text').boundingBox();
+  const tags = await row.locator('.row-tags').boundingBox();
+  assert.ok(cov.x + cov.width <= tags.x, `coverage text (right ${cov.x + cov.width}) overlaps tags (left ${tags.x})`);
+  await shot(page, 'reviews-fixed');
+});
+
+test('copy: singular criterion, Edit (creates v2), no toast carried onto the review page', async (page) => {
+  const id = await approvedRequest(page);
+  await go(page, '/requests');
+  const row = page.getByTestId('request-row').first();
+  await row.getByText('1 criterion', { exact: true }).waitFor();
+  assert.equal(await page.getByText(/\b1 criteria\b/).count(), 0);
+  await go(page, `/requests/${id}`);
+  await page.getByRole('link', { name: 'Edit (creates v2)' }).waitFor();
+  await page.getByTestId('version-timeline').getByText(/1 criterion\b/).waitFor();
+  const box = page.getByTestId('link-pr');
+  await box.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
+  await box.getByRole('button', { name: 'Link PR' }).click();
+  await page.locator('.toast').first().waitFor();
+  await page.waitForTimeout(1200);
+  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.locator('.toast:not(.is-leaving)').count(), 0, 'toast from the request page carried over');
+});
+
+test('security headers on HTML and static responses', async (page) => {
+  for (const p of ['/', '/requests/new', '/app.js', '/styles.css']) {
+    const res = await page.request.get(BASE + p);
+    const hd = res.headers();
+    assert.equal(res.status(), 200, p);
+    assert.ok((hd['content-security-policy'] || '').includes("default-src 'self'"), `${p} CSP: ${hd['content-security-policy']}`);
+    assert.ok((hd['content-security-policy'] || '').includes("frame-ancestors 'none'"), `${p} frame-ancestors`);
+    assert.equal(hd['x-frame-options'], 'DENY', p);
+    assert.equal(hd['x-content-type-options'], 'nosniff', p);
+    assert.equal(hd['referrer-policy'], 'no-referrer', p);
+  }
+  const hf = await page.request.get(BASE + '/_headers');
+  assert.ok(!(await hf.text()).includes('X-Frame-Options:'), '_headers itself is not served');
+});
+
+// ---------------------------------------------------------------- KAN-135 / KAN-138
+const COMING_SOON = 'Sign in with GitHub — coming soon';
+
+test('sign-in: "Sign in with GitHub — coming soon" is shown disabled while sign-in is off (a live link when on); guest mode unchanged', async (page) => {
+  await go(page, '/');
+  if (AUTH_ON) {
+    const a = page.locator('.sidebar').getByTestId('signin');
+    assert.equal(await a.getAttribute('href'), '/auth/github/login');
+    assert.equal(await page.getByText(COMING_SOON).count(), 0, 'no coming-soon control while on');
+  } else {
+    const btn = page.getByRole('button', { name: COMING_SOON });
+    await btn.waitFor();
+    assert.equal(await btn.isDisabled(), true, 'coming-soon control is disabled');
+    assert.equal(await page.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while off');
+  }
+  await page.getByText('Guest workspace').first().waitFor();
+  await page.getByText('Private to this browser').first().waitFor();
+  const s = await apiJson(page, 'GET', '/api/session');
+  assert.equal(s.auth.github, AUTH_ON ? 'on' : 'off');
+  assert.equal(s.auth.signed_in, false);
+  assert.equal(s.user.id, 'guest');
+  await go(page, '/repositories');
+  if (AUTH_ON) {
+    assert.equal(await page.getByTestId('repos-coming-soon').count(), 0);
+    await expectGateSignIn(page.getByTestId('repos-sign-in'), '/repositories');
+  } else await page.getByTestId('repos-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
+  await go(page, '/inbox');
+  if (AUTH_ON) {
+    assert.equal(await page.getByTestId('inbox-coming-soon').count(), 0);
+    assert.match(await page.getByTestId('inbox-signin').getAttribute('href'), /^\/auth\/github\/login/);
+  } else await page.getByTestId('inbox-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
+  await shot(page, 'inbox-coming-soon');
+  // A bounced sign-in shows a readable message once, then the URL is cleaned.
+  await go(page, '/?auth_error=bad_state');
+  await page.getByText('The sign-in link expired or was not started in this browser. Try signing in again.').waitFor();
+  assert.equal(new URL(page.url()).search, '');
+});
+
+test('inbox: nav + empty state; fixture PR after Refresh shows head and link; throttled refresh; link and import from the inbox', async (page) => {
+  await go(page, '/');
+  await page.keyboard.press('g'); await page.keyboard.press('i');
+  await page.waitForURL(BASE + '/inbox');
+  await h1(page).filter({ hasText: 'Inbox' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }).getAttribute('aria-current'), 'page');
+  await page.getByText('No repositories to watch').waitFor();
+  await seed(page);
+  await go(page, '/inbox');
+  await page.getByText('No open pull requests').waitFor();
+  await page.getByTestId('inbox-source').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  const row = page.getByTestId('inbox-row').filter({ hasText: 'fixture/invoice-js#1' });
+  await row.waitFor();
+  await row.getByText('Fixture', { exact: true }).waitFor();
+  assert.match(await row.getByTestId('inbox-head').textContent(), /^head [0-9a-f]{7}$/);
+  await row.getByTestId('inbox-linked').filter({ hasText: 'Linked: Add shipping without changing tax rounding' }).waitFor();
+  await shot(page, 'inbox');
+  // Second refresh inside a minute is throttled (queued), not another GitHub call.
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByText(/Checked less than a minute ago: fixture\/invoice-js/).waitFor();
+
+  // Link to an approved request from the inbox.
+  await createRequest(page, 'Inbox link target');
+  await page.getByRole('button', { name: 'Approve v1' }).click();
+  await page.getByText('Approved').first().waitFor();
+  await go(page, '/inbox');
+  await row.getByRole('button', { name: 'Link to request…' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Approved request').selectOption({ label: 'Inbox link target (v1)' });
+  await dlg.getByRole('button', { name: 'Link' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await row.getByTestId('inbox-linked').filter({ hasText: 'Linked: Inbox link target' }).waitFor();
+
+  // Import as retrospective from the inbox.
+  await row.getByRole('button', { name: 'Import (retrospective)' }).click();
+  await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
+  await page.getByTestId('retro-label').first().waitFor();
+  await go(page, '/inbox');
+  assert.equal(await row.getByTestId('inbox-linked').count(), 3, 'seeded + linked + imported');
+});
+
+test('repositories: manually added repos are listed under the public list for guests (coming soon while sign-in is off)', async (page) => {
+  await seed(page);
+  await go(page, '/repositories');
+  if (AUTH_ON) await page.getByTestId('repos-sign-in').waitFor(); else await page.getByTestId('repos-coming-soon').waitFor();
+  await page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  assert.equal(await page.getByText('Connected via GitHub').count(), 0);
+});
+
+test('repositories (signed in, KAN-143): manual add of a repo without the App shows "Install Quarterback Cadence on this repository to connect it" with the install link next to the field', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await go(page, '/repositories');
+  const input = page.getByLabel('Repository', { exact: true });
+  await input.fill('arshad8049/cadence-demo-stock');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  const hint = page.getByTestId('install-hint');
+  await hint.waitFor();
+  assert.match(await hint.textContent(), /arshad8049\/cadence-demo-stock: Install Quarterback Cadence on this repository to connect it\./);
+  assert.equal(await hint.getByRole('link', { name: 'Install the GitHub App' }).getAttribute('href'), '/auth/github/install');
+  await page.getByTestId('repo-row').filter({ hasText: 'arshad8049/cadence-demo-stock' }).waitFor();
+  assert.equal(await page.getByText(/unauthenticated/).count(), 0);
+  await shot(page, 'repos-install-hint');
+});
+
+// ---------------------------------------------------------------- AI review + usage (KAN-139/142)
+// No model is ever called: the real Worker has no key and AI_APPROVED unset; the mock's "enabled"
+// mode returns a scripted answer (test-only switch POST /api/__mock/ai, mock server only).
+const ADVISORY = 'Advisory — never a pass';
+async function mockAi(page, cfg) { await apiJson(page, 'POST', '/api/__mock/ai', cfg); }
+
+test('AI while disabled: one plain notice per review, "AI review off" per criterion, no config names; details only in Settings', async (page) => {
+  await openSeededReview(page);
+  const notice = page.getByTestId('ai-notice');
+  assert.equal(await notice.count(), 1, 'exactly one AI notice on the review');
+  await notice.getByText(aiGuest()).waitFor();
+  assert.equal(await notice.getByText(/coming soon/i).count(), AUTH_ON ? 0 : 1);
+  const cards = page.getByTestId('criterion-card');
+  for (let i = 0; i < await cards.count(); i++) {
+    const row = cards.nth(i).locator('[data-evidence="ai"] .ev-content');
+    assert.ok((await row.innerText()).trim().startsWith(AI_OFF), 'criterion AI row starts with "AI review off"');
+    assert.equal(await row.locator('.ev-disabled').getAttribute('class').then((c) => /muted|ev-off/.test(c)), true, 'muted line');
+  }
+  assert.equal(await page.getByTestId('ai-reasons').count(), 0, 'no reason list on the review page');
+  assert.doesNotMatch(await page.locator('body').innerText(), ENV_NAMES, 'no config names on the review page');
+  assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0);
+  // Not a guest: the notice talks about usage limits instead.
+  await page.route('**/api/ai', async (route) => {
+    const res = await route.fetch(); const j = await res.json();
+    j.ai.reasons = j.ai.reasons.filter((r) => r.code !== 'sign_in_required');
+    await route.fulfill({ response: res, json: j });
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('ai-notice').getByText(AI_LIMITS).waitFor();
+  assert.equal(await page.getByText(aiGuest()).count(), 0);
+  await page.unroute('**/api/ai');
+  // Settings → Usage & limits: collapsed "Details for administrators", plain language, codes in small monospace.
+  await go(page, '/settings');
+  const det = page.getByTestId('ai-admin-details');
+  await det.waitFor();
+  assert.equal(await det.evaluate((d) => d.tagName === 'DETAILS' && !d.open), true, 'collapsed by default');
+  await det.locator('summary').filter({ hasText: 'Details for administrators' }).click();
+  const txt = await det.innerText();
+  assert.match(txt, /The owner has not approved paid AI usage yet/);
+  assert.match(txt, /No AI provider key is configured/);
+  assert.match(txt, /guest workspace/i);
+  assert.match(txt, /per-user daily spend/);
+  const codes = await det.locator('code').allInnerTexts();
+  assert.ok(codes.some((c) => c.includes('not_approved')), 'codes kept, in code elements');
+  assert.ok(codes.some((c) => c.includes('cap_missing')));
+  const plain = await det.locator('li').first().evaluate((li) => { const c = li.cloneNode(true); c.querySelectorAll('code').forEach((x) => x.remove()); return c.textContent; });
+  assert.doesNotMatch(plain, ENV_NAMES, 'plain text carries no codes or env names');
+});
+
+test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls the diff to the cited line', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const run = page.getByRole('button', { name: 'Run AI review' });
+  await run.waitFor();
+  await run.click();
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await c2.getByText('at-risk').first().waitFor();
+  await c2.getByText(ADVISORY).waitFor();
+  const chip = c2.getByTestId('citation-chip').first();
+  assert.equal((await chip.innerText()).trim(), 'src/invoice.js:6');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await chip.click();
+  const line = page.locator('#L-src_invoice_js-6');
+  await line.waitFor();
+  await page.waitForFunction(() => { const r = document.getElementById('L-src_invoice_js-6').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+  await page.getByTestId('ai-unrequested').getByText(/Math\.floor/).first().waitFor();
+  assert.equal(await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="automated"]').getByText('None attached').count(), 1, 'AI never fills Automated');
+  await shot(page, 'ai-enabled');
+  await mockAi(page, { enabled: false });
+});
+
+test('AI failure (mock): ai_failed shows the reason and a Retry AI review button', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true, fail: 'malformed_output' });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByTestId('ai-failed').waitFor();
+  assert.match(await page.getByTestId('ai-failed').innerText(), /malformed/i);
+  await page.getByRole('button', { name: 'Retry AI review' }).waitFor();
+  await mockAi(page, { enabled: true });
+  await page.getByRole('button', { name: 'Retry AI review' }).click();
+  await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]').getByTestId('citation-chip').first().waitFor();
+  await mockAi(page, { enabled: false });
+  // the one expected 502 (ai_failed) is logged by the browser as a failed resource; nothing else may be
+  const i = page.problems.findIndex((x) => /status of 502/.test(x));
+  if (i >= 0) page.problems.splice(i, 1);
+});
+
+test('settings: Usage & limits shows proposed caps, usage today/month and the free allowance placeholder', async (page) => {
+  await go(page, '/settings');
+  const u = page.getByTestId('usage-limits');
+  await u.waitFor();
+  const txt = await u.innerText();
+  assert.match(txt, /proposed — awaiting owner approval/);
+  assert.match(txt, /\$1\.00 \/ day/);
+  assert.match(txt, /5 reviews \/ day/);
+  assert.match(txt, /\$10\.00 \/ day/);
+  assert.match(txt, /\$25\.00 \/ month/);
+  assert.match(txt, /Used today/);
+  assert.match(txt, /Used this month/);
+  assert.match(txt, /5 reviews \/ month/);
+  assert.match(txt, /claude-sonnet-5-5/);
+  await shot(page, 'settings-usage');
+});
+
+test('Delete this review: confirmation, then the review and its diff are gone', async (page) => {
+  await openSeededReview(page);
+  const id = page.url().split('/').pop();
+  assert.equal(await page.getByRole('button', { name: 'Delete this review' }).count(), 0, 'delete is not a header button');
+  const more = page.locator('.page-actions').getByRole('button', { name: 'More actions' });
+  await more.click();
+  const del = page.getByRole('menuitem', { name: 'Delete this review' });
+  assert.match(await del.getAttribute('class'), /menu-item-danger/);
+  await page.keyboard.press('Escape');
+  await del.waitFor({ state: 'hidden' });
+  assert.equal(await more.evaluate((b) => b === document.activeElement), true, 'Escape returns focus to the trigger');
+  await more.click();
+  await del.click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByRole('button', { name: 'Delete review' }).click();
+  await page.waitForURL(/\/reviews$/);
+  const r = await page.evaluate(async (u) => (await fetch(u)).status, `/api/reviews/${id}`);
+  assert.equal(r, 404);
+  const d = await page.evaluate(async (u) => (await fetch(u)).status, `/api/reviews/${id}/diff`);
+  assert.equal(d, 404);
+  page.problems.splice(0); // the two 404 probes above are expected
+});
+
+// ---------------------------------------------------------------- KAN-140 / KAN-141 re-review and export
+const FIX_SHORT = '3f9a1c2';
+test('re-review: fixture fix push, new review on the new head, findings resolved, decisions as hints; Unresolved + history on the request', async (page) => {
+  await seed(page);
+  const first = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  await apiJson(page, 'PUT', `/api/reviews/${first.id}/items/C2`, { state: 'gap', note: 'Math.floor breaks half-up rounding.' });
+  await go(page, `/requests/${first.request_id}`);
+  const unresolved = page.getByTestId('unresolved');
+  await unresolved.waitFor();
+  assert.equal(await unresolved.getByTestId('unresolved-item').count(), 2);
+  await unresolved.getByText(RULE_LABEL).first().waitFor();
+  const hist = page.getByTestId('review-history');
+  assert.equal(await hist.getByTestId('history-item').count(), 1);
+
+  const pr = page.getByTestId('linked-pr').first();
+  await pr.getByRole('link', { name: 'Open review' }).waitFor();
+  assert.equal(await pr.getByRole('button', { name: 'Start another review' }).count(), 0, 'not a card button');
+  assert.equal(await pr.getByRole('button', { name: 'Simulate fix push (fixture)' }).count(), 0, 'not a card button');
+  await pr.getByRole('button', { name: 'More actions' }).click();
+  await pr.getByRole('menuitem', { name: 'Start another review' }).waitFor();
+  const push = pr.getByRole('menuitem', { name: /Simulate fix push \(fixture\)/ });
+  await push.locator('.pill-fixture').waitFor();
+  await push.click();
+  await page.locator('.toast').filter({ hasText: `Fixture PR head moved to ${FIX_SHORT}` }).waitFor();
+  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Re-review (fetch latest commits)' }).click();
+  await page.waitForURL((u) => /\/reviews\/rev_/.test(u.pathname) && !u.pathname.endsWith(first.id));
+  await page.waitForSelector('[data-ready="true"]');
+  await page.locator('.review-meta').getByText(FIX_SHORT).waitFor();
+  const changes = page.getByTestId('finding-changes');
+  await changes.getByText(`Since head ${first.head_sha.slice(0, 7)}`).waitFor();
+  assert.equal(await changes.getByTestId('finding-change').filter({ hasText: 'Resolved' }).count(), 2);
+  assert.equal(await page.locator('[data-testid="diff-line"].is-flagged').count(), 0, 'no flagged lines on the fix head');
+  await page.locator('[data-testid="diff-line"]').filter({ hasText: 'Math.round(discounted * taxPct / 100) + shippingCents' }).first().waitFor();
+  const c2 = page.getByTestId('criterion-card').nth(1);
+  await c2.getByTestId('previous-decision').getByText(`Previous decision (on ${first.head_sha.slice(0, 7)}): Gap`).waitFor();
+  await c2.getByTestId('previous-decision').getByText('Math.floor breaks half-up rounding.').waitFor();
+  assert.equal(await c2.getByRole('radio', { name: 'Open' }).isChecked(), true, 'state reset to Open');
+  await shot(page, 'rereview-new');
+
+  await page.locator('.crumbs .crumb-title').click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('unresolved').getByText('No unresolved findings on the latest review.').waitFor();
+  const items = page.getByTestId('review-history').getByTestId('history-item');
+  assert.equal(await items.count(), 2);
+  await items.nth(0).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
+  await items.nth(1).getByText(FIX_SHORT).waitFor();
+  await items.nth(1).getByText('2 resolved').waitFor();
+  // Superseded heads fold under the live link: one card per PR, no primary Start review on the old head.
+  assert.equal(await page.getByTestId('linked-pr').count(), 1, 'the same PR is one card');
+  const earlier = page.getByTestId('earlier-heads');
+  await earlier.locator('summary').filter({ hasText: 'Earlier heads (1)' }).waitFor();
+  assert.equal(await earlier.evaluate((d) => d.open), false, 'collapsed by default');
+  await earlier.locator('summary').click();
+  const old = earlier.getByTestId('linked-pr-superseded');
+  await old.getByText('Superseded', { exact: true }).waitFor();
+  await old.getByText(first.head_sha.slice(0, 7)).waitFor();
+  await old.getByRole('link', { name: 'Open old review' }).waitFor();
+  assert.equal(await earlier.locator('.btn-primary').count(), 0, 'no primary action on an old head');
+  assert.equal(await earlier.getByRole('button', { name: /Start review/ }).count(), 0);
+  await page.getByTestId('linked-pr').first().getByRole('link', { name: 'Open review' }).waitFor();
+  // Wording: the request's review list says Superseded for the replaced head.
+  await page.locator('.request-reviews').getByText('Superseded', { exact: true }).waitFor();
+  assert.equal(await page.locator('.request-reviews').getByText('Stale', { exact: true }).count(), 0);
+  await shot(page, 'rereview-request');
+  await items.nth(0).getByRole('link').first().click();
+  await page.waitForURL(new RegExp(`/reviews/${first.id}$`));
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('stale-banner').getByText(`superseded by head ${FIX_SHORT}`).waitFor();
+  await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
+  await page.getByTestId('criterion-card').nth(1).getByText('Applies to old head').first().waitFor();
+  await page.locator('.page-badges').getByText('Superseded', { exact: true }).waitFor();
+  assert.equal(await page.locator('.page-badges').getByText('Stale', { exact: true }).count(), 0, 'a replaced head is Superseded, not Stale');
+  await page.locator('.review-meta').getByText('coverage not counted (superseded)').waitFor();
+  await go(page, '/reviews?filter=superseded');
+  await page.getByTestId('review-row').filter({ hasText: 'Superseded' }).first().waitFor();
+  assert.equal(await page.getByTestId('review-row').count(), 1);
+  await go(page, '/reviews?filter=stale');
+  assert.equal(await page.getByTestId('review-row').count(), 0, 'Stale is only for requirement changes');
+});
+
+test('export: text and JSON links; the text footer digest verifies; tampering is detectable', async (page) => {
+  await openSeededReview(page);
+  const { txt: txtHref, json: jsonHref } = await exportHrefs(page);
+  assert.match(jsonHref, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export\.json$/);
+  // fetched in the page so the workspace cookie (Secure on the real Worker) goes along
+  const text = await page.evaluate((u) => fetch(u).then((r) => r.text()), txtHref);
+  const m = text.match(/\nexport_sha256: sha256:([0-9a-f]{64})\n$/);
+  assert.ok(m, 'footer line');
+  const sha = (s) => require('node:crypto').createHash('sha256').update(s).digest('hex');
+  assert.equal(sha(text.slice(0, m.index + 1)), m[1]);
+  assert.notEqual(sha(text.slice(0, m.index + 1).replace('Human: open', 'Human: supported')), m[1]);
+  for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (2)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
+  const j = await page.evaluate((u) => fetch(u).then((r) => r.json()), jsonHref);
+  assert.equal(j.schema, 'cadence-review-export/1');
+  assert.match(j.export_sha256, /^sha256:[0-9a-f]{64}$/);
+});
+
+test('QB evidence binding problems are explained in plain language', async (page) => {
+  await openSeededReview(page);
+  const rv = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  await apiJson(page, 'POST', `/api/reviews/${rv.id}/evidence`, { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: 'f'.repeat(40), head_sha: rv.head_sha, run_id: 'run-1', problems: [] }, criteria: [] });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  await qb.getByText("Not bound: this QB run was not checked against this PR's code, so it cannot pass or fail any criterion.").waitFor();
+  await qb.getByText(/The run started from a different base commit \(fffffff\) than this PR/).waitFor();
+});
+
+test('copy: "1 referenced line" is singular and file counts pluralise', async (page) => {
+  const id = await approvedRequest(page, ['Existing tests keep running; none are skipped.']);
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  const head = page.locator('.review-diff .panel-head');
+  await head.getByText(/2 files · 1 referenced line$/).waitFor();
+  assert.equal(await page.getByText(/\b1 referenced lines\b/).count(), 0);
+  await openSeededReview(page);
+  await page.locator('.review-diff .panel-head').getByText(/2 files · 2 referenced lines$/).waitFor();
+  await go(page, `/requests/${id}`);
+  await page.getByTestId('linked-pr').first().getByText('2 files', { exact: true }).waitFor();
+});
+
+test('wrapped diff lines hang under the code column, not under the +/− sign', async (page) => {
+  await openSeededReview(page);
+  const rows = page.locator('[data-testid="diff-line"]');
+  const res = await rows.evaluateAll((els) => els.map((tr) => {
+    const t = tr.querySelector('.code-text'); const s = tr.querySelector('.sign');
+    const rects = [...t.getClientRects()];
+    return { n: rects.length, lefts: rects.map((r) => r.left), signLeft: s.getBoundingClientRect().left, signRight: s.getBoundingClientRect().right, text: t.textContent.slice(0, 40) };
+  }));
+  const wrapped = res.filter((r) => r.n > 1);
+  assert.ok(wrapped.length >= 1, 'at least one long line wraps at 1440');
+  for (const r of wrapped) {
+    for (const l of r.lefts.slice(1)) assert.ok(l >= r.signRight - 1, `continuation of "${r.text}" starts at ${l}, left of the code column (${r.signRight})`);
+  }
+  await shot(page, 'diff-hanging-indent');
+});
+
+// ---------------------------------------------------------------- QA round 3 (KAN-134)
+const LONG_TITLE = 'Add shipping to invoice totals without changing tax rounding, currency formatting or the PDF layout';
+test('review header at 1440: one-line title with a title attribute; Export menu; Delete in a separate More menu', async (page) => {
+  await go(page, '/');
+  const req = (await apiJson(page, 'POST', '/api/requests', { title: LONG_TITLE, description: 'd', criteria: ['Orders over $50 ship free.'], exclusions: [] })).request;
+  await apiJson(page, 'POST', `/api/requests/${req.id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${req.id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: req.id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  const title = h1(page);
+  assert.equal(await title.getAttribute('title'), LONG_TITLE);
+  const lh = await title.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+  const box = await title.boundingBox();
+  assert.ok(box.height <= lh * 1.3, `title wraps: ${box.height}px for line-height ${lh}`);
+  assert.equal(await title.evaluate((e) => getComputedStyle(e).textOverflow), 'ellipsis');
+  const actions = page.locator('.page-actions');
+  assert.equal(await actions.getByRole('link', { name: 'Export JSON' }).count(), 0, 'Export JSON is inside the Export menu');
+  const exp = actions.getByRole('button', { name: 'Export' });
+  await exp.click();
+  const menu = page.getByRole('menu', { name: 'Export' });
+  await menu.getByRole('menuitem', { name: 'Export text report' }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: 'Delete this review' }).count(), 0, 'delete not next to Export');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Export JSON', 'arrow keys move through the menu');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  await shot(page, 'review-header');
+});
+
+test('390px: request with a superseded head: card actions wrap inside the card; toasts sit at the bottom clear of the action row and auto-dismiss', async (page) => {
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });
+  await apiJson(page, 'POST', `/api/requests/${reqId}/links/${r.links[0].id}/rereview`);
+  await go(page, `/requests/${reqId}`);
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `request overflows: ${sw} > ${cw}`);
+  const card = page.getByTestId('linked-pr').first();
+  const cb = await card.boundingBox();
+  for (const b of await card.locator('.pr-actions > *').all()) {
+    const bb = await b.boundingBox();
+    assert.ok(bb.x >= cb.x - 1 && bb.x + bb.width <= cb.x + cb.width + 1, `action clipped: ${await b.innerText()} (${bb.x}+${bb.width} vs card ${cb.x}+${cb.width})`);
+  }
+  assert.equal(await page.getByTestId('linked-pr').count(), 1);
+  await page.getByTestId('earlier-heads').waitFor();
+  await shot(page, 'request-superseded');
+  // Toast: unchanged head → info toast; the action row is scrolled to the bottom edge first.
+  const rowSel = '[data-testid="linked-pr"] .pr-actions';
+  await page.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: 'end' }), rowSel);
+  await card.getByRole('button', { name: 'Re-review (fetch latest commits)' }).click();
+  const t = page.locator('.toast').filter({ hasText: 'PR head unchanged' });
+  await t.waitFor();
+  await page.waitForTimeout(300);
+  const tb = await t.boundingBox();
+  const vp = page.viewportSize();
+  assert.ok(tb.y + tb.height <= vp.height - 8 && tb.x >= 8 && tb.x + tb.width <= vp.width - 8, 'toast inside safe margins');
+  const ab = await page.locator(rowSel).boundingBox();
+  const overlap = !(tb.y + tb.height <= ab.y || ab.y + ab.height <= tb.y);
+  assert.equal(overlap, false, `toast (${tb.y}-${tb.y + tb.height}) covers the action row (${ab.y}-${ab.y + ab.height})`);
+  await t.waitFor({ state: 'detached', timeout: 6000 });
+  await shot(page, 'request-superseded-after-toast');
+});
+
+test('toast on a plain page sits at the bottom at 390', async (page) => {
+  await seed(page);
+  await go(page, '/inbox');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  const t = page.locator('.toast').first();
+  await t.waitFor();
+  await page.waitForTimeout(300);
+  const tb = await t.boundingBox();
+  const vp = page.viewportSize();
+  assert.ok(tb.y > vp.height / 2, 'toast at the bottom');
+  assert.ok(tb.y + tb.height <= vp.height - 8, 'bottom safe margin');
+}, { width: 390, height: 844 });
+
+// ---------------------------------------------------------------- senior ruling 11175 (KAN-131/134)
+async function seededReviewParts(page) {
+  await openSeededReview(page);
+  const id = page.url().split('/').pop();
+  return { id, ...(await apiJson(page, 'GET', `/api/reviews/${id}`)) };
+}
+test('11175 A: uploaded QB evidence is "Imported — unverified"; status stays Unknown; the file result is shown as reported by the file; rejected mapping explained', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  const crit = review.items.map((i) => i.text);
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, {
+    schema: 'qb-review-evidence/1', outcome: 'VERIFIED',
+    binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-11175', problems: [] },
+    criteria: [
+      { id: 'C1', title: crit[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } },
+      { id: 'C2', title: 'The logo is blue.', automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-2 passed' } },
+    ],
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  await qb.getByText('Imported — unverified', { exact: true }).waitFor();
+  await qb.getByText(/Identifiers match this PR head/).waitFor();
+  assert.equal(await qb.getByText('Bound', { exact: true }).count(), 0, 'never a plain "Bound" badge');
+  const c1 = page.getByTestId('criterion-card').nth(0).locator('[data-evidence="automated"]');
+  await c1.getByText('Unknown', { exact: true }).waitFor();
+  await c1.getByText('Imported — unverified', { exact: true }).waitFor();
+  await c1.getByTestId('reported-by-file').getByText(/Reported by the file: Passed \(executed-check\)/).waitFor();
+  assert.equal(await c1.getByText('Passed', { exact: true }).count(), 0, 'no Passed status pill');
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="automated"]');
+  await c2.getByText('Unknown', { exact: true }).waitFor();
+  await c2.getByText(/Rejected: C2 in the file says "The logo is blue\."/).waitFor();
+  await qb.getByTestId('qb-mapping').getByText(/C2 .*rejected/i).waitFor();
+});
+
+test('11175 A: a matching head with a conflicting patch digest is shown as not matching', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, {
+    schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, patch_sha256: 'e'.repeat(64), run_id: 'r', problems: [] },
+    criteria: [{ id: 'C1', title: review.items[0].text, automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }],
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  await qb.getByText(/^Not bound:/).waitFor();
+  await qb.getByText("The patch QB tested is not byte-for-byte this PR's diff.").waitFor();
+  await qb.getByText('Imported — unverified', { exact: true }).waitFor();
+});
+
+test('11175 allowed paths: editor field, per-file scope on the review (in/out of scope), and "Scope not declared — unknown" without it', async (page) => {
+  await go(page, '/requests/new');
+  await page.getByLabel('Title').fill('Shipping only in src');
+  await page.getByLabel('Criterion C1', { exact: true }).fill('Orders over $50 ship free.');
+  await page.getByLabel('Files this change may touch (optional)').fill('src/**\n');
+  await page.getByRole('button', { name: 'Save version 1' }).click();
+  await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('allowed-paths').getByText('src/**').waitFor();
+  const id = page.url().split('/').pop();
+  await apiJson(page, 'POST', `/api/requests/${id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  const sc = page.getByTestId('scope-summary');
+  await sc.getByText('1 in scope · 1 out of scope').waitFor();
+  await sc.getByTestId('scope-file').filter({ hasText: 'src/invoice.js' }).getByText('In scope', { exact: true }).waitFor();
+  await sc.getByTestId('scope-file').filter({ hasText: 'test/invoice.test.js' }).getByText('Out of scope', { exact: true }).waitFor();
+  await shot(page, 'review-scope');
+  await openSeededReview(page);
+  const sc2 = page.getByTestId('scope-summary');
+  await sc2.getByText('Scope not declared — unknown').waitFor();
+  assert.equal(await sc2.getByTestId('scope-file').getByText('Unknown', { exact: true }).count(), 2);
+});
+
+test('11175 C: keyword rule links are labelled advisory hints; the diff-wide flag stays visible; coverage unchanged', async (page) => {
+  await openSeededReview(page);
+  const c3 = page.getByTestId('criterion-card').nth(2).locator('[data-evidence="rule"]');
+  await c3.getByText('Advisory hint — no credit, coverage or verdict change.').waitFor();
+  await page.locator('.flags').getByText('disabled-test', { exact: true }).waitFor();
+  await page.locator('.flags').getByText(/→ C3 \(hint\)/).waitFor();
+  await page.locator('.review-meta').getByText('0 supported · 0 gap · 3 open').waitFor();
+});
+
+test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
+  await importSample(page);
+  const id = page.url().split('/').pop();
+  await apiJson(page, 'POST', `/api/requests/${id}/versions`, { description: '', criteria: ['Shipping is added after tax.'], exclusions: [] });
+  const push = await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Approve v2' }).click();
+  const card = page.getByTestId('retro-relink');
+  await card.getByText('The imported PR has a new revision').waitFor();
+  await card.getByText(push.head_sha.slice(0, 7)).first().waitFor();
+  await card.getByText(push.previous_head_sha.slice(0, 7)).first().waitFor();
+  assert.equal(await page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' }).count(), 0, 'not linked before confirmation');
+  await shot(page, 'retro-relink');
+  await card.getByRole('button', { name: 'Link new head' }).click();
+  await page.getByTestId('linked-pr').filter({ hasText: 'Bound to v2' }).waitFor();
+  await page.getByTestId('retro-relink').waitFor({ state: 'detached' });
+  await page.getByTestId('request-origin').getByText(RETRO).waitFor();
+});
+
+// ---------------------------------------------------------------- KAN-134 brand + UX (KAN-131 brand, KAN-135 sign-in)
+const AVATAR_HOST = 'https://avatars.githubusercontent.com';
+// Mock-only switch (see mock-server.cjs): "on" = sign-in available (guest), "signed_in" = a signed-in GitHub session.
+async function mockAuth(page, mode) {
+  await page.context().addCookies([{ name: 'mock_auth', value: mode, url: BASE }]);
+  // Avatars come from GitHub's image host; serve a local PNG so tests never touch the network.
+  await page.route(`${AVATAR_HOST}/**`, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'brand', 'cadence-favicon-32.png')) }));
+}
+const secs = (v) => Math.max(...String(v).split(',').map((x) => (x.trim().endsWith('ms') ? parseFloat(x) / 1000 : parseFloat(x))));
+
+test('brand: Crescendo C mark in the wordmark, SVG + 32px PNG favicons, apple-touch icon; the mark never animates', async (page) => {
+  await go(page, '/');
+  const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => ({ rel: l.rel, type: l.type, sizes: l.getAttribute('sizes'), href: l.getAttribute('href') })));
+  const svg = icons.find((i) => i.type === 'image/svg+xml');
+  const png32 = icons.find((i) => i.rel === 'icon' && i.sizes === '32x32');
+  const touch = icons.find((i) => i.rel === 'apple-touch-icon' && i.sizes === '180x180');
+  assert.ok(svg && /^\/assets\/brand\/.+\.svg$/.test(svg.href), 'SVG favicon under /assets/brand/: ' + JSON.stringify(icons));
+  assert.ok(png32 && /^\/assets\/brand\/.+32\.png$/.test(png32.href), '32px PNG favicon');
+  assert.ok(touch && /^\/assets\/brand\/.+180\.png$/.test(touch.href), 'apple-touch-icon 180');
+  for (const [href, type] of [[svg.href, 'image/svg+xml'], [png32.href, 'image/png'], [touch.href, 'image/png']]) {
+    const res = await page.request.get(BASE + href);
+    assert.equal(res.status(), 200, href);
+    assert.ok((res.headers()['content-type'] || '').startsWith(type), `${href} served as ${res.headers()['content-type']}`);
+  }
+  const mark = page.getByTestId('wordmark').locator('img.brand-mark');
+  assert.match(await mark.getAttribute('src'), /^\/assets\/brand\/cadence-mark\.svg$/);
+  assert.ok(await mark.evaluate((i) => i.complete && i.naturalWidth > 0), 'mark image loads');
+  assert.equal(await mark.evaluate((i) => getComputedStyle(i).animationName), 'none', 'the mark never spins');
+  assert.equal(await page.getByTestId('wordmark').innerText(), 'Quarterback Cadence');
+  // Empty states: the mark on an empty list, a cartoon on empty Requests and on the 404 page (decorative, alt="").
+  await go(page, '/reviews');
+  const emptyMark = page.locator('main .empty img.brand-mark');
+  await emptyMark.waitFor();
+  assert.equal(await emptyMark.getAttribute('alt'), '');
+  assert.equal(await emptyMark.evaluate((i) => getComputedStyle(i).animationName), 'none');
+  await go(page, '/requests');
+  const playbook = page.locator('main .empty img.empty-illus');
+  assert.match(await playbook.getAttribute('src'), /playbook/);
+  assert.equal(await playbook.getAttribute('alt'), '');
+  await go(page, '/no/such/page');
+  assert.match(await page.locator('main .empty img.empty-illus').getAttribute('src'), /football/);
+  await shot(page, 'not-found');
+  // Legal pages share the brand.
+  const legal = await (await page.request.get(BASE + '/legal/privacy.html')).text();
+  assert.ok(legal.includes('/assets/brand/cadence-mark.svg'), 'legal pages use the brand mark');
+  assert.ok(!legal.includes('logo-mark.svg'), 'old mark gone from legal pages');
+});
+
+test('guest Overview hero: the 4-step cadence, "Load sample demo", and sign-in that follows auth.github (off: coming soon)', async (page) => {
+  await go(page, '/');
+  const hero = page.getByTestId('hero');
+  await hero.waitFor();
+  const steps = (await hero.locator('.cadence-step-title').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(steps, ['Write', 'Approve', 'Code with any agent', 'Review']);
+  await hero.getByRole('button', { name: 'Load sample demo' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 1, 'one Load sample demo button');
+  if (AUTH_ON) {
+    assert.equal(await hero.getByRole('link', { name: 'Sign in with GitHub' }).getAttribute('href'), '/auth/github/login');
+  } else {
+    assert.equal(await hero.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while auth is off');
+    await hero.getByText(/coming soon/i).first().waitFor();
+    assert.equal(await page.getByTestId('topbar-signin').count(), 0, 'no top-bar sign-in while off');
+  }
+  await shot(page, 'overview-hero');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `hero overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'overview-hero');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await hero.getByRole('button', { name: 'Load sample demo' }).click();
+  await page.getByText('Add shipping without changing tax rounding').first().waitFor();
+  assert.equal(await page.getByTestId('hero').count(), 0, 'the hero gives way once the workspace has requests');
+});
+
+test('sign-in (auth on, guest): a primary "Sign in with GitHub" in the sidebar, top bar and hero; no coming-soon text', async (page) => {
+  if (REAL) return; // wrangler dev has no GitHub secrets: auth stays off there
+  await mockAuth(page, 'on');
+  await go(page, '/');
+  const side = page.locator('.sidebar').getByTestId('signin');
+  assert.equal(await side.evaluate((e) => e.tagName), 'A');
+  assert.equal(await side.getAttribute('href'), '/auth/github/login');
+  assert.match(await side.getAttribute('class'), /btn-primary/);
+  const top = page.getByTestId('topbar-signin');
+  assert.equal(await top.getAttribute('href'), '/auth/github/login');
+  await page.getByTestId('hero').getByRole('link', { name: 'Sign in with GitHub' }).waitFor();
+  assert.equal(await page.getByText(/coming soon/i).count(), 0, 'no "coming soon" while sign-in is on');
+  await shot(page, 'overview-auth-on');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  await page.getByTestId('topbar-signin').waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 with sign-in: ${sw} > ${cw}`);
+  await shot(page, 'overview-auth-on');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The mock's /auth/github/login "signs in" without GitHub and redirects back.
+  await page.getByTestId('topbar-signin').click();
+  await page.waitForURL(BASE + '/');
+  await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: /Account menu/ }).waitFor();
+});
+
+test('signed in: avatar menu (login, Install on repositories, Sign out via POST /auth/logout) and the "Connect a repository" first run', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  assert.ok(/img-src 'self' data: https:\/\/avatars\.githubusercontent\.com/.test(csp), 'meta CSP allows GitHub avatars: ' + csp);
+  const hdr = (await page.request.get(BASE + '/')).headers()['content-security-policy'];
+  assert.ok(hdr.includes(`img-src 'self' data: ${AVATAR_HOST}`), '_headers CSP allows GitHub avatars: ' + hdr);
+  assert.equal(await page.getByTestId('hero').count(), 0, 'no guest hero when signed in');
+  assert.equal(await page.getByTestId('signin').count(), 0, 'no sign-in control when signed in');
+  const trigger = page.getByRole('button', { name: /Account menu/ });
+  assert.equal(await trigger.getAttribute('aria-haspopup'), 'menu');
+  const avatar = trigger.locator('img.avatar-img');
+  assert.match(await avatar.getAttribute('src'), /^https:\/\/avatars\.githubusercontent\.com\/u\/583231\b/);
+  await trigger.click();
+  const menu = page.getByRole('menu');
+  await menu.getByText('octocat').first().waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: 'Install on repositories' }).getAttribute('href'), '/auth/github/install');
+  await menu.getByRole('menuitem', { name: 'Sign out' }).waitFor();
+  await shot(page, 'account-menu');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  // First run: signed in, zero repositories.
+  const onb = page.getByTestId('connect-repo');
+  await onb.getByText('Connect a repository').first().waitFor();
+  assert.equal(await onb.getByRole('link', { name: /Install the GitHub App/ }).getAttribute('href'), '/auth/github/install');
+  await onb.getByRole('link', { name: /Repositories/ }).waitFor();
+  await shot(page, 'overview-signed-in');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 signed in: ${sw} > ${cw}`);
+  await shot(page, 'overview-signed-in');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, '/');
+  // Sign out posts to /auth/logout and comes back as a guest.
+  await page.getByRole('button', { name: /Account menu/ }).click();
+  const [req] = await Promise.all([
+    page.waitForRequest((r) => r.url() === BASE + '/auth/logout'),
+    page.getByRole('menu').getByRole('menuitem', { name: 'Sign out' }).click(),
+  ]);
+  assert.equal(req.method(), 'POST');
+  await page.locator('.sidebar').getByTestId('signin').waitFor();
+});
+
+// KAN-146 D6: the install link comes only from this environment's GITHUB_APP_SLUG (auth.install_url). Without it there
+// is no install link at all: never a hardcoded App page (that was the staging App and would mislead production users).
+test('signed in without an install link (KAN-146 D6): no "Install on repositories" item and no install link to any GitHub App page', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await page.route(BASE + '/api/session', async (r) => {
+    const res = await r.fetch();
+    const j = await res.json();
+    j.auth.install_url = null;
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, '/');
+  await page.getByRole('button', { name: /Account menu/ }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: 'Install on repositories' }).count(), 0);
+  const connect = page.getByTestId('connect-repo');
+  await connect.waitFor();
+  assert.equal(await connect.getByRole('link', { name: /Install the GitHub App/ }).count(), 0);
+  await connect.getByTestId('install-unavailable').filter({ hasText: 'The GitHub App install link is not configured for this environment.' }).waitFor();
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.waitFor();
+  await dlg.getByRole('combobox').fill('install');
+  assert.equal(await dlg.getByRole('option', { name: /Install on repositories/ }).count(), 0);
+});
+
+test('repositories (signed in, KAN-146 D6): an install hint without install_url shows the message and no link', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await page.route(BASE + '/api/repos', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const res = await r.fetch();
+    const j = await res.json();
+    j.install_hint = { message: 'Install Quarterback Cadence on this repository to connect it', install_url: null, code: 'install_unavailable' };
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, '/repositories');
+  await page.getByLabel('Repository', { exact: true }).fill('arshad8049/cadence-demo-stock');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  const hint = page.getByTestId('install-hint');
+  await hint.waitFor();
+  assert.match(await hint.textContent(), /Install Quarterback Cadence on this repository to connect it\. The GitHub App install link is not configured for this environment\./);
+  assert.equal(await hint.getByRole('link').count(), 0);
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0);
+});
+
+// KAN-146 D15: the environment badge follows /api/health only. "Staging" only when health says staging; a failed
+// health call shows no badge (it must not claim an environment it does not know).
+test('env badge (KAN-146 D15): a failed health call shows no environment badge', async (page) => {
+  await page.route(BASE + '/api/health', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"down"}}' }));
+  await go(page, '/');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByTestId('env-badge').isVisible(), false);
+  assert.equal(await page.locator('.topbar').getByText('Staging', { exact: true }).count(), 0);
+  // The only console error is the browser's own report of the forced 503.
+  const rest = page.problems.filter((x) => !/status of 503/.test(x));
+  assert.deepEqual(rest, []);
+  page.problems.length = 0;
+});
+
+test('env badge (KAN-146 D15): health env production shows no badge; dev shows "Dev", never "Staging"', async (page) => {
+  let env = 'production';
+  await page.route(BASE + '/api/health', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, service: 'quarterback-cadence', env, revision: 'mock', schema_version: 1, storage_schema_version: 2 }) }));
+  await go(page, '/');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByTestId('env-badge').isVisible(), false);
+  env = 'dev';
+  await go(page, '/');
+  await page.getByTestId('env-badge').filter({ hasText: 'Dev' }).waitFor();
+  assert.equal(await page.getByTestId('env-badge').textContent(), 'Dev');
+});
+
+test('command palette: Ctrl+K / Cmd+K opens an in-page dialog; searches requests and reviews; runs actions', async (page) => {
+  await seed(page);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.waitFor();
+  const input = dlg.getByRole('combobox');
+  assert.equal(await input.evaluate((e) => e === document.activeElement), true, 'input focused');
+  await shot(page, 'palette');
+  await input.fill('shipping');
+  const opts = dlg.getByRole('option');
+  await opts.filter({ hasText: 'Request' }).filter({ hasText: 'Add shipping without changing tax rounding' }).first().waitFor();
+  await opts.filter({ hasText: 'Review' }).first().waitFor();
+  await shot(page, 'palette-search');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/requests\/req_/);
+  await dlg.waitFor({ state: 'detached' });
+  for (const [combo, q, url] of [['Meta+k', 'settings', '/settings'], ['Control+k', 'new request', '/requests/new'], ['Control+k', 'import', '/import'], ['Control+k', 'inbox', '/inbox']]) {
+    await page.keyboard.press(combo);
+    await dlg.waitFor();
+    await dlg.getByRole('combobox').fill(q);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(BASE + url);
+    await dlg.waitFor({ state: 'detached' });
+  }
+  // Escape closes and returns focus; clicking an option runs it; no native dialogs (checked by assertClean).
+  await page.keyboard.press('Control+k');
+  await dlg.waitFor();
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await dlg.getByRole('combobox').getAttribute('aria-activedescendant'), 'active option announced');
+  await page.keyboard.press('Escape');
+  await dlg.waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+k');
+  await dlg.getByRole('combobox').fill('reviews');
+  await dlg.getByRole('option', { name: /Go to Reviews/ }).click();
+  await page.waitForURL(BASE + '/reviews');
+  // Sign in is listed; while sign-in is off it is shown as coming soon and does nothing.
+  await page.keyboard.press('Control+k');
+  await dlg.getByRole('combobox').fill('sign in');
+  const signIn = dlg.getByRole('option', { name: /Sign in with GitHub/ });
+  assert.equal(await signIn.getAttribute('aria-disabled'), AUTH_ON ? null : 'true');
+  await page.keyboard.press('Escape');
+  // A visible trigger opens it too (top bar at 390, where the search box is hidden).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Open command palette' }).click();
+  await dlg.waitFor();
+  await shot(page, 'palette');
+  await page.keyboard.press('Escape');
+});
+
+test('command palette (auth on): "Sign in with GitHub" runs the sign-in', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'on');
+  await go(page, '/');
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.getByRole('combobox').fill('sign in');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /Account menu/ }).waitFor();
+});
+
+test('reduced motion: animations and transitions are effectively off; normal motion is restrained', async (page) => {
+  await go(page, '/');
+  await page.keyboard.press('Control+k');
+  const panel = page.locator('.palette');
+  await panel.waitFor();
+  const normal = await panel.evaluate((e) => getComputedStyle(e).animationDuration);
+  assert.ok(secs(normal) > 0 && secs(normal) <= 0.3, `palette motion is short but present: ${normal}`);
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await go(page, '/');
+  await page.keyboard.press('Control+k');
+  await panel.waitFor();
+  assert.ok(secs(await panel.evaluate((e) => getComputedStyle(e).animationDuration)) < 0.001, 'palette animation off');
+  await page.keyboard.press('Escape');
+  const btn = page.locator('.btn').first();
+  assert.ok(secs(await btn.evaluate((e) => getComputedStyle(e).transitionDuration)) < 0.001, 'button transitions off');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'auto');
+  assert.equal(await page.locator('img.brand-mark').first().evaluate((e) => getComputedStyle(e).animationName), 'none');
+});
+
+// ---------------------------------------------------------------- QA round 4 (KAN-134)
+test('QA4 AI copy: guests see the sign-in notice; signed-in users with AI enabled get "Run AI review" and a caps summary', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('ai-notice').count(), 0, 'no "sign in" notice for a signed-in user with AI on');
+  await page.getByRole('button', { name: 'Run AI review' }).waitFor();
+  const caps = page.getByTestId('ai-caps');
+  assert.match(await caps.innerText(), /\$\d+\.\d{2} \/ day/);
+  assert.match(await caps.innerText(), /reviews \/ day/);
+  assert.match(await caps.innerText(), /used today/i);
+  await shot(page, 'review-ai-signed-in');
+  await mockAi(page, { enabled: false });
+});
+
+test('QA4 QB evidence card: the file outcome is not a bold lead; "Reported by the file: verified" sits muted under the badge', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, {
+    schema: 'qb-review-evidence/1', outcome: 'VERIFIED',
+    binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-qa4', problems: [] },
+    criteria: [{ id: 'C1', title: review.items[0].text, automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }],
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const qb = page.getByTestId('qb-summary');
+  assert.equal(await qb.locator('.ev-line').getByText('VERIFIED', { exact: true }).count(), 0, 'outcome not in the badge row');
+  const rep = qb.getByTestId('qb-outcome');
+  assert.equal((await rep.innerText()).trim(), 'Reported by the file: verified');
+  assert.match(await rep.getAttribute('class'), /muted/);
+  const order = await qb.evaluate((el) => {
+    const badge = [...el.querySelectorAll('.pill')].find((p) => p.textContent.trim() === 'Imported — unverified');
+    const out = el.querySelector('[data-testid="qb-outcome"]');
+    return !!(badge.compareDocumentPosition(out) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.ok(order, 'outcome comes after the Imported — unverified badge');
+  assert.ok(Number(await rep.evaluate((e) => getComputedStyle(e).fontWeight)) < 600, 'not bold');
+});
+
+test('QA4 review header at 1440: a typical title fits on one line; Attach QB evidence lives in More', async (page) => {
+  await openSeededReview(page);
+  const title = h1(page);
+  assert.ok(await title.evaluate((e) => e.scrollWidth <= e.clientWidth), 'typical title is not truncated at 1440');
+  const actions = page.locator('.page-actions');
+  await actions.getByRole('button', { name: 'Re-review' }).waitFor();
+  assert.equal(await actions.getByRole('button', { name: 'Attach QB evidence' }).count(), 0, 'not a separate header button');
+  await actions.getByRole('button', { name: 'More actions' }).click();
+  const more = page.getByRole('menu', { name: 'More actions' });
+  await more.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  await more.getByRole('menuitem', { name: 'Delete this review' }).waitFor();
+  await page.keyboard.press('Escape');
+  await shot(page, 'review-header-typical');
+});
+
+test('QA4 toasts on a wide review page stay clear of the criteria panel', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  await page.locator('#qb-evidence-file').setInputFiles({ name: 'e.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+    schema: 'qb-review-evidence/1', outcome: 'VERIFIED',
+    binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-t', problems: [] },
+    criteria: [{ id: 'C1', title: review.items[0].text, automated: { status: 'passed', source: 'executed-check', evidence: 'ok' } }],
+  })) });
+  const t = page.locator('.toast').first();
+  await t.waitFor();
+  await page.waitForTimeout(400);
+  const tb = await t.boundingBox();
+  const pb = await page.locator('.review-criteria').boundingBox();
+  assert.ok(tb.x + tb.width <= pb.x, `toast (${Math.round(tb.x)}..${Math.round(tb.x + tb.width)}) overlaps the criteria panel starting at ${Math.round(pb.x)}`);
+  await shot(page, 'review-toast');
+  void id;
+});
+
+test('QA4 versions: an older requirement version reads "Replaced by v2"; "Superseded" is kept for PR heads', async (page) => {
+  await createRequest(page, 'Versioned request');
+  const id = page.url().split('/').pop();
+  const r = (await apiJson(page, 'GET', `/api/requests/${id}`)).request;
+  const v1 = r.versions[0];
+  await apiJson(page, 'POST', `/api/requests/${id}/versions`, { description: v1.description, criteria: v1.criteria.map((c) => c.text).concat('A third criterion.'), exclusions: v1.exclusions || [] });
+  await go(page, `/requests/${id}`);
+  const tl = page.getByTestId('version-timeline');
+  await tl.getByText('Replaced by v2', { exact: true }).waitFor();
+  assert.equal(await tl.getByText('Superseded', { exact: true }).count(), 0);
+  await go(page, `/requests/${id}?v=1`);
+  await page.locator('.version-card').getByText('Replaced by v2', { exact: true }).waitFor();
+});
+
+test('390px: the Demo workspace pill keeps a short "Demo" label', async (page) => {
+  await go(page, '/');
+  const demo = page.locator('.topbar').getByTestId('demo-pill');
+  await demo.waitFor();
+  assert.equal((await demo.innerText()).trim(), 'Demo');
+});
+
+test('QA4 allowed paths use a neutral folder icon, not the red exclusion icon', async (page) => {
+  await go(page, '/');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Scoped', description: 'd', criteria: ['One.'], exclusions: ['No PDFs.'], allowed_paths: ['src/**'] })).request;
+  await go(page, `/requests/${r.id}`);
+  const ic = page.getByTestId('allowed-paths').locator('svg.icon').first();
+  assert.match(await ic.getAttribute('class'), /icon-folder/);
+  const [pathColor, danger] = await page.evaluate(() => {
+    const i = document.querySelector('[data-testid="allowed-paths"] svg.icon');
+    const probe = document.createElement('span'); probe.style.color = 'var(--danger)'; document.body.append(probe);
+    const d = getComputedStyle(probe).color; probe.remove();
+    return [getComputedStyle(i).color, d];
+  });
+  assert.notEqual(pathColor, danger, 'allowed-path icon is not red');
+});
+
+// ---------------------------------------------------------------- KAN-137 ruling G: hand off to your agent
+const HANDOFF = 'Hand off to your agent';
+const HANDOFF_REMINDER = 'Pasting shares this text with the agent you choose; review it first.';
+const HANDOFF_BLOCKED = 'Copy blocked by your browser — select the text above and copy manually (⌘C)';
+const HANDOFF_AFTER = 'Copying does not resolve this finding. Push your fix, then Re-review to see it change.';
+const HANDOFF_STALE = 'This review is out of date — Re-review first';
+const HANDOFF_SUPERSEDED = 'This review is superseded — Open latest review';
+const MISSING_CRIT = 'MISSING: this finding is not mapped to an approved criterion';
+// Records every request the page makes (any URL, any method) from now on.
+function requestSpy(page) {
+  const seen = [];
+  const on = (r) => seen.push(`${r.method()} ${r.url()}`);
+  page.on('request', on);
+  return { seen, stop: () => page.off('request', on) };
+}
+async function grantClipboard(page) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+}
+const c3Rule = (page) => page.getByTestId('criterion-card').nth(2).locator('[data-evidence="rule"] [data-testid="finding"]').first();
+
+test('hand-off (G): a mapped rule finding opens an in-page advisory preview with head, version, criterion, location, cited line, exclusions and a regression test', async (page) => {
+  await openSeededReview(page);
+  const review = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const full = (await apiJson(page, 'GET', `/api/reviews/${review.id}`));
+  const ver = full.request.versions.find((v) => v.n === full.review.version);
+  const spy = requestSpy(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.waitFor();
+  await dlg.getByTestId('handoff-advisory').filter({ hasText: /Advisory/ }).waitFor();
+  await dlg.getByText(HANDOFF_REMINDER).waitFor();
+  const ta = dlg.getByRole('textbox', { name: 'Hand-off text' });
+  assert.equal(await ta.getAttribute('readonly'), '', 'preview is read-only');
+  const text = await ta.inputValue();
+  assert.ok(text.includes(full.review.head_sha), 'reviewed head');
+  assert.ok(text.includes(`Approved version: v${ver.n}`) && text.includes(ver.digest), 'approved version + digest');
+  assert.ok(text.includes('Criterion: C3') && text.includes('> Existing tests keep running; none are skipped.'), 'criterion text quoted');
+  assert.ok(text.includes('> test/invoice.test.js:5'), 'location');
+  assert.ok(text.includes("> test.skip('adds shipping after tax'"), 'only the cited line');
+  assert.ok(!text.includes("test('sums items'"), 'no other diff lines');
+  assert.ok(!text.includes('diff --git') && !text.includes('@@ '), 'no full diff');
+  assert.ok(text.includes('EXCLUSIONS') && text.includes('> No change to currency formatting.'));
+  assert.match(text, /focused regression test that fails before the fix and passes after/i);
+  assert.match(text, /Verify the finding first/);
+  assert.ok(text.includes('BEGIN QUOTED DATA') && text.includes('END QUOTED DATA'));
+  assert.equal(await page.locator('.native-dialog, dialog[open]').count(), 0);
+  await shot(page, 'handoff-modal');
+  spy.stop();
+  assert.deepEqual(spy.seen, [], 'opening the hand-off makes no request');
+  await page.keyboard.press('Escape');
+  await dlg.waitFor({ state: 'detached' });
+});
+
+test('hand-off (G): Copy writes exactly the preview to the clipboard, makes no request, and the finding stays unresolved', async (page) => {
+  await grantClipboard(page);
+  await openSeededReview(page);
+  const review = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const before = (await apiJson(page, 'GET', `/api/reviews/${review.id}`)).review;
+  const reqBefore = (await apiJson(page, 'GET', `/api/requests/${review.request_id}`)).unresolved;
+  const spy = requestSpy(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  const text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  const status = dlg.getByTestId('handoff-status');
+  await status.getByText(/Copied/).waitFor();
+  await status.getByText(HANDOFF_AFTER).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text, 'clipboard holds the preview text');
+  await shot(page, 'handoff-copied');
+  spy.stop();
+  assert.deepEqual(spy.seen, [], 'opening and copying make no request (no network, no model call, no repo write)');
+  await dlg.getByRole('button', { name: 'Close' }).first().click();
+  await dlg.waitFor({ state: 'detached' });
+  // Copying cannot resolve a finding: the same findings, the same unresolved list, still Open.
+  const after = (await apiJson(page, 'GET', `/api/reviews/${review.id}`)).review;
+  assert.deepEqual(after.findings.map((f) => f.id), before.findings.map((f) => f.id));
+  assert.deepEqual(after.items.map((i) => i.human.state), before.items.map((i) => i.human.state));
+  const reqAfter = (await apiJson(page, 'GET', `/api/requests/${review.request_id}`)).unresolved;
+  assert.deepEqual(reqAfter.map((f) => f.id), reqBefore.map((f) => f.id));
+  assert.ok(reqAfter.some((f) => f.criterion_id === 'C3' && f.kind === 'rule'), 'the C3 rule finding is still unresolved');
+  await c3Rule(page).waitFor();
+});
+
+test('hand-off (G): clipboard denied (or unavailable) shows the manual-copy fallback and selects the preview', async (page) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } });
+  });
+  await openSeededReview(page);
+  const spy = requestSpy(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await dlg.getByTestId('handoff-status').getByText(HANDOFF_BLOCKED).waitFor();
+  const sel = await page.evaluate(() => { const t = document.querySelector('[data-testid="handoff-text"]'); return { active: document.activeElement === t, start: t.selectionStart, end: t.selectionEnd, len: t.value.length }; });
+  assert.equal(sel.active, true, 'the preview has focus');
+  assert.equal(sel.start, 0); assert.equal(sel.end, sel.len, 'all text selected for a manual copy');
+  await dlg.getByTestId('handoff-status').getByText(HANDOFF_AFTER).waitFor();
+  await shot(page, 'handoff-blocked');
+  // No clipboard API at all: same fallback.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await page.evaluate(() => document.querySelector('[data-testid="handoff-text"]').setSelectionRange(0, 0));
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.waitForFunction(() => { const t = document.querySelector('[data-testid="handoff-text"]'); return t.selectionEnd === t.value.length && document.activeElement === t; });
+  await dlg.getByTestId('handoff-status').getByText(HANDOFF_BLOCKED).waitFor();
+  spy.stop();
+  assert.deepEqual(spy.seen, [], 'no request on a blocked copy either');
+});
+
+test('hand-off (G): the fixture AI-format finding carries C2; an AI unrequested change is marked MISSING (not mapped)', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  const c2 = page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]');
+  await c2.locator('.finding-fixture').getByRole('button', { name: HANDOFF }).click();
+  let dlg = page.getByRole('dialog', { name: HANDOFF });
+  let text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  assert.ok(text.includes('Criterion: C2') && text.includes('Kind: Fixture example'));
+  assert.ok(text.includes('> src/invoice.js:6') && text.includes('>   return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;'));
+  assert.ok(!text.includes('MISSING:'), 'nothing missing for a mapped finding with a diff line');
+  await page.keyboard.press('Escape');
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await c2.getByText('at-risk').first().waitFor();
+  // The criterion AI row with a finding has its own hand-off.
+  await c2.locator('.ai-result').getByRole('button', { name: HANDOFF }).click();
+  dlg = page.getByRole('dialog', { name: HANDOFF });
+  text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  assert.ok(text.includes('Kind: AI (advisory)') && text.includes('Criterion: C2'));
+  await page.keyboard.press('Escape');
+  const spy = requestSpy(page);
+  await page.getByTestId('ai-unrequested').getByRole('button', { name: HANDOFF }).first().click();
+  dlg = page.getByRole('dialog', { name: HANDOFF });
+  text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  assert.ok(text.includes(MISSING_CRIT), 'unmapped finding is marked MISSING');
+  assert.match(text, /EXPECTED BEHAVIOR\nMISSING:/);
+  await dlg.getByTestId('handoff-missing').getByText(/not mapped to an approved criterion/).waitFor();
+  spy.stop();
+  assert.deepEqual(spy.seen, []);
+  await shot(page, 'handoff-missing');
+  await page.keyboard.press('Escape');
+  await mockAi(page, { enabled: false });
+});
+
+test('hand-off (G): a superseded review (PR head moved, re-reviewed) disables every hand-off with the reason', async (page) => {
+  await seed(page);
+  const first = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const r = (await apiJson(page, 'GET', `/api/requests/${first.request_id}`)).request;
+  await apiJson(page, 'POST', '/api/fixtures/push', { pr_url: 'fixture:invoice-js#1' });
+  await apiJson(page, 'POST', `/api/requests/${r.id}/links/${r.links[0].id}/rereview`);
+  await go(page, `/reviews/${first.id}`);
+  await page.getByTestId('stale-banner').waitFor();
+  const btns = page.getByRole('button', { name: HANDOFF });
+  assert.ok(await btns.count() >= 2, 'the old findings still show a (disabled) hand-off');
+  for (const b of await btns.all()) {
+    assert.equal(await b.isDisabled(), true, 'disabled on a superseded review');
+    assert.equal(await b.getAttribute('title'), HANDOFF_SUPERSEDED);
+  }
+  await c3Rule(page).getByText(HANDOFF_SUPERSEDED).waitFor();
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click({ force: true });
+  await page.waitForTimeout(150);
+  assert.equal(await page.getByRole('dialog').count(), 0, 'no preview from a stale review');
+  assert.equal(await page.getByText('Re-review first').count(), 0, 'no "Re-review first" where Re-review is not offered');
+  await page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' }).waitFor();
+  await shot(page, 'handoff-stale');
+});
+
+test('hand-off (G): a review made stale by a new requirement version disables hand-off', async (page) => {
+  await seed(page);
+  const first = (await apiJson(page, 'GET', '/api/reviews')).reviews[0];
+  const r = (await apiJson(page, 'GET', `/api/requests/${first.request_id}`)).request;
+  const v1 = r.versions[0];
+  await apiJson(page, 'POST', `/api/requests/${r.id}/versions`, { description: v1.description, criteria: [...v1.criteria.map((c) => c.text), 'A new criterion.'], exclusions: v1.exclusions });
+  await go(page, `/reviews/${first.id}`);
+  await page.getByTestId('stale-banner').waitFor();
+  const b = c3Rule(page).getByRole('button', { name: HANDOFF });
+  assert.equal(await b.isDisabled(), true);
+  await c3Rule(page).getByText(HANDOFF_STALE).waitFor();
+  // This view offers Re-review (the link is still on the approved version), so "Re-review first" is right here.
+  await page.getByRole('button', { name: 'Re-review', exact: true }).waitFor();
+});
+
+test('hand-off (11192): the text Copy puts on the clipboard has no PEM body, API_KEY value or link; a benign control survives', async (page) => {
+  await grantClipboard(page);
+  await seed(page);
+  const BODY = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'DEMOPEMBODYLINEONLY0000000000000'];
+  const BENIGN = 'tax rounding uses Math.round; keyboard monkey';
+  const crit = ['Existing tests keep running; none are skipped. API_KEY=DEMO_VALUE_ONLY and api_key: "DEMO_VALUE_ONLY"; docs https://example.invalid/demo',
+    '-----BEGIN PRIVATE KEY-----', ...BODY, '-----END PRIVATE KEY-----', BENIGN].join('\n');
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: 'Redaction check', description: 'Synthetic sentinels only.', criteria: [crit], exclusions: ['export SECRET_TOKEN=DEMO_VALUE_ONLY'] })).request;
+  await apiJson(page, 'POST', `/api/requests/${r.id}/approve`, { version: 1 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${r.id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: r.id, link_id: link.id })).review;
+  await go(page, `/reviews/${rv.id}`);
+  await page.getByTestId('criterion-card').first().locator('[data-evidence="rule"] [data-testid="finding"]').first().getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+  await dlg.getByTestId('handoff-status').getByText(/Copied/).waitFor();
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(clip.length > 200, 'something was copied');
+  for (const s of ['DEMO_VALUE_ONLY', ...BODY, 'PRIVATE KEY', 'example.invalid', 'https://']) assert.ok(!clip.includes(s), `copied text leaks ${s}`);
+  assert.ok(clip.includes('[link removed]'));
+  assert.ok(clip.includes('> ' + BENIGN), 'benign control survives unchanged');
+});
+
+test('390px hand-off (G): the preview modal fits the screen; Copy and Close stay reachable', async (page) => {
+  await grantClipboard(page);
+  await openSeededReview(page);
+  await c3Rule(page).getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.waitFor();
+  const box = await dlg.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390, `modal fits horizontally: ${box.x}+${box.width}`);
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `no horizontal overflow: ${sw} > ${cw}`);
+  const copy = dlg.getByRole('button', { name: 'Copy', exact: true });
+  await copy.scrollIntoViewIfNeeded();
+  const cb = await copy.boundingBox();
+  assert.ok(cb.y + cb.height <= 844 && cb.x + cb.width <= 390, 'Copy is on screen');
+  await shot(page, 'handoff-modal');
+  await copy.click();
+  await dlg.getByTestId('handoff-status').getByText(/Copied/).waitFor();
+  await shot(page, 'handoff-copied');
+});
+
+// KAN-132 senior 11176: staging is restricted to invited testers (ALLOWED_GITHUB_LOGINS).
+const RESTRICTED = 'Restricted staging — invited testers only';
+const NOT_ALLOWED = 'This staging environment is restricted to invited testers.';
+test('restricted staging (KAN-132): guests see the restricted notice in the top bar and on the sign-in tooltip; not_allowed bounce explains it', async (page) => {
+  const s = await (await page.request.get(BASE + '/api/session')).json();
+  if (s.access !== 'restricted') { // wrangler dev (CADENCE_ENV dev, no list) is open
+    await go(page, '/');
+    assert.equal(await page.locator('.topbar').getByTestId('access-pill').isVisible(), false);
+    return;
+  }
+  if (!REAL) await mockAuth(page, 'on');
+  await go(page, '/');
+  const pill = page.locator('.topbar').getByTestId('access-pill');
+  await pill.waitFor();
+  assert.equal(await pill.getAttribute('title'), RESTRICTED);
+  assert.match(await pill.innerText(), /Restricted staging|Restricted/);
+  if (!REAL) {
+    assert.match(await page.getByTestId('topbar-signin').getAttribute('title'), new RegExp(RESTRICTED));
+    assert.match(await page.locator('.sidebar').getByTestId('signin').getAttribute('title'), new RegExp(RESTRICTED));
+    await page.locator('.sidebar').getByTestId('access-note').filter({ hasText: RESTRICTED }).waitFor();
+  }
+  await shot(page, 'restricted-staging');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 with the restricted notice: ${sw} > ${cw}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, '/?auth_error=not_allowed');
+  await page.getByText(NOT_ALLOWED).waitFor();
+  assert.equal(new URL(page.url()).search, '');
+  if (!REAL) {
+    await mockAuth(page, 'signed_in');
+    await go(page, '/');
+    assert.equal(await page.locator('.topbar').getByTestId('access-pill').isVisible(), false, 'no notice once signed in');
+  }
+});
+
+// ---------------------------------------------------------------- runner
+(async () => {
+  if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
+  if (REAL) {
+    BASE = process.env.CADENCE_URL.replace(/\/$/, '');
+  } else {
+    server = createServer({ env: 'staging' });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    BASE = `http://127.0.0.1:${server.address().port}`;
+  }
+  AUTH_ON = (await (await fetch(BASE + '/api/session')).json()).auth.github === 'on';
+  console.log(`# sign-in (auth.github) is ${AUTH_ON ? 'on' : 'off'} at ${BASE}`);
+  browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  const only = process.env.ONLY;
+  let pass = 0; let fail = 0;
+  for (const t of tests) {
+    if (only && !t.name.includes(only)) continue;
+    const viewport = t.viewport || (t.name.startsWith('390px') ? { width: 390, height: 844 } : undefined);
+    const page = await newPage(viewport);
+    try {
+      await t.fn(page);
+      await page.assertClean();
+      console.log(`ok   - ${t.name}`); pass++;
+    } catch (e) {
+      console.log(`FAIL - ${t.name}\n       ${String(e && e.message || e).split('\n').slice(0, 6).join('\n       ')}`); fail++;
+    } finally {
+      await page.context().close();
+    }
+  }
+  await browser.close();
+  if (server) server.close();
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();

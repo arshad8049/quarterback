@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="dark light">
+  <title>Privacy notice (draft) — Quarterback Cadence</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/cadence-mark.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/cadence-favicon-32.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/theme-init.js"></script>
+</head>
+<body>
+  <main id="main" class="page page-narrow">
+    <header class="page-header">
+      <div class="page-header-main">
+        <a class="wordmark" href="/"><img class="wordmark-logo brand-mark" src="/assets/brand/cadence-mark.svg" alt="" width="24" height="24"><span>Quarterback Cadence</span></a>
+        <h1 class="page-title">Beta Privacy Notice</h1>
+        <p class="page-subtitle">Version: draft 0.1 · Last updated: 23 December 2026 · Effective: not yet in effect</p>
+      </div>
+    </header>
+
+    <div class="callout callout-warn" role="note">
+      <div class="callout-text">
+        <p class="callout-title">Draft — not yet approved by the owner; not legal advice</p>
+        <p>This notice is a working draft for the Quarterback Cadence beta. It has not been approved by the owner or reviewed by a lawyer. Retention periods and other items marked "proposed" are placeholders, not commitments.</p>
+      </div>
+    </div>
+
+    <section class="card" aria-labelledby="p-stored">
+      <div class="card-header"><h2 class="card-title" id="p-stored">What Cadence stores</h2></div>
+      <dl class="kv">
+        <div class="kv-row"><dt>Requests</dt><dd>Titles, descriptions, acceptance criteria and exclusions you write.</dd></div>
+        <div class="kv-row"><dt>Versions</dt><dd>Every saved version of a request, its digest, and who approved it and when. Versions are not edited in place.</dd></div>
+        <div class="kv-row"><dt>PR metadata</dt><dd>For pull requests you link from public repositories: URL, title, state, author login, head and base commit SHAs, and change counts. The PR description is shown to you but not saved as your request.</dd></div>
+        <div class="kv-row"><dt>Diffs</dt><dd>The unified diff of a linked pull request, read from GitHub, and its sha256 hash.</dd></div>
+        <div class="kv-row"><dt>Findings</dt><dd>Rule (heuristic) flags, attached test evidence and, once AI review is enabled, AI findings.</dd></div>
+        <div class="kv-row"><dt>Decisions</dt><dd>Your per-criterion decisions and notes, and an activity log of changes.</dd></div>
+        <div class="kv-row"><dt>Workspace cookie</dt><dd>A random workspace identifier in an HttpOnly cookie, so your browser reaches your own workspace. No advertising or analytics cookies.</dd></div>
+        <div class="kv-row"><dt>Account</dt><dd>After GitHub sign-in is added: your GitHub user id and login. Cadence asks only for read access to public data.</dd></div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="p-not">
+      <div class="card-header"><h2 class="card-title" id="p-not">What Cadence does not do</h2></div>
+      <ol class="tips-list">
+        <li>It does not access private repositories, and it never writes to a repository.</li>
+        <li>It does not run, build or install code from your repositories.</li>
+        <li>It does not sell your data or use it for advertising.</li>
+        <li>It does not use your content to train AI models.</li>
+      </ol>
+    </section>
+
+    <section class="card" aria-labelledby="p-ret">
+      <div class="card-header"><h2 class="card-title" id="p-ret">Retention and deletion (proposed)</h2></div>
+      <dl class="kv">
+        <div class="kv-row"><dt>Diffs and findings</dt><dd><em>Proposed:</em> kept for 30 days after the review, then deleted.</dd></div>
+        <div class="kv-row"><dt>Requests, versions, decisions</dt><dd><em>Proposed:</em> kept while your workspace is active, so the review record stays verifiable.</dd></div>
+        <div class="kv-row"><dt>Deletion on request</dt><dd><em>Proposed:</em> completed within 7 days of your request. You can also clear your own workspace at any time from Settings.</dd></div>
+        <div class="kv-row"><dt>Backups and logs</dt><dd><em>Proposed — to be written once the provider settings are confirmed.</em></dd></div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="p-ai">
+      <div class="card-header"><h2 class="card-title" id="p-ai">AI findings</h2></div>
+      <ol class="tips-list">
+        <li>AI review is off until the owner enables it. When it is on, the request version and the diff under review are sent to the AI subprocessor to produce findings.</li>
+        <li>AI findings are labelled as AI and are advisory only; a person makes every decision.</li>
+      </ol>
+    </section>
+
+    <section class="card" aria-labelledby="p-sub">
+      <div class="card-header"><h2 class="card-title" id="p-sub">Subprocessors</h2></div>
+      <dl class="kv">
+        <div class="kv-row"><dt>Cloudflare</dt><dd>Hosting, storage (Workers and Durable Objects) and network delivery.</dd></div>
+        <div class="kv-row"><dt>Anthropic</dt><dd>AI findings — <strong>only once AI review is enabled</strong>. Not used before then.</dd></div>
+        <div class="kv-row"><dt>GitHub</dt><dd>Source of the public pull request data you ask Cadence to read (Cadence reads from GitHub; it does not send your Cadence data to GitHub).</dd></div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="p-contact">
+      <div class="card-header"><h2 class="card-title" id="p-contact">Your choices and contact</h2></div>
+      <ol class="tips-list">
+        <li>You can ask for a copy of your data or its deletion. Your rights under the law where you live: <em>proposed — to be written with legal advice.</em></li>
+        <li>Changes to this notice will be posted on this page with a new "Last updated" date.</li>
+        <li>Contact: <em>&lt;privacy contact address on quarterbackdev.com — to be created&gt;</em></li>
+      </ol>
+      <p class="muted small">See also the <a href="/legal/terms.html">Beta Terms of Use (draft)</a>.</p>
+    </section>
+
+    <p class="muted small">Quarterback Cadence · Beta Privacy Notice · Draft — not yet approved by the owner; not legal advice.</p>
+  </main>
+</body>
+</html>
