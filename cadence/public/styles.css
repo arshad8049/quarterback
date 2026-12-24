@@ -880,7 +880,7 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   .settings-group { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 }
 @media (max-width: 900px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .sidebar { height: auto; border-right: 0; border-bottom: 1px solid var(--line); z-index: 40; }
   .topbar { flex-wrap: nowrap; padding: 0 var(--s3); height: var(--head-h); min-width: 0; }
   .menu-btn, .topbar-palette { display: inline-grid !important; }
