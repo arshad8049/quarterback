@@ -299,3 +299,43 @@ Launch is on hold while any row still reads OWNER-TO-FILL.
 Monitoring available today: `npx wrangler tail --env production` (live logs), the Cloudflare dashboard metrics for
 the `cadence` Worker, `/api/health`, and `/api/ai` (`usage.global` for signed-in users). No alerting is configured
 in `wrangler.toml`; any alerting is an owner decision.
+
+---
+
+## C. Webhook delivery failures (KAN-132 senior 11199; both environments)
+
+**GitHub does not automatically redeliver failed webhook deliveries.** A delivery Cadence answered with a non-2xx
+status stays failed until an operator redelivers it. Manual recovery is acceptable at this stage (no automatic replay).
+Reference: https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks
+
+What Cadence does: each connected workspace must acknowledge the event explicitly (`applied` after a successful save,
+`noop` when there is intentionally nothing to write, e.g. an unconnected or private repository, `duplicate` when it was
+already applied there). Any other answer (4xx such as 413 `record_too_large`, 5xx, a missing or garbled
+acknowledgement, an unreachable workspace) fails the delivery: Cadence answers **503 `delivery_failed`** with
+`failed:<n>, delivered:<m>`, does **not** mark the delivery seen, and keeps index changes (e.g. the
+`installation.deleted` cleanup) until every workspace succeeded. Workspaces dedupe per delivery id, so a redelivery
+after a partial failure applies exactly once per workspace.
+
+1. **Detect.**
+   - GitHub App settings (staging or production App, see "GitHub App per environment") → **Advanced** →
+     **Recent Deliveries**: failed deliveries show a non-2xx status (503) and the body
+     `{"error":{"code":"delivery_failed","message":"Delivery failed; redeliver from the GitHub App's Advanced → Recent Deliveries after fixing the cause."},"failed":<n>,"delivered":<m>}`.
+   - Cadence logs (`npx wrangler tail --env staging` or `--env production`): one line per failed delivery,
+     ids only, no payload: `cadence webhook delivery_failed <delivery id> failed=<n>`. The line just before it,
+     `cadence storage error <code>` (5xx) or the absence of one (4xx such as `record_too_large`), names the cause.
+2. **Resolve the cause** before redelivering, or the redelivery fails again:
+   - `record_too_large` (413) / `limit_reached` (409): a workspace record or collection is over the storage limit (CONTRACT.md "Storage");
+     the owner of that workspace shortens or archives the oversized record, or the limit is raised in a release.
+   - `storage_failed` (503) or a Worker exception: check Cloudflare status and the Worker's errors in the dashboard;
+     roll back (B5) if a release caused it.
+3. **Redeliver** the same delivery (same `X-GitHub-Delivery` id), within GitHub's redelivery window:
+   - Recent Deliveries → select the delivery → **Redeliver**; or
+   - REST, authenticated with a JWT for the App: `POST /app/hook/deliveries/{delivery_id}/attempts`
+     (list ids with `GET /app/hook/deliveries`). See the GitHub doc above.
+4. **Verify.**
+   - Recent Deliveries shows the new attempt with **200** and a body with `applied` (workspaces that were missing
+     the event) and/or `duplicates` (workspaces that already had it), `delivered` equal to the number of connected
+     workspaces, and no `failed`.
+   - In Cadence, the affected workspace's Inbox / repository state shows the update (e.g. the PR entry, a review
+     marked stale, repositories `revoked` after an uninstall).
+   - Redelivering once more answers 200 `{"duplicate":true}` and changes nothing.

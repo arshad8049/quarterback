@@ -1,7 +1,7 @@
 // KAN-132 senior 11176: "Restrict staging access before real data, authentication secrets or live integrations.
 // A fixture label does not prevent people from entering real requests."
 // Sign-in allowlist (ALLOWED_GITHUB_LOGINS), staging fails closed, sessions re-checked on every request,
-// and webhook delivery failures (5xx, no partial state, redelivery processed). Fake GitHub only, no model calls.
+// and webhook delivery failures (503, no partial state, a manual redelivery is processed). Fake GitHub only, no model calls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, sendWebhook, pull, HEAD2 } from './ghfakes.js';
@@ -169,8 +169,8 @@ test('a non-allowlisted session cannot reach GitHub or AI endpoints: guest answe
   } finally { t.restore(); }
 });
 
-// ---------- webhook delivery failures (senior 11176: the missing test) ----------
-test('webhook delivery failure: storage fails mid-processing -> 5xx (GitHub retries), nothing partial stored, redelivery with the same id is processed', async () => {
+// ---------- webhook delivery failures (senior 11176: the missing test; senior 11199: GitHub does not redeliver on its own) ----------
+test('webhook delivery failure: storage fails mid-processing -> 503 delivery_failed (shown in Recent Deliveries), nothing partial stored, a manual redelivery with the same id is processed', async () => {
   const t = await setup();
   try {
     // alice's workspace on transactional storage that can fail on demand
@@ -183,11 +183,13 @@ test('webhook delivery failure: storage fails mid-processing -> 5xx (GitHub retr
     const before = storage.snapshot();
     storage.setFailOn(op => op === 'put');
     const r1 = await sendWebhook(t, 'pull_request', payload, { delivery: 'retry-1' });
-    assert.ok(r1.status >= 500 && r1.status < 600, `5xx so GitHub redelivers, got ${r1.status}`);
+    assert.equal(r1.status, 503, `503 so the failure shows in Recent Deliveries for the operator to redeliver, got ${r1.status}`);
+    assert.equal(r1.json.error.code, 'delivery_failed');
+    assert.equal(r1.json.failed, 1);
     storage.setFailOn(null);
     assert.equal(storage.snapshot(), before, 'no partial state stored');
     assert.ok(!(await a.json('/api/inbox')).json.entries.some(e => e.number === 8), 'nothing applied in memory either');
-    // GitHub redelivers the same X-GitHub-Delivery: it must be processed, not deduped as seen.
+    // The operator redelivers the same X-GitHub-Delivery (GitHub does not do it automatically): processed, not deduped as seen.
     const r2 = await sendWebhook(t, 'pull_request', payload, { delivery: 'retry-1' });
     assert.equal(r2.status, 200);
     assert.notEqual(r2.json.duplicate, true, 'not deduped after a failure');
@@ -210,7 +212,7 @@ test('webhook delivery failure on installation deleted: the index keeps the mapp
     const payload = { action: 'deleted', installation: { id: 9001, account: { login: 'alice' } } };
     storage.setFailOn(op => op === 'put');
     const r1 = await sendWebhook(t, 'installation', payload, { delivery: 'del-1' });
-    assert.ok(r1.status >= 500, `got ${r1.status}`);
+    assert.equal(r1.status, 503, `got ${r1.status}`);
     storage.setFailOn(null);
     assert.equal((await a.json('/api/repos')).json.repos[0].status, 'active', 'not half-revoked');
     const r2 = await sendWebhook(t, 'installation', payload, { delivery: 'del-1' });

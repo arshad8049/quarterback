@@ -179,7 +179,7 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/github/repos | `{installation_id, repo_id}` | `{repo}` 201 (200 when reconnecting/upgrading a manual repo); 404 `installation_not_found` / `repo_not_in_installation`; 422 `private_repo_unsupported` |
 | GET | /api/inbox[?state=all] | – | `{github:{enabled, signed_in}, entries:[InboxEntry + linked:[{request_id, request_title, mode, link_id, version, head_sha, current}]], repos:[{id, full_name, source, status, status_reason, fixture, in_inbox, last_refreshed_at}], jobs:[queued]}`; runs due queued refreshes |
 | POST | /api/inbox/refresh | `{repo_id?}` | inbox body + `results:[{repo_id, full_name, status:"refreshed"|"throttled"|"error", open?, retry_after_s?, error?}]`; ≤ 1 GitHub call per repo per minute (a throttled refresh is queued once) |
-| POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off. Delivery failures (senior 11176): a delivery is marked seen only after every target workspace stored it; if any workspace fails (e.g. storage error) the answer is 503 `delivery_failed` with nothing partial stored (failed saves store nothing), so GitHub's redelivery of the same `X-GitHub-Delivery` is processed, not deduped (workspaces also dedupe, so a partial fan-out is not applied twice; `installation.deleted` index cleanup also waits for success) |
+| POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off. Success: 200 `{ok, delivered, applied, noop, duplicates}`. Delivery failures (senior 11176, 11199): see "Webhook delivery failures" below; a failure answers 503 `{error:{code:"delivery_failed"}, failed, delivered}` and the delivery is not marked seen |
 
 Inbox sources: active `github-app` repos (webhooks + refresh with an installation token), `github-public` repos (refresh
 with the user's token; signed-in users only) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to
@@ -191,6 +191,25 @@ inbox entry). A repo leaving `active` drops its inbox entries and cancels its qu
 links bound to an older head stale through `rereview.js markHeadMoved` (same semantics as a re-review, without creating
 the new review): `stale_reason: "superseded by head <new7> — new commits pushed (head <old7> → <new7>)"`, `stale_head_sha`;
 the next re-review sets `superseded_by`.
+
+### Webhook delivery failures (KAN-132 senior 11199)
+
+Each target workspace answers the Worker's fan-out with an explicit acknowledgement: `{ack:"applied"}` only after the
+event was saved, `{ack:"noop", reason}` when intentionally nothing needs writing (`repo_not_connected`, `private_repo`,
+`unusable_pull_request`, `irrelevant_event`; nothing is stored, not even the delivery id), `{ack:"duplicate"}` when this
+delivery was already applied in that workspace. The Worker counts a workspace as successful **only** on HTTP 2xx with one
+of those acks; any other status (4xx including 413 `record_too_large`, 5xx), a missing, garbled or unknown ack, or a
+thrown fetch is a failure. Only when every workspace succeeded does the index mark the delivery seen and apply index
+changes (`installation.deleted` removes the installation mapping); otherwise the answer is 503
+`{error:{code:"delivery_failed", message:"Delivery failed; redeliver from the GitHub App's Advanced → Recent Deliveries after fixing the cause."}, failed:<n>, delivered:<m>}`
+and the Worker logs `cadence webhook delivery_failed <delivery id> failed=<n>` (ids only, no payload).
+
+**GitHub does not redeliver failed deliveries automatically.** Recovery is manual at this stage: the operator fixes the
+cause and redelivers the same delivery (App settings → Advanced → Recent Deliveries → Redeliver, or
+`POST /app/hook/deliveries/{delivery_id}/attempts` with an App JWT;
+https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks). Because workspaces dedupe
+per delivery id, the redelivery applies exactly once per workspace (workspaces that already applied it answer
+`duplicate`); a later replay of a completed delivery answers 200 `{duplicate:true}`. Runbook: docs/RUNBOOK.md section C.
 
 Attribution: `deps.user.id` (the GitHub login when signed in) is recorded as `created_by`, version `author`, `approved_by`,
 `linked_by` and decision `by`; guests record `"guest"`.
