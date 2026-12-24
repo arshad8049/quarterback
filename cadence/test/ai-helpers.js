@@ -9,6 +9,9 @@ export const ENABLED_ENV = {
   ANTHROPIC_API_KEY: FAKE_KEY, AI_APPROVED: 'yes',
   AI_CAP_USER_DAILY_USD: '1', AI_CAP_USER_DAILY_REVIEWS: '5', AI_CAP_GLOBAL_DAILY_USD: '10', AI_CAP_GLOBAL_MONTHLY_USD: '25',
 };
+// A signed-in GitHub user as deps.user looks after KAN-135 sign-in (login + numeric GitHub id).
+export const GH_USER = Object.freeze({ id: 'octocat', name: 'The Octocat', github_id: 583231 });
+export const GH_USER_2 = Object.freeze({ id: 'hubot', name: 'Hubot', github_id: 480938 });
 export const FLOOR_LINE = '  return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;';
 
 // In-memory async storage (like DurableObjectStorage get/put), with an optional delay so

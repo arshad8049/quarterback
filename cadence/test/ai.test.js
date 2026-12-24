@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, approvedLinked, fakeGitHub, ghPull, PR_URL, GH_DIFF, HEAD, BASE } from './helpers.js';
-import { aiDeps, ENABLED_ENV, FAKE_KEY, FLOOR_LINE, memStorage, reply, failWith, invoiceAnswer, fakeProvider } from './ai-helpers.js';
+import { aiDeps, ENABLED_ENV, FAKE_KEY, GH_USER, GH_USER_2, FLOOR_LINE, memStorage, reply, failWith, invoiceAnswer, fakeProvider } from './ai-helpers.js';
 import { readAiConfig, PROPOSED_CAPS } from '../worker/ai/config.js';
 import { GlobalLedger, UsageLedger } from '../worker/ai/ledger.js';
 import { anthropicProvider, ProviderError } from '../worker/ai/provider.js';
@@ -11,9 +11,10 @@ import { buildPrompt, validateOutput, OUTPUT_SCHEMA, AI_FINDING_LABEL } from '..
 import { PRICING, costUsd, PRICING_SOURCE } from '../worker/ai/pricing.js';
 import { redactDiff } from '../worker/ai/redact.js';
 import { Workspace } from '../worker/index.js';
+import { makeAiDeps, aiGate } from '../worker/ai/routes.js';
 
 async function seeded(ai) {
-  const h = harness({ ai });
+  const h = harness({ user: GH_USER, ai });
   await h.call('POST', '/api/fixtures/seed');
   return { h, rv: h.state.reviews[0] };
 }
@@ -169,7 +170,7 @@ test('validateOutput: unknown statuses and criteria, missing criteria and a "pas
 
 test('the prompt is bounded by the approved version; the PR description is never sent', async () => {
   const ai = aiDeps({ steps: [reply({ criteria: [], unrequested_changes: [], prior_findings: [] })] });
-  const h = harness({ ai });
+  const h = harness({ user: GH_USER, ai });
   const { id, linkId } = await approvedLinked(h);
   const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
   await h.call('POST', `/api/reviews/${rv.id}/ai`);
@@ -231,7 +232,7 @@ test('secrets in the diff are redacted before sending; line numbers are preserve
   assert.ok(red.count >= 4);
   assert.match(red.text, /\+module\.exports = \{ key \};/);
   const ai = aiDeps({ steps: [reply({ criteria: [], unrequested_changes: [], prior_findings: [] })] });
-  const h = harness({ ai, fetchGitHub: fakeGitHub({ 'https://api.github.com/repos/octo/demo/pulls/7|diff': () => ({ status: 200, body: raw }) }) });
+  const h = harness({ user: GH_USER, ai, fetchGitHub: fakeGitHub({ 'https://api.github.com/repos/octo/demo/pulls/7|diff': () => ({ status: 200, body: raw }) }) });
   const { id, linkId } = await approvedLinked(h);
   const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
   await h.call('POST', `/api/reviews/${rv.id}/ai`);
@@ -358,7 +359,7 @@ test('re-assess: a review of a new head passes the prior AI findings; resolved/s
     unrequested_changes: [], prior_findings: [],
   };
   const ai = aiDeps({ steps: [reply(first)] });
-  const h = harness({ ai, fetchGitHub: gh });
+  const h = harness({ user: GH_USER, ai, fetchGitHub: gh });
   const { id, linkId } = await approvedLinked(h);
   const r1 = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
   const done1 = (await h.call('POST', `/api/reviews/${r1.id}/ai`)).json.review;
@@ -553,7 +554,7 @@ test('"Delete this review" removes the review, its stored diff and AI outputs; t
   const left = JSON.stringify(h.state);
   for (const s of ['Math.floor', 'Tax is now floored', 'Rounding changed']) assert.ok(!left.includes(s), s);
   assert.equal(h.state.usage.runs.length, 1, 'cap accounting survives deletion');
-  assert.deepEqual(Object.keys(h.state.usage.runs[0]).sort(), ['at', 'cost_usd', 'day', 'estimated', 'input_tokens', 'month', 'output_tokens', 'reserved_usd', 'review_id', 'run_id', 'status']);
+  assert.deepEqual(Object.keys(h.state.usage.runs[0]).sort(), ['at', 'cost_usd', 'day', 'estimated', 'input_tokens', 'month', 'output_tokens', 'reserved_usd', 'review_id', 'run_id', 'status', 'user_id']);
 });
 
 test('Workspace DO: delete review and workspace reset remove stored diffs and AI outputs from storage', async () => {
@@ -569,6 +570,7 @@ test('Workspace DO: delete review and workspace reset remove stored diffs and AI
   const H = { 'x-cadence-workspace': 'ws_0011223344556677' };
   const d = new Workspace(ctx, { FIXTURES: 'on' });
   d.aiDeps = aiDeps({ steps: [reply(invoiceAnswer()), reply(invoiceAnswer())] });
+  d.deps = function () { return { ...Workspace.prototype.deps.call(this), user: GH_USER }; }; // signed in (KAN-135 deps.user)
   const call = (m, p) => d.fetch(new Request('https://do' + p, { method: m, headers: H }));
   await call('POST', '/api/fixtures/seed');
   await call('POST', '/api/fixtures/seed');
@@ -626,4 +628,91 @@ test('re-assess follows the KAN-140 re-review chain: fixture fix push -> re-revi
   assert.deepEqual(c2, { prior_finding_id: priorC2.id, prior_review_id: rv.id, prior_head_sha: rv.head_sha, criterion_id: 'C2', outcome: 'resolved', note: 'Rounding restored to Math.round.' });
   assert.ok(done.json.review.ai.reassessment.every(x => x.prior_review_id === rv.id));
   assert.equal((await h.call('POST', `/api/reviews/${rv.id}/ai`)).json.error.code, 'review_stale', 'the superseded review cannot be AI-reviewed');
+});
+
+// ---------------------------------------------------------------- sign-in required (KAN-139 guard, senior ruling F pending)
+const fakeUsage = () => ({ idFromName: n => ({ n }), get: () => ({ fetch: async () => Response.json({ ok: true, today_usd: 0, month_usd: 0, pending_usd: 0 }) }) });
+const ALL_ON = { ...ENABLED_ENV, USAGE: fakeUsage() };
+
+test('guests never reach the model: all env switches on + guest -> 403 sign_in_required, listed among the reasons, provider untouched', async () => {
+  const ai = aiDeps({ steps: [reply(invoiceAnswer())] });
+  const h = harness({ ai }); // no deps.user: a guest workspace
+  await h.call('POST', '/api/fixtures/seed');
+  const rv = h.state.reviews[0];
+  const r = await h.call('POST', `/api/reviews/${rv.id}/ai`);
+  assert.equal(r.status, 403);
+  assert.equal(r.json.error.code, 'sign_in_required');
+  assert.deepEqual(r.json.error.reasons.map(x => x.code), ['sign_in_required']);
+  assert.equal(ai.provider.calls.length, 0);
+  const s = (await h.call('GET', '/api/ai')).json.ai;
+  assert.equal(s.enabled, false);
+  assert.ok(s.reasons.some(x => x.code === 'sign_in_required' && /Sign in with GitHub/.test(x.message)));
+  for (const fake of [{ id: 'guest' }, { id: 'octocat' }, { id: 'octocat', github_id: 'x' }, { id: 'octocat', github_id: 0 }]) {
+    const h2 = harness({ ai: aiDeps({ steps: [reply(invoiceAnswer())] }), user: fake });
+    await h2.call('POST', '/api/fixtures/seed');
+    const r2 = await h2.call('POST', `/api/reviews/${h2.state.reviews[0].id}/ai`);
+    assert.equal(r2.json.error.code, 'sign_in_required', JSON.stringify(fake));
+  }
+});
+
+test('makeAiDeps never constructs a provider for a guest, even with every env switch on; a signed-in user gets one', async () => {
+  let fetched = 0;
+  const spy = async () => { fetched++; throw new Error('no network in tests'); };
+  for (const user of [undefined, null, { id: 'guest' }]) {
+    const d = makeAiDeps(ALL_ON, user, { fetch: spy });
+    assert.equal(d.provider, null);
+    assert.deepEqual(d.reasons.map(x => x.code), ['sign_in_required']);
+    assert.equal(aiGate(ALL_ON, user).enabled, false);
+  }
+  const ok = makeAiDeps(ALL_ON, GH_USER, { fetch: spy });
+  assert.ok(ok.provider, 'signed in + all switches -> provider object exists');
+  assert.deepEqual(ok.reasons, []);
+  assert.equal(aiGate(ALL_ON, GH_USER).enabled, true);
+  assert.equal(fetched, 0, 'constructing the provider makes no request');
+  const off = makeAiDeps({ ...ALL_ON, AI_APPROVED: 'no' }, GH_USER, { fetch: spy });
+  assert.equal(off.provider, null);
+});
+
+test('Workspace DO: all switches on, guest request -> sign_in_required and no fetch at all', async () => {
+  const ctx = { storage: memStorage() };
+  ctx.storage.list = async () => new Map();
+  ctx.storage.delete = async () => true;
+  let fetched = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { fetched++; throw new Error('no network in tests'); };
+  try {
+    const d = new Workspace(ctx, { FIXTURES: 'on', ...ALL_ON });
+    const H = { 'x-cadence-workspace': 'ws_0011223344556677' };
+    await d.fetch(new Request('https://do/api/fixtures/seed', { method: 'POST', headers: H }));
+    const id = (await (await d.fetch(new Request('https://do/api/reviews', { headers: H }))).json()).reviews[0].id;
+    const r = await d.fetch(new Request(`https://do/api/reviews/${id}/ai`, { method: 'POST', headers: H }));
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).error.code, 'sign_in_required');
+    // a forged gh-user header without a signed-in GitHub workspace is still a guest
+    const r2 = await d.fetch(new Request(`https://do/api/reviews/${id}/ai`, { method: 'POST', headers: { ...H, 'x-cadence-gh-user': '583231' } }));
+    assert.equal((await r2.json()).error.code, 'sign_in_required');
+    assert.equal(fetched, 0);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('per-user caps are keyed on the GitHub user id across workspaces (global ledger)', async () => {
+  const env = { ...ENABLED_ENV, AI_CAP_USER_DAILY_REVIEWS: '1' };
+  const caps = readAiConfig(env).caps;
+  const ledger = new GlobalLedger(memStorage(), caps);
+  const run = async (user) => {
+    const ai = aiDeps({ env, ledger, steps: [reply(invoiceAnswer())] });
+    const h = harness({ user, ai });
+    await h.call('POST', '/api/fixtures/seed');
+    return h.call('POST', `/api/reviews/${h.state.reviews[0].id}/ai`);
+  };
+  assert.equal((await run(GH_USER)).status, 200);
+  const again = await run(GH_USER); // a fresh workspace, same GitHub user
+  assert.equal(again.status, 402);
+  assert.equal(again.json.error.cap, 'user_daily_reviews');
+  assert.equal((await run(GH_USER_2)).status, 200, 'another GitHub user has their own cap');
+  const at = '2026-12-23T10:00:00.000Z';
+  const L = new GlobalLedger(memStorage({ delay: 2 }), { ...caps, user_daily_usd: 1 });
+  const rs = await Promise.all([1, 2].map(i => L.reserve({ id: 'u' + i, usd: 0.6, at, user: 'gh:583231' })));
+  assert.equal(rs.filter(x => x.ok).length, 1);
+  assert.equal(rs.find(x => !x.ok).cap, 'user_daily_usd');
 });
