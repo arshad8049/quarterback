@@ -99,6 +99,8 @@ function slimFinding(f) {
     fingerprint: f.fingerprint ?? null, kind: f.kind, label: f.label ?? null, criterion_id: f.criterion_id ?? null,
     file: f.file ?? null, line: f.line ?? null, text: f.text ?? '', fixture: !!f.fixture, change: f.change ?? null,
     ...(f.kind === 'rule' ? { advisory: true, hint: true } : {}),
+    // KAN-143 (senior 11205): a gated AI finding keeps what the model said next to Cadence's gate decision.
+    ...(f.gate ? { status: f.status ?? null, model_status: f.model_status ?? null, gate: f.gate } : {}),
   };
 }
 // Ruling 11175: uploaded QB evidence is imported and unverified. The export never shows a verified
@@ -172,6 +174,7 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
       automated: automatedEntry(i, r),
       ai: {
         advisory: true, status: i.ai?.status || r.ai_status || 'disabled', finding: i.ai?.finding ?? null,
+        ...(i.ai?.gate ? { model_status: i.ai.model_status ?? null, gate: i.ai.gate } : {}),
         findings: findings.filter(f => f.criterion_id === i.criterion_id && (f.kind === 'ai' || f.kind === 'fixture')).map(slimFinding),
       },
       rule: findings.filter(f => f.criterion_id === i.criterion_id && f.kind === 'rule').map(slimFinding),
@@ -206,7 +209,8 @@ export async function verifyExportText(text) {
   return actual === m[1] ? { ok: true, sha256: 'sha256:' + actual } : { ok: false, reason: 'digest mismatch', expected: 'sha256:' + m[1], actual: 'sha256:' + actual };
 }
 
-const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}`;
+const gateTag = f => (f.gate && f.status === 'needs-human-review' ? ` [needs human review — model said ${f.model_status}]` : '');
+const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}`;
 const changeText = c => (c === 'still-present' ? ' (still present)' : c === 'new' ? ' (new)' : c === 'resolved' ? ' (resolved)' : '');
 const who = x => (x.at ? ` (${x.by || 'unknown'}, ${x.at})` : '');
 
@@ -261,6 +265,11 @@ export async function exportText(x) {
       for (const pb of a.problems || []) L.push('    problem: ' + pb);
     }
     L.push(`  AI (advisory): ${k.ai.status}${k.ai.finding ? ' — ' + k.ai.finding : ''}`);
+    if (k.ai.gate) {
+      L.push(`    Model said: ${k.ai.model_status} (model text kept as recorded above)`);
+      L.push(`    Cadence test check: ${k.ai.gate.decision === 'kept' ? 'kept at-risk' : 'needs human review'} — ${k.ai.gate.message}`);
+      for (const e of k.ai.gate.evidence || []) L.push(`      evidence: ${e.file}${e.line != null ? ':' + e.line : ''}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`);
+    }
     for (const f of k.ai.findings) L.push('    - ' + fLine(f) + changeText(f.change));
     if (!k.rule.length) L.push('  Rule: none tied to this criterion');
     for (const f of k.rule) L.push('  Rule hint (advisory; no credit, coverage or verdict change): ' + fLine(f) + changeText(f.change));
@@ -275,7 +284,7 @@ export async function exportText(x) {
   for (const f of x.diff_flags) L.push(`  - [${f.kind}] ${f.text}${f.line ? ' (line ' + f.line + ')' : ''}`);
   L.push('', `Unresolved findings (${x.unresolved.length})`);
   if (!x.unresolved.length) L.push('  none');
-  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${changeText(f.change)}`);
+  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${changeText(f.change)}`);
   if (r.previous_review_id) {
     L.push('', `Resolved since the previous review (${x.resolved.length})`);
     if (!x.resolved.length) L.push('  none');
