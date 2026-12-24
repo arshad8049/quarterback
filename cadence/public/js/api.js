@@ -52,6 +52,10 @@ export const api = {
   decide: (id, cid, state, note) => call('PUT', `/api/reviews/${enc(id)}/items/${enc(cid)}`, { state, note }),
   attachEvidence: (id, json) => call('POST', `/api/reviews/${enc(id)}/evidence`, json),
   exportUrl: (id) => `/api/reviews/${enc(id)}/export`,
+  // KAN-139/142: advisory AI review (disabled until the owner approves paid inference), usage, deletion
+  aiStatus: () => call('GET', '/api/ai'),
+  runAi: (id) => call('POST', `/api/reviews/${enc(id)}/ai`),
+  deleteReview: (id) => call('DELETE', `/api/reviews/${enc(id)}`),
   seed: () => call('POST', '/api/fixtures/seed'),
   reset: () => call('POST', '/api/workspace/reset'),
 };

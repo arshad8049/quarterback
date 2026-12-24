@@ -627,6 +627,9 @@ test('AI failure (mock): ai_failed shows the reason and a Retry AI review button
   await page.getByRole('button', { name: 'Retry AI review' }).click();
   await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"]').getByTestId('citation-chip').first().waitFor();
   await mockAi(page, { enabled: false });
+  // the one expected 502 (ai_failed) is logged by the browser as a failed resource; nothing else may be
+  const i = page.problems.findIndex((x) => /status of 502/.test(x));
+  if (i >= 0) page.problems.splice(i, 1);
 });
 
 test('settings: Usage & limits shows proposed caps, usage today/month and the free allowance placeholder', async (page) => {

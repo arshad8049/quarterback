@@ -15,9 +15,21 @@ run_worker_first   = ["/api/*"]
 name       = "WORKSPACE"
 class_name = "Workspace"
 
+# KAN-142: one global usage ledger DO (idFromName("usage-global")) for the service-wide AI caps.
+[[durable_objects.bindings]]
+name       = "USAGE"
+class_name = "UsageLedger"
+
 [[migrations]]
 tag                = "v1"
 new_sqlite_classes = ["Workspace"]
+
+[[migrations]]
+tag                = "v2"
+new_sqlite_classes = ["UsageLedger"]
+
+# AI review stays OFF: no ANTHROPIC_API_KEY secret, no AI_APPROVED, no AI_CAP_* vars are set here.
+# Switching it on is the owner's decision (see CONTRACT.md "AI review switch").
 
 [vars]
 CADENCE_ENV = "dev"
@@ -33,3 +45,7 @@ FIXTURES    = "on"
 [[env.staging.durable_objects.bindings]]
 name       = "WORKSPACE"
 class_name = "Workspace"
+
+[[env.staging.durable_objects.bindings]]
+name       = "USAGE"
+class_name = "UsageLedger"

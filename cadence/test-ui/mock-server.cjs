@@ -250,6 +250,52 @@ function seed(ws) {
   createReview(ws, r, link, { fixtureFinding: true });
 }
 
+// ---------- AI (mock) ----------
+const PROPOSED = { user_daily_usd: 1, user_daily_reviews: 5, global_daily_usd: 10, global_monthly_usd: 25 };
+function aiStatus(ws) {
+  ws.aiMock ||= { enabled: false, fail: null };
+  ws.usage ||= [];
+  const on = ws.aiMock.enabled;
+  const today = now().slice(0, 10); const month = now().slice(0, 7);
+  const sum = (xs) => Math.round(xs.reduce((n, x) => n + x.cost_usd, 0) * 1e6) / 1e6;
+  return {
+    enabled: on, advisory: true, model: 'claude-sonnet-5-5',
+    reasons: on ? [] : [
+      { code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
+      { code: 'not_approved', message: 'AI_APPROVED is not "yes": the owner has not approved paid inference.' },
+      ...Object.entries({ user_daily_usd: 'AI_CAP_USER_DAILY_USD', user_daily_reviews: 'AI_CAP_USER_DAILY_REVIEWS', global_daily_usd: 'AI_CAP_GLOBAL_DAILY_USD', global_monthly_usd: 'AI_CAP_GLOBAL_MONTHLY_USD' })
+        .map(([k, env]) => ({ code: 'cap_missing', env, message: `${env} is not set to a positive ${k === 'user_daily_reviews' ? 'whole number' : 'number'} (proposed: ${PROPOSED[k]}).` })),
+    ],
+    pricing: { model: 'claude-sonnet-5-5', input_per_mtok: 2, output_per_mtok: 10, cache_write_per_mtok: 2.5, cache_read_per_mtok: 0.1, source: 'https://platform.claude.com/docs/en/about-claude/pricing', read_at: '2026-12-23' },
+    caps: { ...PROPOSED }, caps_status: 'proposed', caps_label: 'proposed — awaiting owner approval', proposed_caps: { ...PROPOSED },
+    free_allowance: { reviews_per_month: 5, status: 'proposed' },
+    usage: {
+      user: { today_usd: sum(ws.usage.filter((u) => u.day === today)), today_reviews: ws.usage.filter((u) => u.day === today).length, month_usd: sum(ws.usage.filter((u) => u.month === month)) },
+      global: { today_usd: sum(ws.usage.filter((u) => u.day === today)), month_usd: sum(ws.usage.filter((u) => u.month === month)), pending_usd: 0 },
+    },
+  };
+}
+function mockAiRun(ws, v, runId) {
+  const at = now();
+  const diff = DIFFS.get(v.link_id) || '';
+  const floor = diff.split('\n').some((l) => l.includes('Math.floor'));
+  const cite = floor ? [{ file: 'src/invoice.js', line: 6, quote: 'return Math.floor(discounted + discounted * taxPct / 100) + shippingCents;', verified: true }] : [];
+  v.findings = v.findings.filter((f) => f.kind !== 'ai');
+  v.items.forEach((i) => {
+    const risky = floor && /round/i.test(i.text || '');
+    i.ai = risky
+      ? { status: 'at-risk', finding: 'Tax is now floored with Math.floor instead of rounded half-up to the cent.', confidence: 'high', citations: cite, dropped_citations: 0, uncited: false, downgraded_from: null, line_ref: 'src/invoice.js:6', advisory: true, run_id: runId, at }
+      : { status: 'cannot-tell', finding: 'The shown diff does not settle this criterion.', confidence: 'low', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at };
+    v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: i.criterion_id, status: i.ai.status, confidence: i.ai.confidence, file: i.ai.citations[0] ? 'src/invoice.js' : null, line: i.ai.citations[0] ? 6 : null, citations: i.ai.citations, uncited: i.ai.uncited, text: i.ai.finding, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId });
+  });
+  const unrequested = floor ? [{ description: 'Rounding changed from Math.round (half-up) to Math.floor; no criterion asked for this.', citations: cite, dropped_citations: 0, uncited: false }] : [];
+  const usage = { input_tokens: 2300, output_tokens: 600, cost_usd: 0.0106, estimated: false };
+  v.ai = { status: 'done', run_id: runId, model: 'claude-sonnet-5-5', prompt_version: 'cadence-ai-review/1', at, attempts: 1, advisory: true, note: 'AI review is advisory: it never passes a criterion or completes a review.', usage, truncation: { truncated: false, dropped: [], notice: '', budget_tokens: 60000, redactions: 0 }, unrequested, reassessment: [], prior_review_id: null };
+  v.ai_status = 'done';
+  ws.usage.push({ run_id: runId, review_id: v.id, at, day: at.slice(0, 10), month: at.slice(0, 7), status: 'committed', cost_usd: usage.cost_usd });
+  event(ws, 'review.ai', v.id, 'AI review (advisory) recorded (mock: no model was called)');
+}
+
 // ---------- routing ----------
 async function readJson(req) {
   const chunks = [];
@@ -439,13 +485,40 @@ async function api(req, res, url, ws, opts) {
     v.flags.forEach((f) => lines.push(`rule ${f.kind} ${f.file}:${f.line || ''} ${f.text}`));
     return { __text: lines.join('\n') + '\n', __filename: `cadence-${v.id}.txt` };
   }
+  // ---- KAN-139/142 AI review (mock: no model is ever called; "enabled" returns a scripted answer) ----
+  if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
+    const body = await readJson(req);
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null };
+    return { ok: true };
+  }
+  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws) };
+  if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
+    const v = findReview(ws, mm[1]);
+    const st = aiStatus(ws);
+    if (!st.enabled) throw Object.assign(new HttpError(403, 'ai_disabled', 'AI review is switched off.'), { extra: { reasons: st.reasons } });
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
+    const runId = rid('run_');
+    if (ws.aiMock.fail) {
+      v.ai = { status: 'ai_failed', run_id: runId, model: 'claude-sonnet-5-5', at: now(), attempts: 2, reason: ws.aiMock.fail, message: 'The model returned malformed JSON twice.', retryable: true, usage: { input_tokens: 2000, output_tokens: 400, cost_usd: 0.008, estimated: false }, advisory: true };
+      v.ai_status = 'ai_failed';
+      throw Object.assign(new HttpError(502, 'ai_failed', 'The model returned malformed JSON twice. The review is still usable; you can retry.'), { extra: { reason: ws.aiMock.fail, retryable: true } });
+    }
+    mockAiRun(ws, v, runId);
+    return { review: v };
+  }
+  if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'DELETE') {
+    const v = findReview(ws, mm[1]);
+    ws.reviews = ws.reviews.filter((x) => x !== v);
+    event(ws, 'review.deleted', v.id, 'Review deleted with its diff and AI output');
+    return { ok: true };
+  }
   if (m === 'POST' && p === '/api/fixtures/seed') {
     if (!opts.fixtures) throw new HttpError(403, 'fixtures_disabled', 'Fixture data is disabled in this environment');
     seed(ws);
     return { ok: true };
   }
   if (m === 'POST' && p === '/api/workspace/reset') {
-    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = [];
+    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; // ws.usage (numbers only) is kept, as in the Worker
     return { ok: true };
   }
   throw new HttpError(404, 'not_found', `No route for ${m} ${p}`);
@@ -502,7 +575,7 @@ function createServer(opts = {}) {
       const code = e instanceof HttpError ? e.code : 'internal';
       if (!(e instanceof HttpError)) console.error(e);
       res.writeHead(status, { ...headers, 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: { code, message: e.message } }));
+      res.end(JSON.stringify({ error: { code, message: e.message, ...(e.extra || {}) } }));
     }
   });
 }

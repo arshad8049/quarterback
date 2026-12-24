@@ -1,0 +1,211 @@
+// AI review endpoints (KAN-139/142), mounted into domain.js ROUTES via aiRoutes(helpers).
+//   GET  /api/ai                 switch state, reasons, caps (proposed or configured), pricing, usage
+//   POST /api/reviews/:id/ai     runs one bounded, advisory AI review of that review's PR head
+// deps.ai = { config, reasons?, provider, ledger, sleep } (makeAiDeps in the Worker; fakes in tests).
+// Privacy: console output is ids + error codes only. Prompts, diffs, model text and keys are never logged.
+
+import { readAiConfig, CAPS_LABEL } from './config.js';
+import { PRICING, PRICING_SOURCE, PRICING_READ_AT, costUsd, maxCallCostUsd, round6 } from './pricing.js';
+import { buildPrompt, parseModelJson, validateOutput, AI_FINDING_LABEL, PROMPT_VERSION } from './review.js';
+import { userUsage, userReserve, userSettle, ledgerClient } from './ledger.js';
+import { anthropicProvider } from './provider.js';
+
+export const MAX_ATTEMPTS = 2; // one retry, shared by malformed output and 429/5xx
+export const BACKOFF_MS = 2000;
+export const AI_DONE_NOTE = 'AI review is advisory: it never passes a criterion or completes a review.';
+const CAP_TEXT = {
+  user_daily_usd: 'your daily AI spending cap', user_daily_reviews: 'your daily AI review cap',
+  global_daily_usd: 'the service-wide daily AI spending cap', global_monthly_usd: 'the service-wide monthly AI spending cap',
+  caps_missing: 'the AI caps (not configured)', invalid: 'the AI caps',
+};
+const FAIL_TEXT = {
+  provider_rate_limited: 'The model provider rate-limited this request twice.',
+  provider_unavailable: 'The model provider was unavailable twice.',
+  provider_timeout: 'The model did not answer in time.',
+  provider_refused: 'The model declined to review this diff.',
+  malformed_output: 'The model returned malformed JSON twice.',
+  provider_auth: 'The model provider rejected the server credentials.',
+  provider_bad_request: 'The model provider rejected the request.',
+  provider_error: 'The model provider returned an unexpected response.',
+};
+const REASON_FOR = { rate_limited: 'provider_rate_limited', server: 'provider_unavailable', timeout: 'provider_timeout', refused: 'provider_refused', auth: 'provider_auth', bad_request: 'provider_bad_request', bad_response: 'provider_error' };
+
+const errJson = (status, code, message, extra = {}) => ({ status, json: { error: { code, message, ...extra } } });
+
+// Worker wiring. The real provider is constructed ONLY when every switch-on condition holds.
+export function makeAiDeps(env = {}) {
+  const config = readAiConfig(env);
+  const reasons = [...config.reasons];
+  if (!env.USAGE) reasons.push({ code: 'ledger_unbound', message: 'The global usage ledger (USAGE Durable Object binding) is not configured.' });
+  return {
+    config,
+    reasons,
+    ledger: env.USAGE ? ledgerClient(env.USAGE) : null,
+    provider: reasons.length === 0 ? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, timeoutMs: config.timeout_ms }) : null,
+    sleep: ms => new Promise(r => setTimeout(r, ms)),
+  };
+}
+
+function switchState(ai) {
+  const config = ai?.config || readAiConfig({});
+  const reasons = [...(ai?.reasons || config.reasons)];
+  if (!reasons.length && !ai?.provider) reasons.push({ code: 'no_provider', message: 'No model provider is configured.' });
+  if (!reasons.length && !ai?.ledger) reasons.push({ code: 'ledger_unbound', message: 'The global usage ledger (USAGE Durable Object binding) is not configured.' });
+  return { config, reasons, enabled: reasons.length === 0 };
+}
+
+async function status(state, deps) {
+  const { config, reasons, enabled } = switchState(deps.ai);
+  const at = deps.now();
+  let global = null;
+  if (deps.ai?.ledger) { try { global = await deps.ai.ledger.status({ at }); } catch { global = null; } }
+  return {
+    status: 200,
+    json: {
+      ai: {
+        enabled, reasons, model: config.model, advisory: true,
+        pricing: { model: config.model, ...PRICING[config.model], source: PRICING_SOURCE, read_at: PRICING_READ_AT },
+        caps: config.caps, caps_status: config.caps_status,
+        caps_label: config.caps_status === 'proposed' ? CAPS_LABEL : 'configured by the owner',
+        proposed_caps: config.proposed_caps, free_allowance: config.free_allowance,
+        limits: { max_input_tokens: config.max_input_tokens, max_output_tokens: config.max_output_tokens, timeout_ms: config.timeout_ms, max_attempts: MAX_ATTEMPTS },
+        usage: { user: userUsage(state, at), global },
+      },
+    },
+  };
+}
+
+// Prior AI findings of the most recent earlier head of the same request (for re-assessment).
+function priorFindings(state, r) {
+  const prev = state.reviews.find(x => x !== r && x.request_id === r.request_id && x.head_sha !== r.head_sha && x.ai && x.ai.status === 'done');
+  if (!prev) return { prev: null, list: [] };
+  const list = (prev.findings || []).filter(f => f.kind === 'ai' && (f.status === 'at-risk' || f.subkind === 'unrequested')).slice(0, 30)
+    .map(f => ({ id: f.id, review_id: prev.id, head_sha: prev.head_sha, criterion_id: f.criterion_id ?? null, status: f.status ?? null, text: f.text, file: f.file, line: f.line }));
+  return { prev, list };
+}
+
+async function callModel(ai, prompt, config, perCallUsd) {
+  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  const req = { model: config.model, max_tokens: config.max_output_tokens, system: prompt.system, user: prompt.user, schema: prompt.schema };
+  let attempts = 0;
+  let estimatedUsd = 0;
+  const done = (x) => ({ usage, attempts, estimatedUsd, ...x });
+  while (attempts < MAX_ATTEMPTS) {
+    attempts++;
+    let res;
+    try { res = await ai.provider.complete(req); }
+    catch (e) {
+      const kind = e && e.kind ? e.kind : 'server';
+      if ((kind === 'rate_limited' || kind === 'server') && attempts < MAX_ATTEMPTS) {
+        await ai.sleep(Math.min(e && e.retryAfterMs ? e.retryAfterMs : BACKOFF_MS, 10000));
+        continue;
+      }
+      // A timed-out call may still have been billed: charge it at the per-call maximum.
+      if (kind === 'timeout') estimatedUsd += perCallUsd;
+      return done({ ok: false, reason: REASON_FOR[kind] || 'provider_error' });
+    }
+    for (const k of Object.keys(usage)) usage[k] += Number(res?.usage?.[k]) > 0 ? Number(res.usage[k]) : 0;
+    if (res && res.stop_reason === 'refusal') return done({ ok: false, reason: 'provider_refused' });
+    const parsed = parseModelJson(res && res.text);
+    if (parsed) return done({ ok: true, output: parsed });
+    if (attempts >= MAX_ATTEMPTS) return done({ ok: false, reason: 'malformed_output' });
+  }
+  return done({ ok: false, reason: 'provider_error' });
+}
+
+async function runAi(state, deps, h, id) {
+  const { config, reasons, enabled } = switchState(deps.ai);
+  if (!enabled) return errJson(403, 'ai_disabled', 'AI review is switched off: ' + reasons.map(r => r.message).join(' '), { reasons });
+  const { r, q, link } = h.reviewParts(state, id);
+  if (r.stale) return errJson(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
+  if (!q || !link) return errJson(409, 'link_missing', 'The request or link for this review no longer exists.');
+  const startedMs = r.ai && r.ai.status === 'running' ? Date.parse(r.ai.started_at) : NaN;
+  if (Number.isFinite(startedMs) && Date.parse(deps.now()) - startedMs < config.timeout_ms * MAX_ATTEMPTS + 60000)
+    return errJson(409, 'ai_running', 'An AI review of this PR head is already running.');
+  const diff = state.diffs[r.id];
+  if (!diff) return errJson(409, 'no_diff', 'This review has no stored diff.');
+  const version = q.versions[r.version - 1];
+  const { prev, list: prior } = priorFindings(state, r);
+  const prompt = buildPrompt({ version, diff, prior, maxInputTokens: config.max_input_tokens });
+  if (!prompt.budget_ok) return errJson(413, 'prompt_too_large', 'The approved request alone exceeds the AI input budget.');
+
+  const at = deps.now();
+  const runId = 'run_' + deps.randomId();
+  const perCallUsd = maxCallCostUsd(config.model, prompt.cost_input_tokens, config.max_output_tokens);
+  const reserveUsd = round6(perCallUsd * MAX_ATTEMPTS);
+  const u = userReserve(state, { run_id: runId, review_id: r.id, usd: reserveUsd, at }, config.caps);
+  if (!u.ok) return errJson(402, 'cap_reached', `AI review blocked: ${CAP_TEXT[u.cap]} is reached.`, { cap: u.cap, limit: u.limit ?? null });
+  let g;
+  try { g = await deps.ai.ledger.reserve({ id: runId, usd: reserveUsd, at }); }
+  catch { userSettle(state, runId, { release: true }); console.warn('cadence ai failed', r.id, runId, 'ledger_unavailable'); return errJson(503, 'ledger_unavailable', 'The usage ledger is unavailable; no model was called.'); }
+  if (!g || !g.ok) {
+    userSettle(state, runId, { release: true });
+    const cap = (g && g.cap) || 'invalid';
+    return errJson(402, 'cap_reached', `AI review blocked: ${CAP_TEXT[cap] || CAP_TEXT.invalid} is reached.`, { cap, limit: g?.limit ?? null });
+  }
+
+  r.ai = { status: 'running', run_id: runId, started_at: at };
+  r.ai_status = 'running';
+  let result;
+  try { result = await callModel(deps.ai, prompt, config, perCallUsd); }
+  catch { result = { ok: false, reason: 'provider_error', usage: {}, attempts: 1, estimatedUsd: perCallUsd }; }
+
+  // Settle both ledgers: actual cost when tokens were billed (plus the conservative timeout charge), else release.
+  const actual = costUsd(config.model, result.usage);
+  const charge = round6(actual + (result.estimatedUsd || 0));
+  const tokens = { input_tokens: result.usage.input_tokens || 0, output_tokens: result.usage.output_tokens || 0 };
+  const estimated = (result.estimatedUsd || 0) > 0;
+  const settleAt = deps.now();
+  if (charge > 0) {
+    userSettle(state, runId, { cost_usd: charge, ...tokens, estimated });
+    try { await deps.ai.ledger.commit({ id: runId, usd: charge, at: settleAt }); } catch { console.warn('cadence ai failed', r.id, runId, 'ledger_commit'); }
+  } else {
+    userSettle(state, runId, { release: true });
+    try { await deps.ai.ledger.release({ id: runId }); } catch { console.warn('cadence ai failed', r.id, runId, 'ledger_release'); }
+  }
+  const usage = { ...tokens, cost_usd: charge, estimated };
+
+  if (!state.reviews.includes(r)) return { ...errJson(410, 'review_deleted', 'The review was deleted while the AI review ran.'), persist: true };
+
+  if (!result.ok) {
+    r.ai = { status: 'ai_failed', run_id: runId, model: config.model, at: settleAt, attempts: result.attempts, reason: result.reason, message: FAIL_TEXT[result.reason] || FAIL_TEXT.provider_error, retryable: true, usage, advisory: true };
+    r.ai_status = 'ai_failed';
+    h.event(state, deps, 'review.ai_failed', r.id, 'AI review failed: ' + result.reason);
+    console.warn('cadence ai ' + (result.reason === 'provider_refused' ? 'refused' : 'failed'), r.id, runId, result.reason);
+    return { status: 502, json: { error: { code: 'ai_failed', message: r.ai.message + ' The review is still usable; you can retry.', reason: result.reason, retryable: true }, review: r }, persist: true };
+  }
+
+  const v = validateOutput(result.output, { version, index: prompt.index, prior });
+  r.findings = (r.findings || []).filter(f => f.kind !== 'ai');
+  const fid = () => 'fnd_' + deps.randomId();
+  for (const item of r.items) {
+    const a = v.assessments[item.criterion_id];
+    if (!a) continue;
+    const c0 = a.citations[0];
+    item.ai = { ...a, line_ref: c0 ? `${c0.file}:${c0.line}` : null, advisory: true, run_id: runId, at: settleAt };
+    if (a.status === 'at-risk' || a.status === 'cannot-tell') {
+      r.findings.push({ id: fid(), kind: 'ai', criterion_id: item.criterion_id, status: a.status, confidence: a.confidence, file: c0 ? c0.file : null, line: c0 ? c0.line : null, citations: a.citations, uncited: a.uncited, text: a.finding, fixture: false, label: AI_FINDING_LABEL, run_id: runId });
+    }
+  }
+  for (const u2 of v.unrequested) {
+    const c0 = u2.citations[0];
+    r.findings.push({ id: fid(), kind: 'ai', subkind: 'unrequested', criterion_id: null, status: null, file: c0 ? c0.file : null, line: c0 ? c0.line : null, citations: u2.citations, uncited: u2.uncited, text: 'Unrequested change: ' + u2.description, fixture: false, label: AI_FINDING_LABEL, run_id: runId });
+  }
+  r.ai = {
+    status: 'done', run_id: runId, model: config.model, prompt_version: PROMPT_VERSION, at: settleAt, attempts: result.attempts, advisory: true,
+    note: AI_DONE_NOTE, usage, truncation: prompt.truncation, unrequested: v.unrequested,
+    reassessment: v.reassessment, prior_review_id: prev ? prev.id : null,
+  };
+  r.ai_status = 'done';
+  r.ai_note = AI_DONE_NOTE;
+  h.event(state, deps, 'review.ai', r.id, 'AI review (advisory) recorded');
+  console.log('cadence ai done', r.id, runId);
+  return { status: 200, json: { review: r } };
+}
+
+export function aiRoutes(h) {
+  return [
+    ['GET', /^\/api\/ai$/, (s, d) => status(s, d)],
+    ['POST', /^\/api\/reviews\/([^/]+)\/ai$/, (s, d, b, [id]) => runAi(s, d, h, id)],
+  ];
+}

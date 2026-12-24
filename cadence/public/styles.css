@@ -863,3 +863,16 @@ details > summary::-webkit-details-marker { display: none; }
 .flag-tied { margin-left: 6px; }
 .crumb-title { max-width: 40ch; }
 .field-error-help { display: inline; color: var(--text-2); }
+
+/* KAN-139/142: advisory AI review, reasons it is off, usage & limits */
+.ai-reasons { margin: 6px 0 0; padding-left: 18px; list-style: disc; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.ai-advisory { margin-top: 6px; align-self: flex-start; }
+.ev-empty .ai-advisory, .ev-line .ai-advisory { margin-top: 0; }
+.ai-cites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ai-panel { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.ai-panel .flags-head { flex-wrap: wrap; }
+.ai-run { margin-left: auto; }
+.ai-failed { padding: var(--s2) var(--s3); border-radius: 8px; border: 1px solid var(--border); border-left: 3px solid var(--danger); background: var(--danger-soft); }
+.ai-failed p { margin: 4px 0 0; }
+.ai-trunc { color: var(--muted); }
+.usage-limits { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }

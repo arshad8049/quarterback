@@ -97,3 +97,48 @@ never to a user's own request or a retrospective import that links the fixture P
 ## Static responses
 `public/_headers` gives every non-API response Content-Security-Policy (the page's meta CSP plus `frame-ancestors 'none'`),
 X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-referrer. `/api/*` responses set their own headers in the Worker.
+
+## AI review (KAN-139) and usage limits (KAN-142) — additive
+Paid inference is **not approved**. The engine is **off** unless ALL hold: `ANTHROPIC_API_KEY` is set (secret),
+`AI_APPROVED === "yes"` (set by the owner), and `AI_CAP_USER_DAILY_USD`, `AI_CAP_USER_DAILY_REVIEWS`,
+`AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers; the Worker also needs the `USAGE`
+Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
+labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
+free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
+
+Model `claude-sonnet-5-5` via `POST https://api.anthropic.com/v1/messages` (plain fetch, `anthropic-version: 2026-10-21`,
+structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-23).
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | /api/ai | `{ai:{enabled, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
+| POST | /api/reviews/:id/ai | `{review}`; 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable) |
+| DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
+
+Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
+description are never sent. The diff is redacted (secret patterns from the Review Desk bridge, PEM blocks, quoted
+password/secret/token/api_key values; line count unchanged), lockfiles, binaries and minified files are dropped, and the rest is
+cut to the input budget; `review.ai.truncation = {truncated, dropped:[{file, reason:"lockfile"|"binary"|"generated"|"no-text-hunks"|"budget"|"partial"}], notice, budget_tokens, redactions}`.
+Prior AI findings (at-risk + unrequested) of the most recent earlier head of the same request are passed for re-assessment.
+
+Validation: per criterion `status` ∈ at-risk | no-evidence-of-violation | cannot-tell, `finding`, `confidence` ∈ low|medium|high,
+`citations:[{file, line (new side), quote, verified:true}]`. A citation survives only if that file/line is in the diff that was
+sent and the quote matches the line; otherwise it is dropped. An uncited at-risk becomes cannot-tell (`downgraded_from:"at-risk"`).
+Unknown statuses become cannot-tell; missing criteria get cannot-tell. AI never sets `automated`, never sets a human decision and never completes a review.
+
+Stored (additive fields): `item.ai = {status, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at}`;
+findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id}` and
+`{kind:"ai", subkind:"unrequested", criterion_id:null, ...}`; `review.ai = {status:"running"|"done"|"ai_failed", run_id, model, prompt_version, at, attempts, advisory, usage:{input_tokens, output_tokens, cost_usd, estimated}, truncation, unrequested, reassessment:[{prior_finding_id, prior_review_id, prior_head_sha, criterion_id, outcome:"resolved"|"still-present"|"cannot-tell"|"not-assessed", note}], prior_review_id}` (failed: `reason, message, retryable`); `review.ai_status` mirrors `review.ai.status`.
+
+Failure recovery: at most 2 calls per run. Malformed JSON → one retry; 429/5xx/network → one backoff (retry-after, max 10 s) then retry;
+refusal, 4xx and timeouts are not retried. Then `ai_failed` with a Retry button.
+
+Usage ledgers (numbers only, never content): before a run the maximum possible cost (2 calls × (input estimate at ~2.5 chars/token × input
+price + max_tokens × output price)) is **reserved** in the workspace ledger (`state.usage.runs`, user caps, checked synchronously) and in the global
+ledger DO `USAGE.idFromName("usage-global")` (`/reserve`, `/commit`, `/release`, `/status`; serialized, so parallel reviews cannot overshoot).
+After the run the actual cost from `usage` is **committed**; with no billed tokens the reservation is **released**. A timed-out call is charged at
+the per-call maximum (`estimated:true`). An unsettled global reservation expires after 15 minutes as spent. The usage ledger survives
+"Delete this review" and workspace reset (so caps cannot be reset away).
+
+Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
+the generic error handlers log the error name only.

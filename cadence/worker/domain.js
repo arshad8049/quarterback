@@ -5,6 +5,7 @@
 
 import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
+import { aiRoutes } from './ai/routes.js';
 
 export const SCHEMA_VERSION = 1;
 export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
@@ -578,7 +579,7 @@ async function exportReview(state, deps, id) {
     L.push(`${i.criterion_id}  ${i.text}`);
     L.push(`  Human: ${i.human.state}${i.human.note ? ' — ' + i.human.note : ''}${i.human.at ? ` (${i.human.by}, ${i.human.at})` : ''}`);
     L.push(`  Automated: ${i.automated ? `${i.automated.status} (${i.automated.source})${i.automated.evidence ? ' — ' + i.automated.evidence : ''}` : 'no QB evidence'}`);
-    L.push(`  AI: ${i.ai ? `${i.ai.status} — ${i.ai.finding}` : 'disabled'}`);
+    L.push(`  AI (advisory): ${i.ai ? `${i.ai.status} — ${i.ai.finding}${i.ai.line_ref ? ' [' + i.ai.line_ref + ']' : ''}` : 'not run'}`);
   }
   L.push('', 'Rule flags (path and text heuristics only; a clean list proves nothing)');
   if (!r.flags.length) L.push('  none');
@@ -676,12 +677,21 @@ const ROUTES = [
     const { r } = reviewParts(s, id);
     return { status: 200, text: s.diffs[r.id] ?? '', contentType: 'text/plain; charset=utf-8' };
   }],
+  // KAN-142: deleting a review removes its stored diff and every AI output (they live on the review).
+  ['DELETE', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
+    const { r } = reviewParts(s, id);
+    s.reviews = s.reviews.filter(x => x !== r);
+    delete s.diffs[r.id];
+    event(s, d, 'review.deleted', r.id, 'Review deleted with its diff and AI output');
+    return ok({ ok: true });
+  }],
+  ...aiRoutes({ reviewParts, event }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
   ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
   ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
-    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {};
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
     return ok({ ok: true });
   }],
@@ -702,7 +712,7 @@ export async function route(state, { method, path, body: b }, deps) {
   } catch (e) {
     if (e instanceof HttpError) return { status: e.status, json: errorBody(e.code, e.message) };
     if (e instanceof URIError) return { status: 400, json: errorBody('invalid_input', 'Malformed path.') };
-    console.error('cadence internal error', e && e.stack || e);
+    console.error('cadence internal error', (e && e.name) || 'Error'); // KAN-142: no messages/stacks (they can carry content)
     return { status: 500, json: errorBody('internal', 'Unexpected server error.') };
   }
 }

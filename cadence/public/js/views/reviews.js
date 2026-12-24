@@ -7,6 +7,8 @@ import {
 import { parseDiff, renderDiff, anchorId } from '../diff.js';
 import { prDescriptionFor, retroCallout } from './requests.js';
 import { plainPrText } from '../text.js';
+import { aiRowContent, aiPanel, aiAnnotations } from './ai.js';
+import { confirmModal } from '../ui.js';
 
 export const AI_DISABLED = 'AI review not enabled on staging — paid inference awaiting owner approval';
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
@@ -165,7 +167,6 @@ function criterionCard(review, item, crit, ctx, locked) {
       a.evidence ? h('p', { class: 'ev-text', text: a.evidence }) : null);
   }
   // AI
-  const ai = item.ai;
   const isFx = (f) => f.fixture || f.kind === 'fixture';
   const findingEl = (f) => h('div', { class: ['finding', isFx(f) ? 'finding-fixture' : null], 'data-testid': 'finding' },
     h('div', { class: 'ev-line' },
@@ -174,9 +175,7 @@ function criterionCard(review, item, crit, ctx, locked) {
     h('p', { class: 'ev-text', text: f.text }));
   const fxFindings = aiFindings.filter(isFx);
   const aiContent = h('div', {},
-    ai && ai.status ? h('div', {}, h('div', { class: 'ev-line' }, pill(ai.status, 'info', { class: 'pill pill-info pill-sm' }), ai.line_ref ? h('span', { class: 'ev-src mono', text: ai.line_ref }) : null), ai.finding ? h('p', { class: 'ev-text', text: ai.finding }) : null)
-      : h('div', { class: 'ev-empty' }, h('span', { class: 'ev-value ev-disabled' }, icon('lock'), h('span', { text: AI_DISABLED }))),
-    aiFindings.filter((f) => !isFx(f)).map(findingEl),
+    aiRowContent(item, ctx.aiInfo, lineRef), // KAN-139: result + citation chips, or the reasons it is off
     fxFindings.length ? h('div', { class: 'fixture-example' }, h('h4', { class: 'fixture-example-title', text: FIXTURE_EXAMPLE }), fxFindings.map(findingEl)) : null);
   // Rules
   const ruleContent = ruleFindings.length
@@ -197,10 +196,12 @@ function criterionCard(review, item, crit, ctx, locked) {
 }
 
 export async function reviewView(ctx) {
-  const [{ review, request, link }, diffText] = await Promise.all([
+  const [{ review, request, link }, diffText, aiInfo] = await Promise.all([
     api.review(ctx.params.id),
     api.diff(ctx.params.id).catch((e) => { toastError(e); return ''; }),
+    api.aiStatus().then((j) => j.ai).catch(() => null),
   ]);
+  ctx.aiInfo = aiInfo;
   ctx.setTitle(`Review · ${request.title}`);
   const version = (request.versions || []).find((v) => v.n === review.version) || {};
   const critById = new Map((version.criteria || []).map((c) => [c.id, c]));
@@ -214,7 +215,8 @@ export async function reviewView(ctx) {
       const tied = (review.findings || []).filter((x) => x.kind === 'rule' && x.file === f.file && x.line === f.line && x.text === f.text).map((x) => x.criterion_id);
       return { file: f.file, line: f.line, kind: 'rule', label: `Rule · ${f.kind}`, text: f.text, criterion_id: tied.join(', ') || null };
     }),
-    ...(review.findings || []).filter((f) => f.kind !== 'rule').map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
+    ...aiAnnotations(review),
+    ...(review.findings || []).filter((f) => f.kind !== 'rule' && f.kind !== 'ai').map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
   ];
   const files = parseDiff(diffText);
 
@@ -238,6 +240,15 @@ export async function reviewView(ctx) {
     });
   });
   const exportLink = h('a', { class: 'btn btn-secondary', href: api.exportUrl(review.id), download: `cadence-${review.id}.txt` }, icon('download'), h('span', { class: 'btn-label', text: 'Export' }));
+
+  // KAN-142: deleting a review removes its stored diff and AI output.
+  const deleteBtn = button('Delete this review', { kind: 'ghost', icon: 'trash' });
+  deleteBtn.addEventListener('click', () => confirmModal({
+    title: 'Delete this review?',
+    body: h('div', {}, h('p', { text: 'This deletes the review, its decisions, its stored copy of the diff and any AI output. The request and its PR link stay.' }), h('p', { class: 'muted', text: 'This cannot be undone.' })),
+    confirmLabel: 'Delete review',
+    onConfirm: async () => { await api.deleteReview(review.id); state.invalidateSearch(); toast('Review deleted with its diff and AI output.', 'success'); ctx.navigate('/reviews'); },
+  }));
 
   const c = counts(review);
   const summary = h('div', { class: 'review-meta' },
@@ -279,7 +290,7 @@ export async function reviewView(ctx) {
   const items = review.items || [];
   const critPanel = h('section', { class: 'review-criteria', 'aria-label': 'Criteria and evidence' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Criteria' }), h('span', { class: 'muted small', text: `${items.length} from v${review.version}` })),
-    qbCard, flagsCard,
+    qbCard, flagsCard, aiPanel(review, aiInfo, ctx, lineRef, locked),
     items.length ? items.map((it) => criterionCard(review, it, critById.get(it.criterion_id), ctx, locked)) : emptyState({ icon: 'requests', title: 'No criteria in this version' }),
     (version.exclusions || []).length ? h('div', { class: 'excl-box' }, h('h3', { class: 'section-label', text: 'Exclusions' }), h('ul', { class: 'excl-list' }, version.exclusions.map((x) => h('li', {}, icon('close'), h('span', { text: x }))))) : null);
 
@@ -303,7 +314,7 @@ export async function reviewView(ctx) {
       title: request.title,
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null,
         review.stale ? pill('Stale', 'danger', { icon: 'alert' }) : pill(review.status === 'done' ? 'Done' : 'Open', review.status === 'done' ? 'ok' : 'info', { class: `pill pill-${review.status === 'done' ? 'ok' : 'info'} pill-dot` })],
-      actions: [fileInput, attachBtn, exportLink],
+      actions: [fileInput, attachBtn, exportLink, deleteBtn],
     }),
     summary,
     staleBanner,
