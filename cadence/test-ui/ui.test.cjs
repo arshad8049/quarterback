@@ -175,7 +175,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
   assert.equal(page.url(), url);
   const timeline = page.getByTestId('version-timeline');
   await timeline.getByText('v1').first().waitFor();
-  await timeline.getByText(/sha256:[0-9a-f]{8}/).first().waitFor();
+  await page.getByTestId('request-details').getByText(/sha256:[0-9a-f]{8}/).first().waitFor(); // KAN-153 11204: the copyable digest lives in Details
   await page.getByText('Export includes one row per invoice').first().waitFor();
   // Link refused before approval
   const linkBox = await openLinkBox(page);
@@ -2093,6 +2093,54 @@ test('KAN-153 keyboard only: skip link first, shell then page in reading order, 
     const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     assert.ok(sw <= cw, `${p} at 200%: ${sw} > ${cw}`);
   }
+});
+
+test('KAN-153 senior 11204: compact rail wordmark, digest only in Details, PR numbers beside titles, aligned PR actions, direct C3 links, short help', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  // 1. Mark + "Cadence" visible, full accessible name, not clipped; environment still visible.
+  const wm = page.getByTestId('wordmark');
+  assert.equal(await wm.getAttribute('aria-label'), 'Quarterback Cadence home');
+  assert.equal(await wm.locator('.wm-qb').evaluate((e) => e.getBoundingClientRect().width <= 1), true, '"Quarterback" is not drawn in the compact rail');
+  assert.equal(await wm.locator('.wordmark-text').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true, 'wordmark not clipped');
+  await page.getByTestId('env-badge').filter({ hasText: 'Staging' }).waitFor();
+  // 2. Digest: copyable in Details only; no PR-number links in the breadcrumb; numbers beside each title.
+  assert.equal(await page.getByTestId('version-timeline').getByText(/sha256:/).count(), 0, 'no digest in Versions');
+  assert.equal(await page.locator('.req-state').getByText(/sha256:/).count(), 0, 'no digest in the header');
+  const det = page.getByTestId('request-details');
+  await det.getByText(/^sha256:[0-9a-f]{64}$/).waitFor();
+  await det.getByRole('button', { name: /Copy the v2 digest/ }).waitFor();
+  assert.equal(await page.locator('.req-context').getByText(/^#\d+$/).count(), 0, 'no #1 #2 links in the breadcrumb');
+  for (const n of ['1', '2']) {
+    const row = page.getByTestId('linked-pr').filter({ has: page.locator('.pr-num', { hasText: `#${n}` }) });
+    const [t, num] = await Promise.all([row.locator('.pr-title-text').boundingBox(), row.locator('.pr-num').boundingBox()]);
+    assert.ok(num.x >= t.x && Math.abs(num.y - t.y) < 40, `#${n} sits beside its title`);
+  }
+  // 3. Action groups share one right edge; Open review prominent, Re-review secondary; no repeated "Not reviewed" explanation.
+  const edges = await page.locator('[data-testid="linked-pr"] .pr-actions').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  assert.equal(new Set(edges).size, 1, `action groups end at ${edges}`);
+  const pr1 = page.getByTestId('linked-pr').filter({ hasText: '#1' });
+  assert.match(await pr1.getByRole('link', { name: 'Open review' }).getAttribute('class'), /btn-primary/);
+  assert.doesNotMatch(await pr1.getByRole('button', { name: 'Re-review', exact: true }).getAttribute('class'), /btn-primary/);
+  assert.equal(await page.getByText(/Not reviewed yet\./).count(), 0, 'no repeated "Not reviewed" explanation');
+  // Long titles wrap without displacing the actions.
+  await go(page, `/requests/${ids.long_request_id}`);
+  const row = page.getByTestId('linked-pr').first();
+  assert.equal(await row.locator('.pr-title-text').evaluate((e) => getComputedStyle(e).whiteSpace), 'normal');
+  // 4. C3 (the ID) and stock.py:17 both open the review at C3 and the cited line; advisory status stays visible; help is accessible.
+  await go(page, `/requests/${ids.request_id}`);
+  const out = page.getByTestId('unresolved-item').first();
+  const want = new RegExp(`/reviews/${ids.reviews.current}\\?c=C3&line=stock\\.py%3A17$`);
+  assert.match(await out.getByRole('link', { name: /^C3/ }).getAttribute('href'), want);
+  assert.match(await out.getByRole('link', { name: 'stock.py:17' }).getAttribute('href'), want);
+  await out.getByText(/advisory/i).first().waitFor();
+  const sub = page.getByTestId('unresolved').locator('.section-sub');
+  assert.ok((await sub.innerText()).length <= 40, 'short trailing copy');
+  const help = page.getByTestId('findings-help');
+  await help.locator('summary').click();
+  await help.getByText(/Human decisions are yours/).waitFor();
+  await help.getByText(/never a pass/i).waitFor();
 });
 
 // ---------------------------------------------------------------- runner
