@@ -1,6 +1,7 @@
 # Quarterback Cadence (KAN-131/134). Separate Worker from the marketing site ("quarterback").
-# Staging only for now: deploy by hand with `npx wrangler deploy --env staging` from cadence/.
-# Production (cadence.quarterbackdev.com) is NOT configured here until the owner approves (KAN-146).
+# Deploy by hand from cadence/: `npx wrangler deploy --env staging` (see docs/RUNBOOK.md).
+# [env.production] below is prepared but NOT approved (KAN-146): no routes or custom domain yet,
+# and nothing deploys it automatically. Launch-day steps: docs/RUNBOOK.md.
 name               = "cadence-dev"
 main               = "worker/index.js"
 compatibility_date = "2025-09-01"
@@ -31,5 +32,21 @@ CADENCE_ENV = "staging"
 FIXTURES    = "on"
 
 [[env.staging.durable_objects.bindings]]
+name       = "WORKSPACE"
+class_name = "Workspace"
+
+# Production (KAN-131/146). Prepared only: do not deploy without the senior review and the owner's go.
+# Secrets are set with `npx wrangler secret put <NAME> --env production`, never written here.
+# AI_APPROVED is deliberately absent: the owner sets it on the dashboard when paid inference is approved.
+[env.production]
+name = "cadence"
+# Launch day only, after the owner's go (domain must be in the account):
+# routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]
+
+[env.production.vars]
+CADENCE_ENV = "production"
+FIXTURES    = "off"
+
+[[env.production.durable_objects.bindings]]
 name       = "WORKSPACE"
 class_name = "Workspace"
