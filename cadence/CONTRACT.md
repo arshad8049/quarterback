@@ -354,6 +354,12 @@ Without it the status becomes **`needs-human-review`** (set by Cadence only; not
 `gate:{decision:"needs-human-review", reason:"renames"|"no-test-removal"|"uncertain", message, evidence:[], analysis}`; `uncertain` = low
 confidence (for example a test moved to another file). Both cases record `model_status:"at-risk"` and keep the model's `finding` text and
 citations unchanged. Approved criteria are never edited; other criteria, other statuses and unrequested changes are not gated.
+Senior 11211: evidence must be relevant to the claim (`alignClaim`): tests named in the finding text, or the changed test whose new-side lines
+contain a cited line (renames count under both names); an old-side removal also matches a citation in the same file within 2 lines of the
+deletion when the cited line is in no test. Only matching items go in `gate.evidence`; all other lost coverage goes in `gate.other_evidence`
+(never attached; shown separately), and `gate.claim_tests` lists the identified tests. Extra reasons: `unaligned` (no identifiable test while
+coverage is lost elsewhere) and `not-this-test` (the named/cited test was not removed or disabled). When `other_evidence` is non-empty the
+message ends "Lost coverage elsewhere in this diff is listed separately." Text export: `      also in this diff (not tied to this finding): <file>:<line> <text>`.
 The prompt (`prompt_version:"cadence-ai-review/2"`) adds rule 8 (renamed tests / updated expected values are not removals; cite the
 disabling line and name the test) and a `<test_change_analysis>` block: the analysis summary of the redacted diff, each line redacted with
 the shared spec, declared untrusted data. Evaluation: `docs/C4-EVAL.md`, `test/c4-eval.test.js`.

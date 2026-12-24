@@ -343,7 +343,7 @@ test('11211 side: an old-side removal is matched by name or a cited line next to
 
 test('11211 uncertain alignment: a claim with no identifiable test, with lost coverage elsewhere, goes to human review', async () => {
   const diff = read('s4-skip-added.diff');
-  const { review, text } = await throughWorker(C4_REQUEST, diff, answerFor(diff, 'An existing test was removed or skipped, so it no longer runs.', 'test/math.test.js', 2));
+  const { review, text } = await throughWorker(C4_REQUEST, diff, answerFor(diff, 'An existing test was removed or skipped, so it no longer runs.', 'test/math.test.js', 12));
   const it = item(review, 'C1');
   assert.equal(it.ai.status, GATED_STATUS);
   assert.equal(it.ai.gate.reason, 'unaligned');

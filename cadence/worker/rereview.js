@@ -269,6 +269,7 @@ export async function exportText(x) {
       L.push(`    Model said: ${k.ai.model_status} (model text kept as recorded above)`);
       L.push(`    Cadence test check: ${k.ai.gate.decision === 'kept' ? 'kept at-risk' : 'needs human review'} — ${k.ai.gate.message}`);
       for (const e of k.ai.gate.evidence || []) L.push(`      evidence: ${e.file}${e.line != null ? ':' + e.line : ''}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`);
+      for (const e of k.ai.gate.other_evidence || []) L.push(`      also in this diff (not tied to this finding): ${e.file}${e.line != null ? ':' + e.line : ''}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`);
     }
     for (const f of k.ai.findings) L.push('    - ' + fLine(f) + changeText(f.change));
     if (!k.rule.length) L.push('  Rule: none tied to this criterion');
