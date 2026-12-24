@@ -155,7 +155,7 @@ test('membership is re-checked server-side (cached at most 5 minutes): a repo dr
   } finally { t.restore(); }
 });
 
-test('guest mode keeps working: inbox from manually added public repos (unauthenticated) and the labelled fixture', async () => {
+test('guest mode (ruling E): no real repos for guests; the inbox shows the labelled fixture only, with no GitHub call', async () => {
   const t = await setup({ on: false });
   try {
     const g = t.jar();
@@ -164,18 +164,17 @@ test('guest mode keeps working: inbox from manually added public repos (unauthen
     assert.deepEqual(empty.entries, []);
     assert.equal(empty.github.enabled, false);
     const add = await g.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
-    assert.equal(add.status, 201);
+    assert.equal(add.status, 401);
+    assert.equal(add.json.error.code, 'sign_in_required');
     await g.json('/api/fixtures/seed', { method: 'POST' });
     const r = (await g.json('/api/inbox/refresh', { method: 'POST', body: {} })).json;
-    assert.deepEqual(r.results.map(x => [x.full_name, x.status]).sort(), [['fixture/invoice-js', 'refreshed'], ['octo/pub', 'refreshed']]);
+    assert.deepEqual(r.results.map(x => [x.full_name, x.status]), [['fixture/invoice-js', 'refreshed']]);
     const inbox = (await g.json('/api/inbox')).json;
     const fx = inbox.entries.find(e => e.fixture);
     assert.equal(fx.url, 'fixture:invoice-js#1');
     assert.equal(fx.linked.length, 1, 'the seeded fixture request is linked to the fixture PR');
-    const pub = inbox.entries.find(e => e.key === 'octo/pub#3');
-    assert.equal(pub.head_sha, HEAD);
-    const call = t.world.calls.find(c => c.url.startsWith('https://api.github.com/repos/octo/pub/pulls?'));
-    assert.equal(call.auth, null, 'guest reads stay unauthenticated');
+    assert.equal(inbox.entries.length, 1);
+    assert.equal(t.world.calls.length, 0, 'guests never reach GitHub');
     assert.equal((await g.json('/api/github/installations')).status, 404);
   } finally { t.restore(); }
 });
