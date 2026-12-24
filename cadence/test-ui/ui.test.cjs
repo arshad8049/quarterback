@@ -1991,6 +1991,18 @@ test('KAN-146 beta (mock): production restricted access says private beta, never
   await shot(page, 'beta-restricted');
 });
 
+// KAN-146 C3 (pending owner approval of Terms/Privacy): retention text matches the code (no 30-day pruning exists).
+const RETENTION = 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.';
+test('KAN-146 retention: Settings and the Privacy notice state the real retention, no 30-day promise', async (page) => {
+  await go(page, '/settings');
+  const privacy = page.getByTestId('settings-privacy');
+  await privacy.getByText(RETENTION).waitFor();
+  assert.doesNotMatch(await privacy.innerText(), /30 days/);
+  const legal = await (await page.request.get(BASE + '/legal/privacy.html')).text();
+  assert.ok(legal.includes(RETENTION));
+  assert.ok(!/30 days/.test(legal));
+});
+
 // KAN-146 C1: the AI-off-for-beta state (Worker CADENCE_BETA_NO_AI = "yes"; mock: the mock_beta_no_ai cookie or MOCK_BETA_NO_AI=yes).
 const BETA_NOTICE = 'AI review is off for this beta. No code or diff is sent to an AI model.';
 const BETA_PILL = 'Beta — AI review off';
