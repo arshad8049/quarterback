@@ -2332,6 +2332,132 @@ test('KAN-153 phase 3 copy: no marketing words or uppercase micro-headings on th
   }
 });
 
+// ---------------------------------------------------------------- KAN-131 senior 11213: needs-human-review on the integrated redesign
+// #81 (KAN-143 C4 gate) + #82 (KAN-153 redesign): needs-human-review stays distinct from at-risk AND from passed on the
+// redesigned review page (compact criterion row + AI evidence row), the request page's outstanding findings, the
+// Reviews list / Overview counts and the hand-off preview. Counting rule (documented in CONTRACT.md): Overview and list
+// "outstanding" count human decisions only, so a needs-human-review criterion counts as undecided (needs attention),
+// never as a gap, at-risk or passed; on the request page it is one of the outstanding findings, labelled
+// "Needs human review". Mock {gate:true} only; no model is called.
+const NHR = 'Needs human review';
+const NHR_STATUS_LINE = 'Status: needs human review (model said at-risk; the diff shows renames/updated expectations only)';
+async function gatedRun(page) {
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  const before = { meta: await page.locator('.review-meta').innerText(), states: await page.getByTestId('criterion-card').evaluateAll((els) => els.map((e) => e.dataset.state)) };
+  await mockAi(page, { enabled: true, gate: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByTestId('criterion-card').nth(2).locator('[data-evidence="ai"]').getByText(NHR, { exact: true }).waitFor();
+  return { reviewId, before };
+}
+
+test('11213 review page: the compact criterion row and the AI row read "Needs human review" (icon + text), with the reason, the separate other-evidence line and "Model said: at-risk"; never at-risk, never passed', async (page) => {
+  if (REAL) return;
+  const { before } = await gatedRun(page);
+  const card = page.getByTestId('criterion-card').nth(2);
+  // Compact row (card header summary): its own label with an icon, not "AI: at risk" and not "AI: no evidence of violation".
+  const sum = card.locator('.crit-summary');
+  const st = sum.locator('.status').filter({ hasText: 'AI: needs human review' });
+  await st.waitFor();
+  assert.match(await st.getAttribute('class'), /status-warn/);
+  assert.equal(await st.locator('svg').count(), 1, 'icon + text, not colour alone');
+  assert.equal(await sum.getByText('AI: at risk').count(), 0);
+  assert.equal(await sum.getByText(/no evidence of violation/).count(), 0, 'never shown as a pass-like "no evidence"');
+  assert.equal(await sum.locator('.status-danger').count(), 0);
+  // C2 (a real at-risk) keeps its own label, so the two stay distinguishable side by side.
+  await page.getByTestId('criterion-card').nth(1).locator('.crit-summary').getByText('AI: at risk').waitFor();
+  // AI evidence row.
+  const row = card.locator('[data-evidence="ai"]');
+  const pillEl = row.locator('.pill').filter({ hasText: NHR }).first();
+  assert.match(await pillEl.getAttribute('class'), /pill-warn/);
+  assert.equal(await pillEl.locator('svg').count(), 1, 'the pill carries an icon');
+  assert.equal(await row.locator('.pill-danger').count(), 0);
+  assert.match(await row.getByTestId('ai-gate').innerText(), /^The model reported a removed test, but the diff shows renames\/updated expectations only\./);
+  assert.equal((await row.getByTestId('ai-model-said').innerText()).trim(), 'Model said: at-risk');
+  // 11211: lost coverage elsewhere is its own line, a sibling of the gate reason — not inside it, not the finding's evidence.
+  const other = row.getByTestId('ai-gate-other');
+  assert.match(await other.innerText(), /^Also in this diff \(not tied to this finding\): test\/invoice\.test\.js:5 /);
+  assert.equal(await row.getByTestId('ai-gate').locator('[data-testid="ai-gate-other"]').count(), 0);
+  assert.doesNotMatch(await row.getByTestId('ai-gate').innerText(), /invoice\.test\.js:5|Evidence:/);
+  // Never passed: decisions and coverage are exactly what they were before the AI run.
+  assert.equal(await card.getAttribute('data-state'), 'open');
+  assert.deepEqual(await page.getByTestId('criterion-card').evaluateAll((els) => els.map((e) => e.dataset.state)), before.states);
+  assert.equal(await page.locator('.review-meta').innerText(), before.meta, 'coverage unchanged');
+  assert.equal(await card.locator('.crit-state').getByText('Supported').count(), 0);
+  await card.scrollIntoViewIfNeeded();
+  await page.evaluate(() => { const c = document.querySelectorAll('[data-testid="criterion-card"]')[2]; window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 72); });
+  await shot(page, 'integ-nhr');
+  await mockAi(page, { enabled: false });
+});
+
+test('11213 hand-off preview from the needs-human-review AI row states its status and asks to verify coverage first', async (page) => {
+  if (REAL) return;
+  await gatedRun(page);
+  const row = page.getByTestId('criterion-card').nth(2).locator('[data-evidence="ai"]');
+  await row.locator('.ai-result > .finding-foot').getByRole('button', { name: HANDOFF }).click();
+  const dlg = page.getByRole('dialog', { name: HANDOFF });
+  await dlg.waitFor();
+  const text = await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue();
+  const lines = text.split('\n');
+  assert.ok(lines.includes(NHR_STATUS_LINE), text);
+  assert.ok(lines.includes('Before changing anything, verify whether test coverage was actually lost. If it was not, stop and say so; change nothing.'));
+  assert.ok(text.includes('Criterion: C3'));
+  assert.ok(!text.includes('invoice.test.js:5') && !text.includes('adds shipping after tax'), 'other evidence is not part of this finding');
+  // The at-risk C2 brief has no status line.
+  await page.keyboard.press('Escape'); await dlg.waitFor({ state: 'detached' });
+  await page.getByTestId('criterion-card').nth(1).locator('[data-evidence="ai"] .ai-result > .finding-foot').getByRole('button', { name: HANDOFF }).click();
+  await dlg.waitFor();
+  assert.doesNotMatch(await dlg.getByRole('textbox', { name: 'Hand-off text' }).inputValue(), /^Status: /m);
+  await page.keyboard.press('Escape');
+  await mockAi(page, { enabled: false });
+});
+
+test('11213 request page: the outstanding list labels the gated finding "Needs human review" with "Model said: at-risk" and a "View finding" link; at-risk rows stay unlabelled; lists and Overview count it as undecided only', async (page) => {
+  if (REAL) return;
+  const { reviewId } = await gatedRun(page);
+  const full = await apiJson(page, 'GET', `/api/reviews/${reviewId}`);
+  const reqId = full.request.id;
+  // Counts on the lists before we look: what the Reviews list and Overview show for this review/request.
+  await go(page, `/requests/${reqId}`);
+  const items = page.getByTestId('unresolved').getByTestId('unresolved-item');
+  const nhr = items.filter({ hasText: NHR });
+  assert.equal(await nhr.count(), 1, 'exactly the gated finding');
+  const label = nhr.locator('.status').filter({ hasText: NHR });
+  assert.match(await label.getAttribute('class'), /status-warn/);
+  assert.equal(await label.locator('svg').count(), 1);
+  await nhr.getByText('Model said: at-risk').waitFor();
+  const view = nhr.getByRole('link', { name: 'View finding' });
+  assert.match(await view.getAttribute('href'), new RegExp(`^/reviews/${reviewId}\\?c=C3$`));
+  assert.match(await nhr.getByRole('link', { name: /^C3/ }).getAttribute('href'), new RegExp(`/reviews/${reviewId}\\?c=C3`));
+  // The at-risk AI finding (C2) has no such label; nothing anywhere says this finding passed.
+  const c2 = items.filter({ has: page.locator('.crit-id', { hasText: 'C2' }) }).filter({ hasText: 'AI finding (advisory)' });
+  assert.ok(await c2.count() >= 1);
+  assert.equal(await c2.filter({ hasText: NHR }).count(), 0);
+  assert.doesNotMatch(await page.getByTestId('unresolved').innerText(), /\bpassed\b|Supported/);
+  // It counts among the outstanding findings on the criterion note.
+  const total = await items.count();
+  assert.ok(total >= 2);
+  // View finding opens the review at C3.
+  await view.click();
+  await page.waitForURL(new RegExp(`/reviews/${reviewId}\\?c=C3`));
+  await page.waitForSelector('[data-ready="true"]');
+  // Reviews list: outstanding = human decisions; the gated criterion is undecided, never a gap and never decided.
+  const counts = full.review.items.reduce((a, i) => { const s = (i.human && i.human.state) || 'open'; a[s] = (a[s] || 0) + 1; return a; }, {});
+  await go(page, '/reviews');
+  const rrow = page.getByTestId('review-row').filter({ has: page.locator(`a[href="/reviews/${reviewId}"]`) });
+  const cell = await rrow.locator('.t-cell').nth(2).innerText();
+  assert.match(cell, new RegExp(`${counts.open} of ${full.review.items.length} undecided|${counts.open} undecided`));
+  assert.doesNotMatch(cell, /All criteria decided/);
+  // Overview: the request needs attention (undecided criteria), with no at-risk wording from the gated finding.
+  await go(page, '/');
+  const att = page.getByTestId('attention-row').filter({ hasText: full.request.title }).first();
+  await att.waitFor();
+  assert.doesNotMatch(await att.innerText(), /at-risk|at risk|needs human review/i);
+  await shot(page, 'integ-nhr-request');
+  await mockAi(page, { enabled: false });
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
