@@ -23,6 +23,8 @@ function workspace(storage, { limits } = {}) {
   };
   return { d, call };
 }
+// A guest workspace that already has its retention alarm (else the first visit schedules one: ruling E).
+function activeGuest(storage) { storage.alarm = Date.now() + 864e5; storage.map.set('guest_expires_at', storage.alarm); return storage; }
 const diffReads = log => [...log.gets.filter(k => k.startsWith('diff:')), ...log.lists.filter(p => p.startsWith('diff'))];
 const nonDiffKeys = st => [...st.map.keys()].filter(k => !k.startsWith('diff:'));
 
@@ -35,7 +37,7 @@ async function grown(nReq, revPer) {
     const link = (await h.call('POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' })).json.link;
     for (let j = 0; j < revPer; j++) assert.equal((await h.call('POST', '/api/reviews', { request_id: id, link_id: link.id })).status, 201);
   }
-  const storage = countingStorage();
+  const storage = activeGuest(countingStorage());
   await new WorkspaceStore(storage).persist(h.state); // first save of a new workspace: every record once
   return { h, storage };
 }
@@ -90,7 +92,7 @@ test('growth: 1,000 requests / 2,000 reviews — load reads no diff, lists page,
   storage.resetLog();
   const put = await call('PUT', `/api/reviews/${rid}/items/C1`, { state: 'supported', note: 'checked by hand' });
   assert.equal(put.status, 200);
-  const puts = [...storage.log.puts].sort();
+  const puts = storage.log.puts.filter(k => k !== 'guest_expires_at').sort(); // the ruling E retention refresh is not a record
   assert.equal(puts.length, 3, puts.join(','));
   assert.deepEqual(puts.filter(k => !k.startsWith('ev:')), [KEYS.evSeq, 'rev:' + rid].sort());
   assert.equal(storage.log.deletes.length, 1, 'only the event pushed past the cap is deleted');
@@ -100,7 +102,7 @@ test('growth: 1,000 requests / 2,000 reviews — load reads no diff, lists page,
   // A new request: its record, the order index of requests, its event.
   storage.resetLog();
   assert.equal((await call('POST', '/api/requests', { title: 'One more', description: '', criteria: ['x'], exclusions: [] })).status, 201);
-  assert.deepEqual(storage.log.puts.filter(k => !k.startsWith('ev:') && k !== KEYS.evSeq).map(k => k.replace(/req_\w+/, 'req_*')).sort(), [KEYS.order('requests'), 'req:req_*'].sort());
+  assert.deepEqual(storage.log.puts.filter(k => !k.startsWith('ev:') && k !== KEYS.evSeq && k !== 'guest_expires_at').map(k => k.replace(/req_\w+/, 'req_*')).sort(), [KEYS.order('requests'), 'req:req_*'].sort());
 
   // Diffs load lazily, one at a time, only for routes that need them.
   storage.resetLog();
@@ -249,7 +251,7 @@ async function legacyWorkspace() {
   await h.call('POST', `/api/requests/${imp.request.id}/approve`, { version: 2 });
   const rid = h.state.reviews[0].id;
   await h.call('PUT', `/api/reviews/${rid}/items/C1`, { state: 'gap', note: 'legacy decision' });
-  const storage = countingStorage();
+  const storage = activeGuest(countingStorage());
   const { diffs, ...rest } = structuredClone(h.state);
   storage.map.set('state', rest);
   for (const [id, text] of Object.entries(diffs)) storage.map.set('diff:' + id, text);
@@ -353,7 +355,7 @@ test('rollback: the previous Worker sees a labelled empty workspace and deletes 
   const { call } = workspace(storage);
   await call('GET', '/api/requests'); // migrate
   assert.equal((await call('POST', '/api/requests', { title: 'Written by v2', description: '', criteria: ['x'] })).status, 201);
-  const v2keys = () => JSON.stringify([...storage.map].filter(([k]) => k !== 'state').sort(([a], [b]) => (a < b ? -1 : 1)));
+  const v2keys = () => JSON.stringify([...storage.map].filter(([k]) => k !== 'state' && k !== 'guest_expires_at').sort(([a], [b]) => (a < b ? -1 : 1)));
   const v2before = v2keys();
 
   const old = v1(storage);

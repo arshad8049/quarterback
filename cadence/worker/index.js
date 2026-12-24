@@ -7,6 +7,7 @@ import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie
 import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
 import { makeAiDeps } from './ai/routes.js';
 import { GUEST_TTL_MS, GUEST_TTL_KEY } from './guest.js'; // ruling E: guest demo workspaces are disposable
+import { WorkspaceStore, StoreError, STORAGE_SCHEMA_VERSION, KEYS } from './store.js'; // ruling D: bounded records
 export { UsageLedger } from './ai/ledger.js'; // KAN-142 global usage ledger DO (USAGE.idFromName("usage-global"))
 
 const BODY_LIMIT = 512 * 1024;
@@ -68,7 +69,7 @@ async function readLimited(request) {
 async function handleApi(request, env, url) {
   if (url.pathname === '/api/health') {
     if (request.method !== 'GET' && request.method !== 'HEAD') return apiError(405, 'method_not_allowed', 'Use GET.');
-    return json(200, { ok: true, service: 'quarterback-cadence', env: env.CADENCE_ENV || 'dev', revision: env.REVISION || 'dev', schema_version: SCHEMA_VERSION });
+    return json(200, { ok: true, service: 'quarterback-cadence', env: env.CADENCE_ENV || 'dev', revision: env.REVISION || 'dev', schema_version: SCHEMA_VERSION, storage_schema_version: STORAGE_SCHEMA_VERSION });
   }
   const method = request.method;
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) return apiError(405, 'method_not_allowed', `${method} is not supported.`);
@@ -149,44 +150,57 @@ async function fetchGitHub(url, accept) {
   });
 }
 
-// One Durable Object per workspace. State JSON under "state"; each review diff under "diff:<review id>".
+// One Durable Object per workspace, stored as bounded records (worker/store.js, storage format 2, ruling D):
+// one key per request/review/job/event, diffs under "diff:<review id>" loaded only by the routes that need them,
+// and each save writes only what changed, in one transaction.
 // Guest workspaces (no GitHub user) also keep GUEST_TTL_KEY and a DO alarm 24 h after their last write;
 // the alarm deletes the whole workspace (ruling E). Signed-in workspaces never get either.
+const DIFF_ROUTE = /^\/api\/reviews\/([^/]+)\/(?:diff|export|export\.json|ai|evidence)$/;
 export class Workspace {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
     this.state = null;
     this.loading = null;
-    this.savedDiffs = new Set();
+    this.store = new WorkspaceStore(ctx.storage);
+    this.saving = Promise.resolve(); // saves run one at a time
+    this.inflight = 0;
     this.ghUser = null; // GitHub user id for gh:<id> workspaces (header from the Worker), else null
     this.now = () => Date.now();
   }
 
   async load(ws) {
     if (this.state) return;
-    this.loading ||= (async () => {
-      const s = await this.ctx.storage.get('state');
-      if (s) {
-        s.diffs = {};
-        const diffs = await this.ctx.storage.list({ prefix: 'diff:' });
-        for (const [k, v] of diffs) { s.diffs[k.slice(5)] = v; this.savedDiffs.add(k.slice(5)); }
-        this.state = s;
-      } else this.state = newState(ws, new Date().toISOString());
-    })();
+    this.loading ||= this.store.load(ws, new Date().toISOString()).then(s => { this.state = s; }, e => { this.loading = null; throw e; });
     await this.loading;
   }
 
-  async persist() {
-    this.wrote = true;
-    const { diffs, ...rest } = this.state;
-    const puts = { state: rest };
-    for (const [id, text] of Object.entries(diffs)) if (!this.savedDiffs.has(id)) puts['diff:' + id] = text;
-    const gone = [...this.savedDiffs].filter(id => !(id in diffs));
-    await this.ctx.storage.put(puts);
-    for (const id of gone) { await this.ctx.storage.delete('diff:' + id); this.savedDiffs.delete(id); }
-    for (const k of Object.keys(puts)) if (k.startsWith('diff:')) this.savedDiffs.add(k.slice(5));
+  // Forget the in-memory workspace; the next request loads it from storage again.
+  discard() { this.state = null; this.loading = null; this.store.reset(); }
+
+  // Saves `state` (the object a request worked on). A failed save stores nothing and discards memory, so the
+  // in-memory workspace always equals what is stored; a request whose state was discarded meanwhile fails too.
+  async persist(state = this.state) {
+    const run = async () => {
+      if (!state || state !== this.state) throw new StoreError(503, 'storage_failed', 'The workspace was reloaded after a failed save; nothing was changed. Try again.');
+      try { await this.store.persist(state); }
+      catch (e) { this.discard(); throw e instanceof StoreError ? e : new StoreError(503, 'storage_failed', 'Saving to workspace storage failed; nothing was changed. Try again.'); }
+      this.wrote = true;
+    };
+    const p = this.saving.then(run);
+    this.saving = p.catch(() => {});
+    return p;
   }
+
+  // Lazy diffs: only the review routes that read the stored diff load it (one key).
+  async prepare(state, method, path) {
+    const m = DIFF_ROUTE.exec(path);
+    if (!m) return;
+    let id;
+    try { id = decodeURIComponent(m[1]); } catch { return; }
+    await this.store.loadDiff(state, id);
+  }
+  finish(state) { if (this.inflight === 0 && state && state === this.state) this.store.trimDiffs(state); }
 
   deps() {
     const gh = githubDeps(this);
@@ -225,18 +239,33 @@ export class Workspace {
     const st = this.ctx.storage;
     const at = await st.get(GUEST_TTL_KEY);
     if (typeof at !== 'number') return; // signed-in (and index) workspaces never auto-delete
-    const s = await st.get('state');
-    if ((s && s.github && s.github.user) || (await st.get('gh_auth'))) { await st.delete(GUEST_TTL_KEY); return; }
+    const s = await st.get('state'); // format 1 blob (or the format 2 stub)
+    const g = await st.get(KEYS.field('github')); // format 2
+    if ((s && s.github && s.github.user) || (g && g.user) || (await st.get('gh_auth'))) { await st.delete(GUEST_TTL_KEY); return; }
     if (this.now() < at) { await st.setAlarm(at); return; }
     await st.deleteAll();
     if (typeof st.deleteAlarm === 'function') await st.deleteAlarm();
-    this.state = null; this.loading = null; this.savedDiffs = new Set(); this.ghAuth = undefined; this.instCache = null;
+    this.discard(); this.ghAuth = undefined; this.instCache = null;
   }
 
   async handle(request) {
     const ws = request.headers.get('x-cadence-workspace') || '';
     if (!WS_RE.test(ws)) return apiError(400, 'bad_workspace', 'Missing workspace.');
+    this.inflight++;
+    try { return await this.handleLoaded(request, ws); }
+    catch (e) {
+      if (!(e instanceof StoreError)) throw e;
+      if (e.status >= 500) console.error('cadence storage error', e.code);
+      return apiError(e.status, e.code, e.message);
+    } finally {
+      this.inflight--;
+      this.finish(this.state);
+    }
+  }
+
+  async handleLoaded(request, ws) {
     await this.load(ws);
+    const state = this.state;
     const url = new URL(request.url);
     const text = request.method === 'GET' ? '' : await request.text();
     let body;
@@ -245,12 +274,13 @@ export class Workspace {
     this.ghUser = gh && /^[1-9]\d{0,15}$/.test(gh) ? gh : null;
     const pre = await handleWorkspaceGithub(this, { method: request.method, path: url.pathname, query: url.searchParams, body });
     if (pre) {
-      if (pre.persist || this.ghDirty) { await this.persist(); this.ghDirty = false; }
+      if (pre.persist || this.ghDirty) { await this.persist(state); this.ghDirty = false; }
       return json(pre.status, pre.json);
     }
-    const out = await route(this.state, { method: request.method, path: url.pathname, body }, this.deps());
+    await this.prepare(state, request.method, url.pathname);
+    const out = await route(state, { method: request.method, path: url.pathname, body, query: url.searchParams }, this.deps());
     if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
-    if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(); this.ghDirty = false; } // persist: ai_failed state
+    if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(state); this.ghDirty = false; } // persist: ai_failed state
     if (out.text !== undefined) {
       return new Response(out.text, { status: out.status, headers: { 'Content-Type': out.contentType || 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }

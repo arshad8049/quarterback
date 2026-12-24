@@ -80,7 +80,7 @@ enables the "Install the GitHub App" button. When off: `/auth/*` and `/api/githu
   stay possible. Lost access → 403 `repo_access_revoked` and the repo is marked `removed`/`revoked`/`suspended`;
   a repo that became private → 422 `private_repo_unsupported`.
 
-## Data (schema_version 1) — stored inside the workspace DO
+## Data (schema_version 1) — stored inside the workspace DO (as bounded records: see "Storage")
 ```
 Workspace  { schema_version:1, id, name, created_at }
 Repo       { id, full_name:"owner/name", source:"github-public"|"github-app"|"fixture", fixture, added_at, html_url, default_branch,
@@ -122,13 +122,13 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 ## Endpoints (JSON; errors `{error:{code,message}}` with 4xx/5xx)
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | /api/health | – | `{ok:true, service:"quarterback-cadence", env, revision, schema_version:1}` |
+| GET | /api/health | – | `{ok:true, service:"quarterback-cadence", env, revision, schema_version:1, storage_schema_version:2}` (record shapes are schema 1; storage layout is format 2, see Storage) |
 | GET | /api/session | – | `{workspace, user, fixtures_enabled}` |
 | GET | /api/overview | – | `{counts:{requests,awaiting_approval,approved_unlinked,reviews_open,stale}, recent:[Event]}` |
 | GET | /api/repos | – | `{repos:[Repo]}` |
 | POST | /api/repos | `{full_name}` | `{repo}` (validates public repo via api.github.com; 404 → error `repo_not_found`; guests: 401 `sign_in_required`) |
 | DELETE | /api/repos/:id | – | `{ok:true}` |
-| GET | /api/requests | – | `{requests:[Request summary + latest version + status]}` |
+| GET | /api/requests | `?limit=1..200` (default 50), `?cursor=` | `{requests:[Request summary + latest version + status], next_cursor:string\|null}` (newest first; see Pagination) |
 | POST | /api/requests | `{title, repo_id?, description, criteria:[string], exclusions:[string]}` | `{request}` (mode pre-coding, version 1 unapproved) |
 | GET | /api/requests/:id | – | `{request, reviews:[Review summary]}` |
 | POST | /api/requests/:id/versions | `{description, criteria:[string|{id,text}], exclusions}` | `{request}` (new version; marks reviews on older versions stale) |
@@ -137,7 +137,8 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/requests/:id/links | `{pr_url}` | `{request, link}` (409 `not_approved` if no approved version; guests: github.com URL → 401 `sign_in_required`) |
 | POST | /api/imports | `{pr_url, title?}` | `{request, link}` (mode retrospective, version 1 empty criteria; PR body returned as `pr_description`, never stored as the request; guests: github.com URL → 401 `sign_in_required`) |
 | POST | /api/reviews | `{request_id, link_id}` | `{review}` (runs rule flags on the diff; AI marked disabled) |
-| GET | /api/reviews | – | `{reviews:[summary]}` |
+| GET | /api/reviews | `?limit`, `?cursor` | `{reviews:[summary], next_cursor}` (newest first) |
+| GET | /api/events | `?limit`, `?cursor` | `{events:[Event], next_cursor}` (newest first, cap 200; KAN-142) |
 | GET | /api/reviews/:id | – | `{review, request, link}` |
 | GET | /api/reviews/:id/diff | – | `text/plain` unified diff (proxied from GitHub or fixture) |
 | PUT | /api/reviews/:id/items/:criterion_id | `{state, note}` | `{review}` (supported/gap require note ≥ 3 chars) |
@@ -170,6 +171,51 @@ Attribution: `deps.user.id` (the GitHub login when signed in) is recorded as `cr
 `linked_by` and decision `by`; guests record `"guest"`.
 
 PR URL formats accepted: `https://github.com/<owner>/<repo>/pull/<n>` and `fixture:invoice-js#1`.
+
+## Pagination (KAN-142, senior ruling D, additive)
+`GET /api/requests`, `/api/reviews` and `/api/events` return one page: `?limit=` 1–200 (default 50) and `?cursor=` the previous
+page's `next_cursor` (opaque; `null` on the last page). The cursor names the last item of the previous page, so items added at
+the front do not shift later pages; a cursor whose item is gone (or a malformed one) → 400 `invalid_cursor` (reload from the
+start); a bad `limit` → 400 `invalid_input`. Response shapes are unchanged apart from the added `next_cursor`; the UI follows
+`next_cursor` (200 per call). `GET /api/requests/:id` (reviews of one request) and `/api/overview` (`recent`: 20) are not paged.
+
+## Storage (format 2, KAN-142, senior ruling D — KAN-131 comment 11175)
+"Keep current storage for fixture staging. Before production beta use bounded records in the existing SQLite-backed Durable
+Object, with paginated reads and lazy diff loading." Implemented in `worker/store.js` on the DO storage key-value API (which a
+SQLite-backed DO keeps in its SQLite database; the same API exists in every test fake, so all paths are unit-tested on Node 20+).
+- **Keys** (one record each): `meta:schema_version` = 2; `m:<field>` for each other top-level field (`workspace`, `repos`,
+  `usage`, `github`, `fixture_heads`, …); `req:<id>`, `rev:<id>`, `job:<id>`; `meta:order:<requests|reviews|jobs>` = ids in
+  display order; `ev:<12-digit seq>` per event + `meta:ev_seq`; `diff:<review id>` (unchanged from format 1); `state` = a small
+  compatibility stub (below); `legacy_state_v1`; `rollback_state_v1:<iso time>`. `gh_auth`, `guest_expires_at`, `ledger` and
+  the index DO's keys are untouched.
+- **Reads.** A DO activation loads the request, review and job records and the events with paged `list()` calls (512 keys
+  each) — no diff. A diff is read (one key) only by `GET /api/reviews/:id/diff`, `/export`, `/export.json`,
+  `POST /api/reviews/:id/ai` and `/evidence`; at most 4 stored diffs stay in memory between requests.
+- **Writes.** A save compares every record with what was last stored and writes only changed records, the order index of a
+  collection whose membership or order changed, new events (and deletes those pushed past the cap), new diffs and deletions
+  (a deleted review deletes its `diff:` key) — in one `storage.transaction()`. Saves run one at a time per DO. A decision on a
+  review writes 3 keys (its `rev:` record, one `ev:` key, `meta:ev_seq`) whatever the workspace size.
+- **Failed writes.** If storage throws, nothing of that save is stored, the in-memory workspace is discarded and reloaded on
+  the next request, and the call answers 503 `storage_failed` ("…nothing was changed. Try again."). A request that started
+  before the discard and saves afterwards also gets 503 `storage_failed`. A failed load answers 503 `storage_failed`.
+  Storage written by a newer format → 503 `storage_unsupported` (nothing is overwritten).
+- **Limits** (checked before writing; nothing is stored when refused): 2,000 requests, 5,000 reviews, 500 repositories per
+  workspace → 409 `limit_reached` (only growth is refused); one record over 1.5 MB of JSON (e.g. a request with very many
+  versions) → 413 `record_too_large`; one diff over 1.5 MB → 413 `diff_too_large` (the domain already refuses diffs over 1 MiB
+  with the same code). The DO's per-value limit is 2 MB.
+- **Migration** (format 1 → 2, automatic on the first request after deploy). Format 1 kept the whole state (without diffs) in
+  one value `state`, rewritten on every save, and loaded every `diff:` key at start-up. On load, when `meta:schema_version` is
+  absent and `state` holds a format-1 blob, one transaction writes every record, `meta:schema_version` = 2, a copy of the blob
+  under `legacy_state_v1`, and replaces `state` with the compatibility stub. `diff:` keys stay as they are. A failure stores
+  nothing (503 `storage_failed`); the next request migrates again. `legacy_state_v1` is removed only by a later cleanup.
+- **Rollback** to a format-1 Worker after migration. The old code reads `state` and finds the stub: an empty workspace named
+  "Workspace (newer storage format)" whose one event says to roll forward; it shows no data and deletes nothing (it never
+  touches `req:`/`rev:`/`ev:`/`m:` keys, `legacy_state_v1` or `diff:` keys). Anything written while rolled back goes into
+  `state`; after rolling forward, the first load sees the changed stub, moves it to `rollback_state_v1:<time>`, restores the
+  stub and records a `storage.rollback_parked` event — those writes are kept for manual recovery, never merged. The current
+  Worker never rewrites the whole workspace to keep the old code working (ruling D), so **roll forward rather than back** once a
+  workspace has migrated; to get format-1 data back exactly, restore the DO with point-in-time recovery to before the migration
+  (this loses later writes) or read `legacy_state_v1`.
 
 ## Fixture scenario (labelled)
 Request "Add shipping without changing tax rounding" on fixture repo `fixture/invoice-js`:

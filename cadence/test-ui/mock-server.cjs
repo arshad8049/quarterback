@@ -479,7 +479,7 @@ async function api(req, res, url, ws, opts) {
     event(ws, 'repo.removed', repo.id, `Repository ${repo.full_name} removed`);
     return { ok: true };
   }
-  if (m === 'GET' && p === '/api/requests') return { requests: ws.requests.map((r) => requestSummary(ws, r)) };
+  if (m === 'GET' && p === '/api/requests') return { requests: ws.requests.map((r) => requestSummary(ws, r)), next_cursor: null }; // KAN-142: one page
   if (m === 'POST' && p === '/api/requests') {
     const body = await readJson(req);
     const title = String(body.title || '').trim();
@@ -580,7 +580,7 @@ async function api(req, res, url, ws, opts) {
     }
     return { review: await createReview(ws, r, link) };
   }
-  if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)) };
+  if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)), next_cursor: null };
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
     const r = findRequest(ws, v.request_id);

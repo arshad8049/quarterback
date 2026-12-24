@@ -48,6 +48,8 @@ reproducible: no bundler and no npm dependencies; wrangler uploads `worker/` and
    curl -s $H/api/health                         # revision is the previous one
    ```
    Durable Object data is kept across rollbacks; `schema_version` guards future migrations.
+   Storage format 2 (KAN-142): a Worker from before format 2 shows migrated workspaces as an empty
+   "Workspace (newer storage format)" and deletes nothing; roll forward to see them (CONTRACT.md "Storage" → Rollback).
 
 ---
 
@@ -138,7 +140,9 @@ npx wrangler deployments list --env production
 npx wrangler rollback <previous-version-id> --env production
 curl -s https://cadence.quarterbackdev.com/api/health     # revision is the previous one
 ```
-Durable Object data is kept across rollbacks. If there is no good previous version (first launch),
+Durable Object data is kept across rollbacks. A Worker from before storage format 2 (KAN-142) shows migrated workspaces as an
+empty "Workspace (newer storage format)" and deletes nothing: roll forward to see them (CONTRACT.md "Storage" → Rollback).
+If there is no good previous version (first launch),
 remove the custom domain instead (dashboard: Workers & Pages → cadence → Settings → Domains & Routes →
 the domain → Remove) so the public address stops serving. **Never run `wrangler delete` on
 production**: it removes the Worker and its Durable Object data.

@@ -31,6 +31,18 @@ async function call(method, path, body, { text = false } = {}) {
 }
 
 const enc = encodeURIComponent;
+// KAN-142 ruling D: list endpoints page (?limit, ?cursor -> next_cursor). The UI reads every page, 200 at a time.
+async function allPages(path, key) {
+  let out = null;
+  let cursor = null;
+  for (let i = 0; i < 50; i++) {
+    const j = await call('GET', `${path}?limit=200${cursor ? '&cursor=' + enc(cursor) : ''}`);
+    out = out ? { ...j, [key]: out[key].concat(j[key] || []) } : j;
+    cursor = j.next_cursor;
+    if (!cursor) break;
+  }
+  return out;
+}
 export const api = {
   health: () => call('GET', '/api/health'),
   session: () => call('GET', '/api/session'),
@@ -38,7 +50,7 @@ export const api = {
   repos: () => call('GET', '/api/repos'),
   addRepo: (full_name) => call('POST', '/api/repos', { full_name }),
   removeRepo: (id) => call('DELETE', `/api/repos/${enc(id)}`),
-  requests: () => call('GET', '/api/requests'),
+  requests: () => allPages('/api/requests', 'requests'),
   createRequest: (body) => call('POST', '/api/requests', body),
   request: (id) => call('GET', `/api/requests/${enc(id)}`),
   newVersion: (id, body) => call('POST', `/api/requests/${enc(id)}/versions`, body),
@@ -47,7 +59,7 @@ export const api = {
   link: (id, pr_url) => call('POST', `/api/requests/${enc(id)}/links`, { pr_url }),
   importPr: (pr_url, title) => call('POST', '/api/imports', title ? { pr_url, title } : { pr_url }),
   startReview: (request_id, link_id) => call('POST', '/api/reviews', { request_id, link_id }),
-  reviews: () => call('GET', '/api/reviews'),
+  reviews: () => allPages('/api/reviews', 'reviews'),
   review: (id) => call('GET', `/api/reviews/${enc(id)}`),
   diff: (id) => call('GET', `/api/reviews/${enc(id)}/diff`, undefined, { text: true }),
   decide: (id, cid, state, note) => call('PUT', `/api/reviews/${enc(id)}/items/${enc(cid)}`, { state, note }),

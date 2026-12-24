@@ -8,6 +8,7 @@ import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { aiRoutes } from './ai/routes.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
+import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list endpoints
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
 
@@ -781,7 +782,7 @@ const ROUTES = [
     event(s, d, 'repo.removed', repo.id, repo.full_name);
     return ok({ ok: true });
   }],
-  ['GET', /^\/api\/requests$/, s => ok({ requests: s.requests.map(q => requestSummary(s, q)) })],
+  ['GET', /^\/api\/requests$/, (s, d, b, m, query) => { const p = pageOf(s.requests, query, q => q.id, fail); return ok({ requests: p.items.map(q => requestSummary(s, q)), next_cursor: p.next_cursor }); }],
   ['POST', /^\/api\/requests$/, async (s, d, b) => ok({ request: await createRequest(s, d, b) }, 201)],
   ['GET', /^\/api\/requests\/([^/]+)$/, (s, d, b, [id]) => {
     const q = findOr404(s.requests, id, 'req', 'request');
@@ -793,7 +794,8 @@ const ROUTES = [
   ['POST', /^\/api\/requests\/([^/]+)\/links\/([^/]+)\/rereview$/, async (s, d, b, [id, lid]) => { const { status, out } = await rereview(s, d, id, lid); return ok(out, status); }],
   ['POST', /^\/api\/requests\/([^/]+)\/links$/, async (s, d, b, [id]) => { const { q, link, created } = await addLink(s, d, id, b); return ok({ request: q, link }, created ? 201 : 200); }],
   ['POST', /^\/api\/imports$/, async (s, d, b) => ok(await importPr(s, d, b), 201)],
-  ['GET', /^\/api\/reviews$/, s => ok({ reviews: s.reviews.map(r => reviewSummary(s, r)) })],
+  ['GET', /^\/api\/reviews$/, (s, d, b, m, query) => { const p = pageOf(s.reviews, query, r => r.id, fail); return ok({ reviews: p.items.map(r => reviewSummary(s, r)), next_cursor: p.next_cursor }); }],
+  ['GET', /^\/api\/events$/, (s, d, b, m, query) => { const p = pageOf(s.events, query, e => `${e.at}|${e.type}|${e.ref}|${e.detail}`, fail); return ok({ events: p.items, next_cursor: p.next_cursor }); }],
   ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: await createReview(s, d, b) }, 201)],
   ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => { const { r, q, link } = reviewParts(s, id); return ok({ review: r, request: q, link }); }],
   ['GET', /^\/api\/reviews\/([^/]+)\/diff$/, (s, d, b, [id]) => {
@@ -822,7 +824,7 @@ const ROUTES = [
   }],
 ];
 
-export async function route(state, { method, path, body: b }, deps) {
+export async function route(state, { method, path, body: b, query }, deps) {
   try {
     let pathMatched = false;
     for (const [m, re, fn] of ROUTES) {
@@ -830,7 +832,7 @@ export async function route(state, { method, path, body: b }, deps) {
       if (!hit) continue;
       pathMatched = true;
       if (m !== method) continue;
-      return await fn(state, deps, b, hit.slice(1).map(decodeURIComponent));
+      return await fn(state, deps, b, hit.slice(1).map(decodeURIComponent), query);
     }
     if (pathMatched) return { status: 405, json: errorBody('method_not_allowed', `${method} is not allowed on ${path}.`) };
     return { status: 404, json: errorBody('not_found', 'No such API endpoint.') };
