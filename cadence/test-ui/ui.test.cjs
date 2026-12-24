@@ -2866,6 +2866,33 @@ test('11216 dup (UI): no citation -> needs human review (ambiguous name); math l
   await mockAi(page, { enabled: false });
 });
 
+// ---------------------------------------------------------------- KAN-153 follow-ups (redesign walk, 24 Dec)
+// Mock only; no model or GitHub calls. AI runs only for signed-in users, so the AI tests sign in first and turn AI on
+// through the mock switch: same assertions in all four modes.
+async function aiRunOnFixture(page) {
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  return reviewId;
+}
+
+test('KAN-153 follow-up 1: the request page Review history counts the same findings as "N outstanding findings" after an AI run', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunOnFixture(page);
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await go(page, `/requests/${rv.request_id}`);
+  const n = await page.getByTestId('unresolved-item').count();
+  assert.ok(n > 2, `AI findings are listed (${n})`);
+  await page.getByTestId('linked-pr').first().getByText(`${n} outstanding findings`).waitFor();
+  const item = page.getByTestId('review-history').getByTestId('history-item').first();
+  assert.equal((await item.locator('.hist-changes').innerText()).trim(), `findings: ${n}`, 'history agrees with the outstanding count');
+  await mockAi(page, { enabled: false });
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
