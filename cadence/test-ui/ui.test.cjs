@@ -1970,6 +1970,27 @@ test('restricted staging (KAN-132): guests see the restricted notice in the top 
   }
 });
 
+// KAN-146 C2: production wording for the invited-accounts test (mock: mock_env=production + mock_access=restricted cookies).
+const PROD_RESTRICTED = 'Private beta — invited accounts only';
+const PROD_NOT_ALLOWED = 'Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right now.';
+test('KAN-146 beta (mock): production restricted access says private beta, never staging or testers', async (page) => {
+  if (REAL) return;
+  await page.context().addCookies([{ name: 'mock_env', value: 'production', url: BASE }, { name: 'mock_access', value: 'restricted', url: BASE }]);
+  await mockAuth(page, 'on');
+  await go(page, '/');
+  const pill = page.locator('.topbar').getByTestId('access-pill');
+  await pill.waitFor();
+  assert.equal(await pill.getAttribute('title'), PROD_RESTRICTED);
+  assert.equal(await pill.getAttribute('aria-label'), PROD_RESTRICTED);
+  assert.doesNotMatch(await pill.innerText(), /staging/i);
+  assert.match(await page.getByTestId('topbar-signin').getAttribute('title'), new RegExp(PROD_RESTRICTED));
+  await page.locator('.sidebar').getByTestId('access-note').filter({ hasText: PROD_RESTRICTED }).waitFor();
+  await go(page, '/?auth_error=not_allowed');
+  await page.getByText(PROD_NOT_ALLOWED).waitFor();
+  assert.equal(await page.getByText(/staging environment|invited testers/i).count(), 0);
+  await shot(page, 'beta-restricted');
+});
+
 // KAN-146 C1: the AI-off-for-beta state (Worker CADENCE_BETA_NO_AI = "yes"; mock: the mock_beta_no_ai cookie or MOCK_BETA_NO_AI=yes).
 const BETA_NOTICE = 'AI review is off for this beta. No code or diff is sent to an AI model.';
 const BETA_PILL = 'Beta — AI review off';
