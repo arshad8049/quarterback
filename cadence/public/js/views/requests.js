@@ -489,7 +489,8 @@ export async function requestDetailView(ctx) {
         h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(f.head_sha) })),
         l && l.pr && l.pr.number != null ? h('span', { text: `PR #${l.pr.number}` }) : null,
         rv.version ? h('span', { text: `against v${rv.version}` }) : null,
-        null));
+        // Senior 11212: an explicit action, not only the ID and path links.
+        f.criterion_id && f.review_id ? h('a', { class: 'view-finding', href: findingHref(f), 'data-link': '', 'data-testid': 'view-finding', 'aria-label': `View finding ${f.criterion_id}${f.file ? ` at ${f.file}${f.line != null ? ':' + f.line : ''}` : ''} in the review`, text: 'View finding' }) : null));
   };
   const outstanding = reviews.length ? h('section', { class: 'section', 'aria-labelledby': 'out-title', 'data-testid': 'unresolved' },
     h('div', { class: 'section-head' },

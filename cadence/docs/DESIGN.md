@@ -137,6 +137,21 @@ scenario (`POST /api/__mock/seed-stock`, signed in) at 1440×900; 49 s.
   signed-in mock user still sees "Sign in with GitHub to run AI review". The Worker reports real
   reasons.
 
+### Senior 11212 polish
+
+- **"View finding"** on every outstanding finding row: an explicit action (accessible name "View finding C3
+  at stock.py:17 in the review") that opens the review with the criterion selected and the cited line marked.
+  The C3 and `stock.py:17` links stay.
+- **"Next unresolved: C3 · stock.py:17 → Jump"** under the Criteria header when a review is opened without a
+  deep link (`?c=` / `?line=`). Unresolved = a Gap, or an outstanding finding on a criterion still Open. Jump
+  (or `U`, listed in the `?` overlay) selects the criterion, marks its cited line and moves focus to the
+  criterion header; Esc from there returns focus to the jump. Side by side, both panes scroll; stacked
+  (phone), the line is marked and the focused criterion scrolls into view. Hidden when nothing is
+  unresolved, updated as decisions are saved, never shown over (or overriding) an explicit deep link.
+- Inbox loading uses skeleton rows like the other lists. Settings "GitHub access" reads "Guest demo — no
+  GitHub access" for guests and "Signed in as <login>" (connected public repos via the GitHub App
+  installation; private repos not supported) once signed in.
+
 ### Scripted checks (UI tests in `test-ui/ui.test.cjs`, all named "KAN-153 …")
 
 - primary action per state (all six) and one primary per page; one row per PR; "Link another PR"

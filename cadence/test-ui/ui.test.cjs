@@ -2378,20 +2378,21 @@ test('KAN-153 senior 11212: no "Next unresolved" jump when nothing is unresolved
   await jump.waitFor();
   // Decide C3 in the page: the jump goes away without a reload.
   const c3 = page.locator('#crit-C3');
-  await c3.locator('.seg-supported label').click();
+  await c3.getByRole('radio', { name: 'Supported' }).check();
   await c3.locator('textarea').fill('safety_units added in reorder_report().');
   await c3.getByRole('button', { name: 'Save decision' }).click();
   await c3.locator('.dec-status.is-saved').waitFor();
   const rv = await apiJson(page, 'GET', `/api/reviews/${ids.reviews.current}`);
-  const left = await jump.count() ? (await jump.innerText()) : '';
+  const left = await jump.isVisible() ? (await jump.innerText()) : '';
   // Decide whatever is still unresolved (if anything) through the API, then reload.
   for (const it of ((rv.review || rv).items || [])) {
     if (it.criterion_id !== 'C3') await apiJson(page, 'PUT', `/api/reviews/${ids.reviews.current}/items/${it.criterion_id}`, { state: 'supported', note: 'checked by hand' });
   }
-  if (!/C\d/.test(left)) assert.equal(await jump.count(), 0, 'hidden once C3 is decided');
+  if (!/C\d/.test(left)) assert.equal(await jump.isVisible(), false, 'hidden once C3 is decided');
   await go(page, `/reviews/${ids.reviews.current}`);
   await page.locator('#crit-C1').waitFor();
-  assert.equal(await page.getByTestId('next-unresolved').count(), 0, 'no jump when all criteria are resolved');
+  assert.equal(await page.getByTestId('next-unresolved').isVisible(), false, 'no jump when all criteria are resolved');
+  assert.equal((await page.getByTestId('next-unresolved').innerText().catch(() => '')).trim(), '', 'nothing announced');
   await page.keyboard.press('u');
   assert.equal(await page.locator('.crit-card.is-current').count(), 0, 'U does nothing when nothing is unresolved');
 });
