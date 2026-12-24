@@ -1377,6 +1377,10 @@ test('env badge (KAN-146 D15): a failed health call shows no environment badge',
   await page.waitForTimeout(300);
   assert.equal(await page.getByTestId('env-badge').isVisible(), false);
   assert.equal(await page.locator('.topbar').getByText('Staging', { exact: true }).count(), 0);
+  // The only console error is the browser's own report of the forced 503.
+  const rest = page.problems.filter((x) => !/status of 503/.test(x));
+  assert.deepEqual(rest, []);
+  page.problems.length = 0;
 });
 
 test('env badge (KAN-146 D15): health env production shows no badge; dev shows "Dev", never "Staging"', async (page) => {

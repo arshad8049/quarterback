@@ -55,7 +55,6 @@ export const CADENCE = [
   ['code', 'Code with any agent', 'Any agent, any editor. Cadence stays out of the way.'],
   ['reviews', 'Review', 'Criterion by criterion: rules, advisory AI and your decision, side by side.'],
 ];
-const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
 function hero(seedBtn, fixturesEnabled) {
   const auth = (state.session && state.session.auth) || { github: 'off' };
   const signIn = auth.github === 'on' && auth.login_url
@@ -79,7 +78,7 @@ function hero(seedBtn, fixturesEnabled) {
 // Signed in with no repository yet: one card with the three steps to a first review.
 function connectCard() {
   const auth = (state.session && state.session.auth) || {};
-  const install = auth.install_url || INSTALL_FALLBACK;
+  const install = auth.install_url || null; // KAN-146 D6: this environment's link only
   const step = (n, title, desc, action, next) => h('li', { class: ['connect-step', next && 'is-next'] },
     h('span', { class: 'connect-num', 'aria-hidden': 'true', text: String(n) }),
     h('span', { class: 'connect-text' }, h('span', { class: 'connect-step-title', text: title }), h('span', { class: 'connect-step-desc', text: desc })),
@@ -90,7 +89,8 @@ function connectCard() {
         h('h2', { class: 'connect-title', id: 'connect-title', text: 'Connect a repository' }),
         h('p', { class: 'connect-sub', text: 'Cadence reads pull requests from the public repositories you choose. Read-only; it never runs PR code.' })),
       h('ol', { class: 'connect-steps' },
-        step(1, 'Install the GitHub App', 'Pick the public repositories Cadence may read.', h('a', { class: 'btn btn-primary btn-sm btn-github', href: install }, icon('github'), h('span', { class: 'btn-label', text: 'Install the GitHub App' })), true),
+        step(1, 'Install the GitHub App', 'Pick the public repositories Cadence may read.', (install ? h('a', { class: 'btn btn-primary btn-sm btn-github', href: install }, icon('github'), h('span', { class: 'btn-label', text: 'Install the GitHub App' }))
+          : h('span', { class: 'field-hint', 'data-testid': 'install-unavailable', text: 'The GitHub App install link is not configured for this environment.' })), true),
         step(2, 'Connect it', 'Choose the repository under Repositories.', linkButton('Open Repositories', '/repositories', { kind: 'secondary', size: 'sm', icon: 'repo' })),
         step(3, 'Write your first request', 'Say what the change must do before anyone codes it.', linkButton('New request', '/requests/new', { kind: 'ghost', size: 'sm', icon: 'plus' })))),
     illustration('mascot', 140, 'connect-illus'));

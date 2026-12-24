@@ -60,7 +60,7 @@ so two browsers never see each other's data. User shown as `{ id: "guest", name:
 On only when **all six** are set (Worker secrets): `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
 `GITHUB_PRIVATE_KEY` (PKCS#8 PEM, `BEGIN PRIVATE KEY`), `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` (>= 32 chars).
 A PKCS#1 key or a short session secret reports `auth.github: "misconfigured"` and stays off. Optional var `GITHUB_APP_SLUG`
-enables the "Install the GitHub App" button. When off: `/auth/*` and `/api/github/*` answer 404 `auth_disabled`
+enables the "Install the GitHub App" button (and is the only source of the install link: without it there is no install link anywhere in the UI, KAN-146). When off: `/auth/*` and `/api/github/*` answer 404 `auth_disabled`
 (the webhook answers 404), a `cad_session` cookie is ignored, and everything behaves exactly as guest mode.
 - `GET /auth/github/login?next=/path` → 302 to `github.com/login/oauth/authorize` with `state` (HMAC-SHA256-signed,
   purpose-tagged, 10-minute expiry) and PKCE S256; sets one-time cookie `cad_oauth` (HttpOnly, Secure, SameSite=Lax,
@@ -132,7 +132,7 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | GET | /api/session | – | `{workspace, user, fixtures_enabled}` |
 | GET | /api/overview | – | `{counts:{requests,awaiting_approval,approved_unlinked,reviews_open,stale}, recent:[Event]}` |
 | GET | /api/repos | – | `{repos:[Repo]}` |
-| POST | /api/repos | `{full_name}` | `{repo, install_hint?}` (guests: 401 `sign_in_required`, no GitHub call). Signed in (KAN-143): a repo in one of the user's installations is connected through it (`source:"github-app"`, same as `POST /api/github/repos`; private → 422 `private_repo_unsupported`); otherwise validated as a public repo with the user's token (404 → `repo_not_found`), added as `github-public`, and the answer carries `install_hint:{message:"Install Quarterback Cadence on this repository to connect it", install_url}` (`/auth/github/install` when `GITHUB_APP_SLUG` is set, else `https://github.com/apps/quarterback-cadence/installations/new`), shown next to the field |
+| POST | /api/repos | `{full_name}` | `{repo, install_hint?}` (guests: 401 `sign_in_required`, no GitHub call). Signed in (KAN-143): a repo in one of the user's installations is connected through it (`source:"github-app"`, same as `POST /api/github/repos`; private → 422 `private_repo_unsupported`); otherwise validated as a public repo with the user's token (404 → `repo_not_found`), added as `github-public`, and the answer carries `install_hint:{message:"Install Quarterback Cadence on this repository to connect it", install_url}` (`/auth/github/install` when this environment's `GITHUB_APP_SLUG` is set; otherwise `install_url:null` and `code:"install_unavailable"`, and the UI shows the message with no link — KAN-146: never a hardcoded App URL, so production never points at the staging App), shown next to the field |
 | DELETE | /api/repos/:id | – | `{ok:true}` |
 | GET | /api/requests | `?limit=1..200` (default 50), `?cursor=` | `{requests:[Request summary + latest version + status], next_cursor:string\|null}` (newest first; see Pagination) |
 | POST | /api/requests | `{title, repo_id?, description, criteria:[string], exclusions:[string]}` | `{request}` (mode pre-coding, version 1 unapproved) |

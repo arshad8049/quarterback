@@ -41,13 +41,15 @@ function githubCard(ctx) {
 // KAN-143: a signed-in manual add of a repo the GitHub App is not installed on answers with install_hint; it is
 // shown next to the field after the re-render (one render only). Only same-site or github.com links are used.
 let pendingHint = null;
-const DEFAULT_INSTALL_URL = 'https://github.com/apps/quarterback-cadence/installations/new';
-const safeInstallUrl = (u) => (typeof u === 'string' && ((u.startsWith('/') && !u.startsWith('//')) || u.startsWith('https://github.com/')) ? u : DEFAULT_INSTALL_URL);
+// KAN-146 D6: no fallback App URL; a missing or unsafe link shows the message without a link.
+const safeInstallUrl = (u) => (typeof u === 'string' && ((u.startsWith('/') && !u.startsWith('//')) || u.startsWith('https://github.com/')) ? u : null);
 function installHint(hint) {
   return h('p', { class: 'field-hint install-hint', 'data-testid': 'install-hint', role: 'status' },
     icon('info'), ' ', hint.full_name ? h('strong', { class: 'mono', text: hint.full_name }) : null, hint.full_name ? ': ' : null,
     (hint.message || 'Install Quarterback Cadence on this repository to connect it') + '. ',
-    h('a', { href: safeInstallUrl(hint.install_url), 'data-testid': 'install-hint-link' }, 'Install the GitHub App'));
+    safeInstallUrl(hint.install_url)
+      ? h('a', { href: safeInstallUrl(hint.install_url), 'data-testid': 'install-hint-link' }, 'Install the GitHub App')
+      : 'The GitHub App install link is not configured for this environment.');
 }
 
 export async function reposView(ctx) {
