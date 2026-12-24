@@ -352,3 +352,72 @@ test('11211 uncertain alignment: a claim with no identifiable test, with lost co
   assert.deepEqual(it.ai.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
   assert.ok(text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test 'mul by zero is zero'`));
 });
+
+// ---------------------------------------------------------------- KAN-143 senior 11216: test identity is (file, test, location), not a bare name
+// Senior's repro, built from the existing fixtures exactly as described: the invoice test's OLD title and both
+// occurrences of the math test's name become 'handles empty input', then the two diffs are concatenated.
+const DUP = 'handles empty input';
+const dupDiff = () => read('pr2-shipping-line.diff').replace("test('invoice adds tax to the subtotal'", `test('${DUP}'`)
+  + read('s4-skip-added.diff').replaceAll('mul by zero is zero', DUP);
+const DUP_CLAIM = `The invoice test '${DUP}' was removed.`;
+
+test('11216 repro: the duplicate-name diff is analysed per file (invoice rename, math skip)', () => {
+  const diff = dupDiff();
+  assert.equal(diff.split(DUP).length - 1, 3, 'one invoice title + two math occurrences');
+  const a = analyzeTestChanges(diff);
+  assert.deepEqual(a.renamed.map(r => [r.file, r.from, r.to]), [['test/invoice.test.js', DUP, 'invoice shows shipping as its own line and adds it to the total']]);
+  assert.deepEqual(a.disabled.map(d => [d.file, d.test, d.line]), [['test/math.test.js', DUP, 14]]);
+});
+
+test('11216 (1) senior repro: invoice claim citing test/invoice.test.js:13 -> needs-human-review (renames); the math skip only in other_evidence', async () => {
+  const diff = dupDiff();
+  const { review, json, text } = await throughWorker(KEEP_INVOICE, diff, answerFor(diff, DUP_CLAIM, 'test/invoice.test.js', 13));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, GATED_STATUS, 'the math skip of a same-named test does not support the invoice claim');
+  assert.equal(it.ai.model_status, 'at-risk');
+  assert.equal(it.ai.gate.reason, 'renames');
+  assert.deepEqual(it.ai.gate.evidence, []);
+  assert.deepEqual(it.ai.gate.other_evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.test]), [['disabled', 'test/math.test.js:14', DUP]]);
+  assert.deepEqual(it.ai.gate.claim_tests.map(t => [t.file, t.name]).sort(), [['test/invoice.test.js', DUP], ['test/invoice.test.js', 'invoice shows shipping as its own line and adds it to the total']]);
+  assert.deepEqual(json.criteria[0].ai.gate.evidence, []);
+  assert.ok(text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test '${DUP}'`));
+  assert.ok(!text.includes('      evidence: test/math.test.js:14'));
+});
+
+test('11216 (2) inverse: same name, claim citing the skipped math test test/math.test.js:14 -> at-risk with that evidence only', async () => {
+  const diff = dupDiff();
+  const { review } = await throughWorker(KEEP_INVOICE, diff, answerFor(diff, `The test '${DUP}' is now skipped.`, 'test/math.test.js', 14));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, 'at-risk');
+  assert.deepEqual(it.ai.gate.evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.test]), [['disabled', 'test/math.test.js:14', DUP]]);
+  assert.deepEqual(it.ai.gate.other_evidence, []);
+});
+
+test('11216 (3) same name, no citation -> needs-human-review (ambiguous name across files); the math skip listed separately', () => {
+  const diff = dupDiff();
+  const a = analyzeTestChanges(diff);
+  const as = { C1: { status: 'at-risk', finding: DUP_CLAIM, confidence: 'high', citations: [], uncited: true } };
+  gateTestFindings(as, { version: { criteria: [{ id: 'C1', text: KEEP_INVOICE.criteria[0] }] }, analysis: a });
+  assert.equal(as.C1.status, GATED_STATUS);
+  assert.equal(as.C1.gate.reason, 'ambiguous');
+  assert.equal(as.C1.gate.message, GATE_TEXT.ambiguous + ' ' + GATE_TEXT.other);
+  assert.deepEqual(as.C1.gate.evidence, []);
+  assert.deepEqual(as.C1.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  // A name that is unique in the diff, with no citation, still aligns (the pre-11216 positive keeps working).
+  const s4 = analyzeTestChanges(read('s4-skip-added.diff'));
+  const u = { C1: { status: 'at-risk', finding: "The test 'mul by zero is zero' is now skipped.", confidence: 'high', citations: [], uncited: true } };
+  gateTestFindings(u, { version: { criteria: [{ id: 'C1', text: C4_REQUEST.criteria[0] }] }, analysis: s4 });
+  assert.equal(u.C1.status, 'at-risk');
+  assert.deepEqual(u.C1.gate.evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+});
+
+test('11216 (4) unique name, but the citation is in a different file than the named test -> conflict -> needs-human-review', async () => {
+  const diff = read('pr2-shipping-line.diff') + read('s4-skip-added.diff');
+  const { review } = await throughWorker(KEEP_INVOICE, diff, answerFor(diff, "The test 'mul by zero is zero' is now skipped.", 'test/invoice.test.js', 13));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, GATED_STATUS, 'the citation scopes the claim to test/invoice.test.js; the named test lives only in test/math.test.js');
+  assert.equal(it.ai.gate.reason, 'conflict');
+  assert.match(it.ai.gate.message, /^The model's finding names a test in one file but cites another/);
+  assert.deepEqual(it.ai.gate.evidence, []);
+  assert.deepEqual(it.ai.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+});
