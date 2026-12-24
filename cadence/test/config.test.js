@@ -143,3 +143,19 @@ test('KAN-135: /auth/* and /api/* run the Worker first in every env (assets inhe
   for (const vars of [cfg.vars, staging.vars, prod.vars]) for (const k of secretNames) assert.ok(!(k in (vars || {})), `${k} must be a secret, not a var`);
   assert.ok(!/BEGIN (RSA )?PRIVATE KEY/.test(text));
 });
+
+// KAN-146 D5: plain vars set on the dashboard are wiped by the next `wrangler deploy` (wrangler.toml wins), so the AI
+// switch and caps must be set as secrets. The comments in wrangler.toml must say so and never point at the dashboard.
+test('KAN-146 D5: wrangler.toml says AI_APPROVED and AI_CAP_* are set with `wrangler secret put`, never as dashboard vars', () => {
+  const comments = text.split('\n').filter(l => l.trim().startsWith('#')).join('\n');
+  assert.doesNotMatch(comments, /AI_APPROVED[^\n]*dashboard/i, 'a dashboard var would be wiped by the next deploy');
+  assert.match(comments, /wrangler secret put AI_APPROVED --env production/);
+  assert.match(comments, /AI_CAP_\*[^\n]*secret/i);
+});
+
+// KAN-146 D6/D7: production needs its own GitHub App; it never reuses the staging App's slug.
+test('KAN-146 D7: production never uses the staging GitHub App slug', () => {
+  const s = staging.vars.GITHUB_APP_SLUG;
+  assert.ok(s, 'staging names its App slug');
+  assert.notEqual((prod.vars || {}).GITHUB_APP_SLUG, s, 'production must have its own GitHub App (one webhook URL per App)');
+});

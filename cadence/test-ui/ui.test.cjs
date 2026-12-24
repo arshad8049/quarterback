@@ -1176,7 +1176,6 @@ test('11175 B: a retrospective import whose PR moved shows the new revision on a
 
 // ---------------------------------------------------------------- KAN-134 brand + UX (KAN-131 brand, KAN-135 sign-in)
 const AVATAR_HOST = 'https://avatars.githubusercontent.com';
-const INSTALL_FALLBACK = 'https://github.com/apps/quarterback-cadence/installations/new';
 // Mock-only switch (see mock-server.cjs): "on" = sign-in available (guest), "signed_in" = a signed-in GitHub session.
 async function mockAuth(page, mode) {
   await page.context().addCookies([{ name: 'mock_auth', value: mode, url: BASE }]);
@@ -1322,7 +1321,9 @@ test('signed in: avatar menu (login, Install on repositories, Sign out via POST 
   await page.locator('.sidebar').getByTestId('signin').waitFor();
 });
 
-test('signed in without an install link: "Install on repositories" falls back to the public GitHub App page', async (page) => {
+// KAN-146 D6: the install link comes only from this environment's GITHUB_APP_SLUG (auth.install_url). Without it there
+// is no install link at all: never a hardcoded App page (that was the staging App and would mislead production users).
+test('signed in without an install link (KAN-146 D6): no "Install on repositories" item and no install link to any GitHub App page', async (page) => {
   if (REAL) return;
   await mockAuth(page, 'signed_in');
   await page.route(BASE + '/api/session', async (r) => {
@@ -1333,8 +1334,61 @@ test('signed in without an install link: "Install on repositories" falls back to
   });
   await go(page, '/');
   await page.getByRole('button', { name: /Account menu/ }).click();
-  assert.equal(await page.getByRole('menuitem', { name: 'Install on repositories' }).getAttribute('href'), INSTALL_FALLBACK);
-  assert.equal(await page.getByTestId('connect-repo').getByRole('link', { name: /Install the GitHub App/ }).getAttribute('href'), INSTALL_FALLBACK);
+  await page.getByRole('menuitem', { name: 'Settings' }).waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: 'Install on repositories' }).count(), 0);
+  const connect = page.getByTestId('connect-repo');
+  await connect.waitFor();
+  assert.equal(await connect.getByRole('link', { name: /Install the GitHub App/ }).count(), 0);
+  await connect.getByTestId('install-unavailable').filter({ hasText: 'The GitHub App install link is not configured for this environment.' }).waitFor();
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const dlg = page.getByRole('dialog', { name: 'Command palette' });
+  await dlg.waitFor();
+  await dlg.getByRole('combobox').fill('install');
+  assert.equal(await dlg.getByRole('option', { name: /Install on repositories/ }).count(), 0);
+});
+
+test('repositories (signed in, KAN-146 D6): an install hint without install_url shows the message and no link', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await page.route(BASE + '/api/repos', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const res = await r.fetch();
+    const j = await res.json();
+    j.install_hint = { message: 'Install Quarterback Cadence on this repository to connect it', install_url: null, code: 'install_unavailable' };
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, '/repositories');
+  await page.getByLabel('Repository', { exact: true }).fill('arshad8049/cadence-demo-stock');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  const hint = page.getByTestId('install-hint');
+  await hint.waitFor();
+  assert.match(await hint.textContent(), /Install Quarterback Cadence on this repository to connect it\. The GitHub App install link is not configured for this environment\./);
+  assert.equal(await hint.getByRole('link').count(), 0);
+  assert.equal(await page.locator('a[href*="github.com/apps/"]').count(), 0);
+});
+
+// KAN-146 D15: the environment badge follows /api/health only. "Staging" only when health says staging; a failed
+// health call shows no badge (it must not claim an environment it does not know).
+test('env badge (KAN-146 D15): a failed health call shows no environment badge', async (page) => {
+  await page.route(BASE + '/api/health', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"down"}}' }));
+  await go(page, '/');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByTestId('env-badge').isVisible(), false);
+  assert.equal(await page.locator('.topbar').getByText('Staging', { exact: true }).count(), 0);
+});
+
+test('env badge (KAN-146 D15): health env production shows no badge; dev shows "Dev", never "Staging"', async (page) => {
+  let env = 'production';
+  await page.route(BASE + '/api/health', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, service: 'quarterback-cadence', env, revision: 'mock', schema_version: 1, storage_schema_version: 2 }) }));
+  await go(page, '/');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByTestId('env-badge').isVisible(), false);
+  env = 'dev';
+  await go(page, '/');
+  await page.getByTestId('env-badge').filter({ hasText: 'Dev' }).waitFor();
+  assert.equal(await page.getByTestId('env-badge').textContent(), 'Dev');
 });
 
 test('command palette: Ctrl+K / Cmd+K opens an in-page dialog; searches requests and reviews; runs actions', async (page) => {
