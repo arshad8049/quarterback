@@ -2893,6 +2893,23 @@ test('KAN-153 follow-up 1: the request page Review history counts the same findi
   await mockAi(page, { enabled: false });
 });
 
+test('KAN-153 follow-up 2: no "Next unresolved" jump on a review whose head moved, a superseded review or a stale review; U does nothing there', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  for (const k of ['head_moved', 'superseded', 'stale_v1']) {
+    await go(page, `/reviews/${ids.reviews[k]}`);
+    await page.getByTestId('stale-banner').waitFor();
+    assert.equal(await page.getByTestId('next-unresolved').count(), 0, `${k}: no jump control`);
+    assert.equal(await page.getByText(/Next unresolved/).count(), 0, `${k}: no "Next unresolved" text`);
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('u');
+    assert.equal(await page.locator('.crit-card.is-current').count(), 0, `${k}: U does nothing`);
+  }
+  // The current review keeps it.
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.getByTestId('next-unresolved').getByText(/Next unresolved/).waitFor();
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
