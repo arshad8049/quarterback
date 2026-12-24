@@ -1664,10 +1664,13 @@ test('QA4 review header at 1440: a typical title fits on one line; Attach QB evi
   const title = h1(page);
   assert.ok(await title.evaluate((e) => e.scrollWidth <= e.clientWidth), 'typical title is not truncated at 1440');
   const actions = page.locator('.page-actions');
-  await actions.getByRole('button', { name: 'Re-review' }).waitFor();
+  await actions.getByRole('button', { name: 'Export' }).waitFor();
+  // KAN-153 follow-up 6: the head is current, so Re-review is not a header button; it is a secondary item in More.
+  assert.equal(await actions.getByRole('button', { name: 'Re-review' }).count(), 0, 'no Re-review header button on a current head');
   assert.equal(await actions.getByRole('button', { name: 'Attach QB evidence' }).count(), 0, 'not a separate header button');
   await actions.getByRole('button', { name: 'More actions' }).click();
   const more = page.getByRole('menu', { name: 'More actions' });
+  await more.getByRole('menuitem', { name: 'Check the PR for new commits' }).waitFor();
   await more.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
   await more.getByRole('menuitem', { name: 'Delete this review' }).waitFor();
   await page.keyboard.press('Escape');
@@ -2961,6 +2964,26 @@ test('KAN-153 follow-up 3: an uncited cannot-tell AI result is not shown as a ne
   const atRisk = rows.filter({ hasText: /Tax is now floored with Math\.floor/ }).first();
   await atRisk.getByText('New on this head').waitFor();
   await mockAi(page, { enabled: false });
+});
+
+test('KAN-153 follow-up 6: Re-review is primary only when the head moved; on a current head it is a secondary "Check the PR for new commits" in More', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const actions = page.locator('.page-actions');
+  // Head moved: Re-review is the primary header action (the stale path is unchanged).
+  await go(page, `/reviews/${ids.reviews.head_moved}`);
+  const rb = actions.getByRole('button', { name: 'Re-review', exact: true });
+  await rb.waitFor();
+  assert.match(await rb.getAttribute('class'), /btn-primary/);
+  // Current head: no header Re-review; More offers the check with an accurate title, and an unchanged head says so.
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await actions.getByRole('button', { name: 'Export' }).waitFor();
+  assert.equal(await actions.getByRole('button', { name: 'Re-review' }).count(), 0);
+  await actions.getByRole('button', { name: 'More actions' }).click();
+  const item = page.getByRole('menuitem', { name: 'Check the PR for new commits' });
+  assert.match(await item.getAttribute('title'), /new commits get a new review; an unchanged head changes nothing\. No AI model is called\./);
+  await item.click();
+  await page.locator('.toast').filter({ hasText: 'PR head unchanged' }).waitFor();
 });
 
 // ---------------------------------------------------------------- runner
