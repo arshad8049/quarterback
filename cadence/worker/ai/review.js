@@ -10,7 +10,7 @@
 //   be "at-risk" (it becomes "cannot-tell"). AI results are advisory and never set automated evidence.
 
 import { redactDiff, redactText } from './redact.js';
-import { analyzeTestChanges, summarizeTestAnalysis, compactAnalysis } from '../testpreserve.js';
+import { analyzeTestChanges, summarizeTestAnalysis, compactAnalysis, alignClaim } from '../testpreserve.js';
 
 // The model may answer only these three. GATED_STATUS is set by Cadence's evidence gate (KAN-143, senior 11205), never by the model.
 export const AI_STATUSES = ['at-risk', 'no-evidence-of-violation', 'cannot-tell'];
@@ -294,16 +294,24 @@ const TEST_WORD = /\b(?:tests?|specs?|test cases?|test suites?)\b/i;
 const CRITERION_REMOVAL = /\b(?:skip\w*|remov\w*|delet\w*|disabl\w*|keep running|kept running|still run\w*|no longer run\w*|ignor\w*|xfail\w*|comment\w* out)\b/i;
 const FINDING_REMOVAL = /\b(?:remov\w*|delet\w*|skip\w*|disabl\w*|no longer (?:run\w*|exist\w*)|renam\w*|rewr\w*|replac\w*|dropp\w*|comment\w* out|xfail\w*|\.only|focus\w*)/i;
 export const concernsTestRemoval = text => TEST_WORD.test(String(text || '')) && CRITERION_REMOVAL.test(String(text || ''));
-export const findingClaimsTestRemoval = text => TEST_WORD.test(String(text || '')) && FINDING_REMOVAL.test(String(text || ''));
+// A finding mentions tests by word or by a test identifier (test_foo, testFoo).
+const FINDING_TEST = /\b(?:tests?|specs?|test cases?|test suites?)\b|\btest_\w+|\btest[A-Z]\w*/;
+export const findingClaimsTestRemoval = text => FINDING_TEST.test(String(text || '')) && FINDING_REMOVAL.test(String(text || ''));
 
 export const GATE_TEXT = Object.freeze({
   renames: 'The model reported a removed test, but the diff shows renames/updated expectations only. Check whether coverage was lost.',
   'no-test-removal': 'The model reported a removed or skipped test, but no removed, disabled or renamed test was found in the diff. Check whether coverage was lost.',
   uncertain: 'The model reported a removed test, but Cadence could not tell from the diff whether coverage was lost (for example a test moved to another file). Check by hand.',
+  'not-this-test': 'The model reported a removed or skipped test, but the test it names or cites was not removed or disabled in the diff. Check whether coverage was lost.',
+  unaligned: 'The model reported a removed or skipped test, but its finding does not name or cite a test that Cadence found removed or disabled. Check by hand.',
+  other: 'Lost coverage elsewhere in this diff is listed separately.',
   evidence: 'Cadence found evidence of lost test coverage in the diff (removed test, added skip/only marker or removed assertion).',
 });
 
-// Mutates and returns `assessments` (from validateOutput). `analysis` is analyzeTestChanges() of the diff that was sent.
+// Mutates `assessments` (from validateOutput); returns the gate decisions. `analysis` is analyzeTestChanges() of the
+// diff that was sent. KAN-143 senior 11211: only lost-coverage evidence RELEVANT to this finding (by cited file/line,
+// side and test identity; see alignClaim) can keep it at-risk. Other lost coverage in the diff is listed separately
+// (gate.other_evidence) and never attached to the finding. A finding with no identifiable test goes to a person.
 export function gateTestFindings(assessments, { version, analysis }) {
   const gated = [];
   for (const c of version.criteria) {
@@ -312,15 +320,24 @@ export function gateTestFindings(assessments, { version, analysis }) {
     const full = compactAnalysis(analysis);
     // Short form on the finding; the full bounded analysis is stored once on review.ai.test_analysis.
     const summary = full ? { version: full.version, lost_coverage: full.lost_coverage, confidence: full.confidence, counts: full.counts, renamed: full.renamed.slice(0, 5).map(x => ({ file: x.file, from: x.from, to: x.to, to_line: x.to_line, similarity: x.similarity })), notes: full.notes.slice(0, 3) } : null;
-    if (analysis && analysis.lostCoverage) {
-      a.model_status = 'at-risk';
-      a.gate = { decision: 'kept', reason: 'lost-coverage', message: GATE_TEXT.evidence, evidence: full.evidence.slice(0, 10), analysis: summary };
+    const al = alignClaim(analysis, { text: a.finding, citations: a.citations });
+    const slim = e => { const { near_new, ...rest } = e; return rest; };
+    const evidence = al.relevant.slice(0, 10).map(slim);
+    const other_evidence = al.other.slice(0, 10).map(slim);
+    a.model_status = 'at-risk';
+    if (evidence.length) {
+      a.gate = { decision: 'kept', reason: 'lost-coverage', message: GATE_TEXT.evidence, evidence, other_evidence, claim_tests: al.tests.slice(0, 10), analysis: summary };
     } else {
-      const reason = !analysis || analysis.confidence === 'low' ? 'uncertain'
+      const claimed = new Set(al.tests);
+      const inList = xs => xs.some(x => claimed.has(x));
+      const reason = !analysis ? 'uncertain'
+        : analysis.confidence === 'low' || inList(analysis.moved.flatMap(x => [x.from, x.to])) ? 'uncertain'
+        : inList(analysis.renamed.flatMap(x => [x.from, x.to])) || inList(analysis.expectationsChanged.map(x => x.test)) ? 'renames'
+        : !al.identified && analysis.lostCoverage ? 'unaligned'
+        : analysis.lostCoverage ? 'not-this-test'
         : analysis.renamed.length || analysis.expectationsChanged.length ? 'renames' : 'no-test-removal';
-      a.model_status = 'at-risk';
       a.status = GATED_STATUS;
-      a.gate = { decision: GATED_STATUS, reason, message: GATE_TEXT[reason], evidence: [], analysis: summary };
+      a.gate = { decision: GATED_STATUS, reason, message: GATE_TEXT[reason] + (other_evidence.length ? ' ' + GATE_TEXT.other : ''), evidence: [], other_evidence, claim_tests: al.tests.slice(0, 10), analysis: summary };
     }
     gated.push({ criterion_id: c.id, decision: a.gate.decision, reason: a.gate.reason });
   }

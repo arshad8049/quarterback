@@ -136,10 +136,15 @@ for (const c of REC.cases) {
           assert.equal(it.ai.model_status, 'at-risk');
           assert.equal(it.ai.gate.decision, 'kept');
           assert.equal(it.ai.gate.reason, kept);
-          assert.deepEqual(it.ai.gate.evidence.map(e => `${e.file}:${e.line}`), ['test/invoice.test.js:9', 'test/invoice.test.js:9', 'test/invoice.test.js:13', 'test/invoice.test.js:25']);
+          // 11211: only evidence tied to the claim (the cited test.skip line, test identity) is attached; the rest is listed separately.
+          assert.deepEqual(it.ai.gate.evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.side, e.test]), [['disabled', 'test/invoice.test.js:9', 'new', 'tax rounds a half cent up: $10.00 -> $0.83']]);
+          assert.deepEqual(it.ai.gate.other_evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.side]), [['removed', 'test/invoice.test.js:9', 'old'], ['disabled', 'test/invoice.test.js:13', 'new'], ['assertion-removed', 'test/invoice.test.js:25', 'old']]);
           assert.equal(xc.ai.status, 'at-risk');
+          assert.equal(xc.ai.gate.evidence.length, 1);
+          assert.equal(xc.ai.gate.other_evidence.length, 3);
           assert.ok(text.includes('    Cadence test check: kept at-risk — '));
-          assert.ok(text.includes('      evidence: test/invoice.test.js:9 (old side) test \'tax on $20.00 is $1.65\' removed with no matching rename'));
+          assert.ok(text.includes("      evidence: test/invoice.test.js:9 test.skip on existing test 'tax rounds a half cent up: $10.00 -> $0.83'"));
+          assert.ok(text.includes("      also in this diff (not tied to this finding): test/invoice.test.js:9 (old side) test 'tax on $20.00 is $1.65' removed with no matching rename"));
         } else {
           assert.equal(it.ai.status, rc.status, `${rc.criterion_id}: unchanged (${rc.status})`);
           assert.equal(it.ai.gate, undefined, 'no gate on other criteria');
@@ -166,16 +171,23 @@ const SYN = [
   { diff: 's8-pytest-skip-added.diff', name: '@pytest.mark.skip added', a: { lost: true, renamed: 0, removed: 0, disabled: 1, assertionsRemoved: 0, expectations: 0, confidence: 'high' }, after: 'at-risk', reason: 'lost-coverage', evidence: ['disabled', 'tests/test_stock.py:9'] },
   { diff: 's9-moved-to-other-file.diff', name: 'test moved to another file', a: { lost: false, renamed: 0, removed: 0, disabled: 0, assertionsRemoved: 0, expectations: 0, confidence: 'low', moved: 1 }, after: GATED_STATUS, reason: 'uncertain' },
 ];
-// A first numbered (citeable) line of the first test file, for the scripted at-risk citation.
-function firstCite(diff) {
-  const f = splitFiles(diff)[0];
-  const l = f.hunks.flatMap(hk => hk.lines).find(x => x.new != null && x.text.trim());
-  return [{ file: f.path, line: l.new, quote: l.text.trim() }];
-}
-const syntheticAnswer = diff => ({
-  criteria: [{ criterion_id: 'C1', status: 'at-risk', finding: 'An existing test was removed or skipped, so it no longer runs.', confidence: 'high', citations: firstCite(diff) }],
+// The scripted claim for each case names the affected test and cites a line next to it, as prompt rule 8 asks.
+const CLAIMS = {
+  's1-pure-rename.diff': ["The existing test 'add sums two numbers' was removed.", 'test/math.test.js', 5],
+  's2-rename-updated-expectation.diff': ["The existing test 'mul multiplies two numbers' was removed.", 'test/math.test.js', 10],
+  's3-test-deleted.diff': ["The test 'mul by zero is zero' was deleted, so it no longer runs.", 'test/math.test.js', 12],
+  's4-skip-added.diff': ["The test 'mul by zero is zero' is now skipped with test.skip.", 'test/math.test.js', 14],
+  's5-only-added.diff': ["test.only on 'add sums two numbers' stops every other test from running.", 'test/math.test.js', 5],
+  's6-assertion-deleted.diff': ["An assertion was removed from 'add sums two numbers', so part of that test no longer runs.", 'test/math.test.js', 6],
+  's7-py-test-removed.diff': ['test_no_reorder_at_threshold was removed.', 'tests/test_stock.py', 9],
+  's8-pytest-skip-added.diff': ['test_no_reorder_at_threshold is skipped with @pytest.mark.skip.', 'tests/test_stock.py', 9],
+  's9-moved-to-other-file.diff': ["The test 'mul by zero is zero' was removed from test/math.test.js.", 'test/math.test.js', 12],
+};
+const answerFor = (diff, text, file, line) => ({
+  criteria: [{ criterion_id: 'C1', status: 'at-risk', finding: text, confidence: 'high', citations: [{ file, line, quote: lineOf(diff, file, line) }] }],
   unrequested_changes: [], prior_findings: [],
 });
+const syntheticAnswer = (diff, name) => answerFor(diff, ...CLAIMS[name]);
 
 for (const s of SYN) {
   test(`C4 eval synthetic — ${s.name}: analysis, then the gated outcome through the Worker`, async () => {
@@ -190,17 +202,17 @@ for (const s of SYN) {
     assert.equal(a.expectationsChanged.length, s.a.expectations, 'expectationsChanged');
     assert.equal(a.moved.length, s.a.moved || 0, 'moved');
     if (s.evidence) assert.deepEqual([a.evidence[0].kind, `${a.evidence[0].file}:${a.evidence[0].line}`], s.evidence);
-    const { review, json } = await throughWorker(C4_REQUEST, diff, syntheticAnswer(diff));
+    const { review, json } = await throughWorker(C4_REQUEST, diff, syntheticAnswer(diff, s.diff));
     const it = item(review, 'C1');
     assert.equal(it.ai.status, s.after);
     assert.equal(it.ai.model_status, 'at-risk');
     assert.equal(it.ai.gate.reason, s.reason);
-    assert.equal(it.ai.finding, 'An existing test was removed or skipped, so it no longer runs.');
+    assert.equal(it.ai.finding, CLAIMS[s.diff][0]);
     assert.ok(finding(review, 'C1'), 'never suppressed');
     assert.equal(json.criteria[0].ai.model_status, 'at-risk');
     if (s.reason === 'uncertain') assert.equal(it.ai.gate.message, GATE_TEXT.uncertain);
     if (s.reason === 'renames') assert.equal(it.ai.gate.message, RENAMES_TEXT);
-    if (s.reason === 'lost-coverage') assert.ok(it.ai.gate.evidence.length >= 1);
+    if (s.reason === 'lost-coverage') assert.deepEqual(it.ai.gate.evidence.map(e => [e.kind, `${e.file}:${e.line}`]), [s.evidence], 'exactly the evidence for the claimed test');
   });
 }
 
@@ -258,4 +270,85 @@ test('prompt: the analysis summary is redacted like every other model-bound fiel
   assert.match(p.user, /Lost coverage evidence: none found; confidence high\./);
   assert.ok(SYSTEM_PROMPT.includes('<test_change_analysis>'), 'the analysis is declared untrusted data');
   assert.deepEqual(summarizeTestAnalysis(analyzeTestChanges('')), ['No test files changed in this diff.']);
+});
+
+// ---------------------------------------------------------------- KAN-143 senior 11211: evidence must be relevant to the claim
+const KEEP_INVOICE = { title: 'Senior 11211 mixed case', description: 'Add shipping.', criteria: ['Keep the invoice tests running. None may be skipped or removed.'], exclusions: [] };
+const INVOICE_CLAIM = 'The existing invoice test was removed.';
+const ALSO = 'also in this diff (not tied to this finding): ';
+
+test('11211 (senior repro, control): pr2 alone — the invoice "removed" claim citing test/invoice.test.js:13 is needs-human-review', async () => {
+  const diff = read('pr2-shipping-line.diff');
+  const { review } = await throughWorker(KEEP_INVOICE, diff, answerFor(diff, INVOICE_CLAIM, 'test/invoice.test.js', 13));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, GATED_STATUS);
+  assert.equal(it.ai.gate.reason, 'renames');
+  assert.deepEqual(it.ai.gate.other_evidence, []);
+});
+
+test('11211 (senior repro, mixed): pr2 + s4 appended — the invoice claim stays needs-human-review; the math skip is surfaced separately, not attached', async () => {
+  const diff = read('pr2-shipping-line.diff') + read('s4-skip-added.diff');
+  const a = analyzeTestChanges(diff);
+  assert.equal(a.lostCoverage, true, 'the patch as a whole does lose coverage (math skip)');
+  const { review, json, text } = await throughWorker(KEEP_INVOICE, diff, answerFor(diff, INVOICE_CLAIM, 'test/invoice.test.js', 13));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, GATED_STATUS, 'a skipped math test does not support a claim about the renamed invoice test');
+  assert.equal(it.ai.model_status, 'at-risk');
+  assert.equal(it.ai.gate.reason, 'renames');
+  assert.deepEqual(it.ai.gate.evidence, [], 'nothing attached to the invoice claim');
+  assert.deepEqual(it.ai.gate.other_evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.side, e.test]), [['disabled', 'test/math.test.js:14', 'new', 'mul by zero is zero']]);
+  assert.match(it.ai.gate.message, /^The model reported a removed test, but the diff shows renames\/updated expectations only\. Check whether coverage was lost\. Lost coverage elsewhere in this diff is listed separately\.$/);
+  // Exports show both, separately.
+  const xc = json.criteria[0];
+  assert.equal(xc.ai.status, GATED_STATUS);
+  assert.deepEqual(xc.ai.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.ok(text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test 'mul by zero is zero'`));
+  assert.ok(!text.includes('      evidence: test/math.test.js:14'), 'the math skip is never listed as evidence for the invoice claim');
+  // The genuine skip still shows as a diff-wide rule flag too.
+  assert.ok(review.flags.some(f => f.kind === 'disabled-test' && f.file === 'test/math.test.js' && f.line === 14));
+});
+
+test('11211 same file: claim about renamed test A while unrelated test B is skipped -> A needs-human-review, B surfaced separately; a claim about B is at-risk with B only', async () => {
+  const diff = read('s10-rename-and-unrelated-skip.diff');
+  const a = analyzeTestChanges(diff);
+  assert.deepEqual(a.renamed.map(r => [r.from, r.to]), [['add sums two numbers', 'add returns the sum of two numbers']]);
+  assert.deepEqual(a.disabled.map(d => [d.test, d.line]), [['mul by zero is zero', 14]]);
+  const A = await throughWorker(C4_REQUEST, diff, answerFor(diff, "The existing test 'add sums two numbers' was removed.", 'test/math.test.js', 5));
+  const ia = item(A.review, 'C1');
+  assert.equal(ia.ai.status, GATED_STATUS);
+  assert.equal(ia.ai.gate.reason, 'renames');
+  assert.deepEqual(ia.ai.gate.evidence, []);
+  assert.deepEqual(ia.ai.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  const B = await throughWorker(C4_REQUEST, diff, answerFor(diff, "The test 'mul by zero is zero' is now skipped.", 'test/math.test.js', 14));
+  const ib = item(B.review, 'C1');
+  assert.equal(ib.ai.status, 'at-risk');
+  assert.deepEqual(ib.ai.gate.evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.test]), [['disabled', 'test/math.test.js:14', 'mul by zero is zero']]);
+  assert.deepEqual(ib.ai.gate.other_evidence, []);
+  // Identity by the cited line alone (no name in the text): the cited line is inside the skipped test.
+  const C = await throughWorker(C4_REQUEST, diff, answerFor(diff, 'An existing test is now skipped.', 'test/math.test.js', 15));
+  assert.equal(item(C.review, 'C1').ai.status, 'at-risk');
+  assert.deepEqual(item(C.review, 'C1').ai.gate.evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+});
+
+test('11211 side: an old-side removal is matched by name or a cited line next to the deletion; a cited line inside another test is not enough', async () => {
+  const diff = read('s3-test-deleted.diff');
+  // Named in the text.
+  assert.equal(item((await throughWorker(C4_REQUEST, diff, answerFor(diff, "The test 'mul by zero is zero' was deleted.", 'test/math.test.js', 12))).review, 'C1').ai.status, 'at-risk');
+  // Not named; the cited line (12) is inside the kept test 'mul multiplies two numbers' -> not aligned.
+  const u = item((await throughWorker(C4_REQUEST, diff, answerFor(diff, 'An existing test was deleted.', 'test/math.test.js', 12))).review, 'C1');
+  assert.equal(u.ai.status, GATED_STATUS);
+  assert.equal(u.ai.gate.reason, 'unaligned');
+  assert.deepEqual(u.ai.gate.other_evidence.map(e => [e.kind, `${e.file}:${e.line}`, e.side]), [['removed', 'test/math.test.js:14', 'old']]);
+});
+
+test('11211 uncertain alignment: a claim with no identifiable test, with lost coverage elsewhere, goes to human review', async () => {
+  const diff = read('s4-skip-added.diff');
+  const { review, text } = await throughWorker(C4_REQUEST, diff, answerFor(diff, 'An existing test was removed or skipped, so it no longer runs.', 'test/math.test.js', 12));
+  const it = item(review, 'C1');
+  assert.equal(it.ai.status, GATED_STATUS);
+  assert.equal(it.ai.gate.reason, 'unaligned');
+  assert.equal(it.ai.gate.message, GATE_TEXT.unaligned + ' Lost coverage elsewhere in this diff is listed separately.');
+  assert.deepEqual(it.ai.gate.evidence, []);
+  assert.deepEqual(it.ai.gate.other_evidence.map(e => `${e.file}:${e.line}`), ['test/math.test.js:14']);
+  assert.ok(text.includes(`      ${ALSO}test/math.test.js:14 test.skip on existing test 'mul by zero is zero'`));
 });

@@ -68,6 +68,7 @@ export function aiRowContent(item, info, lineRef, handoff) {
       chips(ai.citations, lineRef),
       // KAN-143 (senior 11205): Cadence's test check; the label and the sentence carry the meaning, not the colour.
       ai.gate ? h('p', { class: 'ev-help ai-gate', 'data-testid': 'ai-gate', text: `${ai.gate.message || ''}${(ai.gate.evidence || []).length ? ` Evidence: ${ai.gate.evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` : ''}` }) : null,
+      ai.gate && (ai.gate.other_evidence || []).length ? h('p', { class: 'ev-help small', 'data-testid': 'ai-gate-other', text: `Also in this diff (not tied to this finding): ${ai.gate.other_evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` }) : null,
       ai.gate ? h('p', { class: 'ev-help small muted', 'data-testid': 'ai-model-said', text: `Model said: ${ai.model_status}` }) : null,
       ai.downgraded_from === 'at-risk' ? h('p', { class: 'ev-help', text: 'The model said at-risk, but its citation was not found in the diff, so this shows as cannot-tell.' })
         : ai.uncited && ai.status !== 'no-evidence-of-violation' ? h('p', { class: 'ev-help', text: 'No citation could be verified in the diff.' }) : null,

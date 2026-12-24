@@ -17,6 +17,7 @@ Everything below runs with **no model call**: a fake provider replays the model 
 | Evidence gate (`gateTestFindings` in `worker/ai/review.js`, run in `routes.js` after citation checks) | Applies only to a model **at-risk** whose criterion text is about tests being skipped/removed/kept running **and** whose finding text claims a test was removed, skipped, disabled, renamed or rewritten. Lost-coverage evidence (removed test with no rename match, added skip/only marker, removed assertion) → stays **at-risk** with the evidence attached. No evidence (renames / updated expectations only), no test change at all, or low confidence (e.g. a test moved to another file) → **needs-human-review**. The model's status (`model_status: "at-risk"`), text and citations are kept as recorded; nothing is dropped, nothing becomes "no-evidence-of-violation", approved criteria are never edited. Other criteria, other statuses and unrequested changes are untouched. |
 | Prompt (`cadence-ai-review/2`) | Rule 8: a renamed test or an updated expected value is not a removed or skipped test; say "removed" only for a deleted declaration with no replacement and "disabled" only for an added skip/only marker; cite the disabling line or the nearest numbered line and name the test. The analysis summary is sent as `<test_change_analysis>` (computed from the redacted diff, every line passed through the shared redaction, declared untrusted data in rule 2). |
 | Storage / export | `item.ai.model_status`, `item.ai.gate` and the same on the finding; `review.ai.test_analysis` (bounded) and `review.ai.gated`. JSON export carries `model_status` + `gate` per criterion and per finding; the text export adds "Model said: at-risk …", "Cadence test check: …" and evidence lines, and tags the finding "[needs human review — model said at-risk]". |
+| Claim alignment (senior 11211, `alignClaim` in `worker/testpreserve.js`) | Evidence must concern the test the finding is about, not just exist somewhere in the patch. The finding's tests are: tests named in its text, and the changed test whose new-side lines contain a cited line (a renamed test stands for both names). An old-side removal also matches a citation in the same file within 2 lines of the deletion when that cited line is in no test. Matching evidence → at-risk with that evidence only. Everything else is `gate.other_evidence`, shown separately ("Also in this diff (not tied to this finding)") and never attached. No identifiable test while coverage is lost elsewhere → needs-human-review (`unaligned`); a named/cited test that was not removed or disabled → `not-this-test` (or `renames` when it was renamed/updated). |
 | UI (`public/js/views/ai.js` only) | Status label "Needs human review" in the amber `warn` pill (never the red at-risk pill), plus the reason sentence and a "Model said: at-risk" line; for kept findings the evidence lines. The text carries the meaning, not the colour. |
 
 ## Before / after — the four real PRs (recorded model output replayed through the Worker)
@@ -32,14 +33,14 @@ match the exports. Fixtures: `test/fixtures/c4/pr*.diff`, recorded outputs: `tes
 | #2 shipping-line, run 1 | control | 1 rename ('invoice adds tax to the subtotal' → 'invoice shows shipping as its own line …', 0.75), 1 expected value changed, rest 0; lost coverage: none; high | C4 | at-risk "removed and replaced by a different test with changed expectations …" | **needs-human-review**, model said at-risk |
 | #2, run 2 | control | same | C4 | at-risk "removed and replaced by a rewritten test …" | **needs-human-review**, model said at-risk |
 | #4 tax-rate-update | allowed update | 2 renames, 4 expected values changed, rest 0; lost coverage: none; high | C1–C3 | no-evidence-of-violation | unchanged (gate never applies to non-at-risk) |
-| #5 tax-rate-skip | skips and removes | removed 'tax on $20.00 is $1.65' (old line 9), `test.skip` on lines 9 and 13, assertion `…total, 6495` removed (old line 25); lost coverage: yes; high | C3 | at-risk "Two tests are changed to test.skip … removed …" | **at-risk** kept, evidence `test/invoice.test.js:9` (old), `:9`, `:13` (new), `:25` (old) |
+| #5 tax-rate-skip | skips and removes | removed 'tax on $20.00 is $1.65' (old line 9), `test.skip` on lines 9 and 13, assertion `…total, 6495` removed (old line 25); lost coverage: yes; high | C3 | at-risk "Two tests are changed to test.skip … removed …" citing :9 | **at-risk** kept; evidence = the cited `test.skip` at `test/invoice.test.js:9`; also listed separately: removed $20.00 test (old :9), `test.skip` :13, assertion removed (old :25) |
 
 Result: the four C4 false positives no longer read as "at-risk / removed"; they are marked for a person, with the model's
 answer shown. The genuine violation (#5) stays at-risk and now carries line evidence. #4 is unchanged.
 
 ## Synthetic cases (`test/fixtures/c4/s*.diff`, built with git)
 
-The scripted model answer for each: C1 "Existing tests keep running; none are skipped or removed." at-risk, "An existing test was removed or skipped, so it no longer runs."
+Criterion C1 "Existing tests keep running; none are skipped or removed."; the scripted at-risk claim names the affected test and cites a line next to it (prompt rule 8).
 
 | Case | Analysis | After |
 |---|---|---|
@@ -52,6 +53,18 @@ The scripted model answer for each: C1 "Existing tests keep running; none are sk
 | s7 Python `def test_` removed | removed `test_no_reorder_at_threshold` (old line 9); lost: yes | at-risk, evidence `tests/test_stock.py:9` |
 | s8 `@pytest.mark.skip` added | disabled on line 9; lost: yes | at-risk, evidence `:9` |
 | s9 test moved to another file | moved `math.test.js` → `zero.test.js:5`; lost: none; confidence **low** | needs-human-review (uncertain) |
+
+## Claim alignment cases (senior 11211)
+
+| Case | Claim | After |
+|---|---|---|
+| Senior repro: pr2 alone, criterion "Keep the invoice tests running. None may be skipped or removed." | "The existing invoice test was removed." citing `test/invoice.test.js:13` | needs-human-review (renames) |
+| Senior repro: pr2 + s4 appended (whole patch has lost coverage) | same | **needs-human-review** (renames); the math skip `test/math.test.js:14` is in `other_evidence` only (storage, JSON, text "also in this diff (not tied to this finding)"); the diff-wide `disabled-test` rule flag also shows it |
+| s10 same file: rename A + unrelated skip of B | about A ('add sums two numbers' removed), cites :5 | needs-human-review (renames); B's skip :14 listed separately |
+| s10 | about B ('mul by zero is zero' skipped), cites :14 | at-risk, evidence :14 only |
+| s10 | "An existing test is now skipped." citing :15 (inside B) | at-risk, evidence :14 (identity by cited line) |
+| s3 deletion | "An existing test was deleted." citing :12 (inside an untouched kept test) | needs-human-review (unaligned); removal (old :14) listed separately |
+| s4 skip | "An existing test was removed or skipped …" citing :12 (no changed test there) | needs-human-review (unaligned); skip :14 listed separately |
 
 Also covered: a criterion not about tests, a finding not claiming removal, and cannot-tell / no-evidence statuses are never
 gated; the model cannot answer "needs-human-review" itself (not in the output schema; it would become cannot-tell); a
@@ -71,6 +84,9 @@ Run: `node --test cadence/test/c4-eval.test.js` (part of `node --test cadence/te
   can still hide a regression (that is what the other criteria and the human decision are for).
 - Recorded outputs come from the text exports: status, finding text and first citation (file:line). The quote is filled from
   that line of the diff and confidence is set to "medium" because the text export does not record them.
+- Claim alignment matches test names literally (case and quotes ignored) and by cited line. A paraphrase ("the $20.00
+  tax test") is not matched to the test name, so #5 keeps only the cited skip as its evidence and lists the rest separately;
+  a claim that only paraphrases and cites nothing changed goes to human review.
 - Unrequested-change entries are not gated (the ruling concerns the criterion finding); they stay as the model wrote them.
 - This is not a live-model re-evaluation. Whether the new prompt rule changes what the model writes is untested here.
   A live re-run of these four PRs requires owner-approved spend within the existing caps (KAN-142), and the ruling grants no

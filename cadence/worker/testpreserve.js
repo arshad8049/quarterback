@@ -69,7 +69,7 @@ export function parseUnified(diff) {
     if (!f) continue;
     if (hunk && /^[+\- \\]/.test(raw)) {
       if (raw.startsWith('+')) hunk.lines.push({ t: 'add', old: null, new: n++, text: raw.slice(1) });
-      else if (raw.startsWith('-')) hunk.lines.push({ t: 'del', old: o++, new: null, text: raw.slice(1) });
+      else if (raw.startsWith('-')) hunk.lines.push({ t: 'del', old: o++, new: null, at: n, text: raw.slice(1) });
       else if (raw.startsWith(' ')) hunk.lines.push({ t: 'ctx', old: o++, new: n++, text: raw.slice(1) });
       continue;
     }
@@ -110,7 +110,8 @@ const LEVELS = ['low', 'medium', 'high'];
 const minConf = (a, b) => (LEVELS.indexOf(a) < LEVELS.indexOf(b) ? a : b);
 
 // ---------- per-file walk: test entries with old/new sides ----------
-function side(line) { return { line, disabled: null, focus: null, marker_line: null, inline_skip: null, body: [], asserts: [] }; }
+function side(line) { return { line, disabled: null, focus: null, marker_line: null, inline_skip: null, body: [], asserts: [], first: line, last: line, at: null }; }
+const span = (sd, n) => { if (n == null) return; if (sd.first == null || n < sd.first) sd.first = n; if (sd.last == null || n > sd.last) sd.last = n; };
 
 function walkFile(f, lang) {
   const entries = [];
@@ -149,7 +150,8 @@ function walkFile(f, lang) {
       if (d) {
         const e = { ...d, type: l.t, group: `${hi}:${group}`, order: l.t === 'del' ? orderDel++ : l.t === 'add' ? orderAdd++ : null, indent: indentOf(l.text),
           old: onOld ? side(l.old) : null, new: onNew ? side(l.new) : null };
-        if (e.old) { e.old.disabled = d.disabled || (pend.old && pend.old.text) || null; e.old.focus = d.focus; if (pend.old) e.old.marker_line = pend.old.oldLine; }
+        if (e.old) { e.old.disabled = d.disabled || (pend.old && pend.old.text) || null; e.old.focus = d.focus; if (pend.old) e.old.marker_line = pend.old.oldLine; if (l.t === 'del') e.old.at = l.at; }
+        if (e.new && pend.new && pend.new.newLine != null) span(e.new, pend.new.newLine);
         if (e.new) { e.new.disabled = d.disabled || (pend.new && pend.new.text) || null; e.new.focus = d.focus; e.new.marker_line = pend.new ? pend.new.newLine : (d.disabled || d.focus ? l.new : null); }
         pend.old = onOld ? null : pend.old; pend.new = onNew ? null : pend.new;
         if (l.t === 'ctx') {
@@ -173,6 +175,7 @@ function walkFile(f, lang) {
       if (onNew) {
         if (newOwner) {
           newOwner.new.body.push(l.text);
+          span(newOwner.new, l.new);
           if (isAssert) newOwner.new.asserts.push(rec);
           if (l.t === 'add' && lang.inlineSkip && lang.inlineSkip.test(l.text) && !newOwner.new.inline_skip) newOwner.new.inline_skip = { line: l.new, text: ws(l.text) };
         } else if (isAssert && l.t === 'add') orphan.add.push(rec);
@@ -258,6 +261,7 @@ export function analyzeTestChanges(diff) {
   let confidence = 'high';
   const files = [];
   const leftover = [];
+  const spans = [];
   for (const f of parseUnified(diff)) {
     if (!isTestPath(f.path) && !(f.old_path && isTestPath(f.old_path))) continue;
     files.push(f.path);
@@ -268,6 +272,7 @@ export function analyzeTestChanges(diff) {
       continue;
     }
     const { entries, orphan } = walkFile(f, lang);
+    for (const e of entries) if (e.new && e.new.first != null) spans.push({ file: f.path, test: e.name, kind: e.kind, from: e.new.first, to: e.new.last });
     for (const e of entries.filter(x => x.old && x.new)) compareKept(f.path, e, out);
     let dels = entries.filter(e => e.type === 'del');
     let adds = entries.filter(e => e.type === 'add');
@@ -310,7 +315,7 @@ export function analyzeTestChanges(diff) {
     out.notes.push(`'${clip(d.e.name, 80)}' left ${d.file} and a matching test appeared in ${a.file}: check that it still runs.`);
   }
   for (const x of mv.restD) {
-    out.removed.push({ file: x.file, test: x.e.name, kind: x.e.kind, line: x.e.old.line, side: 'old' });
+    out.removed.push({ file: x.file, test: x.e.name, kind: x.e.kind, line: x.e.old.line, side: 'old', near_new: x.e.old.at });
     if (x.e.kind === 'suite' && !mv.restD.some(y => y !== x && y.file === x.file && y.e.kind === 'test')) {
       confidence = 'low';
       out.notes.push(`${x.file}: suite '${clip(x.e.name, 80)}' was removed but no test inside it was; its tests may have moved.`);
@@ -325,9 +330,9 @@ export function analyzeTestChanges(diff) {
 
   const removedTests = out.removed.filter(r => r.kind === 'test' || out.removed.some(y => y !== r && y.file === r.file && y.kind === 'test'));
   const evidence = [
-    ...removedTests.map(r => ({ kind: 'removed', file: r.file, line: r.line, side: 'old', text: `${r.kind} '${clip(r.test, 100)}' removed with no matching rename` })),
-    ...out.disabled.map(d => ({ kind: d.focus ? 'focused' : 'disabled', file: d.file, line: d.line, side: 'new', text: `${d.marker} on ${d.existing ? 'existing' : 'new'} test '${clip(d.test, 100)}'${d.focus ? ' (other tests stop running)' : ''}` })),
-    ...out.assertionsRemoved.flatMap(a => (a.lines.length ? a.lines : [{ line: null, side: 'old', text: '' }]).map(l => ({ kind: 'assertion-removed', file: a.file, line: l.line, side: 'old', text: `assertion removed${a.test ? ` from '${clip(a.test, 100)}'` : ''}: ${l.text}` }))),
+    ...removedTests.map(r => ({ kind: 'removed', file: r.file, line: r.line, side: 'old', test: r.test, near_new: r.near_new ?? null, text: `${r.kind} '${clip(r.test, 100)}' removed with no matching rename` })),
+    ...out.disabled.map(d => ({ kind: d.focus ? 'focused' : 'disabled', file: d.file, line: d.line, side: 'new', test: d.test, text: `${d.marker} on ${d.existing ? 'existing' : 'new'} test '${clip(d.test, 100)}'${d.focus ? ' (other tests stop running)' : ''}` })),
+    ...out.assertionsRemoved.flatMap(a => (a.lines.length ? a.lines : [{ line: null, side: 'old', text: '' }]).map(l => ({ kind: 'assertion-removed', file: a.file, line: l.line, side: 'old', test: a.test, text: `assertion removed${a.test ? ` from '${clip(a.test, 100)}'` : ''}: ${l.text}` }))),
   ];
   const lostCoverage = evidence.length > 0;
   const testChanges = !!(out.removed.length || out.added.length || out.disabled.length || out.renamed.length || out.moved.length || out.expectationsChanged.length || out.assertionsRemoved.length);
@@ -335,8 +340,44 @@ export function analyzeTestChanges(diff) {
     version: ANALYSIS_VERSION, files,
     removed: out.removed, added: out.added, disabled: out.disabled, renamed: out.renamed, moved: out.moved,
     expectationsChanged: out.expectationsChanged, assertionsRemoved: out.assertionsRemoved,
-    lostCoverage, confidence, evidence, notes: out.notes, testChanges,
+    lostCoverage, confidence, evidence, notes: out.notes, testChanges, spans,
   };
+}
+
+// ---------- claim alignment (KAN-143, senior 11211) ----------
+// Which lost-coverage evidence supports ONE finding? Evidence counts only when it concerns the test the finding is
+// about: a test named in the finding text, or the test whose new-side lines contain a cited line (a renamed test
+// stands for both of its names). An old-side removal with no test at the cited line also matches a citation in the
+// same file within 2 lines of where it was deleted. A finding with no identifiable test is "unaligned".
+const norm = s => String(s ?? '').toLowerCase().replace(/[\s'"`]+/g, ' ').trim();
+const NEAR = 2;
+export function alignClaim(a, { text = '', citations = [] } = {}) {
+  const evidence = (a && a.evidence) || [];
+  if (!a) return { identified: false, tests: [], relevant: [], other: evidence };
+  const claimText = ' ' + norm(text) + ' ';
+  const names = new Set();
+  const all = new Set([...a.spans.map(x => x.test), ...a.removed.map(x => x.test), ...a.disabled.map(x => x.test),
+    ...a.renamed.flatMap(x => [x.from, x.to]), ...a.moved.flatMap(x => [x.from, x.to]), ...a.assertionsRemoved.map(x => x.test)].filter(Boolean));
+  for (const n of all) { const k = norm(n); if (k.length >= 4 && claimText.includes(k)) names.add(n); }
+  const cites = citations.filter(c => c && c.file && Number.isInteger(c.line));
+  // A cited line identifies a test only if that test changed in this diff (a citation landing in an untouched test says nothing).
+  const touched = new Set([...a.removed.map(x => x.test), ...a.disabled.map(x => x.test), ...a.renamed.flatMap(x => [x.from, x.to]), ...a.moved.flatMap(x => [x.from, x.to]),
+    ...a.assertionsRemoved.map(x => x.test), ...a.expectationsChanged.map(x => x.test)].filter(Boolean));
+  for (const c of cites) {
+    // The innermost (shortest) span containing the cited line.
+    const hit = a.spans.filter(x => x.file === c.file && x.from <= c.line && c.line <= x.to).sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
+    if (hit && touched.has(hit.test)) names.add(hit.test);
+  }
+  for (const r of [...a.renamed, ...a.moved]) { if (names.has(r.from)) names.add(r.to); if (names.has(r.to)) names.add(r.from); }
+  const unowned = cites.filter(c => !a.spans.some(x => x.file === c.file && x.from <= c.line && c.line <= x.to));
+  const relevant = []; const other = [];
+  for (const e of evidence) {
+    const byName = e.test != null && names.has(e.test);
+    const byPlace = e.kind === 'removed' && e.near_new != null && unowned.some(c => c.file === e.file && Math.abs(c.line - e.near_new) <= NEAR);
+    (byName || byPlace ? relevant : other).push(e);
+  }
+  const identified = names.size > 0 || relevant.length > 0;
+  return { identified, tests: [...names], relevant, other };
 }
 
 // Bounded copy for storage and export (lists cut to MAX_LIST, with counts).
