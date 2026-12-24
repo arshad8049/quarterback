@@ -77,6 +77,20 @@ async function expectGateSignIn(gate, next) {
     await gate.getByText(/coming soon/i).first().waitFor();
   }
 }
+// KAN-153: creation lives in the compact Create menu; the theme control is one item in the account menu.
+async function openCreate(page) {
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  return page.getByRole('menu', { name: 'Create' });
+}
+async function toggleThemeViaMenu(page) {
+  await page.locator('.side-foot').getByRole('button', { name: /Account menu|Guest workspace menu/ }).click();
+  await page.getByRole('menuitem', { name: /theme/i }).click();
+}
+async function openLinkBox(page) {
+  const box = page.getByTestId('link-pr');
+  if (await box.evaluate((e) => e.tagName === 'DETAILS' && !e.open)) await box.locator('summary').click();
+  return box;
+}
 async function seed(page) {
   await go(page, '/');
   await page.getByRole('button', { name: 'Load sample demo' }).click();
@@ -115,9 +129,11 @@ test('shell: title, wordmark, staging badge, nav, primary actions', async (page)
   assert.equal(await demo.getAttribute('title'), DEMO_LABEL);
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (const n of ['Overview', 'Requests', 'Reviews', 'Repositories', 'Settings']) await nav.getByRole('link', { name: n }).waitFor();
-  await page.getByRole('link', { name: /New request/ }).first().waitFor();
+  const create = await openCreate(page);
+  await create.getByRole('menuitem', { name: /New request/ }).waitFor();
+  await create.getByRole('menuitem', { name: /Import a PR/ }).waitFor();
+  await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('link', { name: /Start a review/ }).count(), 0, 'creating a request is not called starting a review');
-  await page.getByRole('link', { name: /Import a PR/ }).first().waitFor();
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   for (const d of ["default-src 'self'", "img-src 'self' data:", "style-src 'self'", "script-src 'self'", "connect-src 'self'"]) assert.ok(csp.includes(d), 'CSP missing ' + d);
   const inline = await page.evaluate(() => [...document.querySelectorAll('script:not([src]), style, [style]')].length);
@@ -162,10 +178,10 @@ test('request: create with no PR, persists across reload, approve, link refused 
   await timeline.getByText(/sha256:[0-9a-f]{8}/).first().waitFor();
   await page.getByText('Export includes one row per invoice').first().waitFor();
   // Link refused before approval
-  const linkBox = page.getByTestId('link-pr');
+  const linkBox = await openLinkBox(page);
   await linkBox.getByText('Approve a version before linking a PR').waitFor();
   assert.equal(await linkBox.getByLabel('Pull request URL').isDisabled(), true);
-  assert.equal(await linkBox.getByRole('button', { name: 'Link PR' }).isDisabled(), true);
+  assert.equal(await linkBox.getByRole('button', { name: 'Link pull request' }).isDisabled(), true);
   await shot(page, 'request-draft');
   // Approve
   await page.getByRole('button', { name: 'Approve v1' }).click();
@@ -173,7 +189,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
   assert.equal(await linkBox.getByLabel('Pull request URL').isDisabled(), false);
   // Link the fixture PR
   await linkBox.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
-  await linkBox.getByRole('button', { name: 'Link PR' }).click();
+  await linkBox.getByRole('button', { name: 'Link pull request' }).click();
   const linked = page.getByTestId('linked-pr').first();
   await linked.waitFor();
   await linked.getByText('Bound to v1').waitFor();
@@ -373,7 +389,7 @@ test('keyboard shortcuts, help overlay, search focus, theme persistence', async 
   await page.keyboard.press('/');
   assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('type')), 'search');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
-  await page.getByRole('button', { name: /theme/i }).first().click();
+  await toggleThemeViaMenu(page);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
@@ -463,7 +479,7 @@ test('link errors stay inline next to the field with the API message; input kept
   await go(page, `/requests/${id}`);
   const box = page.getByTestId('link-pr');
   await box.getByLabel('Pull request URL').fill(url);
-  await box.getByRole('button', { name: 'Link PR' }).click();
+  await box.getByRole('button', { name: 'Link pull request' }).click();
   const serr = page.getByTestId('link-error');
   await serr.getByText(SIGN_IN_MSG).waitFor();
   assert.equal(await box.getByLabel('Pull request URL').inputValue(), url, 'input value kept');
@@ -473,7 +489,7 @@ test('link errors stay inline next to the field with the API message; input kept
   await page.route('**/api/requests/*/links', rateLimited);
   await go(page, `/requests/${id}`);
   await box.getByLabel('Pull request URL').fill(url);
-  await box.getByRole('button', { name: 'Link PR' }).click();
+  await box.getByRole('button', { name: 'Link pull request' }).click();
   const lerr = page.getByTestId('link-error');
   await lerr.getByText(/rate limit is exhausted/).waitFor();
   await lerr.getByText(RATE_HELP).waitFor();
@@ -502,8 +518,7 @@ test('PR description renders as safe plain text in the collapsed box', async (pa
 
 test('naming: "New request" creates a request; "Start review" opens a review', async (page) => {
   await go(page, '/');
-  const top = page.locator('.topbar');
-  await top.getByRole('link', { name: /New request/ }).click();
+  await (await openCreate(page)).getByRole('menuitem', { name: /New request/ }).click();
   await page.waitForURL(BASE + '/requests/new');
   await h1(page).filter({ hasText: 'New request' }).waitFor();
   await page.getByText('Write down what the change must do — before any code exists').first().waitFor();
@@ -597,11 +612,12 @@ test('copy: singular criterion, Edit (creates v2), no toast carried onto the rev
   await row.getByText('1 criterion', { exact: true }).waitFor();
   assert.equal(await page.getByText(/\b1 criteria\b/).count(), 0);
   await go(page, `/requests/${id}`);
-  await page.getByRole('link', { name: 'Edit (creates v2)' }).waitFor();
+  await page.getByRole('link', { name: 'Edit request' }).waitFor();
+  assert.match(await page.getByRole('link', { name: 'Edit request' }).getAttribute('title'), /Editing creates a new version \(v2\)/);
   await page.getByTestId('version-timeline').getByText(/1 criterion\b/).waitFor();
   const box = page.getByTestId('link-pr');
   await box.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
-  await box.getByRole('button', { name: 'Link PR' }).click();
+  await box.getByRole('button', { name: 'Link pull request' }).click();
   await page.locator('.toast').first().waitFor();
   await page.waitForTimeout(1200);
   await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).click();
@@ -884,7 +900,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await push.locator('.pill-fixture').waitFor();
   await push.click();
   await page.locator('.toast').filter({ hasText: `Fixture PR head moved to ${FIX_SHORT}` }).waitFor();
-  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Re-review (fetch latest commits)' }).click();
+  await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Re-review', exact: true }).click();
   await page.waitForURL((u) => /\/reviews\/rev_/.test(u.pathname) && !u.pathname.endsWith(first.id));
   await page.waitForSelector('[data-ready="true"]');
   await page.locator('.review-meta').getByText(FIX_SHORT).waitFor();
@@ -903,11 +919,13 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await page.waitForURL(/\/requests\/req_/);
   await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('unresolved').getByText('No unresolved findings on the latest review.').waitFor();
+  // KAN-153: review history lists the current review first; older reviews fold under "Earlier reviews (n)".
   const items = page.getByTestId('review-history').getByTestId('history-item');
   assert.equal(await items.count(), 2);
-  await items.nth(0).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
-  await items.nth(1).getByText(FIX_SHORT).waitFor();
-  await items.nth(1).getByText('2 resolved').waitFor();
+  await items.nth(0).getByText(FIX_SHORT).waitFor();
+  await items.nth(0).getByText(/2 resolved/).waitFor();
+  await page.getByTestId('review-history').locator('summary').filter({ hasText: 'Earlier reviews (1)' }).click();
+  await items.nth(1).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
   // Superseded heads fold under the live link: one card per PR, no primary Start review on the old head.
   assert.equal(await page.getByTestId('linked-pr').count(), 1, 'the same PR is one card');
   const earlier = page.getByTestId('earlier-heads');
@@ -921,11 +939,11 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   assert.equal(await earlier.locator('.btn-primary').count(), 0, 'no primary action on an old head');
   assert.equal(await earlier.getByRole('button', { name: /Start review/ }).count(), 0);
   await page.getByTestId('linked-pr').first().getByRole('link', { name: 'Open review' }).waitFor();
-  // Wording: the request's review list says Superseded for the replaced head.
-  await page.locator('.request-reviews').getByText('Superseded', { exact: true }).waitFor();
-  assert.equal(await page.locator('.request-reviews').getByText('Stale', { exact: true }).count(), 0);
+  // Wording: the review history says Superseded for the replaced head.
+  await page.getByTestId('review-history').getByText('Superseded', { exact: true }).waitFor();
+  assert.equal(await page.getByTestId('review-history').getByText('Stale', { exact: true }).count(), 0);
   await shot(page, 'rereview-request');
-  await items.nth(0).getByRole('link').first().click();
+  await items.nth(1).click();
   await page.waitForURL(new RegExp(`/reviews/${first.id}$`));
   await page.waitForSelector('[data-ready="true"]');
   await page.getByTestId('stale-banner').getByText(`superseded by head ${FIX_SHORT}`).waitFor();
@@ -1048,7 +1066,7 @@ test('390px: request with a superseded head: card actions wrap inside the card; 
   // Toast: unchanged head → info toast; the action row is scrolled to the bottom edge first.
   const rowSel = '[data-testid="linked-pr"] .pr-actions';
   await page.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: 'end' }), rowSel);
-  await card.getByRole('button', { name: 'Re-review (fetch latest commits)' }).click();
+  await card.getByRole('button', { name: 'Re-review', exact: true }).click();
   const t = page.locator('.toast').filter({ hasText: 'PR head unchanged' });
   await t.waitFor();
   await page.waitForTimeout(300);
@@ -1203,18 +1221,12 @@ test('brand: Crescendo C mark in the wordmark, SVG + 32px PNG favicons, apple-to
   assert.ok(await mark.evaluate((i) => i.complete && i.naturalWidth > 0), 'mark image loads');
   assert.equal(await mark.evaluate((i) => getComputedStyle(i).animationName), 'none', 'the mark never spins');
   assert.equal(await page.getByTestId('wordmark').innerText(), 'Quarterback Cadence');
-  // Empty states: the mark on an empty list, a cartoon on empty Requests and on the 404 page (decorative, alt="").
-  await go(page, '/reviews');
-  const emptyMark = page.locator('main .empty img.brand-mark');
-  await emptyMark.waitFor();
-  assert.equal(await emptyMark.getAttribute('alt'), '');
-  assert.equal(await emptyMark.evaluate((i) => getComputedStyle(i).animationName), 'none');
-  await go(page, '/requests');
-  const playbook = page.locator('main .empty img.empty-illus');
-  assert.match(await playbook.getAttribute('src'), /playbook/);
-  assert.equal(await playbook.getAttribute('alt'), '');
-  await go(page, '/no/such/page');
-  assert.match(await page.locator('main .empty img.empty-illus').getAttribute('src'), /football/);
+  // KAN-153: the authenticated app has no cartoons or decorative art; empty states are plain text.
+  for (const p of ['/reviews', '/requests', '/no/such/page', '/inbox', '/repositories']) {
+    await go(page, p);
+    await page.locator('main .empty').first().waitFor();
+    assert.equal(await page.locator('main img').count(), 0, `${p}: no images in the page body`);
+  }
   await shot(page, 'not-found');
   // Legal pages share the brand.
   const legal = await (await page.request.get(BASE + '/legal/privacy.html')).text();
@@ -1270,7 +1282,7 @@ test('sign-in (auth on, guest): a primary "Sign in with GitHub" in the sidebar, 
   await shot(page, 'overview-auth-on');
   await page.setViewportSize({ width: 1440, height: 900 });
   // The mock's /auth/github/login "signs in" without GitHub and redirects back.
-  await page.getByTestId('topbar-signin').click();
+  await page.locator('.sidebar').getByTestId('signin').click();
   await page.waitForURL(BASE + '/');
   await page.waitForSelector('[data-ready="true"]');
   await page.getByRole('button', { name: /Account menu/ }).waitFor();
@@ -1555,6 +1567,7 @@ test('QA4 versions: an older requirement version reads "Replaced by v2"; "Supers
   await apiJson(page, 'POST', `/api/requests/${id}/versions`, { description: v1.description, criteria: v1.criteria.map((c) => c.text).concat('A third criterion.'), exclusions: v1.exclusions || [] });
   await go(page, `/requests/${id}`);
   const tl = page.getByTestId('version-timeline');
+  await tl.locator('summary').filter({ hasText: 'Older versions (1)' }).click(); // KAN-153: current first, older collapsed
   await tl.getByText('Replaced by v2', { exact: true }).waitFor();
   assert.equal(await tl.getByText('Superseded', { exact: true }).count(), 0);
   await go(page, `/requests/${id}?v=1`);
@@ -1842,6 +1855,144 @@ test('restricted staging (KAN-132): guests see the restricted notice in the top 
     await go(page, '/');
     assert.equal(await page.locator('.topbar').getByTestId('access-pill').isVisible(), false, 'no notice once signed in');
   }
+});
+
+// ---------------------------------------------------------------- KAN-153 redesign
+// Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
+async function seedStock(page) {
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  return apiJson(page, 'POST', '/api/__mock/seed-stock');
+}
+const nextPrimary = (page) => page.getByTestId('next-action').locator('.btn-primary');
+
+test('KAN-153 primary action per state: draft, approved without PR, linked without review, current review, changed head, superseded', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  // Draft -> Review and approve
+  await go(page, `/requests/${ids.draft_request_id}`);
+  assert.equal(await page.getByTestId('next-action').getAttribute('data-state'), 'draft');
+  assert.equal(await nextPrimary(page).count(), 1, 'one primary action');
+  assert.equal((await nextPrimary(page).innerText()).trim(), 'Review and approve v1');
+  // Approved, no PR -> Link pull request (the form is the action)
+  await go(page, `/requests/${ids.approved_request_id}`);
+  assert.equal(await page.getByTestId('next-action').getAttribute('data-state'), 'approved_no_pr');
+  assert.equal(await nextPrimary(page).count(), 1);
+  assert.equal((await nextPrimary(page).innerText()).trim(), 'Link pull request');
+  await page.getByTestId('link-pr').getByLabel('Pull request URL').waitFor();
+  // Linked without review -> Start review; current review -> Open review (the primary one, it has an outstanding finding)
+  await go(page, `/requests/${ids.request_id}`);
+  const rows = page.getByTestId('linked-pr');
+  const pr1 = rows.filter({ hasText: '#1' }); const pr2 = rows.filter({ hasText: '#2' });
+  assert.equal(await pr2.getAttribute('data-state'), 'linked');
+  await pr2.getByRole('button', { name: 'Start review' }).waitFor();
+  assert.equal(await pr1.getAttribute('data-state'), 'current');
+  const open = pr1.getByRole('link', { name: 'Open review' });
+  assert.equal(await open.getAttribute('href'), `/reviews/${ids.reviews.current}`);
+  assert.equal(await nextPrimary(page).count(), 1, 'one primary action across PR rows');
+  assert.match(await open.getAttribute('class'), /btn-primary/);
+  // Changed head -> Re-review (with the reason and no paid call)
+  await go(page, `/requests/${ids.long_request_id}`);
+  const moved = page.getByTestId('linked-pr').first();
+  assert.equal(await moved.getAttribute('data-state'), 'changed');
+  assert.equal((await nextPrimary(page).innerText()).trim(), 'Re-review');
+  await moved.getByText(/no AI model is called/).waitFor();
+  // Superseded -> Open latest review (review page, the newer head exists)
+  await go(page, `/reviews/${ids.reviews.superseded}`);
+  const latest = page.getByTestId('stale-banner').getByRole('link', { name: 'Open latest review' });
+  assert.equal(await latest.getAttribute('href'), `/reviews/${ids.reviews.current}`);
+  assert.match(await latest.getAttribute('class'), /btn-primary/);
+});
+
+test('KAN-153 multiple PRs: one compact row each with its own head and action; Link another PR once linked', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  const rows = page.getByTestId('linked-pr');
+  assert.equal(await rows.count(), 2, 'one row per PR');
+  await rows.filter({ hasText: '#1' }).locator('.pr-meta').getByText('3fb6113', { exact: true }).waitFor();
+  await rows.filter({ hasText: '#2' }).locator('.pr-meta').getByText('9d4e2b7', { exact: true }).waitFor();
+  const box = page.getByTestId('link-pr');
+  assert.equal(await box.evaluate((e) => e.tagName === 'DETAILS' && !e.open), true, 'the URL form is collapsed once a PR is linked');
+  await box.locator('summary').filter({ hasText: 'Link another PR' }).waitFor();
+  assert.equal(await box.getByLabel('Pull request URL').isVisible(), false);
+  await box.locator('summary').click();
+  await box.getByLabel('Pull request URL').waitFor();
+  assert.equal(await box.getByText('fixture:invoice-js#1').count(), 0, 'no fixture suggestion outside sample mode');
+  // Reading order: action and outstanding findings before the document and the rail.
+  const order = await page.evaluate(() => ['[data-testid="next-action"]', '[data-testid="unresolved"]', '#doc-request', '[data-testid="version-timeline"]'].map((q) => document.querySelector(q).getBoundingClientRect().top));
+  assert.ok(order[0] < order[1] && order[1] < order[2], `reading order: ${order}`);
+  await page.getByText('No file limits specified · Scope unknown').waitFor();
+  const excl = page.locator('.excl-list').first();
+  assert.equal(await excl.locator('svg').count(), 0, 'no red error icon on an ordinary exclusion');
+  // C3 is followable to its line in the review.
+  const c3 = page.locator('#req-C3 .line-ref');
+  assert.equal((await c3.innerText()).trim(), 'stock.py:17');
+  assert.match(await c3.getAttribute('href'), new RegExp(`/reviews/${ids.reviews.current}\\?c=C3&line=stock\\.py%3A17`));
+});
+
+test('KAN-153 desktop: the active PR, revision, next action and first outstanding finding are above the fold at 1440x900', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  for (const q of ['.req-state', '[data-testid="next-action"] .btn-primary', '[data-testid="unresolved-item"]']) {
+    const b = await page.locator(q).first().boundingBox();
+    assert.ok(b && b.y + b.height <= 900, `${q} below the fold (${b && b.y + b.height})`);
+  }
+});
+
+test('KAN-153 missing findings are shown as unavailable, never as zero', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await page.route('**/api/requests/req_*', async (r) => { const res = await r.fetch(); const j = await res.json(); delete j.unresolved; delete j.history; await r.fulfill({ response: res, json: j }); });
+  await go(page, `/requests/${ids.request_id}`);
+  await page.getByTestId('unresolved-unavailable').waitFor();
+  assert.equal(await page.getByText('No unresolved findings on the latest review.').count(), 0);
+  await page.getByTestId('review-history').getByText('could not be loaded').waitFor();
+});
+
+test('KAN-153 no horizontal page scroll at 390, 1440 and 1904 on the populated request and review', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  for (const [w, hgt] of [[390, 844], [1440, 900], [1904, 954]]) {
+    await page.setViewportSize({ width: w, height: hgt });
+    for (const p of [`/requests/${ids.request_id}`, `/requests/${ids.long_request_id}`, `/reviews/${ids.reviews.current}`, '/', '/requests', '/reviews', '/inbox', '/repositories', '/settings']) {
+      await go(page, p);
+      const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+      assert.ok(sw <= cw, `${p} at ${w}: scrollWidth ${sw} > ${cw}`);
+    }
+  }
+});
+
+test('KAN-153 contrast tokens: text and accents meet WCAG AA in dark and light', async (page) => {
+  await go(page, '/');
+  for (const theme of ['dark', 'light']) {
+    const res = await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t;
+      const cs = getComputedStyle(document.documentElement);
+      const v = (n) => cs.getPropertyValue(n).trim();
+      const lum = (hex) => hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+      const cr = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const out = [];
+      for (const fg of ['--text', '--text-2', '--text-3', '--accent', '--ok', '--warn', '--danger', '--info', '--retro', '--fixture']) for (const bg of ['--bg', '--bg-side', '--raised', '--hover']) out.push([fg, bg, cr(v(fg), v(bg))]);
+      out.push(['--accent-ink', '--accent', cr(v('--accent-ink'), v('--accent'))]);
+      return out;
+    }, theme);
+    for (const [fg, bg, ratio] of res) assert.ok(ratio >= 4.5, `${theme}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+  }
+});
+
+test('KAN-153 one theme control: a single [data-theme-toggle] in the account menu on every page; T still toggles', async (page) => {
+  await go(page, '/');
+  for (const p of ['/', '/requests', '/reviews', '/inbox', '/repositories', '/settings', '/requests/new']) {
+    await go(page, p);
+    assert.equal(await page.locator('[data-theme-toggle]').count(), 1, `${p}: one theme control`);
+    assert.equal(await page.getByRole('button', { name: /theme/i }).count(), 0, `${p}: no other visible theme button`);
+  }
+  await toggleThemeViaMenu(page);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  await page.keyboard.press('t');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
 });
 
 // ---------------------------------------------------------------- runner
