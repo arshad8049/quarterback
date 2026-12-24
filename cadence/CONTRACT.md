@@ -363,6 +363,17 @@ message ends "Lost coverage elsewhere in this diff is listed separately." Text e
 The prompt (`prompt_version:"cadence-ai-review/2"`) adds rule 8 (renamed tests / updated expected values are not removals; cite the
 disabling line and name the test) and a `<test_change_analysis>` block: the analysis summary of the redacted diff, each line redacted with
 the shared spec, declared untrusted data. Evaluation: `docs/C4-EVAL.md`, `test/c4-eval.test.js`.
+UI and hand-off on the redesign (KAN-131 senior 11213; integration of #81 and #82): `needs-human-review` is its own state everywhere,
+never at-risk and never a pass. Review page: the compact criterion row reads "AI: needs human review" (warn, person icon) and the AI
+evidence row a "Needs human review" pill with the same icon, the gate message, "Model said: at-risk", then `other_evidence` on its own
+set-apart line after everything about the finding. Request page outstanding findings: the row adds "Needs human review" (icon + text),
+"Model said: <status> · <gate message>" and a "View finding" link to the review at that criterion. Counting: Overview and the Requests /
+Reviews lists count human decisions only (gaps, undecided), so a needs-human-review criterion counts as undecided (needs attention) until a
+person decides it, never as a gap, at-risk or passed; on the request page it is one of the "N outstanding findings", labelled distinctly.
+Hand-off brief (`public/js/handoff.js`): after `Kind:` it adds `Status: needs human review (model said at-risk; the diff shows <reason>)`
+(reason text from the gate reason code, not model text) and asks the agent to verify whether coverage was actually lost before changing
+anything; `other_evidence` never enters the brief; nothing else in the brief changes. Tests: `test/handoff.test.js`,
+`test/integration-nhr.test.js` (exports + hand-off through the Worker), `test-ui/ui.test.cjs` "11213" block.
 
 Stored (additive fields): `item.ai = {status: at-risk|no-evidence-of-violation|cannot-tell|needs-human-review, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at, model_status?, gate?}`;
 findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id, model_status?, gate?}` (at-risk, cannot-tell and needs-human-review are listed) and

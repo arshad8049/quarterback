@@ -480,16 +480,21 @@ export async function requestDetailView(ctx) {
     const rv = reviewOf(f.review_id);
     const l = links.find((x) => x.id === rv.link_id);
     const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review') : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
-    return h('li', { class: 'finding-row', 'data-testid': 'unresolved-item' },
+    // KAN-131 senior 11213: a KAN-143 gated finding is its own state here — "Needs human review" (icon + text), what the
+    // model said, and a link to the finding — never shown as an at-risk finding and never as resolved or passed.
+    const nhr = f.kind === 'ai' && f.status === 'needs-human-review';
+    return h('li', { class: ['finding-row', nhr && 'is-needs-review'], 'data-testid': 'unresolved-item', ...(nhr ? { 'data-status': 'needs-human-review' } : {}) },
       f.criterion_id && f.review_id ? h('a', { class: 'crit-id crit-link', href: findingHref(f), 'data-link': '', 'aria-label': `${f.criterion_id}: open the review at this criterion${f.file ? ` and ${f.file}:${f.line ?? ''}` : ''}`, text: f.criterion_id }) : h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
-      h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null),
+      h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null,
+        nhr ? status('warn', 'user', 'Needs human review', { 'data-testid': 'finding-needs-review' }) : null),
+      nhr ? h('p', { class: 'finding-gate small muted', 'data-testid': 'finding-model-said', text: `Model said: ${f.model_status === 'at-risk' || f.model_status === 'cannot-tell' ? f.model_status : 'at-risk'}${f.gate && f.gate.message ? ` · ${f.gate.message}` : ''}` }) : null,
       h('p', { class: 'finding-text', text: f.text }),
       h('div', { class: 'finding-where' },
         f.file ? h('a', { class: 'line-ref', href: findingHref(f), 'data-link': '', title: 'Open the review at this line', text: `${f.file}${f.line != null ? ':' + f.line : ''}` }) : null,
         h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(f.head_sha) })),
         l && l.pr && l.pr.number != null ? h('span', { text: `PR #${l.pr.number}` }) : null,
         rv.version ? h('span', { text: `against v${rv.version}` }) : null,
-        null));
+        nhr && f.review_id ? h('a', { class: 'finding-view', href: findingHref(f), 'data-link': '', 'data-testid': 'view-finding', text: 'View finding' }) : null));
   };
   const outstanding = reviews.length ? h('section', { class: 'section', 'aria-labelledby': 'out-title', 'data-testid': 'unresolved' },
     h('div', { class: 'section-head' },

@@ -2385,8 +2385,8 @@ test('11213 review page: the compact criterion row and the AI row read "Needs hu
   assert.deepEqual(await page.getByTestId('criterion-card').evaluateAll((els) => els.map((e) => e.dataset.state)), before.states);
   assert.equal(await page.locator('.review-meta').innerText(), before.meta, 'coverage unchanged');
   assert.equal(await card.locator('.crit-state').getByText('Supported').count(), 0);
-  await card.scrollIntoViewIfNeeded();
-  await page.evaluate(() => { const c = document.querySelectorAll('[data-testid="criterion-card"]')[2]; window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 72); });
+  await card.evaluate((c) => c.scrollIntoView({ block: 'start' }));
+  await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
   await shot(page, 'integ-nhr');
   await mockAi(page, { enabled: false });
 });
@@ -2435,6 +2435,8 @@ test('11213 request page: the outstanding list labels the gated finding "Needs h
   assert.ok(await c2.count() >= 1);
   assert.equal(await c2.filter({ hasText: NHR }).count(), 0);
   assert.doesNotMatch(await page.getByTestId('unresolved').innerText(), /\bpassed\b|Supported/);
+  await nhr.evaluate((li) => li.scrollIntoView({ block: 'center' }));
+  await shot(page, 'integ-nhr-request');
   // It counts among the outstanding findings on the criterion note.
   const total = await items.count();
   assert.ok(total >= 2);
@@ -2454,7 +2456,6 @@ test('11213 request page: the outstanding list labels the gated finding "Needs h
   const att = page.getByTestId('attention-row').filter({ hasText: full.request.title }).first();
   await att.waitFor();
   assert.doesNotMatch(await att.innerText(), /at-risk|at risk|needs human review/i);
-  await shot(page, 'integ-nhr-request');
   await mockAi(page, { enabled: false });
 });
 
