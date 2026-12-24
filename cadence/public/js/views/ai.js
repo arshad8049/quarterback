@@ -79,7 +79,7 @@ export function aiRowContent(item, info, lineRef, handoff) {
       // KAN-131 11213 layout: lost coverage elsewhere comes after everything about this finding, set apart (styles.css).
       ai.gate && (ai.gate.other_evidence || []).length ? h('p', { class: 'ev-help small', 'data-testid': 'ai-gate-other', text: `Also in this diff (not tied to this finding): ${ai.gate.other_evidence.slice(0, 3).map((e) => `${e.file}:${e.line ?? '?'}${e.side === 'old' ? ' (old side)' : ''} ${e.text}`).join('; ')}.` }) : null,
       // KAN-137 ruling G: a criterion AI row with a finding can be handed off (nothing to fix on no-evidence-of-violation).
-      // KAN-153 follow-up 3: nor on an uncited cannot-tell, which claims no violation; a person decides it.
+      // KAN-153 follow-up 3 + senior 11227 #1: nor on any cannot-tell (cited or not): insufficient evidence; a person decides it.
       handoff && ai.finding && handoffApplies(aiFinding(item)) ? h('div', { class: 'finding-foot' }, handoff(aiFinding(item)))
         : handoff && ai.status === 'cannot-tell' ? h('p', { class: 'ev-help small muted', 'data-testid': 'ai-no-handoff', text: AI_NO_HANDOFF }) : null);
   }

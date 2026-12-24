@@ -4,9 +4,9 @@
 // navigator.clipboard.writeText inside the click; when the browser refuses, the preview is selected for a manual copy.
 // Copying never resolves a finding: the next push and a Re-review do.
 import { h, icon } from '../dom.js';
-import { button, modal, closeModal, pill, callout } from '../ui.js';
+import { button, modal, closeModal, pill, callout, toast } from '../ui.js';
 import {
-  buildHandoff, isHandoffStale, handoffStaleReason, HANDOFF_LABEL, HANDOFF_ADVISORY, HANDOFF_REMINDER, HANDOFF_COPY_BLOCKED, HANDOFF_AFTER_COPY,
+  buildHandoff, handoffApplies, isHandoffStale, handoffStaleReason, HANDOFF_LABEL, HANDOFF_ADVISORY, HANDOFF_REMINDER, HANDOFF_COPY_BLOCKED, HANDOFF_AFTER_COPY,
 } from '../handoff.js';
 
 const MISSING_LABEL = {
@@ -19,6 +19,7 @@ export function handoffFactory(page) {
   const stale = isHandoffStale(page.review, page.link);
   const why = stale ? handoffStaleReason(page.review, page.link, page.request) : null; // KAN-131 11192 #3
   return (finding) => {
+    if (!handoffApplies(finding)) return null; // senior 11227 #1: e.g. cannot-tell, from any caller
     const btn = button(HANDOFF_LABEL, { kind: 'ghost', size: 'sm', icon: 'handoff', attrs: { class: 'btn btn-ghost btn-sm handoff-btn', 'data-testid': 'handoff-button' } });
     if (stale) {
       btn.disabled = true;
@@ -34,6 +35,7 @@ export function handoffFactory(page) {
 export function openHandoff(page, finding) {
   const criterion = finding.criterion_id ? page.critById.get(finding.criterion_id) || null : null;
   const out = buildHandoff({ review: page.review, request: page.request, link: page.link, finding, criterion, version: page.version, diffText: page.diffText });
+  if (out.refused) { toast(out.reason, 'info'); return null; }
   if (out.stale || !out.text) return null;
   const taId = 'handoff-text';
   const ta = h('textarea', {

@@ -65,14 +65,16 @@ export function handoffStaleReason(review, link, request) {
   return canRereview ? HANDOFF_STALE : HANDOFF_STALE_REQUEST;
 }
 
-// ---- which findings can be handed off (KAN-153 follow-up 3). A cannot-tell AI result is not a violation claim: with no
-// verified citation there is nothing for an agent to fix and the brief could only mark file and line MISSING, so it is
-// not offered. A cited cannot-tell, at-risk, needs-human-review (it has its own status line), unrequested changes, rule
-// and fixture findings are unchanged. no-evidence-of-violation never had a hand-off.
+// ---- which findings can be handed off (KAN-153 follow-up 3; senior 11227 #1). "Cannot tell" means insufficient
+// evidence: it is never handed off as a fix instruction, even when its citation was verified (a verified location alone
+// establishes no defect). The person decides the criterion; View line stays. at-risk, needs-human-review (it has its own
+// status line), unrequested changes, rule and fixture findings are unchanged. no-evidence-of-violation never had a hand-off.
+export const HANDOFF_CANNOT_TELL = 'Nothing to hand off: AI cannot tell means insufficient evidence, not a defect. Decide this criterion yourself.';
+export const isCannotTell = (f) => !!f && f.kind === 'ai' && f.status === 'cannot-tell';
 export function handoffApplies(f) {
   if (!f) return false;
   if (f.kind === 'ai' && f.status === 'no-evidence-of-violation') return false;
-  if (f.kind === 'ai' && f.status === 'cannot-tell') return !!(f.file || (f.citations && f.citations.length));
+  if (isCannotTell(f)) return false;
   return true;
 }
 
@@ -123,6 +125,8 @@ function needsReviewLines(f) {
 // version: the reviewed version {n, digest, approved_at, exclusions, allowed_paths}; diffText: used for the cited line only.
 export function buildHandoff({ review, request, link, finding, criterion, version, diffText } = {}) {
   if (isHandoffStale(review, link)) return { text: '', missing: [], stale: true, reason: handoffStaleReason(review, link, request) };
+  // Senior 11227 #1: the producer itself refuses cannot-tell, whatever entry point asked.
+  if (isCannotTell(finding)) return { text: '', missing: [], refused: true, reason: HANDOFF_CANNOT_TELL };
   const f = finding || {};
   const v = version || {};
   const pr = (link && link.pr) || {};

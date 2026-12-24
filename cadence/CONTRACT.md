@@ -496,7 +496,14 @@ Cannot-tell (KAN-153 follow-up 3): a cannot-tell AI result is not a violation cl
 finding, but the request page labels it "AI: cannot tell" (muted), never "New on this head"; `unresolved` and export findings carry
 `status` for every AI finding. "Hand off to your agent" is not offered for a cannot-tell result with no verified citation
 (`handoffApplies()` in `public/js/handoff.js`; the AI row says "Nothing to hand off: the AI could not tell from the diff. Decide this
-criterion yourself."); at-risk, a cited cannot-tell, needs-human-review, unrequested changes, rule and fixture findings are unchanged.
+criterion yourself."); at-risk, needs-human-review, unrequested changes, rule and fixture findings are unchanged.
+
+Cannot-tell hand-off (senior 11227 #1, supersedes the cited exception above): "cannot tell" means insufficient evidence, and a verified
+location alone establishes no defect, so NO cannot-tell result is handed off as a fix instruction, cited or not, from any entry point.
+`handoffApplies()` is false for every cannot-tell; `handoffFactory()` renders no button for a finding it does not apply to; the producer
+`buildHandoff()` itself returns `{text:"", refused:true, reason: HANDOFF_CANNOT_TELL}` for a cannot-tell finding, and `openHandoff()`
+then opens nothing (it shows the reason). There is no hand-off keyboard shortcut. The AI row keeps its citation chips (View line) and
+the human decision form. A future investigation-only brief would be a separate feature.
 
 Review page Re-review (KAN-153 follow-up 6, next-action.js semantics): a review that still counts for the link's head (not stale, link
 head = reviewed head) has no header Re-review; More offers "Check the PR for new commits" (same endpoint; an unchanged head says so).
