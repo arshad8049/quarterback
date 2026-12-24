@@ -322,7 +322,9 @@ guest workspaces get `403 sign_in_required` and the reason `sign_in_required` is
 `AI_CAP_GLOBAL_DAILY_USD`, `AI_CAP_GLOBAL_MONTHLY_USD` are positive numbers (`AI_CAP_USER_DAILY_REVIEWS` a whole number); the Worker also needs the `USAGE`
 Durable Object binding. Until then no provider object exists and no model is called. Placeholder caps shown in the UI,
 labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
-free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
+free allowance placeholder 5 reviews/month. Settings (KAN-153 follow-up 5): when `GET /api/ai` reports `enabled:true` with
+`caps_status:"configured"` the caps read "Caps (in force)"; configured while off reads "configured by the owner; AI review is off";
+the free allowance always reads "5 reviews / month — proposed, not in force" (no pricing). The mock reports `configured` when AI is on, like the Worker. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
 
 Model `claude-sonnet-5-5` via `POST https://api.anthropic.com/v1/messages` (plain fetch, `anthropic-version: 2026-10-21`,
 structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-23).

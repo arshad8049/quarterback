@@ -504,7 +504,8 @@ function aiStatus(ws, mode = 'off') {
         .map(([k, env]) => ({ code: 'cap_missing', env, message: `${env} is not set to a positive ${k === 'user_daily_reviews' ? 'whole number' : 'number'} (proposed: ${PROPOSED[k]}).` }))]),
     ].filter(Boolean),
     pricing: { model: 'claude-sonnet-5-5', input_per_mtok: 2, output_per_mtok: 10, cache_write_per_mtok: 2.5, cache_read_per_mtok: 0.1, source: 'https://platform.claude.com/docs/en/about-claude/pricing', read_at: '2026-12-23' },
-    caps: { ...PROPOSED }, caps_status: 'proposed', caps_label: 'proposed — awaiting owner approval', proposed_caps: { ...PROPOSED },
+    // Like the Worker (readAiConfig): AI is enabled only with every cap configured, so "on" reports caps_status configured.
+    caps: { ...PROPOSED }, caps_status: on ? 'configured' : 'proposed', caps_label: on ? 'configured by the owner' : 'proposed — awaiting owner approval', proposed_caps: { ...PROPOSED },
     free_allowance: { reviews_per_month: 5, status: 'proposed' },
     usage: {
       user: { today_usd: sum(ws.usage.filter((u) => u.day === today)), today_reviews: ws.usage.filter((u) => u.day === today).length, month_usd: sum(ws.usage.filter((u) => u.month === month)) },
