@@ -74,7 +74,7 @@ export function renderDiff(files, annotations = []) {
         if (notes) {
           rows.push(h('tr', { class: 'diff-note-row' }, h('td', { class: 'ln', colspan: '2' }),
             h('td', { class: 'diff-notes' }, h('div', { class: 'diff-notes-inner' }, notes.map((n) => h('div', { class: ['diff-note', `diff-note-${n.kind}`] },
-              h('span', { class: 'diff-note-kind' }, icon(n.kind === 'rule' ? 'rule' : 'sparkle'), n.label),
+              h('span', { class: 'diff-note-kind' }, icon(n.kind === 'rule' ? 'rule' : 'cpu'), n.label),
               n.kind === 'fixture' ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : null,
               n.criterion_id ? h('span', { class: 'crit-id mono', text: n.criterion_id }) : null,
               h('span', { class: 'diff-note-text', text: n.text })))))));

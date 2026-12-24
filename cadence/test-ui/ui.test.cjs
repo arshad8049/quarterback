@@ -177,7 +177,7 @@ test('request: create with no PR, persists across reload, approve, link refused 
   assert.equal(page.url(), url);
   const timeline = page.getByTestId('version-timeline');
   await timeline.getByText('v1').first().waitFor();
-  await timeline.getByText(/sha256:[0-9a-f]{8}/).first().waitFor();
+  await page.getByTestId('request-details').getByText(/sha256:[0-9a-f]{8}/).first().waitFor(); // KAN-153 11204: the copyable digest lives in Details
   await page.getByText('Export includes one row per invoice').first().waitFor();
   // Link refused before approval
   const linkBox = await openLinkBox(page);
@@ -1237,7 +1237,9 @@ test('brand: Crescendo C mark in the wordmark, SVG + 32px PNG favicons, apple-to
   assert.match(await mark.getAttribute('src'), /^\/assets\/brand\/cadence-mark\.svg$/);
   assert.ok(await mark.evaluate((i) => i.complete && i.naturalWidth > 0), 'mark image loads');
   assert.equal(await mark.evaluate((i) => getComputedStyle(i).animationName), 'none', 'the mark never spins');
-  assert.equal(await page.getByTestId('wordmark').innerText(), 'Quarterback Cadence');
+  // KAN-153 11204: the compact rail draws the mark + "Cadence"; the full name stays in the text and accessible name.
+  assert.equal((await page.getByTestId('wordmark').textContent()).replace(/\s+/g, ' ').trim(), 'Quarterback Cadence');
+  assert.equal(await page.getByTestId('wordmark').getAttribute('aria-label'), 'Quarterback Cadence home');
   // KAN-153: the authenticated app has no cartoons or decorative art; empty states are plain text.
   for (const p of ['/reviews', '/requests', '/no/such/page', '/inbox', '/repositories']) {
     await go(page, p);
@@ -2159,6 +2161,154 @@ test('KAN-153 phase 3 copy: no marketing words or uppercase micro-headings on th
     const upper = await page.locator('main h2, main h3, main .t-head span').evaluateAll((els) => els.filter((e) => getComputedStyle(e).textTransform === 'uppercase' || (e.textContent.trim().length > 3 && e.textContent === e.textContent.toUpperCase() && /[A-Z]/.test(e.textContent))).map((e) => e.textContent));
     assert.deepEqual(upper, [], `${p}: uppercase headings`);
   }
+});
+
+test('KAN-153 returning developer: criterion C3 -> finding -> code line in the review -> back to the approved version', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  await page.locator('#req-C3 .line-ref').click();
+  await page.waitForURL(new RegExp(`/reviews/${ids.reviews.current}\\?c=C3`));
+  await page.waitForSelector('[data-ready="true"]');
+  const c3 = page.locator('#crit-C3');
+  await page.waitForFunction(() => document.querySelector('#crit-C3').classList.contains('is-current'));
+  assert.equal(await page.locator('.crit-nav-btn[data-cid="C3"]').getAttribute('aria-current'), 'true');
+  await c3.locator('[data-evidence="ai"]').getByText(/safety_units/).first().waitFor();
+  const line = page.locator('#L-stock_py-17');
+  await page.waitForFunction(() => { const el = document.getElementById('L-stock_py-17'); const r = el.getBoundingClientRect(); return el.classList.contains('is-target') && r.top >= 0 && r.bottom <= window.innerHeight; });
+  await line.getByText('def reorder_report').waitFor();
+  // The approved requirement is one click away, and the version link goes back to it.
+  const back = page.getByTestId('approved-version-link');
+  assert.equal(await back.getAttribute('href'), `/requests/${ids.request_id}?v=2`);
+  await back.click();
+  await page.waitForURL(new RegExp(`/requests/${ids.request_id}\\?v=2$`));
+  await page.waitForSelector('[data-ready="true"]');
+  await page.locator('#req-C3').getByText('The reorder report shows safety stock').waitFor();
+});
+
+test('KAN-153 review workspace: criterion navigation (J/K, chips), files list, four labelled evidence types, diff in its own pane', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('j');
+  await page.waitForFunction(() => document.querySelector('#crit-C1').classList.contains('is-current'));
+  await page.keyboard.press('j'); await page.keyboard.press('j');
+  await page.waitForFunction(() => document.querySelector('#crit-C3').classList.contains('is-current'));
+  await page.keyboard.press('k');
+  await page.waitForFunction(() => document.querySelector('#crit-C2').classList.contains('is-current'));
+  await page.locator('.crit-nav-btn[data-cid="C4"]').click();
+  await page.waitForFunction(() => document.querySelector('#crit-C4').classList.contains('is-current'));
+  const labels = await page.locator('#crit-C4 .ev-name').allInnerTexts();
+  assert.deepEqual(labels, ['Automated QB evidence', 'AI findings', 'Heuristic rules', 'Human decision']);
+  // Criteria are compact rows that expand: the head is a disclosure button.
+  const head = page.locator('#crit-C4 .crit-head');
+  assert.equal(await head.getAttribute('aria-expanded'), 'true');
+  await head.click();
+  assert.equal(await head.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#crit-C4 .crit-body').isVisible(), false);
+  // State is text + icon, never colour alone.
+  const st = page.locator('#crit-C3 .crit-state .status');
+  assert.equal((await st.innerText()).trim(), 'Open');
+  assert.equal(await st.locator('svg').count(), 1);
+  // Files list jumps to a file; the diff scrolls in its own pane, not the page.
+  await page.locator('.file-nav-item').filter({ hasText: 'tests/test_stock.py' }).click();
+  await page.waitForFunction(() => document.querySelector('.review-diff').scrollTop > 0);
+  assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0, 'the page itself does not scroll');
+  // The shortcut overlay documents the review keys.
+  await page.keyboard.press('Shift+?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await help.getByText('Next criterion').waitFor();
+  await help.getByText('Next changed file').waitFor();
+  await page.keyboard.press('Escape');
+});
+
+test('KAN-153 review: outstanding comparison findings come before resolved; resolved never reads as a pass; unavailable diff is explained', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const fc = page.getByTestId('finding-changes');
+  const first = fc.getByTestId('finding-change').first();
+  await first.getByText('Still present').waitFor();
+  assert.equal(await fc.getByTestId('finding-change').filter({ hasText: 'Resolved' }).first().isVisible(), false, 'resolved findings are folded');
+  await fc.getByText('A resolved finding is not a verified pass.').waitFor();
+  await page.route('**/api/reviews/*/diff', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"The stored diff could not be read."}}' }));
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.getByTestId('diff-unavailable').getByText('The diff could not be loaded.').waitFor();
+  assert.equal(await page.getByText('No diff available for this pull request.').count(), 0, 'a failed load is not shown as an empty diff');
+  page.problems.length = 0; // the forced 503 is logged by the browser
+});
+
+test('KAN-153 keyboard only: skip link first, shell then page in reading order, visible focus ring on every stop; 200% zoom does not scroll sideways', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  const stops = [];
+  for (let i = 0; i < 26; i++) {
+    await page.keyboard.press('Tab');
+    stops.push(await page.evaluate(() => { const e = document.activeElement; const cs = getComputedStyle(e); return { t: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' '), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; }));
+  }
+  assert.equal(stops[0].t, 'Skip to content');
+  const at = (re) => stops.findIndex((x) => re.test(x.t));
+  assert.ok(at(/^Account menu/) < at(/^Edit request$/) && at(/^Edit request$/) < at(/^Open review$/) && at(/^Open review$/) < at(/^stock\.py:17$/), `reading order: ${stops.map((x) => x.t).join(' | ')}`);
+  assert.deepEqual(stops.filter((x) => !x.ring).map((x) => x.t), [], 'every focus stop shows a ring');
+  await page.focus('.skip-link'); await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main', 'skip link moves focus to the page');
+  await page.setViewportSize({ width: 720, height: 450 }); // 1440x900 at 200% zoom
+  for (const p of [`/requests/${ids.request_id}`, `/reviews/${ids.reviews.current}`]) {
+    await go(page, p);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(sw <= cw, `${p} at 200%: ${sw} > ${cw}`);
+  }
+});
+
+test('KAN-153 senior 11204: compact rail wordmark, digest only in Details, PR numbers beside titles, aligned PR actions, direct C3 links, short help', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  // 1. Mark + "Cadence" visible, full accessible name, not clipped; environment still visible.
+  const wm = page.getByTestId('wordmark');
+  assert.equal(await wm.getAttribute('aria-label'), 'Quarterback Cadence home');
+  assert.equal(await wm.locator('.wm-qb').evaluate((e) => e.getBoundingClientRect().width <= 1), true, '"Quarterback" is not drawn in the compact rail');
+  assert.equal(await wm.locator('.wordmark-text').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true, 'wordmark not clipped');
+  await page.getByTestId('env-badge').filter({ hasText: 'Staging' }).waitFor();
+  // 2. Digest: copyable in Details only; no PR-number links in the breadcrumb; numbers beside each title.
+  assert.equal(await page.getByTestId('version-timeline').getByText(/sha256:/).count(), 0, 'no digest in Versions');
+  assert.equal(await page.locator('.req-state').getByText(/sha256:/).count(), 0, 'no digest in the header');
+  const det = page.getByTestId('request-details');
+  await det.getByText(/^sha256:[0-9a-f]{64}$/).waitFor();
+  await det.getByRole('button', { name: /Copy the v2 digest/ }).waitFor();
+  assert.equal(await page.locator('.req-context').getByText(/^#\d+$/).count(), 0, 'no #1 #2 links in the breadcrumb');
+  for (const n of ['1', '2']) {
+    const row = page.getByTestId('linked-pr').filter({ has: page.locator('.pr-num', { hasText: `#${n}` }) });
+    const [t, num] = await Promise.all([row.locator('.pr-title-text').boundingBox(), row.locator('.pr-num').boundingBox()]);
+    assert.ok(num.x >= t.x && Math.abs(num.y - t.y) < 40, `#${n} sits beside its title`);
+  }
+  // 3. Action groups share one right edge; Open review prominent, Re-review secondary; no repeated "Not reviewed" explanation.
+  const edges = await page.locator('[data-testid="linked-pr"] .pr-actions').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  assert.equal(new Set(edges).size, 1, `action groups end at ${edges}`);
+  const pr1 = page.getByTestId('linked-pr').filter({ hasText: '#1' });
+  assert.match(await pr1.getByRole('link', { name: 'Open review' }).getAttribute('class'), /btn-primary/);
+  assert.doesNotMatch(await pr1.getByRole('button', { name: 'Re-review', exact: true }).getAttribute('class'), /btn-primary/);
+  assert.equal(await page.getByText(/Not reviewed yet\./).count(), 0, 'no repeated "Not reviewed" explanation');
+  // Long titles wrap without displacing the actions.
+  await go(page, `/requests/${ids.long_request_id}`);
+  const row = page.getByTestId('linked-pr').first();
+  assert.equal(await row.locator('.pr-title-text').evaluate((e) => getComputedStyle(e).whiteSpace), 'normal');
+  // 4. C3 (the ID) and stock.py:17 both open the review at C3 and the cited line; advisory status stays visible; help is accessible.
+  await go(page, `/requests/${ids.request_id}`);
+  const out = page.getByTestId('unresolved-item').first();
+  const want = new RegExp(`/reviews/${ids.reviews.current}\\?c=C3&line=stock\\.py%3A17$`);
+  assert.match(await out.getByRole('link', { name: /^C3/ }).getAttribute('href'), want);
+  assert.match(await out.getByRole('link', { name: 'stock.py:17', exact: true }).getAttribute('href'), want);
+  await out.getByText(/advisory/i).first().waitFor();
+  const sub = page.getByTestId('unresolved').locator('.section-sub');
+  assert.ok((await sub.innerText()).length <= 40, 'short trailing copy');
+  const help = page.getByTestId('findings-help');
+  await help.locator('summary').click();
+  await help.getByText(/Human decisions are yours/).waitFor();
+  await help.getByText(/never a pass/i).waitFor();
 });
 
 // ---------------------------------------------------------------- runner

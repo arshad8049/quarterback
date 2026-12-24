@@ -120,7 +120,7 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
   const failed = ai && ai.status === 'ai_failed';
   let runBtn = null;
   if (info && info.enabled && !locked) {
-    runBtn = button(failed ? 'Retry AI review' : ai && ai.status === 'done' ? 'Re-run AI review' : 'Run AI review', { kind: failed ? 'primary' : 'secondary', icon: 'sparkle', size: 'sm' });
+    runBtn = button(failed ? 'Retry AI review' : ai && ai.status === 'done' ? 'Re-run AI review' : 'Run AI review', { kind: failed ? 'primary' : 'secondary', icon: 'cpu', size: 'sm' });
     runBtn.addEventListener('click', () => busy(runBtn, async () => {
       try {
         await api.runAi(review.id);
@@ -137,7 +137,7 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
   const unreq = (ai && ai.unrequested) || [];
   const re = (ai && ai.reassessment) || [];
   return h('div', { class: 'ai-panel', 'data-testid': 'ai-panel' },
-    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-ai' }, icon('sparkle')), h('strong', { text: 'AI review' }), advisoryPill(),
+    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-ai' }, icon('cpu')), h('strong', { text: 'AI review' }), advisoryPill(),
       ai && ai.at ? h('span', { class: 'muted small' }, ' · ', time(ai.at)) : null, runBtn ? h('span', { class: 'ai-run' }, runBtn) : null),
     failed ? h('div', { class: 'ai-failed', 'data-testid': 'ai-failed', role: 'status' },
       h('strong', { text: 'AI review failed' }), h('p', { class: 'small', text: `${ai.message || 'The model call failed.'} (${ai.reason}) The review is still usable; decide each criterion yourself or retry.` })) : null,

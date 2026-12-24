@@ -391,7 +391,7 @@ export async function requestDetailView(ctx) {
       primary = button(ACTION_LABEL.linked, { kind, size: 'sm', icon: 'reviews', attrs: { title: 'Fetches the diff at this head and runs the rule checks. No AI model is called.' } });
       if (noCrit) { primary.disabled = true; primary.title = `v${l.version} has no criteria to review against`; }
       primary.addEventListener('click', () => startReview(l, primary));
-      note = noCrit ? (approved != null && approved > l.version ? `v${l.version} has no criteria. Link the PR again to bind it to v${approved}.` : `v${l.version} has no criteria. Add criteria, approve, then review.`) : 'Not reviewed yet. Starting a review fetches the diff and runs the rule checks; no AI model is called.';
+      note = noCrit ? (approved != null && approved > l.version ? `v${l.version} has no criteria. Link the PR again to bind it to v${approved}.` : `v${l.version} has no criteria. Add criteria, approve, then review.`) : null;
     } else if (st === 'current') {
       primary = linkButton(ACTION_LABEL.current, `/reviews/${last.id}`, { kind, size: 'sm', icon: 'reviews' });
     } else if (st === 'changed') {
@@ -435,7 +435,7 @@ export async function requestDetailView(ctx) {
     return h('li', { class: 'pr-item', 'data-testid': 'linked-pr', 'data-state': st },
       h('div', { class: 'pr-head' },
         h('div', { class: 'pr-title-wrap' },
-          h('div', { class: 'pr-title' }, h('span', { text: pr.title || pr.url }), h('span', { class: 'pr-num', text: pr.number != null ? `#${pr.number}` : '' })),
+          h('div', { class: 'pr-title' }, h('span', { class: 'pr-title-text', text: pr.title || pr.url }), pr.number != null ? h('span', { class: 'pr-num', text: `#${pr.number}` }) : null),
           h('div', { class: 'pr-meta' },
             stateText,
             h('span', {}, 'head ', h('code', { class: 'sha', title: pr.head_sha || '', text: shortSha(pr.head_sha) })),
@@ -445,7 +445,7 @@ export async function requestDetailView(ctx) {
             last && st === 'current' ? h('span', {}, 'reviewed ', time(last.created_at)) : h('span', {}, 'linked ', time(l.linked_at)),
             l.fixture ? fixturePill() : null,
             pr.url && /^https:/.test(pr.url) ? h('a', { class: 'link-ext', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub', icon('external')) : null)),
-        h('div', { class: 'pr-actions' }, primary, secondary, more)),
+        h('div', { class: 'pr-actions' }, primary, secondary, more || h('span', { class: 'pr-more-slot', 'aria-hidden': 'true' }))),
       note ? h('p', { class: noCrit ? 'pr-note' : 'next-note', text: note }) : null,
       earlier.length ? h('details', { class: 'pr-earlier', 'data-testid': 'earlier-heads' },
         h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: `${allHeads ? 'Earlier heads' : 'Earlier links'} (${earlier.length})` })),
@@ -479,9 +479,9 @@ export async function requestDetailView(ctx) {
   const findingRow = (f) => {
     const rv = reviewOf(f.review_id);
     const l = links.find((x) => x.id === rv.link_id);
-    const change = f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
+    const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review') : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
     return h('li', { class: 'finding-row', 'data-testid': 'unresolved-item' },
-      h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
+      f.criterion_id && f.review_id ? h('a', { class: 'crit-id crit-link', href: findingHref(f), 'data-link': '', 'aria-label': `${f.criterion_id}: open the review at this criterion${f.file ? ` and ${f.file}:${f.line ?? ''}` : ''}`, text: f.criterion_id }) : h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
       h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null),
       h('p', { class: 'finding-text', text: f.text }),
       h('div', { class: 'finding-where' },
@@ -489,12 +489,15 @@ export async function requestDetailView(ctx) {
         h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(f.head_sha) })),
         l && l.pr && l.pr.number != null ? h('span', { text: `PR #${l.pr.number}` }) : null,
         rv.version ? h('span', { text: `against v${rv.version}` }) : null,
-        f.review_stale ? status('muted', 'alert', 'review stale') : null));
+        null));
   };
   const outstanding = reviews.length ? h('section', { class: 'section', 'aria-labelledby': 'out-title', 'data-testid': 'unresolved' },
     h('div', { class: 'section-head' },
       h('h2', { class: 'section-title', id: 'out-title', text: 'Outstanding findings' }),
-      h('span', { class: 'section-sub', text: 'New or still present on the latest review of each PR. AI and rule findings are advisory; you decide.' })),
+      h('span', { class: 'section-sub', text: 'Latest review of each PR' })),
+    h('details', { class: 'help', 'data-testid': 'findings-help' },
+      h('summary', {}, icon('info'), h('span', { text: 'About these findings' })),
+      h('p', { class: 'help-body', text: 'Findings are new or still present on the latest review of each pull request. AI findings and keyword rule hints are advisory: never a pass, never a verdict. Human decisions are yours and are recorded on each criterion in the review. A resolved finding is not a verified pass.' })),
     unresolved == null ? h('p', { class: 'doc-empty', 'data-testid': 'unresolved-unavailable', text: 'Findings could not be loaded. Open the review to see them.' })
       : unresolved.length ? h('ul', { class: 'findings' }, unresolved.map(findingRow))
         : h('p', { class: 'doc-empty', text: 'No unresolved findings on the latest review.' })) : null;
@@ -513,8 +516,7 @@ export async function requestDetailView(ctx) {
   const context = h('div', { class: 'req-context' },
     h('a', { href: '/requests', 'data-link': '' }, 'Requests'), h('span', { class: 'sep', 'aria-hidden': 'true', text: '/' }),
     repo ? (repo.html_url ? h('a', { class: 'mono', href: repo.html_url, target: '_blank', rel: 'noopener noreferrer', text: repo.full_name }) : h('span', { class: 'mono', text: repo.full_name }))
-      : singlePr && singlePr.owner ? h('span', { class: 'mono', text: `${singlePr.owner}/${singlePr.repo}` }) : h('span', { text: 'No repository' }),
-    liveLinks.map((l) => (l.pr && l.pr.number != null ? (/^https:/.test(l.pr.url || '') ? h('a', { href: l.pr.url, target: '_blank', rel: 'noopener noreferrer', text: `#${l.pr.number}`, title: l.pr.title || '' }) : h('span', { text: `#${l.pr.number}`, title: l.pr.title || '' })) : null)));
+      : singlePr && singlePr.owner ? h('span', { class: 'mono', text: `${singlePr.owner}/${singlePr.repo}` }) : h('span', { text: 'No repository' }));
   const statusLine = approved == null ? status('warn', 'clock', `Draft v${latest.n} · not approved`)
     : approved === latest.n ? status('ok', 'check', `Approved v${approved}`) : status('warn', 'clock', `Approved v${approved} · draft v${latest.n}`);
   const head = h('header', { class: 'req-head' },
@@ -540,7 +542,6 @@ export async function requestDetailView(ctx) {
   const vItem = (v) => h('a', { class: 'vitem', href: v.n === latest.n ? `/requests/${r.id}` : `/requests/${r.id}?v=${v.n}`, 'data-link': '', 'aria-current': v.n === shownV.n ? 'true' : null },
     h('span', { class: 'vitem-top' }, h('strong', { text: `v${v.n}` }),
       v.approved_at ? (v.n === approved ? status('ok', 'check', 'Approved') : status('muted', 'check', 'Approved')) : v.n === latest.n ? status('warn', 'clock', 'Draft') : h('span', { class: 'status status-muted', text: `Replaced by v${v.n + 1}` })),
-    h('span', { class: 'tl-digest', title: v.digest || '', text: shortDigest(v.digest) }),
     h('span', {}, `${plural((v.criteria || []).length, 'criterion', 'criteria')} · `, time(v.created_at), v.approved_at ? h('span', { title: fullDate(v.approved_at) }, ' · approved') : null));
   const vs = [...versions].reverse();
   const pinned = vs.filter((v, i) => i === 0 || v.n === approved);
@@ -576,7 +577,7 @@ export async function requestDetailView(ctx) {
           h('p', { class: 'rail-sub', text: 'Decisions are yours. Findings come from AI and rules. A resolved finding is not a verified pass.' })]);
 
   const digestV = approvedV || shownV;
-  const details = h('section', { class: 'rail-section', 'aria-labelledby': 'rail-details' },
+  const details = h('section', { class: 'rail-section', 'aria-labelledby': 'rail-details', 'data-testid': 'request-details' },
     h('h2', { class: 'rail-title', id: 'rail-details', text: 'Details' }),
     kv([
       ['Origin', h('span', { 'data-testid': 'request-origin' }, isRetro ? h('span', { class: 'retro-text', text: RETRO_TEXT }) : 'Pre-coding — written before the change',

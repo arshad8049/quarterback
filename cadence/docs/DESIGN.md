@@ -112,3 +112,38 @@ full width with the diff and the criteria pane scrolling independently.
 5. **The review is a workspace.** The diff gets most of the width and scrolls in its own pane; the
    criteria pane is a list of compact rows (ID, text, state) that expand to the four evidence rows,
    with J/K to move between criteria and [ / ] between files.
+
+## Returning-developer walkthrough (KAN-153 acceptance)
+
+Flow: open the request → Open review → find the unresolved criterion → inspect its code line →
+hand-off preview → back to the approved version. Recorded on the mock's populated safety-stock
+scenario (`POST /api/__mock/seed-stock`, signed in) at 1440×900; 49 s.
+
+### Observed friction (from doing it, not from the tests)
+
+- **Fastest path is not the obvious one.** The criterion note on the request page (`C3 · stock.py:17`)
+  opens the review with C3 selected and the line marked in one click; "Open review" lands at the
+  top of the pane and needs J or a chip click to reach C3. Both work; the direct link is easier to miss.
+- **Criteria pane length.** With the comparison block ("Since head bf1ded4") above the rows, C3 sits
+  below the fold of the pane at 900px height. J/K and the chip row fix it once known; the J/K hint is
+  small.
+- **Hand-off sits at the end of the AI row.** On a long finding you scroll the pane a little to reach
+  it. Acceptable; a hand-off on the collapsed row header would be quicker but would crowd it.
+- **"Earlier links (2)"** on PR #1 mixes a binding to v1 and a superseded head. Accurate, but it takes
+  a second read; most developers will not need it.
+- **Keyboard:** eleven shell stops before page content. The skip link (first stop) takes you straight
+  to the page.
+- **Mock artefact, not product:** the mock's AI status always includes `sign_in_required`, so a
+  signed-in mock user still sees "Sign in with GitHub to run AI review". The Worker reports real
+  reasons.
+
+### Scripted checks (UI tests in `test-ui/ui.test.cjs`, all named "KAN-153 …")
+
+- primary action per state (all six) and one primary per page; one row per PR; "Link another PR"
+- reading order and above-the-fold at 1440×900; missing findings shown as unavailable, never zero
+- criterion C3 → finding → `stock.py:17` marked in the diff → "Against v2" back to the approved version
+- J/K and chip navigation, file list scrolls the diff pane only, four labelled evidence types,
+  disclosure rows, state as icon + text, `?` overlay lists review keys
+- comparison: outstanding before resolved; a failed diff load is explained
+- no horizontal page scroll at 390 / 1440 / 1904 and at 200% zoom; keyboard-only focus order and rings
+- WCAG AA for every text/accent token in both themes; a single theme control on every page
