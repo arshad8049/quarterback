@@ -267,7 +267,7 @@ async function createReview(ws, r, link, opts = {}) {
   return v;
 }
 
-async function seed(ws) {
+async function seed(ws, who = 'guest') {
   let repo = ws.repos.find((x) => x.full_name === 'fixture/invoice-js');
   if (!repo) {
     repo = { id: rid('repo_'), full_name: 'fixture/invoice-js', source: 'fixture', fixture: true, added_at: now(), html_url: null, default_branch: 'main' };
@@ -275,7 +275,7 @@ async function seed(ws) {
   }
   const r = {
     id: rid('req_'), title: 'Add shipping without changing tax rounding', repo_id: repo.id, mode: 'pre-coding', fixture: true,
-    created_at: now(), created_by: 'guest', versions: [], approved_version: null, links: [], archived: false,
+    created_at: now(), created_by: who, versions: [], approved_version: null, links: [], archived: false,
   };
   r.versions.push(makeVersion(1, {
     description: 'Checkout needs a flat shipping fee on invoices. Tax behaviour must not change.',
@@ -285,11 +285,11 @@ async function seed(ws) {
       'Existing tests keep running; none are skipped.',
     ],
     exclusions: ['No change to currency formatting.'],
-  }, 'guest'));
-  r.versions[0].approved_at = now(); r.versions[0].approved_by = 'guest'; r.approved_version = 1;
+  }, who));
+  r.versions[0].approved_at = now(); r.versions[0].approved_by = who; r.approved_version = 1;
   ws.requests.unshift(r);
   const res = resolvePr('fixture:invoice-js#1', ws);
-  const link = { id: rid('lnk_'), version: 1, pr: res.pr, linked_at: now(), linked_by: 'guest', source: 'fixture', fixture: true };
+  const link = { id: rid('lnk_'), version: 1, pr: res.pr, linked_at: now(), linked_by: who, source: 'fixture', fixture: true };
   DIFFS.set(link.id, res.diff);
   r.links.push(link);
   event(ws, 'fixtures.seeded', r.id, 'Fixture demo loaded (fixture data, no model was called)');
@@ -297,7 +297,7 @@ async function seed(ws) {
 }
 
 // KAN-140 re-review: same rules as worker/domain.js rereview().
-async function rereview(ws, r, linkId) {
+async function rereview(ws, r, linkId, who = 'guest') {
   const link0 = r.links.find((l) => l.id === linkId);
   if (!link0) throw new HttpError(404, 'link_not_found', 'No such link on this request.');
   const sameUrl = (l) => l.pr.url === link0.pr.url;
@@ -308,7 +308,7 @@ async function rereview(ws, r, linkId) {
   const samePr = (v) => v.request_id === r.id && r.links.some((l) => l.id === v.link_id && sameUrl(l));
   const previous = ws.reviews.find((v) => samePr(v) && v.version === cur.version) || null;
   if (res2.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: previous, link: cur } };
-  const link = { id: rid('lnk_'), version: cur.version, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture, rereview_of: cur.id };
+  const link = { id: rid('lnk_'), version: cur.version, pr: res2.pr, linked_at: now(), linked_by: who, source: res2.source, fixture: res2.fixture, rereview_of: cur.id };
   DIFFS.set(link.id, res2.diff);
   r.links.push(link);
   const v = await createReview(ws, r, link, { previous });
@@ -578,7 +578,7 @@ function importedLink(r) {
   if (!first) return null;
   return [...r.links].reverse().find((l) => l.pr.url === first.pr.url) || first;
 }
-function revalidateRetro(ws, r, confirmHead = null) {
+function revalidateRetro(ws, r, confirmHead = null, who = 'guest') {
   const cur = importedLink(r);
   if (!cur || r.approved_version == null) return null;
   const v = r.approved_version;
@@ -593,7 +593,7 @@ function revalidateRetro(ws, r, confirmHead = null) {
   const pr = res2.pr;
   const how = confirmHead ? (pr.head_sha === confirmHead ? 'retrospective-confirmed' : null) : (pr.head_sha === cur.pr.head_sha ? 'retrospective-revalidated' : null);
   if (how) {
-    const link = { id: rid('lnk_'), version: v, pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture, auto_linked: how, revalidated_from: cur.id };
+    const link = { id: rid('lnk_'), version: v, pr, linked_at: now(), linked_by: who, source: res2.source, fixture: res2.fixture, auto_linked: how, revalidated_from: cur.id };
     DIFFS.set(link.id, res2.diff);
     ws.reviews.filter((x) => r.links.some((l) => l.id === x.link_id && l.pr.url === pr.url && l.pr.head_sha !== pr.head_sha) && !x.stale).forEach((x) => { x.stale = true; x.stale_reason = `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(x.head_sha)}.`; });
     r.links.push(link);
@@ -616,6 +616,8 @@ async function api(req, res, url, ws, opts) {
   // opts.auth / MOCK_AUTH / a `mock_auth` cookie switch it: "on" (sign-in available, guest) or "signed_in"
   // (the session shape of a signed-in GitHub user, CONTRACT "GET /api/session (additions)"). No GitHub call is made.
   const mode = opts.authMode;
+  // Attribution like the Worker's actor(): the signed-in GitHub login, else "guest" (KAN-153 follow-up 7; the mock said guest always).
+  const who = mode === 'signed_in' ? MOCK_USER.login : 'guest';
   // KAN-132: staging is restricted to invited testers (the Worker's ALLOWED_GITHUB_LOGINS); the mock's
   // signed_in user stands for an invited tester.
   const access = opts.env === 'staging' ? { access: 'restricted', access_label: 'Restricted staging — invited testers only' } : { access: 'open', access_label: null };
@@ -704,7 +706,7 @@ async function api(req, res, url, ws, opts) {
     if (body.repo_id && !ws.repos.some((x) => x.id === body.repo_id)) throw new HttpError(400, 'unknown_repo', 'That repository is not in this workspace');
     const r = {
       id: rid('req_'), title, repo_id: body.repo_id || null, mode: 'pre-coding', origin: 'pre-coding', fixture: false,
-      created_at: now(), created_by: 'guest', versions: [makeVersion(1, body, 'guest')], approved_version: null, links: [], archived: false,
+      created_at: now(), created_by: who, versions: [makeVersion(1, body, who)], approved_version: null, links: [], archived: false,
     };
     if (!r.versions[0].criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
     ws.requests.unshift(r);
@@ -719,13 +721,13 @@ async function api(req, res, url, ws, opts) {
     return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
   }
   if ((mm = /^\/api\/requests\/(\w+)\/links\/(\w+)\/rereview$/.exec(p)) && m === 'POST') {
-    const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2]);
+    const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2], who);
     return status === 201 ? { ...out, __status: 201 } : out;
   }
   if ((mm = /^\/api\/requests\/(\w+)\/versions$/.exec(p)) && m === 'POST') {
     const r = findRequest(ws, mm[1]);
     const body = await readJson(req);
-    const v = makeVersion(latest(r).n + 1, body, 'guest', r.versions);
+    const v = makeVersion(latest(r).n + 1, body, who, r.versions);
     if (!v.criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
     r.versions.push(v);
     ws.reviews.filter((x) => x.request_id === r.id && x.version < v.n && !x.stale).forEach((x) => {
@@ -741,9 +743,9 @@ async function api(req, res, url, ws, opts) {
     const l = latest(r);
     if (Number(body.version) !== l.n) throw new HttpError(409, 'not_latest', `Only the latest version (v${l.n}) can be approved`);
     if (r.approved_version === l.n) throw new HttpError(409, 'already_approved', `v${l.n} is already approved`);
-    l.approved_at = now(); l.approved_by = 'guest'; r.approved_version = l.n;
+    l.approved_at = now(); l.approved_by = who; r.approved_version = l.n;
     event(ws, 'version.approved', r.id, `"${r.title}" v${l.n} approved`);
-    const retro = originOf(r) === 'retrospective' ? revalidateRetro(ws, r) : null;
+    const retro = originOf(r) === 'retrospective' ? revalidateRetro(ws, r, null, who) : null;
     return { request: r, retro_link: retro };
   }
   if ((mm = /^\/api\/requests\/(\w+)\/retro-link$/.exec(p)) && m === 'POST') {
@@ -751,7 +753,7 @@ async function api(req, res, url, ws, opts) {
     const body = await readJson(req);
     if (originOf(r) !== 'retrospective') throw new HttpError(409, 'not_retrospective', 'Only an imported (retrospective) request re-links its imported PR.');
     if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
-    const out = revalidateRetro(ws, r, body.head_sha || null);
+    const out = revalidateRetro(ws, r, body.head_sha || null, who);
     if (out && out.status === 'already-linked') return { request: r, link: r.links.find((l) => l.id === out.link_id), retro_link: out };
     if (out && out.link) return { request: r, link: out.link, retro_link: r.retro_relink, __status: 201 };
     return { request: r, link: null, retro_link: out };
@@ -761,7 +763,7 @@ async function api(req, res, url, ws, opts) {
     const body = await readJson(req);
     if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the requirements before linking a PR');
     const res2 = resolvePr(body.pr_url, ws);
-    const link = { id: rid('lnk_'), version: r.approved_version, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture };
+    const link = { id: rid('lnk_'), version: r.approved_version, pr: res2.pr, linked_at: now(), linked_by: who, source: res2.source, fixture: res2.fixture };
     DIFFS.set(link.id, res2.diff);
     r.links.push(link);
     event(ws, 'link.created', r.id, `PR ${res2.pr.url} linked to "${r.title}" v${link.version}`);
@@ -773,10 +775,10 @@ async function api(req, res, url, ws, opts) {
     const title = String(body.title || '').trim() || res2.pr.title;
     const r = {
       id: rid('req_'), title, repo_id: null, mode: 'retrospective', origin: 'retrospective', origin_label: 'Retrospective — written after the change', label: 'Retrospective — written after the change', fixture: res2.fixture,
-      created_at: now(), created_by: 'guest', versions: [makeVersion(1, { description: '', criteria: [], exclusions: [] }, 'guest')],
+      created_at: now(), created_by: who, versions: [makeVersion(1, { description: '', criteria: [], exclusions: [] }, who)],
       approved_version: null, links: [], archived: false,
     };
-    const link = { id: rid('lnk_'), version: 1, pr: res2.pr, linked_at: now(), linked_by: 'guest', source: res2.source, fixture: res2.fixture };
+    const link = { id: rid('lnk_'), version: 1, pr: res2.pr, linked_at: now(), linked_by: who, source: res2.source, fixture: res2.fixture };
     DIFFS.set(link.id, res2.diff);
     r.links.push(link);
     r.imported = { pr_url: res2.pr.url, head_sha: res2.pr.head_sha, base_sha: res2.pr.base_sha, link_id: link.id, at: link.linked_at };
@@ -817,7 +819,7 @@ async function api(req, res, url, ws, opts) {
     const note = String(body.note || '').trim();
     if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
     if ((body.state === 'supported' || body.state === 'gap') && note.length < 3) throw new HttpError(400, 'note_required', 'A note of at least 3 characters is required for Supported or Gap');
-    item.human = { state: body.state, note, by: 'guest', at: now() };
+    item.human = { state: body.state, note, by: who, at: now() };
     v.status = v.items.every((i) => i.human.state !== 'open') ? 'done' : 'open';
     event(ws, 'review.decision', v.id, `${mm[2]} marked ${body.state}`);
     return { review: v };
@@ -892,7 +894,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/fixtures/seed') {
     if (!opts.fixtures) throw new HttpError(403, 'fixtures_disabled', 'Fixture data is disabled in this environment');
-    await seed(ws);
+    await seed(ws, who);
     return { ok: true };
   }
   if (m === 'POST' && p === '/api/workspace/reset') {
