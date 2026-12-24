@@ -2986,6 +2986,27 @@ test('KAN-153 follow-up 6: Re-review is primary only when the head moved; on a c
   await page.locator('.toast').filter({ hasText: 'PR head unchanged' }).waitFor();
 });
 
+test('KAN-153 follow-up 7: a saved decision names who saved it: the GitHub login when signed in, "guest" in a guest workspace', async (page) => {
+  if (REAL) return;
+  const decide = async () => {
+    await openSeededReview(page);
+    const c1 = page.locator('#crit-C1');
+    await c1.getByRole('radio', { name: 'Supported' }).check();
+    await c1.locator('textarea').fill('checked by hand');
+    await c1.getByRole('button', { name: 'Save decision' }).click();
+    await c1.locator('.dec-status.is-saved').waitFor();
+    return (await c1.locator('.dec-status').innerText()).trim();
+  };
+  await mockAuth(page, 'on');
+  assert.match(await decide(), /^Saved .+ by guest$/);
+  await page.context().clearCookies();
+  await mockAuth(page, 'signed_in');
+  const login = (await (await page.request.get(BASE + '/api/session')).json()).user.login;
+  const said = await decide();
+  assert.match(said, new RegExp(`^Saved .+ by ${login}$`));
+  assert.doesNotMatch(said, /guest/);
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
