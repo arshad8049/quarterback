@@ -289,8 +289,9 @@ structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https:/
 | DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
 
 Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
-description are never sent. The diff is redacted (secret patterns from the Review Desk bridge, PEM blocks, quoted
-password/secret/token/api_key values; line count unchanged), lockfiles, binaries and minified files are dropped, and the rest is
+description are never sent. Every model-bound field is redacted with the shared spec (see "Redaction" below): the diff
+(line count and new-side numbers unchanged), the version description, each criterion text, each exclusion and each prior
+finding's text and file; `redactions` counts the hits across all of them. Lockfiles, binaries and minified files are dropped, and the rest is
 cut to the input budget; `review.ai.truncation = {truncated, dropped:[{file, reason:"lockfile"|"binary"|"generated"|"no-text-hunks"|"budget"|"partial"}], notice, budget_tokens, redactions}`.
 Re-assessment uses prior AI findings (at-risk + unrequested) of earlier heads of the SAME PR only (same owner/repo/number, or
 the same fixture PR, in the same request; KAN-143): first the KAN-140 link chain (`previous_review_id`, then back along it to the
@@ -356,3 +357,44 @@ pr_url, head_sha, previous_head_sha, pr:{...}}` and nothing is linked until `POS
 
 **C. Rule hints.** Keyword links stay as findings `kind:"rule"` with `advisory:true, hint:true`; UI: "Advisory hint — no credit, coverage or
 verdict change." and "→ C*n* (hint)" next to the diff-wide flag, which stays listed. They never change coverage, review status or automated.
+
+## Redaction (KAN-137 / KAN-142, senior review KAN-131 comment 11192), additive
+
+One module, `public/js/redact.js` (plain ES module), is the single spec. The browser hand-off brief imports it directly;
+the Worker imports the same file through `worker/ai/redact.js` (a re-export, bundled by wrangler), so the two cannot drift
+(a test asserts the Worker's functions are the shared ones). Marker: `<redacted>`; local paths become `<path>`.
+
+Rules, in order:
+- **(a) Whole blocks.** A line containing `-----BEGIN <LABEL>-----` (PEM, OpenSSH, PGP, certificates, any label) and every line
+  up to and including the matching `-----END <LABEL>-----` become `<redacted>` (header, body and footer; a block whose body sits on
+  the BEGIN line, e.g. a JSON string with `\n` escapes, goes with that line). Line count is kept. A block with no END is redacted
+  to the end of the field, or in a diff to the end of its hunk (block state resets at every `diff --git` and `@@` header).
+- **(b) Token shapes** anywhere: `sk-ant-…`, `sk-…`, `sk_/rk_/pk_live|test_…`, `gh[pousr]_…`, `github_pat_…`, `AKIA…`, `AIza…`,
+  `xox[abprs]-…`, `Bearer …`, `Basic …`, JWT-like `eyJ….….…`.
+- **(c) URLs**: `scheme://user:pass@` credentials and token-like query parameters (`token`, `access_token`, `key`, `api_key`,
+  `sig`, `signature`, `code`, `password`, `secret`, `session`, `client_secret`, AWS `x-amz-*`).
+- **(d) Assignments** to secret-like names: `NAME=value`, `NAME: value`, `NAME := value`, `NAME == value`, `"name": "value"`,
+  `export NAME=…`, quoted or unquoted, one line. The name is kept and the value becomes `<redacted>`. A name is secret-like when
+  one of its words (split on `_ - .` and camelCase) is key, secret(s), token, password, passwd, pwd, pass, passphrase,
+  credential(s), auth, authorization, private, bearer, cookie, session, sessionid, signature, or a compound apikey, accesskey,
+  secretkey, privatekey, clientsecret, authtoken, accesstoken, refreshtoken, sessiontoken. Prose words that merely contain
+  "key" ("keyboard", "monkey") are not names. Left alone: booleans/null, type names (`token: string`), code references
+  (`process.env.X`, `env.X`, `config.X`, `req.X`, …), calls (`getToken()`), 1–3 digit numbers, and after `:` a single lowercase
+  word (prose like "auth: users must sign in").
+- **(e) Local paths** (`/Users/…`, `/home/…`, `/tmp/…`, `~/…`, `C:\…`) become `<path>`.
+- **(f) Hand-off brief only:** every `http(s)://`, `ftp://`, `file://` URL and `www.` host becomes `[link removed]`.
+
+Where it runs: the AI prompt redacts the diff with `redactDiff` and every other field with `redactText` before building the
+prompt; the citation index is built from the redacted diff, so a citation is checked against exactly the text that was sent (a
+quote of a redacted line validates as `<redacted>`; a quote of the original value does not match and is dropped). The hand-off
+brief redacts the whole diff (block-aware) BEFORE extracting the cited line, and redacts every quoted field (finding text,
+criterion, exclusions, allowed paths, title, location) as a whole text, links stripped; the copied text is exactly the preview.
+
+Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
+date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This
+review is out of date — Open request".
+
+Limits: redaction is best-effort pattern matching. It does not catch secrets with no recognisable name or shape (a bare
+random string, a password in prose, a key split across a multi-line string literal without BEGIN/END markers, base64 blobs),
+may over-redact code values assigned to names such as `key` or `token`, and does not redact criterion ids or diff file paths
+beyond rules (b)–(e).

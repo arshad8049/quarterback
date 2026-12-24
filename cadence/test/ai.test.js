@@ -735,7 +735,7 @@ function captureFetch(answer) {
   return fn;
 }
 const sentinelDiff = [
-  'diff --git a/cfg.js b/cfg.js', 'index 1..2 100644', '--- a/cfg.js', '+++ b/cfg.js', '@@ -0,0 +1,9 @@',
+  'diff --git a/cfg.js b/cfg.js', 'index 1..2 100644', '--- a/cfg.js', '+++ b/cfg.js', '@@ -0,0 +1,8 @@',
   '+API_KEY=DEMO_VALUE_ONLY', `+const k = "${S_ANT}";`, ...S_PEM.map(l => '+' + l), `+// ${S_BENIGN}`, '+module.exports = { k };', '',
 ].join('\n');
 const sentinelVersion = {
@@ -755,12 +755,12 @@ test('11192 #2: the serialized provider request carries no sentinel from any fie
   const user = JSON.parse(body).messages[0].content;
   assert.ok(user.includes(S_BENIGN), 'benign control survives unchanged');
   assert.match(user, /API_KEY=<redacted>/);
-  // Diff line references: every new-side line keeps its number; the line after the block is still 9.
+  // Diff line references: every new-side line keeps its number; the lines after the 4-line block are still 7 and 8.
   assert.match(user, /\+\s+1 \| API_KEY=<redacted>/);
   assert.match(user, /\+\s+3 \| <redacted>/);
-  assert.match(user, /\+\s+8 \| \/\/ tax rounding uses Math\.round; keyboard monkey/);
-  assert.match(user, /\+\s+9 \| module\.exports = \{ k \};/);
-  assert.equal(p.index.get('cfg.js').size, 9);
+  assert.match(user, /\+\s+7 \| \/\/ tax rounding uses Math\.round; keyboard monkey/);
+  assert.match(user, /\+\s+8 \| module\.exports = \{ k \};/);
+  assert.equal(p.index.get('cfg.js').size, 8);
 });
 
 test('11192 #2: citations to a redacted line validate against the redacted text that was sent; a quote of the original value is dropped', () => {

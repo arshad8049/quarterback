@@ -132,18 +132,18 @@ test('missing location, line, cited line, digest and head are each marked MISSIN
 });
 
 test('stale handoffs are disabled: stale, superseded, or the PR head moved past the reviewed head', () => {
-  for (const over of [
-    { review: { stale: true, stale_reason: 'Requirements edited: v2 supersedes v1.' } },
-    { review: { superseded_by: 'rev_2' } },
-    { link: { pr: { owner: 'fixture', repo: 'invoice-js', number: 1, head_sha: 'f'.repeat(40) } } },
-    { link: { superseded_by: 'lnk_2' } },
+  for (const [over, reason] of [
+    [{ review: { stale: true, stale_reason: 'Requirements edited: v2 supersedes v1.' } }, HANDOFF_STALE],
+    [{ review: { superseded_by: 'rev_2' } }, 'This review is superseded — Open latest review'],
+    [{ link: { pr: { owner: 'fixture', repo: 'invoice-js', number: 1, head_sha: 'f'.repeat(40) } } }, HANDOFF_STALE],
+    [{ link: { superseded_by: 'lnk_2' } }, 'This review is out of date — Open request'],
   ]) {
     const f = fixture(over);
     assert.equal(isHandoffStale(f.review, f.link), true, JSON.stringify(over));
     const out = buildHandoff(f);
     assert.equal(out.stale, true);
     assert.equal(out.text, '', 'no brief can be copied from a stale review');
-    assert.equal(out.reason, HANDOFF_STALE);
+    assert.equal(out.reason, reason, JSON.stringify(over));
   }
   const f = fixture();
   assert.equal(isHandoffStale(f.review, f.link), false);
@@ -202,8 +202,9 @@ test('secrets are redacted (same patterns as worker/ai/redact.js) in the finding
   for (const s of [`a ${key} b`, `password = "hunter22"`, `${gh}`, 'see /home/u/x and ~/y', 'xoxb-1234567890-abc']) {
     assert.equal(redactSecrets(s), redactText(s).text, s);
   }
-  // URL credentials and token query strings.
-  assert.equal(redactSecrets('https://user:pa55@example.com/x?token=abcdef123&ok=1'), 'https://<redacted>@example.com/x?token=<redacted>&ok=1');
+  // URL credentials and token query strings (Worker, model-bound); the brief strips links altogether (11192).
+  assert.equal(redactText('https://user:pa55@example.com/x?token=abcdef123&ok=1').text, 'https://<redacted>@example.com/x?token=<redacted>&ok=1');
+  assert.equal(redactSecrets('https://user:pa55@example.com/x?token=abcdef123&ok=1'), '[link removed]');
 });
 
 test('the brief has no commands, URLs, cookies or the reviewer note outside quoted data', () => {

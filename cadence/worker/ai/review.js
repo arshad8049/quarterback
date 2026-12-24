@@ -1,13 +1,15 @@
 // Bounded AI review against an approved request version (KAN-139). Pure module, no I/O.
 // - The approved version (description, criteria, exclusions) is the ONLY statement of intent.
 //   The PR title and description are never passed in.
-// - The diff is redacted, lockfiles/binaries are dropped, and the rest is cut to a token budget;
+// - Every model-bound field is redacted with the shared spec (public/js/redact.js, KAN-131 comment 11192): the diff
+//   (line count and new-side numbers kept, so citations are checked against the redacted text that was sent), the
+//   description, criteria, exclusions and prior findings. Lockfiles/binaries are dropped, and the rest is cut to a token budget;
 //   the prompt and the stored result both say what was dropped.
 // - Model output is validated strictly: a citation survives only if its file + new-side line exist
 //   in the diff that was sent and the quoted text matches that line. An uncited finding can never
 //   be "at-risk" (it becomes "cannot-tell"). AI results are advisory and never set automated evidence.
 
-import { redactDiff } from './redact.js';
+import { redactDiff, redactText } from './redact.js';
 
 export const AI_STATUSES = ['at-risk', 'no-evidence-of-violation', 'cannot-tell'];
 export const CONFIDENCE = ['low', 'medium', 'high'];
@@ -119,15 +121,17 @@ const renderLine = l => (l.type === 'del' ? `-       | ${l.text}` : `${l.type ==
 // new-side lines actually sent (for citation checks) and the truncation record.
 export function buildPrompt({ version, diff, prior = [], maxInputTokens = 60000 }) {
   const red = redactDiff(diff);
+  let redactions = red.count;
+  const R = (x) => { const r = redactText(x == null ? '' : String(x)); redactions += r.count; return r.text; };
   const files = splitFiles(red.text);
   const request = [
-    `<approved_request version="${version.n ?? ''}">`,
-    '<description>', version.description || '(no description)', '</description>',
-    '<criteria>', ...version.criteria.map(c => `${c.id}: ${c.text}`), '</criteria>',
-    '<exclusions>', ...(version.exclusions.length ? version.exclusions.map(e => `- ${e}`) : ['(none)']), '</exclusions>',
+    `<approved_request version="${Number.isFinite(Number(version.n)) ? Number(version.n) : ''}">`,
+    '<description>', version.description ? R(version.description) : '(no description)', '</description>',
+    '<criteria>', ...version.criteria.map(c => `${c.id}: ${R(c.text)}`), '</criteria>',
+    '<exclusions>', ...(version.exclusions.length ? version.exclusions.map(e => `- ${R(e)}`) : ['(none)']), '</exclusions>',
     '</approved_request>',
   ].join('\n');
-  const priorText = prior.length ? ['<prior_findings>', ...prior.map(p => JSON.stringify({ prior_id: p.id, criterion_id: p.criterion_id, status: p.status ?? null, finding: p.text, file: p.file, line: p.line })), '</prior_findings>'].join('\n') : '';
+  const priorText = prior.length ? ['<prior_findings>', ...prior.map(p => JSON.stringify({ prior_id: p.id, criterion_id: p.criterion_id, status: p.status ?? null, finding: R(p.text), file: p.file == null ? p.file : R(p.file), line: p.line })), '</prior_findings>'].join('\n') : '';
   const fixed = estimateTokens(SYSTEM_PROMPT) + estimateTokens(JSON.stringify(OUTPUT_SCHEMA)) + estimateTokens(request) + estimateTokens(priorText) + 400; // 400: notice + wrappers
   const budget = maxInputTokens - fixed;
   const dropped = [];
@@ -188,7 +192,7 @@ export function buildPrompt({ version, diff, prior = [], maxInputTokens = 60000 
     index,
     estimated_input_tokens: estimateTokens(SYSTEM_PROMPT) + estimateTokens(JSON.stringify(OUTPUT_SCHEMA)) + estimateTokens(user),
     cost_input_tokens: estimateCostTokens(SYSTEM_PROMPT + JSON.stringify(OUTPUT_SCHEMA) + user),
-    truncation: { truncated: dropped.length > 0, dropped, notice, budget_tokens: maxInputTokens, redactions: red.count },
+    truncation: { truncated: dropped.length > 0, dropped, notice, budget_tokens: maxInputTokens, redactions },
     budget_ok: budget > 0,
   };
 }

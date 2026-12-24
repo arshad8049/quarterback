@@ -14,31 +14,16 @@ export const HANDOFF_ADVISORY = 'Advisory — the finding may be wrong; your age
 export const HANDOFF_REMINDER = 'Pasting shares this text with the agent you choose; review it first.';
 export const HANDOFF_COPY_BLOCKED = 'Copy blocked by your browser — select the text above and copy manually (⌘C)';
 export const HANDOFF_AFTER_COPY = 'Copying does not resolve this finding. Push your fix, then Re-review to see it change.';
-export const HANDOFF_STALE = 'This review is out of date — Re-review first';
+export const HANDOFF_STALE = 'This review is out of date — Re-review first'; // only where the view offers Re-review
+export const HANDOFF_SUPERSEDED = 'This review is superseded — Open latest review';
+export const HANDOFF_STALE_REQUEST = 'This review is out of date — Open request';
 export const MISSING_CRITERION = 'MISSING: this finding is not mapped to an approved criterion';
 
-// ---- redaction: the patterns of worker/ai/redact.js (KAN-142), plus URL credentials and token query strings.
-const SECRET = [
-  /sk-ant-[A-Za-z0-9_-]{8,}/g, /\bsk-[A-Za-z0-9]{20,}/g, /\bgh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_[A-Za-z0-9_]{20,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g, /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, /Bearer\s+[A-Za-z0-9._~+/=-]{12,}/g,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
-];
-const PATHS = [
-  /(?:\/Users|\/home|\/root|\/workspaces|\/private\/var|\/tmp|\/var\/folders)\/[^\s"'`<>)\]]*/g,
-  /~\/[^\s"'`<>)\]]*/g, /\b[A-Za-z]:\\[^\s"'`<>]*/g,
-];
-const ASSIGNED = /\b((?:[A-Za-z0-9_]*?)(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[A-Za-z0-9_]*\s*[:=]\s*)(["'`])([^"'`\s]{6,})\2/gi;
-const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi;
-const URL_TOKEN = /([?&#](?:access_token|token|auth|key|api_key|apikey|sig|signature|code|password|secret|session)=)[^&#\s]+/gi;
-export const REDACTED = '<redacted>';
-export function redactSecrets(s) {
-  let out = String(s == null ? '' : s);
-  for (const re of SECRET) out = out.replace(re, REDACTED);
-  out = out.replace(ASSIGNED, (m, pre, q) => `${pre}${q}${REDACTED}${q}`);
-  for (const re of PATHS) out = out.replace(re, '<path>');
-  out = out.replace(URL_USERINFO, `$1${REDACTED}@`).replace(URL_TOKEN, `$1${REDACTED}`);
-  return out;
-}
+// ---- redaction: the ONE shared spec (./redact.js, also used by the Worker for model-bound text; KAN-131 comment
+// 11192), with links stripped too. Whole sensitive blocks are redacted on the full text BEFORE anything is extracted.
+import { redactText, redactDiff, REDACTED } from './redact.js';
+export { REDACTED };
+export function redactSecrets(s) { return redactText(s, { links: true }).text; }
 
 // ---- quoting
 // Control characters (except tab), zero-width and bidi overrides are removed; quote markers and fences are replaced.
@@ -71,6 +56,15 @@ export function isHandoffStale(review, link) {
   return !!(linkHead && review.head_sha && linkHead !== review.head_sha);
 }
 
+// Why the hand-off is disabled, matching what the review page offers (KAN-131 comment 11192 #3): a superseded review
+// points to "Open latest review"; "Re-review first" only when Re-review is offered (the link is current and bound to
+// the approved version, as views/reviews.js rereviewBtn); otherwise "Open request".
+export function handoffStaleReason(review, link, request) {
+  if (!review || review.superseded_by) return review ? HANDOFF_SUPERSEDED : HANDOFF_STALE_REQUEST;
+  const canRereview = !!(link && !link.superseded_by && request && request.approved_version != null && link.version === request.approved_version);
+  return canRereview ? HANDOFF_STALE : HANDOFF_STALE_REQUEST;
+}
+
 // ---- the single cited line (new side) of a unified diff; null when it is not in the diff.
 export function citedLine(diffText, file, line) {
   if (!diffText || !file || line == null) return null;
@@ -97,7 +91,7 @@ const KIND = (f) => (f.fixture || f.kind === 'fixture' ? 'Fixture example (shows
 // finding: {kind, criterion_id, file, line, text, fixture?, subkind?}; criterion: {id, text}|null;
 // version: the reviewed version {n, digest, approved_at, exclusions, allowed_paths}; diffText: used for the cited line only.
 export function buildHandoff({ review, request, link, finding, criterion, version, diffText } = {}) {
-  if (isHandoffStale(review, link)) return { text: '', missing: [], stale: true, reason: HANDOFF_STALE };
+  if (isHandoffStale(review, link)) return { text: '', missing: [], stale: true, reason: handoffStaleReason(review, link, request) };
   const f = finding || {};
   const v = version || {};
   const pr = (link && link.pr) || {};
@@ -109,7 +103,8 @@ export function buildHandoff({ review, request, link, finding, criterion, versio
   const head = review.head_sha || pr.head_sha || null;
   const approved = v.n != null && (!!v.approved_at || (request && request.approved_version === v.n));
   const crit = criterion && f.criterion_id && criterion.id === f.criterion_id && approved ? criterion : null;
-  const cited = f.file && f.line != null ? citedLine(diffText, f.file, f.line) : null;
+  // The whole diff is redacted first (block-aware, line count kept), so a cited line inside a key block is redacted.
+  const cited = f.file && f.line != null && diffText ? citedLine(redactDiff(diffText, { links: true }).text, f.file, f.line) : null;
 
   push('QUARTERBACK CADENCE — HAND-OFF FOR YOUR CODING AGENT (ADVISORY)',
     'Generated locally from one review finding. The finding is advisory evidence, not a verdict: it may be wrong.',
