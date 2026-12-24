@@ -835,6 +835,24 @@ test('AI enabled (mock): Run AI review, advisory label, citation chip scrolls th
   await mockAi(page, { enabled: false });
 });
 
+test('KAN-143 (mock): a gated test-removal finding reads "Needs human review" in text (not colour alone), with the reason and "Model said: at-risk"', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await mockAi(page, { enabled: true, gate: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  const row = page.getByTestId('criterion-card').nth(2).locator('[data-evidence="ai"]');
+  await row.getByText('Needs human review', { exact: true }).waitFor();
+  const pillEl = row.locator('.pill').filter({ hasText: 'Needs human review' }).first();
+  assert.match(await pillEl.getAttribute('class'), /pill-warn/, 'neutral/amber state, never the red at-risk pill');
+  assert.equal(await row.locator('.pill-danger').count(), 0, 'no at-risk pill on a gated finding');
+  assert.equal((await row.getByTestId('ai-gate').innerText()).trim(), 'The model reported a removed test, but the diff shows renames/updated expectations only. Check whether coverage was lost.');
+  assert.equal((await row.getByTestId('ai-model-said').innerText()).trim(), 'Model said: at-risk');
+  await row.getByText(/renamed and its expected total changed/).waitFor(); // the model's own text is kept
+  await shot(page, 'ai-needs-human-review');
+  await mockAi(page, { enabled: false });
+});
+
 test('AI failure (mock): ai_failed shows the reason and a Retry AI review button', async (page) => {
   if (REAL) return;
   await openSeededReview(page);

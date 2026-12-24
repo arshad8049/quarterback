@@ -307,6 +307,10 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   pull_request, diff, review, qb_evidence, criteria, diff_flags, unresolved, resolved, history, export_sha256}` where
   `export_sha256 = "sha256:" + SHA-256(canonical JSON of the object without export_sha256)`. Verify with `verifyExportText` /
   `verifyExportJson` in `worker/rereview.js` or by recomputing as described.
+- KAN-143 (senior 11205): a gated AI result keeps the model's answer in both forms. JSON: `criteria[].ai.model_status` + `criteria[].ai.gate`,
+  and `model_status`, `status`, `gate` on that criterion's AI finding (also in `unresolved`). Text: after `AI (advisory): <status> — <model text>`
+  the lines `    Model said: at-risk (model text kept as recorded above)`, `    Cadence test check: needs human review|kept at-risk — <message>` and
+  `      evidence: <file>:<line>[ (old side)] <text>`; finding lines carry ` [needs human review — model said at-risk]`.
 
 ## AI review (KAN-139) and usage limits (KAN-142) — additive
 Paid inference is **not approved**. The engine is **off** unless ALL hold: the request comes from a **signed-in GitHub user** (KAN-135 session;
@@ -341,9 +345,22 @@ Validation: per criterion `status` ∈ at-risk | no-evidence-of-violation | cann
 sent and the quote matches the line; otherwise it is dropped. An uncited at-risk becomes cannot-tell (`downgraded_from:"at-risk"`).
 Unknown statuses become cannot-tell; missing criteria get cannot-tell. AI never sets `automated`, never sets a human decision and never completes a review.
 
-Stored (additive fields): `item.ai = {status, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at}`;
-findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id}` and
-`{kind:"ai", subkind:"unrequested", criterion_id:null, ...}`; `review.ai = {status:"running"|"done"|"ai_failed", run_id, model, prompt_version, at, attempts, advisory, usage:{input_tokens, output_tokens, cost_usd, estimated}, truncation, unrequested, reassessment:[{prior_finding_id, prior_review_id, prior_head_sha, criterion_id, outcome:"resolved"|"still-present"|"cannot-tell"|"not-assessed", note}], prior_review_id}` (failed: `reason, message, retryable`); `review.ai_status` mirrors `review.ai.status`.
+Test-removal evidence gate (KAN-143, senior ruling KAN-131 comment 11205; `worker/testpreserve.js`, `gateTestFindings` in `worker/ai/review.js`):
+after citation checks, a model `at-risk` whose criterion text is about tests being skipped/removed/kept running AND whose finding text
+claims a test was removed, skipped, disabled, renamed or rewritten needs evidence of lost coverage from the deterministic analysis of the
+diff that was sent (a removed test with no rename match in the same file, an added skip/only marker or decorator, or removed assertions).
+With evidence it stays `at-risk` and gets `gate:{decision:"kept", reason:"lost-coverage", message, evidence:[{kind, file, line, side:"old"|"new", text}], analysis}`.
+Without it the status becomes **`needs-human-review`** (set by Cadence only; not in the model's output schema) with
+`gate:{decision:"needs-human-review", reason:"renames"|"no-test-removal"|"uncertain", message, evidence:[], analysis}`; `uncertain` = low
+confidence (for example a test moved to another file). Both cases record `model_status:"at-risk"` and keep the model's `finding` text and
+citations unchanged. Approved criteria are never edited; other criteria, other statuses and unrequested changes are not gated.
+The prompt (`prompt_version:"cadence-ai-review/2"`) adds rule 8 (renamed tests / updated expected values are not removals; cite the
+disabling line and name the test) and a `<test_change_analysis>` block: the analysis summary of the redacted diff, each line redacted with
+the shared spec, declared untrusted data. Evaluation: `docs/C4-EVAL.md`, `test/c4-eval.test.js`.
+
+Stored (additive fields): `item.ai = {status: at-risk|no-evidence-of-violation|cannot-tell|needs-human-review, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at, model_status?, gate?}`;
+findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id, model_status?, gate?}` (at-risk, cannot-tell and needs-human-review are listed) and
+`{kind:"ai", subkind:"unrequested", criterion_id:null, ...}`; `review.ai = {status:"running"|"done"|"ai_failed", run_id, model, prompt_version, at, attempts, advisory, usage:{input_tokens, output_tokens, cost_usd, estimated}, truncation, unrequested, reassessment:[{prior_finding_id, prior_review_id, prior_head_sha, criterion_id, outcome:"resolved"|"still-present"|"cannot-tell"|"not-assessed", note}], prior_review_id, test_analysis:{version:"testpreserve/1", files, lost_coverage, confidence, counts, removed, disabled, renamed, moved, expectations_changed, assertions_removed, evidence, notes} (lists ≤ 20), gated:[{criterion_id, decision, reason}]}` (failed: `reason, message, retryable`); `review.ai_status` mirrors `review.ai.status`.
 
 Failure recovery: at most 2 calls per run. Malformed JSON → one retry; 429/5xx/network → one backoff (retry-after, max 10 s) then retry;
 refusal, 4xx and timeouts are not retried. Then `ai_failed` with a Retry button.
