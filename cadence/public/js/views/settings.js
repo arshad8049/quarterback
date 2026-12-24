@@ -109,7 +109,7 @@ export async function settingsView(ctx) {
   const privacy = group('privacy', 'Data and privacy', 'Retention periods below are proposed, not commitments.',
     kv([
       demo ? ['This workspace', ws.retention_hours ? `Deleted after ${ws.retention_hours} hours without a change.` : 'Deleted after a period without a change.'] : null,
-      ['Diffs and findings', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept for 30 days after the review.')],
+      ['Diffs and findings', 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.'], // KAN-146 C3: what the code does (no 30-day pruning); pending owner approval
       ['Requests and decisions', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept while the workspace is active.')],
       ['AI usage records', 'Numbers only (cost, tokens, counts); no diffs or prompts. Kept after a workspace reset.'],
     ]),
