@@ -485,7 +485,9 @@ export async function reviewView(ctx) {
   const stateOf = new Map(items.map((it) => [it.criterion_id, (it.human && it.human.state) || 'open']));
   const citeOf = (cid) => (review.findings || []).find((f) => f.criterion_id === cid && f.file && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'));
   const isUnresolved = (cid) => { const st = stateOf.get(cid); return st === 'gap' || ((st === 'open') && !!(review.findings || []).some((f) => f.criterion_id === cid && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'))); };
-  const unresolvedIds = () => items.map((i) => i.criterion_id).filter(isUnresolved);
+  // KAN-153 follow-up 2: a stale or superseded review (head moved, newer head reviewed, requirements changed) no longer
+  // counts, so it offers no jump; its stale banner leads to the review or request that does.
+  const unresolvedIds = () => (review.stale ? [] : items.map((i) => i.criterion_id).filter(isUnresolved));
   const jumpBox = h('div', { class: 'next-unresolved', 'data-testid': 'next-unresolved', hidden: true });
   let jumpFrom = null;
   function jumpToUnresolved() {
@@ -506,7 +508,7 @@ export async function reviewView(ctx) {
   }
   function renderJump() {
     const ids = deepLinked ? [] : unresolvedIds();
-    if (!ids.length) { jumpBox.hidden = true; jumpBox.textContent = ''; if (deepLinked || !items.length) jumpBox.remove(); return; }
+    if (!ids.length) { jumpBox.hidden = true; jumpBox.textContent = ''; if (deepLinked || review.stale || !items.length) jumpBox.remove(); return; }
     const cid = ids.find((x) => ids.indexOf(current) < ids.indexOf(x)) || ids[0];
     const f = citeOf(cid);
     const where = f ? `${f.file}${f.line != null ? ':' + f.line : ''}` : '';
