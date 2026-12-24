@@ -60,7 +60,7 @@ Bindings: `WORKSPACE`, `USAGE`, `ASSETS` (all from `wrangler.toml`).
 | `FIXTURES` | var (`wrangler.toml`) | `on` enables the labelled fixture demo; anything else → fixtures answer 403 `fixtures_disabled` |
 | `REVISION` | var (`--var REVISION:<sha>` at deploy) | reported by `/api/health` and Settings |
 | `GITHUB_APP_SLUG` | var (`wrangler.toml`, public, not a secret) | the environment's own App slug; the only source of the install link |
-| `ALLOWED_GITHUB_LOGINS` | var (staging) | invited-tester allow-list for sign-in on staging (being added in a separate change; see CONTRACT.md once merged) |
+| `ALLOWED_GITHUB_LOGINS` | var (staging) | invited-tester allow-list for sign-in on staging (comma-separated, case-insensitive; empty on staging = nobody signs in; see A0 and CONTRACT.md "Staging access") |
 | `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` | secrets | all six required for sign-in; any missing → sign-in off |
 | `ANTHROPIC_API_KEY` | secret | AI provider key (only after the owner approves paid inference) |
 | `AI_APPROVED` | **secret** | AI is on only when the value is exactly `yes` (`AI_APPROVED === "yes"`); anything else or unset → off |
