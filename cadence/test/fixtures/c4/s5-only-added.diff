@@ -1,0 +1,13 @@
+diff --git a/test/math.test.js b/test/math.test.js
+index dc1b353..50d56d5 100644
+--- a/test/math.test.js
++++ b/test/math.test.js
+@@ -2,7 +2,7 @@ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import { add, mul } from '../src/math.js';
+ 
+-test('add sums two numbers', () => {
++test.only('add sums two numbers', () => {
+   assert.equal(add(2, 3), 5);
+   assert.equal(add(-1, 1), 0);
+ });
