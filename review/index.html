@@ -10,7 +10,7 @@
 <main><div id="view"></div><footer>Local session · Review notes clear on refresh. Export before leaving. No telemetry or model calls. Only public PR import contacts GitHub.</footer></main>
 <dialog id="modal"><form id="newReview" autocomplete="off">
 <div class="spread"><h2>Review your own change</h2><button type="button" id="close" aria-label="Close">×</button></div>
-<nav><button type="button" id="pair">Before &amp; after</button><button type="button" id="local">Local diff</button><button type="button" id="remote">Public GitHub PR</button></nav>
+<nav><button type="button" id="pair">Before &amp; after</button><button type="button" id="local">Local diff</button><button type="button" id="remote">Public GitHub PR</button><button type="button" id="run">QB run</button></nav>
 <section id="pairPane" hidden>
 <label for="path">File path in your project</label><input id="path" placeholder="src/cart.py">
 <label for="before">Before</label><textarea id="before" class="mono" placeholder="Paste original text. Leave blank for a new file."></textarea>
@@ -19,11 +19,13 @@
 <section id="localPane"><p class="muted">From your project folder, copy the output of <code>git diff HEAD --</code> or <code>git show --format= HEAD</code>. Untracked files are excluded. Use a small text patch without secrets.</p>
 <input type="file" id="upload" accept=".patch,.diff,.txt" aria-label="Load patch"><label for="diff">Git diff</label><textarea class="mono" id="diff" placeholder="diff --git a/… b/…" rows="4"></textarea></section>
 <section id="remotePane" hidden><label for="url">Public pull request URL</label><input type="url" id="url" placeholder="https://github.com/owner/project/pull/123"><p class="muted">Import sends the repository and PR number to api.github.com without credentials. No comments, code or review notes are posted. Use a local diff for private work.</p></section>
-<label for="goal">What did you ask for?</label><input id="goal" maxlength="260" required placeholder="Keep the cart total accurate after removing a discount">
+<section id="runPane" hidden><p class="muted">Load the evidence file made from a finished QB run: <code>node review/bridge.cjs .qb/runs/&lt;run-id&gt; --out run.json</code>. The request, criteria and patch come from the run. Nothing is executed or uploaded.</p>
+<input type="file" id="runFile" accept=".json,application/json" aria-label="Load QB run evidence"></section>
+<div id="brief"><label for="goal">What did you ask for?</label><input id="goal" maxlength="260" required placeholder="Keep the cart total accurate after removing a discount">
 <label for="req">Acceptance criteria · one per line</label><textarea id="req" required placeholder="Restore the original total&#10;Keep shipping unchanged"></textarea>
 <label for="scope">Allowed file paths or folders · optional</label><input id="scope" placeholder="src/cart/, tests/cart.test.ts"><small>Comma-separated. End a folder with /. Paths are case-sensitive.</small>
 <div class="row"><label><input type="checkbox" id="tests"> Expect a changed test file</label></div>
-<p id="err" role="alert"></p><button class="primary" id="go">Review change →</button> <small>Replaces this session. Up to 1 MiB.</small>
+</div><p id="err" role="alert"></p><button class="primary" id="go">Review change →</button> <small>Replaces this session. Up to 1 MiB.</small>
 </form></dialog>
 <script>
 'use strict';
@@ -103,7 +105,7 @@ async function fromGitHub(url){
   return {diff,source:m[1]+'/'+m[2]+' #'+m[3]+' · '+after.head.sha};
 }
 function create(input){
-  const files=parsePatch(input.diff);
+  const files=input.diff==null&&input.run?[]:parsePatch(input.diff);
   const count=key=>files.reduce((sum,f)=>sum+f[key],0);
   const outside=files.filter(f=>input.scope.length&&!input.scope.some(p=>p.endsWith('/')?f.path.startsWith(p):p===f.path));
   const testFiles=files.filter(f=>!f.deleted&&f.plus&&/(^|\/)(__tests__|tests?|specs?)\/|(^|\/)(test_|spec_)|[._-](test|spec)\./i.test(f.path));
@@ -119,6 +121,38 @@ function create(input){
   return {...input,files,flags,plus:count('plus'),minus:count('minus'),testFiles:testFiles.length,
     items:input.criteria.map(c=>({...c,note:'',state:'Open'}))};
 }
+const autoLabel={passed:'Automated · passed',failed:'Automated · failed','not-verified':'Not verified',unknown:'Unknown'};
+function autoText(a){
+  const why=a.status==='unknown'?'run evidence not bound':a.source==='model-judgment'?'model opinion only, not an executed check':a.status==='not-verified'?'no executed check':a.source.replace('-',' ');
+  return autoLabel[a.status]+' ('+why+')'+(a.evidence?' · '+a.evidence:'');
+}
+function autoLine(a){
+  return '<p class="'+(a.status==='passed'?'good':a.status==='failed'?'bad':'callout')+' wrap">'+esc(autoText(a))+'</p>';
+}
+function runChecks(run){
+  if(run.binding.status!=='bound')return 'Unknown';
+  const n=s=>run.criteria.filter(c=>c.automated.status===s).length;
+  return n('passed')+n('failed')?n('passed')+' pass · '+n('failed')+' fail':'None ran';
+}
+function runPanel(run){
+  const b=run.binding,bound=b.status==='bound';
+  return `<article><div class="spread"><h2>QB run</h2><span class="pill ${bound?'good':'warn'}">${bound?'Evidence bound':'Evidence not bound'}</span></div>
+  <p class="mono wrap">Run ${esc(b.run_id)}<br>Base ${esc(b.base_sha)}<br>Patch ${esc(b.patch_sha256||'none')}</p>
+  <p>${bound?'Outcome':'Recorded outcome, not trusted'} · <strong>${esc(run.outcome)}</strong>${run.qb_revision?' · QB '+esc(run.qb_revision.slice(0,7)):''}</p>
+  ${b.problems.map(x=>'<div class="callout wrap">Not bound · '+esc(x)+'</div>').join('')}
+  ${run.negatives.map(x=>'<div class="callout wrap">'+esc(x)+'</div>').join('')}
+  ${run.patch_withheld?'<div class="callout wrap">'+esc(run.patch_withheld)+'</div>':''}
+  <small>Automated means QB executed a check in its sandbox. Not verified means no executed check. Unknown means the files disagree, so no automated result is shown.</small></article>`;
+}
+function runReview(run){
+  if(!run||run.schema!=='qb-review-evidence/1'||!run.binding||!Array.isArray(run.criteria)||!Array.isArray(run.negatives))
+    throw Error('Choose a qb-review-evidence/1 file made by review/bridge.cjs.');
+  const b=run.binding;
+  return create({diff:run.patch,run,goal:String(run.request||''),scope:run.allowed_paths||[],tests:false,
+    source:'QB run '+String(b.run_id).slice(0,8)+' · '+(b.status==='bound'?'bound':'not bound'),
+    criteria:run.criteria.map(c=>({title:String(c.id)+' · '+String(c.title),automated:c.automated}))});
+}
+function loadRun(run){review=runReview(run);render()}
 function summary(){
   const open=review.items.filter(i=>i.state==='Open').length;
   const gaps=review.items.filter(i=>i.state==='Gap').length;
@@ -135,17 +169,17 @@ function render(){
   $('msg').textContent='';
   $('view').innerHTML=`
   <div class="spread"><div class="wrap"><div class="label">${r.example?'Archived example':'Review workspace'} &nbsp; / &nbsp; ${esc(r.source)}</div>
-  <h1>${r.example?'Format short durations':'Review this change'}</h1><span class="pill" id="status"></span> <span class="muted"> &nbsp; Human review · No code executed</span></div>
+  <h1>${r.example?'Format short durations':r.run?'QB run evidence':'Review this change'}</h1><span class="pill" id="status"></span> <span class="muted"> &nbsp; ${r.run?'Human review · This page executes nothing':'Human review · No code executed'}</span></div>
   <button class="primary" id="start">＋ Review your project</button></div>
   <div class="panel metrics">
-  ${[['Changed files',r.files.length],['Lines changed','<span class="good">+'+r.plus+'</span> <span class="bad">−'+r.minus+'</span>'],['Review flags',r.flags.length],['Behavior checks',r.example?'2 archived':'Not run']].map(([l,v])=>'<div class="metric"><div class="label">'+l+'</div><div class="num">'+v+'</div></div>').join('')}
+  ${[['Changed files',r.files.length],['Lines changed','<span class="good">+'+r.plus+'</span> <span class="bad">−'+r.minus+'</span>'],['Review flags',r.flags.length],['Behavior checks',r.example?'2 archived':r.run?runChecks(r.run):'Not run']].map(([l,v])=>'<div class="metric"><div class="label">'+l+'</div><div class="num">'+v+'</div></div>').join('')}
   </div>
   <div class="grid">
   <div class="stack">
-    <article><div class="spread"><h2>Original request</h2><span class="pill">${r.example?'Recorded run':'Your brief'}</span></div>
+    <article><div class="spread"><h2>Original request</h2><span class="pill">${r.example||r.run?'Recorded run':'Your brief'}</span></div>
     <p class="wrap">${esc(r.goal)}</p><small class="wrap">Allowed scope · ${esc(r.scope.join(', ')||'Unspecified')}</small></article>
     <div class="panel"><div class="pad spread"><h2>Patch</h2><button class="chip" id="fold">Collapse all</button></div>
-    ${r.files.map((f,i)=>`<details class="file" ${i<3?'open':''}><summary>${esc(f.path)} &nbsp; <span class="good">+${f.plus}</span> <span class="bad">−${f.minus}</span></summary><pre>${f.body.map(l=>'<span class="'+({'+':'add','-':'del','@':'hunk'}[l[0]]||'')+'">'+esc(l||' ')+'</span>').join('')}</pre></details>`).join('')}
+    ${!r.files.length&&r.run?'<p class="pad muted">'+esc(r.run.patch_withheld||'QB produced no patch in this run.')+'</p>':''}${r.files.map((f,i)=>`<details class="file" ${i<3?'open':''}><summary>${esc(f.path)} &nbsp; <span class="good">+${f.plus}</span> <span class="bad">−${f.minus}</span></summary><pre>${f.body.map(l=>'<span class="'+({'+':'add','-':'del','@':'hunk'}[l[0]]||'')+'">'+esc(l||' ')+'</span>').join('')}</pre></details>`).join('')}
     </div>
     <article><div class="spread"><h2>Scope &amp; test signals</h2><span class="pill ${r.flags.length?'warn':''}">${plural(r.flags.length,'flag','flags')}</span></div>
     ${r.flags.map(f=>'<div class="callout wrap">'+esc(f)+'</div>').join('')}
@@ -157,11 +191,11 @@ function render(){
   ${r.items.map((c,i)=>`<div class="criterion"><div class="spread"><span class="label">Requirement ${String(i+1).padStart(2,'0')}</span>
     <select id="state${i}" aria-label="Review requirement ${i+1}"><option>Open</option><option>Supported</option><option>Gap</option></select></div>
     <p class="wrap"><strong>${esc(c.title)}</strong></p>
-    ${c.record?'<p class="'+(i<2?'good':'callout')+'">'+esc(c.record)+'</p>':''}
+    ${c.automated?autoLine(c.automated):c.record?'<p class="'+(i<2?'good':'callout')+'">'+esc(c.record)+'</p>':''}
     <textarea id="note${i}" rows="2" aria-label="Evidence for requirement ${i+1}" placeholder="Evidence, test result or missing case…" maxlength="1000"></textarea></div>`).join('')}
   </article>
-  <article><h2>${r.example?'Where the evidence came from':'Review handoff'}</h2>
-  ${r.example?'<p>Recorded QB verdict · <strong>VERIFIED</strong> · 1 suite test passed. The third question comes from a constraint outside the two checked criteria.</p><a rel="noreferrer" target="_blank" href="https://github.com/arshad8049/quarterback/tree/b174302ba44ef49241e67ca18f9811065d970430/landing_page/evidence/2026-10-15-hero-run">Inspect the original run ↗</a>':'<p>No QB verdict for an imported patch. Export a text review with your decisions, flags and patch fingerprint. Check notes and paths for sensitive details before sharing.</p>'}
+  ${r.run?runPanel(r.run):''}<article><h2>${r.example?'Where the evidence came from':'Review handoff'}</h2>
+  ${r.example?'<p>Recorded QB verdict · <strong>VERIFIED</strong> · 1 suite test passed. The third question comes from a constraint outside the two checked criteria.</p><a rel="noreferrer" target="_blank" href="https://github.com/arshad8049/quarterback/tree/b174302ba44ef49241e67ca18f9811065d970430/landing_page/evidence/2026-10-15-hero-run">Inspect the original run ↗</a>':(r.run?'<p>QB results above are automated evidence from the run. Your Supported or Gap decisions are a separate human review. Export keeps both.</p>':'<p>No QB verdict for an imported patch. Export a text review with your decisions, flags and patch fingerprint. Check notes and paths for sensitive details before sharing.</p>')}
   </article></div></div>`;
   $('start').onclick=()=>{$('err').textContent='';$('modal').showModal()};
   $('fold').onclick=()=>{
@@ -181,18 +215,30 @@ function render(){
   });
   refresh();window.scrollTo(0,0);
 }
-let pair=false;
-function choose(useRemote,usePair=false){
-  pair=usePair;$('pairPane').hidden=!pair;$('pair').setAttribute('aria-pressed',String(pair));
+let pair=false,runMode=false;
+function choose(useRemote,usePair=false,useRun=false){
+  pair=usePair;runMode=useRun;$('pairPane').hidden=!pair;$('pair').setAttribute('aria-pressed',String(pair));
+  $('runPane').hidden=!runMode;$('brief').hidden=runMode;$('go').hidden=runMode;$('goal').required=$('req').required=!runMode;$('run').setAttribute('aria-pressed',String(runMode));
   remote=useRemote;
-  $('localPane').hidden=remote||pair;$('remotePane').hidden=!remote;
-  $('url').disabled=!remote;$('url').required=remote;$('diff').required=!remote&&!pair;
-  $('local').setAttribute('aria-pressed',String(!remote&&!pair));$('remote').setAttribute('aria-pressed',String(remote));
+  $('localPane').hidden=remote||pair||runMode;$('remotePane').hidden=!remote;
+  $('url').disabled=!remote;$('url').required=remote;$('diff').required=!remote&&!pair&&!runMode;
+  $('local').setAttribute('aria-pressed',String(!remote&&!pair&&!runMode));$('remote').setAttribute('aria-pressed',String(remote));
   $('err').textContent='';$('go').textContent=remote?'Import public PR →':'Review change →';
 }
 choose(false,true);
 $('pair').onclick=()=>choose(false,true);
-$('local').onclick=()=>choose(false);$('remote').onclick=()=>choose(true);
+$('local').onclick=()=>choose(false);$('remote').onclick=()=>choose(true);$('run').onclick=()=>choose(false,false,true);
+$('runFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('err').textContent='';
+  try{
+    if(f.size>limit*4)throw Error('File exceeds 4 MiB.');
+    const next=runReview(JSON.parse(await f.text()));
+    if(review.items.some(c=>c.note)&&!confirm('Replace this review and discard its notes?'))return;
+    review=next;$('modal').close();render();
+  }catch(err){$('err').textContent=(err instanceof SyntaxError?'Not a JSON file.':err.message)+' No review was replaced.'}
+  finally{e.target.value=''}
+};
 $('close').onclick=()=>$('modal').close();
 $('upload').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
@@ -232,13 +278,14 @@ $('example').onclick=()=>{
 $('export').onclick=async()=>{
   const r=review;
   try{
-    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.diff))),v=>v.toString(16).padStart(2,'0')).join('');
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.diff??''))),v=>v.toString(16).padStart(2,'0')).join('');
     if(review!==r)return;
     const lines=['Quarterback • Human review',r.source,new Date().toISOString(),'Patch SHA-256 (input UTF-8 text) '+hash,summary().status,
-      r.example?'Archived example • original run e01b3273-1737-4ca6-8f0a-5a172f4e74e6':'No automated behavior checks or QB verdict',
+      r.example?'Archived example • original run e01b3273-1737-4ca6-8f0a-5a172f4e74e6':r.run?'QB run '+r.run.binding.run_id+' • evidence '+r.run.binding.status+' • outcome '+r.run.outcome+' • base '+r.run.binding.base_sha+' • QB patch SHA-256 '+r.run.binding.patch_sha256:'No automated behavior checks or QB verdict',
+      ...(r.run?[...r.run.binding.problems.map(p=>'NOT BOUND '+p),...r.run.negatives.map(n=>'NEGATIVE '+n)]:[]),
       '',r.goal,'Allowed paths: '+(r.scope.join(', ')||'unspecified'),'Expect test changes: '+(r.tests?'yes':'no'),
       ...r.files.map(f=>f.path+' +'+f.plus+' -'+f.minus),'',...r.flags.map(f=>'FLAG '+f),'',
-      ...r.items.map(c=>[c.state+' | '+c.title,c.record,c.note].filter(Boolean).join('\n'))];
+      ...r.items.map(c=>[(r.run?'Human: ':'')+c.state+' | '+c.title,c.automated?'Automated: '+autoText(c.automated):c.record,c.note].filter(Boolean).join('\n'))];
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/plain'}));
     a.download='qb-review-'+hash.slice(0,10)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     $('msg').textContent='Review exported';
