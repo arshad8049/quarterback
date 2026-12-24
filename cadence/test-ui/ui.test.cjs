@@ -97,7 +97,7 @@ test('shell: title, wordmark, staging badge, nav, primary actions', async (page)
 test('routes: nav clicks and deep-link reloads', async (page) => {
   await go(page, '/');
   const nav = page.getByRole('navigation', { name: 'Main' });
-  const map = [['Requests', '/requests', 'Requests'], ['Reviews', '/reviews', 'Reviews'], ['Repositories', '/repositories', 'Repositories'], ['Settings', '/settings', 'Settings'], ['Overview', '/', 'Overview']];
+  const map = [['Requests', '/requests', 'Requests'], ['Reviews', '/reviews', 'Reviews'], ['Inbox', '/inbox', 'Inbox'], ['Repositories', '/repositories', 'Repositories'], ['Settings', '/settings', 'Settings'], ['Overview', '/', 'Overview']];
   for (const [label, url, title] of map) {
     await nav.getByRole('link', { name: label }).click();
     await page.waitForURL(BASE + url);
@@ -353,7 +353,7 @@ test('390px: no horizontal overflow on every screen; sidebar collapses to a menu
   await seed(page);
   const reqId = await page.evaluate(async () => (await (await fetch('/api/requests')).json()).requests[0].id);
   const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
-  const routes = ['/', '/requests', '/requests/new', `/requests/${reqId}`, '/reviews', `/reviews/${revId}`, '/repositories', '/settings', '/import'];
+  const routes = ['/', '/requests', '/requests/new', `/requests/${reqId}`, '/reviews', `/reviews/${revId}`, '/inbox', '/repositories', '/settings', '/import'];
   const names = ['overview', 'requests', 'request-new', 'request', 'reviews', 'review', 'repositories', 'settings', 'import'];
   for (let i = 0; i < routes.length; i++) {
     await go(page, routes[i]);
@@ -568,6 +568,81 @@ test('security headers on HTML and static responses', async (page) => {
   }
   const hf = await page.request.get(BASE + '/_headers');
   assert.ok(!(await hf.text()).includes('X-Frame-Options:'), '_headers itself is not served');
+});
+
+// ---------------------------------------------------------------- KAN-135 / KAN-138
+const COMING_SOON = 'Sign in with GitHub — coming soon';
+
+test('sign-in: "Sign in with GitHub — coming soon" is shown disabled while sign-in is off; guest mode unchanged', async (page) => {
+  await go(page, '/');
+  const btn = page.getByRole('button', { name: COMING_SOON });
+  await btn.waitFor();
+  assert.equal(await btn.isDisabled(), true, 'coming-soon control is disabled');
+  assert.equal(await page.locator('a[href^="/auth/"]').count(), 0, 'no sign-in link while off');
+  await page.getByText('Guest workspace').first().waitFor();
+  await page.getByText('Private to this browser').first().waitFor();
+  const s = await apiJson(page, 'GET', '/api/session');
+  assert.equal(s.auth.github, 'off');
+  assert.equal(s.user.id, 'guest');
+  await go(page, '/repositories');
+  await page.getByTestId('repos-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
+  await go(page, '/inbox');
+  await page.getByTestId('inbox-coming-soon').filter({ hasText: COMING_SOON }).waitFor();
+  await shot(page, 'inbox-coming-soon');
+  // A bounced sign-in shows a readable message once, then the URL is cleaned.
+  await go(page, '/?auth_error=bad_state');
+  await page.getByText('The sign-in link expired or was not started in this browser. Try signing in again.').waitFor();
+  assert.equal(new URL(page.url()).search, '');
+});
+
+test('inbox: nav + empty state; fixture PR after Refresh shows head and link; throttled refresh; link and import from the inbox', async (page) => {
+  await go(page, '/');
+  await page.keyboard.press('g'); await page.keyboard.press('i');
+  await page.waitForURL(BASE + '/inbox');
+  await h1(page).filter({ hasText: 'Inbox' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }).getAttribute('aria-current'), 'page');
+  await page.getByText('No repositories to watch').waitFor();
+  await seed(page);
+  await go(page, '/inbox');
+  await page.getByText('No open pull requests').waitFor();
+  await page.getByTestId('inbox-source').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  const row = page.getByTestId('inbox-row').filter({ hasText: 'fixture/invoice-js#1' });
+  await row.waitFor();
+  await row.getByText('Fixture', { exact: true }).waitFor();
+  assert.match(await row.getByTestId('inbox-head').textContent(), /^head [0-9a-f]{7}$/);
+  await row.getByTestId('inbox-linked').filter({ hasText: 'Linked: Add shipping without changing tax rounding' }).waitFor();
+  await shot(page, 'inbox');
+  // Second refresh inside a minute is throttled (queued), not another GitHub call.
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByText(/Checked less than a minute ago: fixture\/invoice-js/).waitFor();
+
+  // Link to an approved request from the inbox.
+  await createRequest(page, 'Inbox link target');
+  await page.getByRole('button', { name: 'Approve v1' }).click();
+  await page.getByText('Approved').first().waitFor();
+  await go(page, '/inbox');
+  await row.getByRole('button', { name: 'Link to request…' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Approved request').selectOption({ label: 'Inbox link target (v1)' });
+  await dlg.getByRole('button', { name: 'Link' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await row.getByTestId('inbox-linked').filter({ hasText: 'Linked: Inbox link target' }).waitFor();
+
+  // Import as retrospective from the inbox.
+  await row.getByRole('button', { name: 'Import (retrospective)' }).click();
+  await page.waitForURL(/\/requests\/req_[a-z2-7]{12}$/);
+  await page.getByTestId('retro-label').first().waitFor();
+  await go(page, '/inbox');
+  assert.equal(await row.getByTestId('inbox-linked').count(), 3, 'seeded + linked + imported');
+});
+
+test('repositories: manually added repos are listed under the public list while sign-in is off', async (page) => {
+  await seed(page);
+  await go(page, '/repositories');
+  await page.getByTestId('repos-coming-soon').waitFor();
+  await page.getByTestId('repo-row').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  assert.equal(await page.getByText('Connected via GitHub').count(), 0);
 });
 
 // ---------------------------------------------------------------- runner
