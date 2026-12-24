@@ -716,3 +716,76 @@ test('per-user caps are keyed on the GitHub user id across workspaces (global le
   assert.equal(rs.filter(x => x.ok).length, 1);
   assert.equal(rs.find(x => !x.ok).cap, 'user_daily_usd');
 });
+
+// ---------------------------------------------------------------- KAN-131 comment 11192 #2: every model-bound field is redacted
+// Captures the ACTUAL serialized HTTP body that provider.js sends (a fake fetch; no network, no model call) and checks
+// synthetic sentinels placed in the description, criteria, exclusions, prior findings and the diff never appear in it.
+const S_PEM_BODY = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'DEMOPEMBODYLINEONLY0000000000000'];
+const S_PEM = ['-----BEGIN PRIVATE KEY-----', ...S_PEM_BODY, '-----END PRIVATE KEY-----'];
+const S_ANT = 'sk-ant-api03-' + 'DEMO'.repeat(8);
+const S_BENIGN = 'tax rounding uses Math.round; keyboard monkey';
+const S_ALL = ['DEMO_VALUE_ONLY', ...S_PEM_BODY, S_ANT, 'PRIVATE KEY'];
+function captureFetch(answer) {
+  const bodies = [];
+  const fn = async (url, init) => {
+    bodies.push(init.body);
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer) }], usage: { input_tokens: 10, output_tokens: 10 }, stop_reason: 'end_turn' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  fn.bodies = bodies;
+  return fn;
+}
+const sentinelDiff = [
+  'diff --git a/cfg.js b/cfg.js', 'index 1..2 100644', '--- a/cfg.js', '+++ b/cfg.js', '@@ -0,0 +1,8 @@',
+  '+API_KEY=DEMO_VALUE_ONLY', `+const k = "${S_ANT}";`, ...S_PEM.map(l => '+' + l), `+// ${S_BENIGN}`, '+module.exports = { k };', '',
+].join('\n');
+const sentinelVersion = {
+  n: 1, description: `Rotate keys. api_key: "DEMO_VALUE_ONLY"\n${S_PEM.join('\n')}\n${S_BENIGN}`,
+  criteria: [{ id: 'C1', text: `No secrets in code; API_KEY=DEMO_VALUE_ONLY must go. ${S_BENIGN}` }, { id: 'C2', text: `Token ${S_ANT} is revoked.` }],
+  exclusions: ['export SECRET_TOKEN=DEMO_VALUE_ONLY', `-----BEGIN RSA PRIVATE KEY-----\n${S_PEM_BODY[0]}`],
+};
+const sentinelPrior = [{ id: 'fnd_p1', review_id: 'rev_0', head_sha: 'a'.repeat(40), criterion_id: 'C1', status: 'at-risk', text: `Leak: password="DEMO_VALUE_ONLY" and ${S_ANT}\n${S_PEM.join('\n')}`, file: 'cfg.js', line: 1 }];
+
+test('11192 #2: the serialized provider request carries no sentinel from any field; benign text and diff line numbers survive', async () => {
+  const p = buildPrompt({ version: sentinelVersion, diff: sentinelDiff, prior: sentinelPrior });
+  const fetch = captureFetch({ criteria: [], unrequested_changes: [], prior_findings: [] });
+  await anthropicProvider({ apiKey: FAKE_KEY, fetch }).complete({ model: 'claude-sonnet-5-5', max_tokens: 100, system: p.system, user: p.user, schema: p.schema });
+  const body = fetch.bodies[0];
+  assert.equal(typeof body, 'string');
+  for (const s of S_ALL) assert.ok(!body.includes(s), `sentinel in the HTTP body: ${s}`);
+  const user = JSON.parse(body).messages[0].content;
+  assert.ok(user.includes(S_BENIGN), 'benign control survives unchanged');
+  assert.match(user, /API_KEY=<redacted>/);
+  // Diff line references: every new-side line keeps its number; the lines after the 4-line block are still 7 and 8.
+  assert.match(user, /\+\s+1 \| API_KEY=<redacted>/);
+  assert.match(user, /\+\s+3 \| <redacted>/);
+  assert.match(user, /\+\s+7 \| \/\/ tax rounding uses Math\.round; keyboard monkey/);
+  assert.match(user, /\+\s+8 \| module\.exports = \{ k \};/);
+  assert.equal(p.index.get('cfg.js').size, 8);
+});
+
+test('11192 #2: citations to a redacted line validate against the redacted text that was sent; a quote of the original value is dropped', () => {
+  const p = buildPrompt({ version: sentinelVersion, diff: sentinelDiff, prior: [] });
+  const ok = validateOutput({ criteria: [{ criterion_id: 'C1', status: 'at-risk', finding: 'Key committed.', confidence: 'high', citations: [{ file: 'cfg.js', line: 1, quote: 'API_KEY=<redacted>' }, { file: 'cfg.js', line: 4, quote: '<redacted>' }] }], unrequested_changes: [], prior_findings: [] }, { version: sentinelVersion, index: p.index });
+  assert.equal(ok.assessments.C1.status, 'at-risk');
+  assert.deepEqual(ok.assessments.C1.citations.map(c => c.line), [1, 4]);
+  const leak = validateOutput({ criteria: [{ criterion_id: 'C1', status: 'at-risk', finding: 'x', confidence: 'high', citations: [{ file: 'cfg.js', line: 1, quote: 'API_KEY=DEMO_VALUE_ONLY' }] }], unrequested_changes: [], prior_findings: [] }, { version: sentinelVersion, index: p.index });
+  assert.equal(leak.assessments.C1.status, 'cannot-tell', 'a quote of the unredacted value does not match what was sent');
+  assert.equal(leak.assessments.C1.citations.length, 0);
+});
+
+test('11192 #2: end to end through POST /api/reviews/:id/ai, the provider.js HTTP body has no sentinel from request or diff', async () => {
+  const fetch = captureFetch({ criteria: [], unrequested_changes: [], prior_findings: [] });
+  const base = aiDeps();
+  const ai = { ...base, provider: anthropicProvider({ apiKey: FAKE_KEY, fetch }) };
+  const h = harness({ user: GH_USER, ai, fetchGitHub: fakeGitHub({ 'https://api.github.com/repos/octo/demo/pulls/7|diff': () => ({ status: 200, body: sentinelDiff }) }) });
+  const { id, linkId } = await approvedLinked(h, {
+    title: 'Title API_KEY=DEMO_VALUE_ONLY', description: sentinelVersion.description,
+    criteria: sentinelVersion.criteria.map(c => c.text), exclusions: ['export SECRET_TOKEN=DEMO_VALUE_ONLY'],
+  });
+  const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
+  const r = await h.call('POST', `/api/reviews/${rv.id}/ai`);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(fetch.bodies.length, 1);
+  for (const s of S_ALL) assert.ok(!fetch.bodies[0].includes(s), `sentinel in the HTTP body: ${s}`);
+  assert.ok(fetch.bodies[0].includes('keyboard monkey'));
+});
