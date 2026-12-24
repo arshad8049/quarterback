@@ -9,6 +9,7 @@
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl } from './domain.js';
 import { markHeadMoved } from './rereview.js';
+import { guestGate, signInRequiredError, DEMO_LABEL, GUEST_TTL_HOURS } from './guest.js';
 
 const API = 'https://api.github.com';
 export const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
@@ -194,7 +195,8 @@ async function listPulls(deps, repo) {
   return j;
 }
 
-// opts: { repoId?, nowMs, fixtures, verify(repo) (throws when access is gone), force? (jobs) }
+// opts: { repoId?, nowMs, fixtures, verify(repo) (throws when access is gone), guest? (ruling E: real repos are
+// skipped with a sign_in_required result and their queued jobs cancelled; no GitHub call), force? (jobs) }
 export async function refreshInbox(state, deps, opts) {
   const g = ghState(state);
   const nowMs = opts.nowMs;
@@ -207,6 +209,11 @@ export async function refreshInbox(state, deps, opts) {
   }
   const results = [];
   for (const repo of repos) {
+    if (opts.guest && repo.source !== 'fixture') {
+      cancelJobs(state, deps, j => j.repo_id === repo.id && j.kind === 'inbox-refresh', 'Cancelled: sign in with GitHub to refresh real repositories.');
+      results.push({ repo_id: repo.id, full_name: repo.full_name, status: 'error', error: signInRequiredError() });
+      continue;
+    }
     const last = Date.parse(g.refreshed_at[repo.id] || '');
     if (Number.isFinite(last) && nowMs - last < REFRESH_INTERVAL_MS) {
       const runAfter = new Date(last + REFRESH_INTERVAL_MS).toISOString();
@@ -389,6 +396,24 @@ function repoForPr(state, prUrl) {
   if (!p || p.kind !== 'github') return null;
   return state.repos.find(r => r.source === 'github-app' && r.full_name.toLowerCase() === `${p.owner}/${p.repo}`.toLowerCase()) || null;
 }
+function repoForLink(state, reqId, linkId) {
+  const q = state.requests.find(x => x.id === reqId);
+  const l = q && q.links.find(x => x.id === linkId);
+  return l && l.source !== 'fixture' ? repoForPr(state, l.pr.url) : null;
+}
+// The GitHub-connected repo a protected domain operation touches, or null (ruling E: each one re-verifies).
+function protectedRepo(state, method, path, body) {
+  if (method === 'POST' && isObj(body) && (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports')) return repoForPr(state, body.pr_url);
+  if (method === 'POST' && isObj(body) && path === '/api/reviews') return repoForLink(state, body.request_id, body.link_id);
+  let m = path.match(/^\/api\/requests\/([^/]+)\/links\/([^/]+)\/rereview$/);
+  if (m && method === 'POST') return repoForLink(state, m[1], m[2]);
+  m = path.match(/^\/api\/reviews\/([^/]+)\/(diff|export|export\.json|ai|evidence|items\/[^/]+)$/);
+  if (m) {
+    const r = state.reviews.find(x => x.id === m[1]);
+    return r ? repoForLink(state, r.request_id, r.link_id) : null;
+  }
+  return null;
+}
 
 const out = (status, json, persist = false) => ({ status, json, persist });
 const errOut = e => out(e.status, errorBody(e.code, e.message));
@@ -414,6 +439,8 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       if (r.invalidate) dobj.instCache = null;
       return out(200, { ok: true, ...r }, !!r.applied);
     }
+    const guest = !st.enabled || !dobj.ghUser;
+    if (guest) { const refused = guestGate(s, { method, path, body }); if (refused) return refused; }
     if (path.startsWith('/api/github/')) {
       if (!st.enabled) fail(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
       if (!dobj.ghUser) fail(401, 'not_signed_in', 'Sign in with GitHub to connect repositories.');
@@ -435,29 +462,22 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       if (path === '/api/inbox' && method === 'GET') {
         let persist = false;
         const due = (s.jobs || []).filter(j => j.status === 'queued' && j.kind === 'inbox-refresh' && Date.parse(j.run_after) <= dobj.now());
-        for (const j of due) { await refreshInbox(s, dobj.deps(), { repoId: j.repo_id, nowMs: dobj.now(), fixtures, verify }).catch(() => {}); persist = true; }
+        for (const j of due) { await refreshInbox(s, dobj.deps(), { repoId: j.repo_id, nowMs: dobj.now(), fixtures, verify, guest }).catch(() => {}); persist = true; }
         return out(200, inboxView(s, { all: query.get('state') === 'all', fixtures, github }), persist || !!dobj.ghDirty);
       }
       if (path === '/api/inbox/refresh' && method === 'POST') {
         const repoId = isObj(body) && body.repo_id != null ? String(body.repo_id) : null;
-        const r = await refreshInbox(s, dobj.deps(), { repoId, nowMs: dobj.now(), fixtures, verify });
+        const r = await refreshInbox(s, dobj.deps(), { repoId, nowMs: dobj.now(), fixtures, verify, guest });
         return out(200, { ...r, ...inboxView(s, { fixtures, github }) }, true);
       }
       fail(405, 'method_not_allowed', `${method} is not allowed on ${path}.`);
     }
-    // Repo-scoped domain actions: re-check membership for GitHub-connected repos first.
-    if (method === 'POST' && isObj(body)) {
-      let repo = null;
-      if (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports') repo = repoForPr(s, body.pr_url);
-      else if (path === '/api/reviews') {
-        const q = s.requests.find(x => x.id === body.request_id);
-        const l = q && q.links.find(x => x.id === body.link_id);
-        if (l && l.source !== 'fixture') repo = repoForPr(s, l.pr.url);
-      }
-      if (repo) {
-        if (!st.enabled || !dobj.ghUser) fail(403, 'repo_access_revoked', `${repo.full_name} is connected via GitHub; sign in with GitHub to use it.`);
-        await verifyRepo(dobj, repo);
-      }
+    // Protected domain operations on GitHub-connected repos (link, import, review, re-review, diff, export,
+    // decisions, evidence, AI): re-check account + repo membership first (cached <= 5 minutes).
+    const repo = protectedRepo(s, method, path, body);
+    if (repo) {
+      if (guest) fail(403, 'repo_access_revoked', `${repo.full_name} is connected via GitHub; sign in with GitHub to use it.`);
+      await verifyRepo(dobj, repo);
     }
     return null;
   } catch (e) {
@@ -482,7 +502,7 @@ export function decorateSession(dobj, json) {
   if (signedIn && u) {
     json.user = { id: 'gh:' + u.id, login: u.login, name: u.name, kind: 'github' };
     json.workspace = { ...json.workspace, name: `${u.login} (GitHub)`, kind: 'github' };
-  } else json.workspace = { ...json.workspace, kind: 'guest' };
+  } else json.workspace = { ...json.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: GUEST_TTL_HOURS }; // ruling E
   return json;
 }
 

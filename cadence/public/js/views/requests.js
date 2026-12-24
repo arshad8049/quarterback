@@ -262,7 +262,7 @@ export async function requestDetailView(ctx) {
     h('p', { class: 'field-hint', id: `${prId}-hint` },
       approved == null
         ? h('span', { class: 'hint-locked' }, icon('lock'), h('span', { text: 'Approve a version before linking a PR' }), h('span', { class: 'hint-more', text: '. The PR is reviewed against the approved version, so that version has to exist first.' }))
-        : h('span', {}, `New links bind to v${approved}, the approved version. Public GitHub PRs only.`,
+        : h('span', {}, `New links bind to v${approved}, the approved version. ${!(state.session && state.session.auth && state.session.auth.signed_in) ? 'Demo workspace: sample PRs only; real PRs need a GitHub sign-in.' : 'Public GitHub PRs only.'}`,
           fixturesOn ? [' Try ', h('button', { type: 'button', class: 'link-btn mono', onclick: () => { linkInput.value = 'fixture:invoice-js#1'; linkInput.focus(); } }, 'fixture:invoice-js#1'), '.'] : null)));
   linkForm.addEventListener('submit', (e) => {
     e.preventDefault();

@@ -20,12 +20,35 @@ Owner of this file: integration (junior). Backend (`cadence/worker/`) and fronte
   refused when `FIXTURES != "on"` (production will set it off).
 - No execution of PR code. GitHub access is public, unauthenticated REST, except for repositories connected through the
   GitHub App (KAN-135), which are read with short-lived installation tokens. Public repositories only, always.
+  Real GitHub data is read **only for signed-in users** (senior ruling E); guest workspaces are demos on fixture data.
 - No secrets, no personal emails in fixtures.
 
-## Identity — guest mode (always available)
+## Identity — guest mode (always available): demo workspaces (senior ruling E, KAN-131 comment 11175)
+Ruling E: "Require GitHub sign-in before saving customer data on the server. Verify account and repo access on each protected
+operation. Keep anonymous demos isolated, disposable and synthetic. No automatic adoption of anonymous records." Existing staging
+may continue with synthetic examples only.
+
 `GET /api/session` sets cookie `cad_ws` (HttpOnly, Secure, SameSite=Lax, 1 year) holding a random
 128-bit workspace id if absent. Each workspace is one Durable Object (`WORKSPACE.idFromName(id)`),
 so two browsers never see each other's data. User shown as `{ id: "guest", name: "Guest (staging)" }`.
+- **Synthetic.** Guests may create, edit and approve requests (the free text they type is stored in the demo workspace), seed and
+  push fixtures, and review fixture PRs (`fixture:*`). Every real-GitHub path answers **401 `sign_in_required`**, message
+  "Sign in with GitHub to review real repositories. Guest demos use sample data only.", before any GitHub request is made:
+  `POST /api/repos` (any manual repo), `POST /api/imports` and `POST /api/requests/:id/links` with a github.com URL,
+  `POST /api/reviews` and `POST …/links/:link_id/rereview` on a non-fixture link, `POST /api/inbox/refresh` with a real
+  `repo_id`. A refresh without `repo_id` refreshes the fixture repo only; real repos get a result `{status:"error",
+  error:{code:"sign_in_required", message}}` and their queued refresh jobs are cancelled (also when `GET /api/inbox` runs due
+  jobs). AI review stays 403 `sign_in_required` (below). Guard: `worker/guest.js guestGate`, applied in `worker/github.js`.
+- **Labelled.** Session `workspace` adds `demo:true`, `label:"Demo workspace — sample data, deleted after 24 hours of inactivity"`,
+  `retention_hours:24`. The UI shows a "Demo workspace" pill in the top bar; Import and Repositories show the sign-in
+  requirement ("Sign in with GitHub", disabled "coming soon" while sign-in is off) instead of a URL / repo form, and Import offers
+  the sample PR ("Import sample as retrospective"). The empty Overview offers "Load sample demo".
+- **Disposable.** Each guest write stores `guest_expires_at` (= now + 24 h) and sets the DO alarm to it; a visit to an older guest
+  workspace with stored data and no alarm schedules one. The alarm reschedules if a write moved the time, otherwise
+  `storage.deleteAll()`. Signed-in (`gh:<id>`) workspaces never get the key or an alarm, and an alarm finding a GitHub user or
+  `gh_auth` deletes nothing.
+- **No automatic adoption.** Signing in switches to the `gh:<id>` Durable Object; no code path reads, copies, merges or migrates
+  the guest workspace, which stays untouched (and still expires) and reappears after sign-out.
 
 ## Identity — GitHub sign-in (KAN-135), switched off by default
 On only when **all six** are set (Worker secrets): `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
@@ -51,9 +74,10 @@ enables the "Install the GitHub App" button. When off: `/auth/*` and `/api/githu
   response or cookie. Expiring tokens are refreshed (`grant_type=refresh_token`) 60 s before expiry; a failed refresh
   drops them and answers 401 `github_reauth_required`. Installation tokens (App JWT RS256, iat-60, exp now+540) are kept
   in memory only.
-- Membership: every repo-scoped action on a GitHub-connected repo (link, import, review, inbox refresh) re-checks
-  that the repo is still in one of the user's installations (`GET /user/installations` + `/repositories`, cached
-  ≤ 5 minutes). Lost access → 403 `repo_access_revoked` and the repo is marked `removed`/`revoked`/`suspended`;
+- Membership: every protected operation on a GitHub-connected repo (link, import, review, re-review, inbox refresh, and on its
+  reviews: diff, export, export.json, decisions, QB evidence, AI run) re-checks that the account still has the repo in one of
+  its installations (`GET /user/installations` + `/repositories`, cached ≤ 5 minutes). Reading the stored review and deleting it
+  stay possible. Lost access → 403 `repo_access_revoked` and the repo is marked `removed`/`revoked`/`suspended`;
   a repo that became private → 422 `private_repo_unsupported`.
 
 ## Data (schema_version 1) — stored inside the workspace DO
@@ -102,15 +126,15 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | GET | /api/session | – | `{workspace, user, fixtures_enabled}` |
 | GET | /api/overview | – | `{counts:{requests,awaiting_approval,approved_unlinked,reviews_open,stale}, recent:[Event]}` |
 | GET | /api/repos | – | `{repos:[Repo]}` |
-| POST | /api/repos | `{full_name}` | `{repo}` (validates public repo via api.github.com; 404 → error `repo_not_found`) |
+| POST | /api/repos | `{full_name}` | `{repo}` (validates public repo via api.github.com; 404 → error `repo_not_found`; guests: 401 `sign_in_required`) |
 | DELETE | /api/repos/:id | – | `{ok:true}` |
 | GET | /api/requests | – | `{requests:[Request summary + latest version + status]}` |
 | POST | /api/requests | `{title, repo_id?, description, criteria:[string], exclusions:[string]}` | `{request}` (mode pre-coding, version 1 unapproved) |
 | GET | /api/requests/:id | – | `{request, reviews:[Review summary]}` |
 | POST | /api/requests/:id/versions | `{description, criteria:[string|{id,text}], exclusions}` | `{request}` (new version; marks reviews on older versions stale) |
 | POST | /api/requests/:id/approve | `{version}` | `{request}` (409 if not latest) |
-| POST | /api/requests/:id/links | `{pr_url}` | `{request, link}` (409 `not_approved` if no approved version) |
-| POST | /api/imports | `{pr_url, title?}` | `{request, link}` (mode retrospective, version 1 empty criteria; PR body returned as `pr_description`, never stored as the request) |
+| POST | /api/requests/:id/links | `{pr_url}` | `{request, link}` (409 `not_approved` if no approved version; guests: github.com URL → 401 `sign_in_required`) |
+| POST | /api/imports | `{pr_url, title?}` | `{request, link}` (mode retrospective, version 1 empty criteria; PR body returned as `pr_description`, never stored as the request; guests: github.com URL → 401 `sign_in_required`) |
 | POST | /api/reviews | `{request_id, link_id}` | `{review}` (runs rule flags on the diff; AI marked disabled) |
 | GET | /api/reviews | – | `{reviews:[summary]}` |
 | GET | /api/reviews/:id | – | `{review, request, link}` |
@@ -131,7 +155,7 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off |
 
 Inbox sources: active `github-app` repos (webhooks + refresh with an installation token), `github-public` repos (refresh,
-unauthenticated) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to
+unauthenticated; signed-in users only) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to
 request…") and `POST /api/imports` ("Import (retrospective)") with the entry's `url`.
 
 Webhooks handled: `installation` (`deleted` → repos `revoked`; `suspend`/`unsuspend` → `suspended`/`active`),

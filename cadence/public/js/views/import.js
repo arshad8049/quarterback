@@ -1,17 +1,47 @@
 import { h, icon, nextId } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { pageHeader, card, cardHeader, button, linkButton, busy, toast, field, retroLabel, inlineError, RETRO_TEXT } from '../ui.js';
+import { pageHeader, card, cardHeader, button, linkButton, busy, toast, field, retroLabel, inlineError, fixturePill, RETRO_TEXT } from '../ui.js';
+import { isGuest, signInGate } from './inbox.js';
+
+const SAMPLE_PR = 'fixture:invoice-js#1';
+
+async function doImport(ctx, prUrl, title) {
+  const res = await api.importPr(prUrl, title);
+  const d = res.pr_description;
+  const text = d && typeof d === 'object' ? d.text : d;
+  // The PR body is returned once and never stored as the request; keep it for this tab only.
+  try { if (text) sessionStorage.setItem(`cadence.prdesc.${res.request.id}`, text); } catch { /* ignore */ }
+  state.invalidateSearch();
+  toast('Imported. Labelled Retrospective everywhere it appears.', 'success');
+  ctx.navigate(`/requests/${res.request.id}`);
+}
+
+// Senior ruling E: a guest (demo) workspace imports the labelled sample PR only.
+function sampleCard(ctx) {
+  const btn = button('Import sample as retrospective', { kind: 'primary', icon: 'import' });
+  btn.addEventListener('click', () => busy(btn, () => doImport(ctx, SAMPLE_PR)));
+  return card({ 'data-testid': 'import-sample' }, cardHeader('Try it with the sample PR', { icon: 'flask', sub: 'Sample data for the demo: no repository is contacted.' }),
+    h('div', { class: 'row row-static' }, h('span', { class: 'row-icon' }, icon('pr')),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: 'Add shipping to invoice totals' }), h('span', { class: 'row-meta' }, h('span', { class: 'mono', text: SAMPLE_PR }))),
+      h('span', { class: 'row-tags' }, fixturePill()), btn));
+}
 
 export async function importView(ctx) {
   ctx.setTitle('Import a PR');
+  const header = pageHeader({ title: 'Import a PR', subtitle: 'For work that already exists. The requirements you add are written after the change.', badges: retroLabel() });
+  const fixturesOn = !state.session || state.session.fixtures_enabled !== false;
+  const retroNote = h('div', { class: 'callout callout-retro' }, h('span', { class: 'callout-icon' }, icon('clock')),
+    h('div', { class: 'callout-text' }, h('strong', { class: 'callout-title', text: RETRO_TEXT }),
+      h('div', { class: 'callout-body' }, 'Imported requests start with no criteria and are labelled Retrospective everywhere. The PR description is shown separately as the author’s summary; it is never treated as pre-change intent. For new work, ',
+        h('a', { href: '/requests/new', 'data-link': '' }, 'write a new request before coding'), '.')));
+  if (isGuest()) return h('div', { class: 'page page-narrow' }, header, retroNote, signInGate('import-sign-in', '/import'), fixturesOn ? sampleCard(ctx) : null);
   const urlId = nextId('pr');
   const titleId = nextId('t');
   const url = h('input', { id: urlId, class: 'input mono-input', type: 'text', placeholder: 'https://github.com/owner/repo/pull/123', autocomplete: 'off', spellcheck: 'false' });
   const title = h('input', { id: titleId, class: 'input', type: 'text', placeholder: 'Defaults to the PR title', autocomplete: 'off', maxlength: '200' });
   const err = h('p', { class: 'field-error', role: 'alert', 'data-testid': 'import-error' });
   const submit = button('Import as retrospective', { kind: 'primary', type: 'submit', icon: 'import' });
-  const fixturesOn = !state.session || state.session.fixtures_enabled !== false;
   const form = h('form', { class: 'editor', novalidate: true },
     field({ label: 'Pull request URL', id: urlId, input: url, error: err,
       hint: h('span', {}, 'Public GitHub PRs only.', fixturesOn ? [' Or try the labelled fixture: ', h('button', { type: 'button', class: 'link-btn mono', onclick: () => { url.value = 'fixture:invoice-js#1'; url.focus(); } }, 'fixture:invoice-js#1')] : null) }),
@@ -26,22 +56,7 @@ export async function importView(ctx) {
       url.setAttribute('aria-invalid', 'true'); url.focus(); return;
     }
     url.removeAttribute('aria-invalid');
-    busy(submit, async () => {
-      const res = await api.importPr(v, title.value.trim() || undefined);
-      const d = res.pr_description;
-      const text = d && typeof d === 'object' ? d.text : d;
-      // The PR body is returned once and never stored as the request; keep it for this tab only.
-      try { if (text) sessionStorage.setItem(`cadence.prdesc.${res.request.id}`, text); } catch { /* ignore */ }
-      state.invalidateSearch();
-      toast('Imported. Labelled Retrospective everywhere it appears.', 'success');
-      ctx.navigate(`/requests/${res.request.id}`);
-    }, (e2) => { inlineError(err, e2, url); url.focus(); });
+    busy(submit, () => doImport(ctx, v, title.value.trim() || undefined), (e2) => { inlineError(err, e2, url); url.focus(); });
   });
-  return h('div', { class: 'page page-narrow' },
-    pageHeader({ title: 'Import a PR', subtitle: 'For work that already exists. The requirements you add are written after the change.', badges: retroLabel() }),
-    h('div', { class: 'callout callout-retro' }, h('span', { class: 'callout-icon' }, icon('clock')),
-      h('div', { class: 'callout-text' }, h('strong', { class: 'callout-title', text: RETRO_TEXT }),
-        h('div', { class: 'callout-body' }, 'Imported requests start with no criteria and are labelled Retrospective everywhere. The PR description is shown separately as the author’s summary; it is never treated as pre-change intent. For new work, ',
-          h('a', { href: '/requests/new', 'data-link': '' }, 'write a new request before coding'), '.'))),
-    card({}, cardHeader('Pull request', { icon: 'pr' }), form));
+  return h('div', { class: 'page page-narrow' }, header, retroNote, card({}, cardHeader('Pull request', { icon: 'pr' }), form));
 }

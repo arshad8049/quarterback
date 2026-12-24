@@ -8,6 +8,20 @@ import { pageHeader, card, cardHeader, emptyState, button, linkButton, busy, toa
 export const COMING_SOON = 'Sign in with GitHub — coming soon';
 export const authInfo = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
 export const githubOn = () => authInfo().github === 'on';
+// Senior ruling E: guest workspaces are demos on sample data; real repositories need a GitHub sign-in.
+export const SIGN_IN_REQUIRED = 'Sign in with GitHub to review real repositories. Guest demos use sample data only.';
+export const isGuest = () => !authInfo().signed_in;
+export function signInGate(testid, next) {
+  const auth = authInfo();
+  const action = githubOn() && auth.login_url
+    ? h('a', { class: 'btn btn-primary btn-sm', href: `${auth.login_url}?next=${encodeURIComponent(next)}` }, icon('user'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' }))
+    : h('button', { class: 'btn btn-secondary btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'aria-describedby': `${testid}-soon`, title: 'GitHub sign-in is not switched on in this environment yet.' }, icon('lock'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' }));
+  return card({ class: 'signin-gate', 'data-testid': testid },
+    cardHeader('Real repositories need a GitHub sign-in', { icon: 'lock' }),
+    h('p', { class: 'signin-gate-text', text: SIGN_IN_REQUIRED }),
+    h('div', { class: 'signin-gate-actions' }, action,
+      githubOn() ? null : h('span', { class: 'muted', id: `${testid}-soon`, text: 'Coming soon: sign-in is not switched on in this environment yet.' })));
+}
 
 function linkModal(ctx, entry) {
   const selId = nextId('req');
@@ -88,11 +102,13 @@ export async function inboxView(ctx) {
   const auth = authInfo();
   const intro = githubOn()
     ? (auth.signed_in ? null : callout('info', 'Sign in to connect repositories', h('span', {}, 'Signed-in workspaces get pull requests from repositories connected through the GitHub App, kept in sync by webhooks. ', h('a', { href: '/auth/github/login', 'data-testid': 'inbox-signin' }, 'Sign in with GitHub'), '.')))
-    : callout('info', COMING_SOON, 'Until then the inbox lists open pull requests of public repositories you add by hand, refreshed when you press Refresh (at most once a minute per repository).', { 'data-testid': 'inbox-coming-soon' });
+    : callout('info', COMING_SOON, 'Until then this is a demo workspace on sample data: the inbox lists the labelled sample pull request once you load the sample demo.', { 'data-testid': 'inbox-coming-soon' });
 
   let list;
   if (!sources.length) {
-    list = emptyState({ icon: 'pr', title: 'No repositories to watch', body: 'Add a public repository (or load the fixture demo) and its open pull requests show up here.', actions: linkButton('Go to Repositories', '/repositories', { kind: 'secondary', icon: 'repo' }) });
+    list = isGuest()
+      ? emptyState({ icon: 'pr', title: 'No repositories to watch', body: 'Load the sample demo and its sample pull request shows up here. Real repositories need a GitHub sign-in.', actions: linkButton('Go to Overview', '/', { kind: 'secondary', icon: 'flask' }) })
+      : emptyState({ icon: 'pr', title: 'No repositories to watch', body: 'Add a public repository and its open pull requests show up here.', actions: linkButton('Go to Repositories', '/repositories', { kind: 'secondary', icon: 'repo' }) });
   } else if (!entries.length) {
     list = emptyState({ icon: 'pr', title: 'No open pull requests', body: 'Press Refresh to check GitHub for open pull requests in the repositories below.' });
   } else {

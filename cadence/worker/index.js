@@ -6,6 +6,7 @@ import { route, newState, errorBody, sha256Hex, SCHEMA_VERSION } from './domain.
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
 import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
 import { makeAiDeps } from './ai/routes.js';
+import { GUEST_TTL_MS, GUEST_TTL_KEY } from './guest.js'; // ruling E: guest demo workspaces are disposable
 export { UsageLedger } from './ai/ledger.js'; // KAN-142 global usage ledger DO (USAGE.idFromName("usage-global"))
 
 const BODY_LIMIT = 512 * 1024;
@@ -149,6 +150,8 @@ async function fetchGitHub(url, accept) {
 }
 
 // One Durable Object per workspace. State JSON under "state"; each review diff under "diff:<review id>".
+// Guest workspaces (no GitHub user) also keep GUEST_TTL_KEY and a DO alarm 24 h after their last write;
+// the alarm deletes the whole workspace (ruling E). Signed-in workspaces never get either.
 export class Workspace {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -175,6 +178,7 @@ export class Workspace {
   }
 
   async persist() {
+    this.wrote = true;
     const { diffs, ...rest } = this.state;
     const puts = { state: rest };
     for (const [id, text] of Object.entries(diffs)) if (!this.savedDiffs.has(id)) puts['diff:' + id] = text;
@@ -200,6 +204,36 @@ export class Workspace {
 
   async fetch(request) {
     if (request.headers.get('x-cadence-index') === '1') return handleIndex(this, request);
+    this.wrote = false;
+    const res = await this.handle(request);
+    if (!this.ghUser) await this.touchGuest(this.wrote);
+    return res;
+  }
+
+  // Guest demo retention: each write moves the deletion time to now + 24 h; a visit to an older guest
+  // workspace that has stored data but no alarm yet schedules one.
+  async touchGuest(wrote) {
+    const st = this.ctx.storage;
+    if (typeof st.setAlarm !== 'function') return;
+    if (!wrote && ((await st.getAlarm()) != null || (await st.get('state')) === undefined)) return;
+    const at = this.now() + GUEST_TTL_MS;
+    await st.put(GUEST_TTL_KEY, at);
+    await st.setAlarm(at);
+  }
+
+  async alarm() {
+    const st = this.ctx.storage;
+    const at = await st.get(GUEST_TTL_KEY);
+    if (typeof at !== 'number') return; // signed-in (and index) workspaces never auto-delete
+    const s = await st.get('state');
+    if ((s && s.github && s.github.user) || (await st.get('gh_auth'))) { await st.delete(GUEST_TTL_KEY); return; }
+    if (this.now() < at) { await st.setAlarm(at); return; }
+    await st.deleteAll();
+    if (typeof st.deleteAlarm === 'function') await st.deleteAlarm();
+    this.state = null; this.loading = null; this.savedDiffs = new Set(); this.ghAuth = undefined; this.instCache = null;
+  }
+
+  async handle(request) {
     const ws = request.headers.get('x-cadence-workspace') || '';
     if (!WS_RE.test(ws)) return apiError(400, 'bad_workspace', 'Missing workspace.');
     await this.load(ws);

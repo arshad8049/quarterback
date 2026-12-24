@@ -67,11 +67,11 @@ export async function overviewView(ctx) {
   const nextIdx = done.findIndex((d) => !d);
   const doneCount = done.filter(Boolean).length;
 
-  const seedBtn = button('Load fixture demo', { kind: 'secondary', icon: 'flask' });
+  const seedBtn = button('Load sample demo', { kind: 'secondary', icon: 'flask' });
   seedBtn.addEventListener('click', () => busy(seedBtn, async () => {
     await api.seed();
     state.invalidateSearch();
-    toast('Fixture demo loaded. Everything it created is labelled Fixture.', 'success');
+    toast('Sample demo loaded. Everything it created is labelled Fixture.', 'success');
     ctx.rerender();
   }));
 
@@ -109,7 +109,7 @@ export async function overviewView(ctx) {
       icon: 'requests', title: 'No requests yet',
       body: 'Start by writing down what the change must do, before you open your editor. Or explore a complete example first.',
       actions: [linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus' }), fixturesEnabled ? seedBtn : null],
-      note: fixturesEnabled ? h('span', {}, icon('flask'), ' The demo loads labelled fixture data: a sample invoice-js PR. No repository is contacted and no model is called.') : 'Fixture data is disabled in this environment.',
+      note: fixturesEnabled ? h('span', {}, icon('flask'), ' The sample demo loads labelled fixture data: a sample invoice-js PR. No repository is contacted and no model is called.') : 'Fixture data is disabled in this environment.',
     }));
   } else {
     mainCol = card({ class: 'card-list' },

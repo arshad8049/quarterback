@@ -1,7 +1,9 @@
 'use strict';
 // Local dev / test mock for the Quarterback Cadence API (cadence/CONTRACT.md, schema v1).
 // Serves cadence/public with an SPA fallback and keeps every workspace in memory.
-// No network: GitHub URLs are refused with a clear error; use fixture:invoice-js#1.
+// No network. Like the Worker with sign-in off, every visitor is a guest (senior ruling E): real GitHub
+// URLs and manual repos answer 401 sign_in_required; guest demos use fixture:invoice-js#1 only. Workspaces
+// idle (no write) for 24 hours are dropped, like the Worker's guest alarm.
 //
 //   node cadence/test-ui/mock-server.cjs [port]      (default 8787)
 //   MOCK_ENV=production node ...                     (hides the Staging badge)
@@ -23,6 +25,10 @@ const FIXTURE_REVISIONS = [
 ];
 const FIXTURE_BASE = 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13';
 const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
+const SIGN_IN_REQUIRED_MESSAGE = 'Sign in with GitHub to review real repositories. Guest demos use sample data only.';
+const DEMO_LABEL = 'Demo workspace — sample data, deleted after 24 hours of inactivity';
+const GUEST_TTL_MS = 24 * 3600 * 1000;
+const signInRequired = () => new HttpError(401, 'sign_in_required', SIGN_IN_REQUIRED_MESSAGE);
 let RR = null;
 const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
@@ -165,9 +171,7 @@ function resolvePr(prUrl, ws) {
       },
     };
   }
-  if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(s)) {
-    throw new HttpError(502, 'github_unreachable', 'The local mock has no network access. Use fixture:invoice-js#1 to try the flow.');
-  }
+  if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:\/(?:files|commits|checks))?\/?(?:[?#]\S*)?$/.test(s)) throw signInRequired(); // guests: sample data only
   throw new HttpError(400, 'invalid_pr_url', 'Use https://github.com/<owner>/<repo>/pull/<n> or fixture:invoice-js#1');
 }
 const DIFFS = new Map(); // link id -> diff text
@@ -373,7 +377,7 @@ async function api(req, res, url, ws, opts) {
   let mm;
   if (m === 'GET' && p === '/api/health') return { ok: true, service: 'quarterback-cadence', env: opts.env, revision: 'mock', schema_version: 1 };
   // GitHub sign-in (KAN-135) is off in the mock, like an environment without the six secrets.
-  if (m === 'GET' && p === '/api/session') return { workspace: { ...ws.workspace, kind: 'guest' }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
+  if (m === 'GET' && p === '/api/session') return { workspace: { ...ws.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
   if (p.startsWith('/api/github/')) throw new HttpError(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
   if (p === '/api/inbox' || p === '/api/inbox/refresh') {
     // KAN-138 inbox: the fixture repo yields the fixture PR; manually added repos have no network here (0 open).
@@ -381,8 +385,11 @@ async function api(req, res, url, ws, opts) {
     const sources = ws.repos.filter((r) => r.source === 'github-public' || (r.fixture && opts.fixtures));
     let results;
     if (m === 'POST' && p === '/api/inbox/refresh') {
-      await readJson(req);
-      results = sources.map((r) => {
+      const body = await readJson(req);
+      const one = body && body.repo_id != null ? ws.repos.find((r) => r.id === String(body.repo_id)) : null;
+      if (one && !one.fixture) throw signInRequired();
+      results = sources.filter((r) => !one || r === one).map((r) => {
+        if (!r.fixture) return { repo_id: r.id, full_name: r.full_name, status: 'error', error: { code: 'sign_in_required', message: SIGN_IN_REQUIRED_MESSAGE } };
         const last = ws.refreshed[r.id];
         if (last && Date.now() - last < 60000) return { repo_id: r.id, full_name: r.full_name, status: 'throttled', retry_after_s: Math.ceil((last + 60000 - Date.now()) / 1000) };
         ws.refreshed[r.id] = Date.now();
@@ -416,15 +423,8 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'GET' && p === '/api/repos') return { repos: ws.repos };
   if (m === 'POST' && p === '/api/repos') {
-    const body = await readJson(req);
-    const full = String(body.full_name || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
-    if (!/^[\w.-]+\/[\w.-]+$/.test(full)) throw new HttpError(400, 'invalid_repo', 'Use the owner/name form, for example octocat/hello-world');
-    if (full === 'does-not/exist') throw new HttpError(404, 'repo_not_found', `Public repository ${full} was not found on GitHub`);
-    if (ws.repos.some((x) => x.full_name.toLowerCase() === full.toLowerCase())) throw new HttpError(409, 'repo_exists', `${full} is already in this workspace`);
-    const repo = { id: rid('repo_'), full_name: full, source: 'github-public', fixture: false, added_at: now(), html_url: `https://github.com/${full}`, default_branch: 'main' };
-    ws.repos.push(repo);
-    event(ws, 'repo.added', repo.id, `Repository ${full} added`);
-    return { repo };
+    await readJson(req);
+    throw signInRequired(); // the Worker validates a manual repo on api.github.com: real data, sign-in only
   }
   if (m === 'DELETE' && (mm = /^\/api\/repos\/([\w]+)$/.exec(p))) {
     const i = ws.repos.findIndex((x) => x.id === mm[1]);
@@ -665,7 +665,10 @@ function createServer(opts = {}) {
       // The real Worker also sets Secure; omitted here so plain-http localhost works everywhere.
       headers['set-cookie'] = `cad_ws=${wsId}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000`;
     }
+    // Disposable guest demo: 24 h without a write and the workspace is gone (the Worker uses a DO alarm).
+    if (workspaces.get(wsId).last_write && Date.now() - workspaces.get(wsId).last_write > GUEST_TTL_MS) workspaces.set(wsId, newWorkspace(wsId));
     const ws = workspaces.get(wsId);
+    if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
       const out = await api(req, res, url, ws, o);
