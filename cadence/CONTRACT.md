@@ -376,9 +376,13 @@ person decides it, never as a gap, at-risk or passed; on the request page it is 
 (senior 11212) follows the same rule: an Open criterion with an outstanding needs-human-review finding is unresolved; once a person decides
 it (Supported, Gap or N.A.) the human decision governs. Every outstanding finding, needs-human-review included, has the 11212 "View finding" link.
 Hand-off brief (`public/js/handoff.js`): after `Kind:` it adds `Status: needs human review (model said at-risk; the diff shows <reason>)`
-(reason text from the gate reason code, not model text) and asks the agent to verify whether coverage was actually lost before changing
+(reason text from the gate reason code, not model text; covers renames, no-test-removal, uncertain, not-this-test, unaligned and the 11216 ambiguous / conflict) and asks the agent to verify whether coverage was actually lost before changing
 anything; `other_evidence` never enters the brief; nothing else in the brief changes. Tests: `test/handoff.test.js`,
 `test/integration-nhr.test.js` (exports + hand-off through the Worker), `test-ui/ui.test.cjs` "11213" block.
+Duplicate test names (senior 11216 repro) on the integrated tree: `test/integration-nhr.test.js` "11216 dup" (real Worker path) and the UI
+"11216 dup" tests (mock `{gate:'dup', claim:'invoice'|'math'|'none'}` runs the Worker's real `analyzeTestChanges` + `gateTestFindings` on the
+repro diff). Through the Worker an uncited at-risk becomes cannot-tell at the citation check, before the gate, so a no-citation claim is
+stored as cannot-tell; the gate's `ambiguous` output is covered at the gate (node) and rendered through the UI mock.
 
 Stored (additive fields): `item.ai = {status: at-risk|no-evidence-of-violation|cannot-tell|needs-human-review, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at, model_status?, gate?}`;
 findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id, model_status?, gate?}` (at-risk, cannot-tell and needs-human-review are listed) and
