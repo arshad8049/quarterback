@@ -666,12 +666,19 @@ test('copy: singular criterion, Edit (creates v2), no toast carried onto the rev
   const box = page.getByTestId('link-pr');
   await box.getByLabel('Pull request URL').fill('fixture:invoice-js#1');
   await box.getByRole('button', { name: 'Link pull request' }).click();
-  await page.locator('.toast').first().waitFor();
-  await page.waitForTimeout(1200);
+  // KAN-153 follow-up 4: Start review right after the "Linked #1 to v1." toast (no wait): it must not carry over either.
+  await page.locator('.toast').filter({ hasText: /^Linked #1 to v1\.$/ }).waitFor();
   await page.getByTestId('linked-pr').first().getByRole('button', { name: 'Start review' }).click();
   await page.waitForURL(/\/reviews\/rev_/);
   await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.locator('.toast:not(.is-leaving)').count(), 0, 'toast from the request page carried over');
+  assert.equal(await page.getByText(/Linked #1 to v1/).count(), 0, 'no "Linked #1 to v1." on the review page');
+  // A toast that reports the navigation itself still shows on the page it leads to.
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete this review' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete review' }).click();
+  await page.waitForURL(BASE + '/reviews');
+  await page.locator('.toast').filter({ hasText: 'Review deleted with its diff and AI output.' }).waitFor();
 });
 
 test('security headers on HTML and static responses', async (page) => {
