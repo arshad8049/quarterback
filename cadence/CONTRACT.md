@@ -56,6 +56,25 @@ so two browsers never see each other's data. User shown as `{ id: "guest", name:
 - **No automatic adoption.** Signing in switches to the `gh:<id>` Durable Object; no code path reads, copies, merges or migrates
   the guest workspace, which stays untouched (and still expires) and reappears after sign-out.
 
+## Staging access — invited testers only (KAN-132 senior 11176)
+"Restrict staging access before real data, authentication secrets or live integrations. A fixture label does not prevent
+people from entering real requests."
+- Var `ALLOWED_GITHUB_LOGINS`: comma-separated GitHub logins, trimmed, case-insensitive. Set (non-empty) → only those logins
+  may sign in. Unset/empty → open (any GitHub user), **except** `CADENCE_ENV = "staging"`, which fails closed: nobody signs in.
+  Staging ships `ALLOWED_GITHUB_LOGINS = "arshad8049"` (wrangler.toml); production ships no allowlist (owner decides).
+- OAuth callback: after `GET /user`, a login not on the list → 302 `/?auth_error=not_allowed` ("This staging environment is
+  restricted to invited testers."): no `cad_session`, no `gh_auth`, no `gh:<id>` workspace, no installation lookup or index
+  registration (the short-lived OAuth token is used for `GET /user` only and then dropped).
+- Staging with an empty list: `/auth/github/login` and `/auth/github/install` 302 straight to `/?auth_error=not_allowed` (no
+  GitHub call); `/api/session` reports `auth.github:"restricted"`, `login_url:null`.
+- Every request carrying `cad_session` re-checks the session's login against the current list; a login no longer listed is
+  treated as guest and the cookie is cleared. Guests stay demo-only (ruling E): GitHub endpoints → 401 `not_signed_in` /
+  `sign_in_required`, AI → 403 `sign_in_required`, zero GitHub or model calls.
+- `/api/session` adds `access:"restricted"|"open"` and `access_label` ("Restricted staging — invited testers only" or null).
+  The UI shows that notice in the top bar for guests (short "Restricted staging" below 1600 px, lock icon only at <= 520 px;
+  full text in its tooltip and accessible name), under the sidebar sign-in button and on the sign-in tooltips.
+- Recommended extra layer (owner-managed, outside this code): Cloudflare Access in front of the staging hostname.
+
 ## Identity — GitHub sign-in (KAN-135), switched off by default
 On only when **all six** are set (Worker secrets): `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
 `GITHUB_PRIVATE_KEY` (PKCS#8 PEM, `BEGIN PRIVATE KEY`), `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` (>= 32 chars).
@@ -69,7 +88,7 @@ enables the "Install the GitHub App" button. When off: `/auth/*` and `/api/githu
 - `GET /auth/github/callback` → verifies state signature, expiry and the `cad_oauth` nonce; exchanges the code at
   `github.com/login/oauth/access_token` (with the PKCE verifier), reads `GET /user`, hands the tokens to the user's
   Durable Object, sets `cad_session` and 302s to `next` (or `/repositories?installed=1` after an install). Failures 302 to
-  `/?auth_error=<bad_state|access_denied|sign_in_failed|github_unreachable|github_error>`. An install callback without
+  `/?auth_error=<bad_state|access_denied|sign_in_failed|github_unreachable|github_error|not_allowed>`. An install callback without
   our state restarts sign-in (`/auth/github/login?next=%2Frepositories`) instead of being trusted.
 - `cad_session` = `b64url(JSON{uid, login, name, iat, exp, p:"s"}).b64url(HMAC-SHA256)`; HttpOnly, Secure, SameSite=Lax,
   Path=/, 12 h. Tampered / expired / wrong-purpose cookies are treated as guest and cleared. `POST /auth/logout` (same
@@ -155,12 +174,12 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | GET | /api/reviews/:id/export.json | – | KAN-141. `cadence-review-export/1` JSON with `export_sha256` |
 | POST | /api/fixtures/push | `{pr_url:"fixture:invoice-js#1"}` | KAN-140. `{ok, fixture:true, label, pr_url, revision, head_sha, previous_head_sha}`; 403 `fixtures_disabled`, 409 `no_more_revisions` |
 | POST | /api/workspace/reset | – | `{ok}` (clears this workspace only) |
-| GET | /api/session (additions) | – | `+ auth:{github:"off"|"on"|"misconfigured", signed_in, login_url, install_url, logout_url}`, `workspace.kind:"guest"|"github"`; signed in: `user:{id:"gh:<id>", login, name, kind:"github"}` |
+| GET | /api/session (additions) | – | `+ auth:{github:"off"|"on"|"misconfigured"|"restricted", signed_in, login_url, install_url, logout_url}`, `access:"restricted"|"open"`, `access_label`, `workspace.kind:"guest"|"github"`; signed in: `user:{id:"gh:<id>", login, name, kind:"github"}` |
 | GET | /api/github/installations[?fresh=1] | – | `{fetched_at, installations:[{id, account_login, account_type, suspended, repos:[{id, full_name, private, html_url, default_branch, connectable, connected_repo_id, connected_status}]}]}` (401 `not_signed_in`, 404 `auth_disabled`) |
 | POST | /api/github/repos | `{installation_id, repo_id}` | `{repo}` 201 (200 when reconnecting/upgrading a manual repo); 404 `installation_not_found` / `repo_not_in_installation`; 422 `private_repo_unsupported` |
 | GET | /api/inbox[?state=all] | – | `{github:{enabled, signed_in}, entries:[InboxEntry + linked:[{request_id, request_title, mode, link_id, version, head_sha, current}]], repos:[{id, full_name, source, status, status_reason, fixture, in_inbox, last_refreshed_at}], jobs:[queued]}`; runs due queued refreshes |
 | POST | /api/inbox/refresh | `{repo_id?}` | inbox body + `results:[{repo_id, full_name, status:"refreshed"|"throttled"|"error", open?, retry_after_s?, error?}]`; ≤ 1 GitHub call per repo per minute (a throttled refresh is queued once) |
-| POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off |
+| POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off. Delivery failures (senior 11176): a delivery is marked seen only after every target workspace stored it; if any workspace fails (e.g. storage error) the answer is 503 `delivery_failed` with nothing partial stored (failed saves store nothing), so GitHub's redelivery of the same `X-GitHub-Delivery` is processed, not deduped (workspaces also dedupe, so a partial fan-out is not applied twice; `installation.deleted` index cleanup also waits for success) |
 
 Inbox sources: active `github-app` repos (webhooks + refresh with an installation token), `github-public` repos (refresh
 with the user's token; signed-in users only) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to

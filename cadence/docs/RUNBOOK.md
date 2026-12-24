@@ -20,6 +20,24 @@ reproducible: no bundler and no npm dependencies; wrangler uploads `worker/` and
 
 ---
 
+## A0. Staging access (KAN-132 senior 11176)
+
+Staging is restricted to invited testers before real data, authentication secrets or live integrations are used there.
+
+- Who can sign in: the GitHub logins in `ALLOWED_GITHUB_LOGINS` under `[env.staging.vars]` in `cadence/wrangler.toml`
+  (comma-separated, case-insensitive). Everyone else gets "This staging environment is restricted to invited testers." and
+  stays a demo-only guest (no GitHub, no AI). An empty or missing list on staging means nobody can sign in.
+- Add a tester (owner): append their GitHub login, e.g. `ALLOWED_GITHUB_LOGINS = "arshad8049,their-login"`, commit, then
+  redeploy staging (section A, step 2 below). Check: `curl -s $H/api/session` shows `"access":"restricted"`; the tester signs in.
+- Remove a tester: delete the login and redeploy. Their existing session is rejected on their next request (treated as guest).
+  Their stored workspace is kept, not deleted.
+- Do not set the list with `wrangler secret put` or the dashboard alone: the next `wrangler deploy` replaces dashboard vars
+  with wrangler.toml. Keep wrangler.toml the source of truth.
+- Recommended additional layer (owner-managed): put Cloudflare Access (Zero Trust → Access → Applications → self-hosted,
+  `cadence-staging.velorallc.workers.dev`) in front of staging with an email/GitHub policy for the same testers. Exempt
+  `/api/github/webhook` (a bypass policy on that path) so GitHub can still deliver signed webhooks. This sits in front of the
+  allowlist; it does not replace it.
+
 ## A. Staging runbook
 
 1. Tests green locally and on CI for the commit (Node 20, 22 and 24):
@@ -37,6 +55,8 @@ reproducible: no bundler and no npm dependencies; wrangler uploads `worker/` and
    curl -s $H/api/health                         # {"ok":true,"service":"quarterback-cadence","env":"staging","revision":"<sha>","schema_version":1}
    curl -si $H/api/session | grep -i set-cookie  # cad_ws=...; HttpOnly; Secure; SameSite=Lax
    curl -s -X POST $H/api/fixtures/seed          # {"ok":true}  (fixtures are on in staging)
+   curl -s $H/api/session | grep -o '"access":"[a-z]*"'   # "access":"restricted" (A0)
+   curl -sI $H/auth/github/login | grep -i location        # github.com/login/oauth/authorize… (sign-in on) — only listed logins get a session
    curl -sI $H/ | grep -iE 'content-security-policy|x-frame-options|x-content-type-options|referrer-policy'
    ```
    Then open the URL in a browser: the "Staging" badge shows, and the browser tests pass:

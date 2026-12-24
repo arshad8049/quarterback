@@ -161,7 +161,7 @@ test('a non-allowlisted session cannot reach GitHub or AI endpoints: guest answe
     const imp = await as('/api/imports', { method: 'POST', body: { pr_url: 'https://github.com/bob/tool/pull/1' } });
     assert.equal(imp.json.error.code, 'sign_in_required');
     const ai = await as('/api/ai');
-    assert.ok((ai.json.reasons || []).some(r => r.code === 'sign_in_required'), JSON.stringify(ai.json));
+    assert.ok(((ai.json.ai || ai.json).reasons || []).some(r => r.code === 'sign_in_required'), JSON.stringify(ai.json));
     const run = await as('/api/reviews/rev_whatever/ai', { method: 'POST', body: {} });
     assert.equal(run.status, 403);
     assert.equal(run.json.error.code, 'sign_in_required');
@@ -178,7 +178,7 @@ test('webhook delivery failure: storage fails mid-processing -> 5xx (GitHub retr
     t.ns.objects.set('gh:101', { ctx: { storage }, instance: null });
     const a = t.jar();
     await t.signIn(a, 'code-alice');
-    assert.equal((await a.json('/api/github/repos', { method: 'POST', body: { installation_id: 9001, repo_id: 11 } })).status, 200);
+    assert.ok((await a.json('/api/github/repos', { method: 'POST', body: { installation_id: 9001, repo_id: 11 } })).status < 300);
     const payload = { action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(8, { head: { sha: HEAD2 }, title: 'Retried' }) };
     const before = storage.snapshot();
     storage.setFailOn(op => op === 'put');

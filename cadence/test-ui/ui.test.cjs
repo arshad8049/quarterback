@@ -1740,6 +1740,7 @@ test('restricted staging (KAN-132): guests see the restricted notice in the top 
   if (!REAL) {
     assert.match(await page.getByTestId('topbar-signin').getAttribute('title'), new RegExp(RESTRICTED));
     assert.match(await page.locator('.sidebar').getByTestId('signin').getAttribute('title'), new RegExp(RESTRICTED));
+    await page.locator('.sidebar').getByTestId('access-note').filter({ hasText: RESTRICTED }).waitFor();
   }
   await shot(page, 'restricted-staging');
   await page.setViewportSize({ width: 390, height: 844 });
