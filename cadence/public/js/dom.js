@@ -71,6 +71,7 @@ const ICONS = {
   external: ['M9.5 2.5h4v4', 'M13.5 2.5 7.5 8.5', 'M11.5 9.5v4h-9v-9h4'],
   flask: ['M6 2.5h4M6.5 2.5v4L3 13a.7.7 0 0 0 .6 1h8.8a.7.7 0 0 0 .6-1L9.5 6.5v-4'],
   layers: ['M8 2.5 14 6 8 9.5 2 6Z', 'M2 9l6 3.5L14 9'],
+  refresh: ['M13 8a5 5 0 1 1-1.5-3.6', 'M13 2.5v3h-3'],
 };
 
 export function icon(name, cls = '') {

@@ -625,14 +625,15 @@ test('export: text and JSON links; the text footer digest verifies; tampering is
   const txtHref = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
   const jsonHref = await page.getByRole('link', { name: 'Export JSON' }).getAttribute('href');
   assert.match(jsonHref, /^\/api\/reviews\/rev_[a-z2-7]{12}\/export\.json$/);
-  const text = await (await page.request.get(BASE + txtHref)).text();
+  // fetched in the page so the workspace cookie (Secure on the real Worker) goes along
+  const text = await page.evaluate((u) => fetch(u).then((r) => r.text()), txtHref);
   const m = text.match(/\nexport_sha256: sha256:([0-9a-f]{64})\n$/);
   assert.ok(m, 'footer line');
   const sha = (s) => require('node:crypto').createHash('sha256').update(s).digest('hex');
   assert.equal(sha(text.slice(0, m.index + 1)), m[1]);
   assert.notEqual(sha(text.slice(0, m.index + 1).replace('Human: open', 'Human: supported')), m[1]);
   for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (2)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
-  const j = await (await page.request.get(BASE + jsonHref)).json();
+  const j = await page.evaluate((u) => fetch(u).then((r) => r.json()), jsonHref);
   assert.equal(j.schema, 'cadence-review-export/1');
   assert.match(j.export_sha256, /^sha256:[0-9a-f]{64}$/);
 });

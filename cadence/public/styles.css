@@ -863,3 +863,20 @@ details > summary::-webkit-details-marker { display: none; }
 .flag-tied { margin-left: 6px; }
 .crumb-title { max-width: 40ch; }
 .field-error-help { display: inline; color: var(--text-2); }
+
+/* ---- KAN-140 re-review / KAN-141 export ---- */
+.finding-changes { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
+.prev-decision { border: 1px dashed var(--border); border-radius: var(--r); background: var(--surface-2); padding: var(--s2) var(--s3); display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.prev-title { font-weight: 600; color: var(--text-2); }
+.prev-note { color: var(--text-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.qb-title { color: var(--warn); }
+.unresolved-list { display: flex; flex-direction: column; }
+.unresolved-item { padding: var(--s3) var(--s5); display: flex; flex-direction: column; gap: 4px; }
+.unresolved-item + .unresolved-item { border-top: 1px solid var(--border); }
+.pr-item.is-superseded { opacity: .72; }
+.hist-changes, .hist-status { display: block; }
+/* Wrapped diff lines: a hanging indent keeps continuation lines under the code, not under +/− */
+.diff:not(.is-nowrap) .diff-table .code { padding-left: 20px; }
+.diff:not(.is-nowrap) .diff-table .code .sign { margin-left: -20px; }
+.diff:not(.is-nowrap) .diff-table .diff-hunk .code { padding-left: 0; }
+.finding-changes .flag-text { flex: 1 1 100%; overflow-wrap: anywhere; }

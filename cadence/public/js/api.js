@@ -52,6 +52,9 @@ export const api = {
   decide: (id, cid, state, note) => call('PUT', `/api/reviews/${enc(id)}/items/${enc(cid)}`, { state, note }),
   attachEvidence: (id, json) => call('POST', `/api/reviews/${enc(id)}/evidence`, json),
   exportUrl: (id) => `/api/reviews/${enc(id)}/export`,
+  exportJsonUrl: (id) => `/api/reviews/${enc(id)}/export.json`,
+  rereview: (id, link_id) => call('POST', `/api/requests/${enc(id)}/links/${enc(link_id)}/rereview`),
+  fixturePush: (pr_url) => call('POST', '/api/fixtures/push', { pr_url }),
   seed: () => call('POST', '/api/fixtures/seed'),
   reset: () => call('POST', '/api/workspace/reset'),
 };
