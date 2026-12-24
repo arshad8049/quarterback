@@ -8,6 +8,7 @@
 //   node cadence/test-ui/mock-server.cjs [port]      (default 8787)
 //   MOCK_ENV=production node ...                     (hides the Staging badge)
 //   MOCK_FIXTURES=off node ...                       (seed refused with fixtures_disabled)
+//   MOCK_BETA_NO_AI=yes node ...                     (KAN-146 C1 beta: AI off for everyone; per browser: mock_beta_no_ai=yes|no cookie)
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -486,16 +487,18 @@ const PROPOSED = { user_daily_usd: 1, user_daily_reviews: 5, global_daily_usd: 1
 // KAN-153 11212: three states like the Worker. Guests never reach the model (sign_in_required plus the server's
 // own reasons); a signed-in user with AI off sees only the server reasons; signed in with the mock switch on (or
 // MOCK_AI=on for every new workspace) AI is enabled. The switch never enables AI for a guest.
-function aiStatus(ws, mode = 'off') {
+// KAN-146 C1: betaNoAi (MOCK_BETA_NO_AI=yes or a mock_beta_no_ai=yes cookie) stands for the Worker's CADENCE_BETA_NO_AI:
+// AI is off for everyone, beta_off is reported and the only server reason is beta_off.
+function aiStatus(ws, mode = 'off', betaNoAi = false) {
   ws.aiMock ||= { enabled: process.env.MOCK_AI === 'on', fail: null };
   ws.usage ||= [];
   const signedIn = mode === 'signed_in';
-  const on = signedIn && ws.aiMock.enabled;
-  const serverOff = ws.aiMock.enabled ? [] : null;
+  const on = signedIn && ws.aiMock.enabled && !betaNoAi;
+  const serverOff = betaNoAi ? [{ code: 'beta_off', env: 'CADENCE_BETA_NO_AI', message: 'CADENCE_BETA_NO_AI is "yes": AI review is off for this beta.' }] : ws.aiMock.enabled ? [] : null;
   const today = now().slice(0, 10); const month = now().slice(0, 7);
   const sum = (xs) => Math.round(xs.reduce((n, x) => n + x.cost_usd, 0) * 1e6) / 1e6;
   return {
-    enabled: on, advisory: true, model: 'claude-sonnet-5-5',
+    enabled: on, beta_off: !!betaNoAi, advisory: true, model: 'claude-sonnet-5-5',
     reasons: on ? [] : [
       signedIn ? null : { code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' },
       ...(serverOff || [{ code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
@@ -617,7 +620,7 @@ async function api(req, res, url, ws, opts) {
   const mode = opts.authMode;
   // KAN-132: staging is restricted to invited testers (the Worker's ALLOWED_GITHUB_LOGINS); the mock's
   // signed_in user stands for an invited tester.
-  const access = opts.env === 'staging' ? { access: 'restricted', access_label: 'Restricted staging — invited testers only' } : { access: 'open', access_label: null };
+  const access = { ...(opts.env === 'staging' ? { access: 'restricted', access_label: 'Restricted staging — invited testers only' } : { access: 'open', access_label: null }), ai_beta_off: !!opts.betaNoAi };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
       return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
@@ -867,10 +870,10 @@ async function api(req, res, url, ws, opts) {
     ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null };
     return { ok: true };
   }
-  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode) };
+  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode, opts.betaNoAi) };
   if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
-    const st = aiStatus(ws, opts.authMode);
+    const st = aiStatus(ws, opts.authMode, opts.betaNoAi);
     if (!st.enabled) throw Object.assign(new HttpError(403, 'ai_disabled', 'AI review is switched off.'), { extra: { reasons: st.reasons } });
     if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
     const runId = rid('run_');
@@ -948,6 +951,8 @@ function createServer(opts = {}) {
     const url = new URL(req.url, 'http://localhost');
     const cookieMode = /(?:^|;\s*)mock_auth=(off|on|signed_in)(?:;|$)/.exec(req.headers.cookie || '');
     const authMode = cookieMode ? cookieMode[1] : baseAuth;
+    const betaCookie = /(?:^|;\s*)mock_beta_no_ai=(yes|no)(?:;|$)/.exec(req.headers.cookie || '');
+    const betaNoAi = betaCookie ? betaCookie[1] === 'yes' : process.env.MOCK_BETA_NO_AI === 'yes';
     if (url.pathname.startsWith('/auth/')) return mockAuth(req, res, url, authMode);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
@@ -965,7 +970,7 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, { ...o, authMode });
+      const out = await api(req, res, url, ws, { ...o, authMode, betaNoAi });
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });

@@ -91,6 +91,7 @@ test('C1 Workspace DO: /api/ai and /api/session report the beta flag; a review r
       ctx.storage.list = async () => new Map();
       ctx.storage.delete = async () => true;
       ctx.storage.setAlarm = async () => {};
+      ctx.storage.getAlarm = async () => null;
       ctx.storage.deleteAlarm = async () => {};
       return new Workspace(ctx, { FIXTURES: 'on', ...env });
     };

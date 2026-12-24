@@ -13,6 +13,9 @@ export const AI_OFF = 'AI review off';
 export const AI_GUEST_NOTICE = 'Sign in with GitHub to use AI review';
 export const AI_SIGN_IN_NOTICE = 'Sign in with GitHub to run AI review.';
 export const AI_LIMITS_NOTICE = 'AI review is off until usage limits are approved.';
+// KAN-146 C1: the production beta (CADENCE_BETA_NO_AI). Shown to everyone, guest or signed in, instead of the notices above.
+export const AI_BETA_NOTICE = 'AI review is off for this beta. No code or diff is sent to an AI model.';
+export const isBetaOff = (info) => !!(info && info.beta_off);
 
 // Plain-language text for each switch-off reason (Settings → Details for administrators only).
 const CAP_NAMES = {
@@ -27,6 +30,7 @@ export function plainAiReason(r) {
     case 'cap_missing': return `A usage limit is not set yet: ${CAP_NAMES[r.env] || 'a spending limit'}.`;
     case 'ledger_unbound': return 'The usage ledger that enforces the limits is not connected.';
     case 'no_provider': return 'No AI provider is configured.';
+    case 'beta_off': return 'AI review is off for this beta.';
     default: return 'AI review is unavailable right now.';
   }
 }
@@ -38,7 +42,7 @@ export function aiNotice(info) {
   if (info && info.enabled) return null;
   const guest = isGuestAi(info);
   const signInOn = state.session && state.session.auth && state.session.auth.github === 'on';
-  const text = guest ? (signInOn ? AI_SIGN_IN_NOTICE : `${AI_GUEST_NOTICE} (coming soon)`) : AI_LIMITS_NOTICE;
+  const text = isBetaOff(info) ? AI_BETA_NOTICE : guest ? (signInOn ? AI_SIGN_IN_NOTICE : `${AI_GUEST_NOTICE} (coming soon)`) : AI_LIMITS_NOTICE;
   return callout('info', null, h('span', {}, h('span', { text }), ' ', h('span', { class: 'muted', text: 'Rules, QB evidence and your decisions work as usual.' })), { 'data-testid': 'ai-notice', class: 'callout callout-info ai-notice' });
 }
 

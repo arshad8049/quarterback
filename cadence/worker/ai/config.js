@@ -18,6 +18,12 @@ export const CAP_ENV = Object.freeze({
   global_monthly_usd: 'AI_CAP_GLOBAL_MONTHLY_USD',
 });
 
+// KAN-146 C1: the public beta runs with AI review off for everyone. CADENCE_BETA_NO_AI === "yes" (a plain var in
+// [env.production.vars]) closes the gate whatever the other switches say, and /api/ai + /api/session report beta_off
+// so the UI says "AI review is off for this beta" instead of "awaiting approval". Unset (staging, dev): no change.
+export const BETA_NO_AI_ENV = 'CADENCE_BETA_NO_AI';
+export const betaNoAi = (env = {}) => env[BETA_NO_AI_ENV] === 'yes';
+
 const DEFAULTS = { max_input_tokens: 60000, max_output_tokens: 8000, timeout_ms: 90000 };
 
 function positive(v) {
@@ -46,12 +52,17 @@ export function readCaps(env = {}) {
 
 export function readAiConfig(env = {}) {
   const reasons = [];
+  const beta_off = betaNoAi(env);
+  if (beta_off) reasons.push({ code: 'beta_off', env: BETA_NO_AI_ENV, message: 'CADENCE_BETA_NO_AI is "yes": AI review is off for this beta.' });
   if (typeof env.ANTHROPIC_API_KEY !== 'string' || !env.ANTHROPIC_API_KEY.trim()) reasons.push({ code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' });
   if (env.AI_APPROVED !== 'yes') reasons.push({ code: 'not_approved', message: 'AI_APPROVED is not "yes": the owner has not approved paid inference.' });
   const { caps, missing } = readCaps(env);
   reasons.push(...missing);
+  // Beta: the one reason that matters is the beta itself (the approval reasons are not the user's concern).
+  if (beta_off) reasons.splice(1);
   return {
     enabled: reasons.length === 0,
+    beta_off,
     reasons,
     model: MODEL,
     caps: caps || { ...PROPOSED_CAPS },

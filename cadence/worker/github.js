@@ -6,6 +6,7 @@
 // Tokens: user tokens live in DO storage key "gh_auth" (never in `state`, never in a response);
 // installation tokens live in memory only.
 
+import { betaNoAi } from './ai/config.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, RESTRICTED_LABEL } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
@@ -566,6 +567,7 @@ export function decorateSession(dobj, json) {
   };
   json.access = access.restricted ? 'restricted' : 'open';
   json.access_label = access.restricted ? RESTRICTED_LABEL : null;
+  json.ai_beta_off = betaNoAi(dobj.env); // KAN-146 C1: the UI shows "Beta — AI review off" from the first paint
   const u = dobj.state.github?.user;
   if (signedIn && u) {
     json.user = { id: 'gh:' + u.id, login: u.login, name: u.name, kind: 'github' };

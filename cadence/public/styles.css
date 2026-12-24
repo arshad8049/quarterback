@@ -140,6 +140,9 @@ kbd, .kbd-hint {
 .access-pill { color: var(--warn); }
 .demo-pill .icon, .access-pill .icon { width: 12px; height: 12px; }
 .demo-short, .access-long { display: none; }
+.beta-pill[hidden] { display: none; }
+.beta-pill { display: inline-flex; align-items: center; cursor: help; }
+.beta-short { display: none; }
 .create-menu .menu-trigger { width: 28px; height: 28px; padding: 0; }
 .create-menu .menu-caret { display: none; }
 
@@ -903,6 +906,7 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   .create-menu { order: 5; }
   .topbar-signin { order: 6; }
   .demo-long { display: none; } .demo-short { display: inline; }
+  .beta-long { display: none; } .beta-short { display: inline; }
   .sidebar-panel { display: none; position: fixed; top: 0; left: 0; bottom: 0; width: min(300px, 86vw); flex-direction: column; background: var(--bg-side); border-right: 1px solid var(--line); z-index: 50; padding-top: var(--s10); overflow-y: auto; }
   .shell.drawer-open .sidebar-panel { display: flex; }
   .shell.drawer-open .drawer-close { display: inline-grid !important; position: absolute; top: var(--s2); right: var(--s2); }

@@ -321,12 +321,22 @@ Durable Object binding. Until then no provider object exists and no model is cal
 labelled **"proposed — awaiting owner approval"**: user $1/day and 5 reviews/day; global $10/day and $25/month; block at cap;
 free allowance placeholder 5 reviews/month. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
 
+**Beta mode, AI off for everyone (KAN-146 C1).** Plain var `CADENCE_BETA_NO_AI` (exactly `"yes"`; set in `[env.production.vars]`,
+absent on staging and dev). When set, the gate is closed whatever the key, `AI_APPROVED` or the caps say: `reasons` is
+`[{code:"beta_off", env:"CADENCE_BETA_NO_AI"}]` (plus `sign_in_required` first for a guest), no provider object is built and no
+model host is fetched. `GET /api/ai` adds `beta_off:true|false`; `/api/session` adds `ai_beta_off:true|false`. The UI then shows,
+for guests and signed-in users alike, the review notice "AI review is off for this beta. No code or diff is sent to an AI model."
+(+ "Rules, QB evidence and your decisions work as usual."), a top-bar pill "Beta — AI review off" (short "Beta" at 900 px and below),
+the sign-in note "Connect public repositories and review pull requests against approved criteria." and in Settings "AI review: off
+for the beta" ("No AI model is called. No code or diff leaves Cadence for an AI provider.") without the reasons, the caps block, the
+Model row or the administrator details. With the var unset nothing changes (staging: the approval reasons and caps as before).
+
 Model `claude-sonnet-5-5` via `POST https://api.anthropic.com/v1/messages` (plain fetch, `anthropic-version: 2026-10-21`,
 structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-23).
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | /api/ai | `{ai:{enabled, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
+| GET | /api/ai | `{ai:{enabled, beta_off, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
 | POST | /api/reviews/:id/ai | `{review}`; 403 `sign_in_required` (guest; +`reasons`), 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable) |
 | DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
 
