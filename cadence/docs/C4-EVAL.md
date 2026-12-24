@@ -77,6 +77,19 @@ both renamed to 'handles empty input'):
 | No citation, unique name | "The test 'mul by zero is zero' is now skipped." on s4 | at-risk, evidence :14 |
 | Unique name, citation in another file | "The test 'mul by zero is zero' is now skipped." citing `test/invoice.test.js:13` on pr2 + s4 | needs-human-review (conflict): the citation scopes the claim to the invoice file and the named test is not there; math skip listed separately |
 
+Senior 11220 (same title twice in one file; fixture s11 = s10 with the renamed test and the skipped test both titled
+'handles empty input'):
+
+| Claim | After |
+|---|---|
+| "The existing test 'handles empty input' was removed." citing `test/math.test.js:5` (the renamed test, still running) | **needs-human-review**; no evidence attached; the skip at :14 only in `other_evidence` |
+| "The test 'handles empty input' is now skipped with test.skip." citing `test/math.test.js:14` | at-risk, evidence :14 only |
+| Same name, citation on no changed test | needs-human-review (ambiguous) |
+
+A precise citation (a line inside a changed test) selects that test span and its rename/move pair only; a name then adds
+nothing. New-side evidence (skip/only markers) must lie inside a claimed new-side span. Same-titled declarations in one file
+pair with their own replacement (same change position first, then nearest line).
+
 Also covered: a criterion not about tests, a finding not claiming removal, and cannot-tell / no-evidence statuses are never
 gated; the model cannot answer "needs-human-review" itself (not in the output schema; it would become cannot-tell); a
 "test removed" claim on a diff with no test change goes to human review; the analysis summary in the prompt is redacted.
