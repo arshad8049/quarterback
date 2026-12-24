@@ -365,12 +365,21 @@ the Worker imports the same file through `worker/ai/redact.js` (a re-export, bun
 (a test asserts the Worker's functions are the shared ones). Marker: `<redacted>`; local paths become `<path>`.
 
 Rules, in order:
+- **(0) Unicode first.** Each line is normalised before matching: zero-width, bidi and control characters (except tab) are
+  removed and NFKC folds look-alikes (fullwidth `ＡＰＩ_ＫＥＹ` becomes `API_KEY`). Only characters inside lines change, so line
+  counts and diff line numbers stay valid; the normalised text is what is sent or copied.
 - **(a) Whole blocks.** A line containing `-----BEGIN <LABEL>-----` (PEM, OpenSSH, PGP, certificates, any label) and every line
   up to and including the matching `-----END <LABEL>-----` become `<redacted>` (header, body and footer; a block whose body sits on
-  the BEGIN line, e.g. a JSON string with `\n` escapes, goes with that line). Line count is kept. A block with no END is redacted
-  to the end of the field, or in a diff to the end of its hunk (block state resets at every `diff --git` and `@@` header).
+  the BEGIN line, e.g. a JSON string with `\n` escapes, goes with that line). Labels match with any run of spaces
+  (`-----BEGIN  DEMO   PRIVATE  KEY-----`) and in any case. Line count is kept. A block with no END is redacted to the end of the
+  field. In a diff an open block stays open across `@@` and `diff --git` boundaries until its END, or to the end of the diff
+  when there is none; structural lines (`diff --git`, `index`, `---`/`+++`, `@@` ranges) are never blanked.
 - **(b) Token shapes** anywhere: `sk-ant-…`, `sk-…`, `sk_/rk_/pk_live|test_…`, `gh[pousr]_…`, `github_pat_…`, `AKIA…`, `AIza…`,
   `xox[abprs]-…`, `Bearer …`, `Basic …`, JWT-like `eyJ….….…`.
+- **(b2) Long values near a secret word.** A 32+ character hex value, or a 32+ character base64-like value with letters and
+  digits, within three words after secret/token/key/password/passphrase/credential/signature/api key/bearer/auth (or a word
+  ending in `_secret`, `_token`, `_key`, `-password`, …) is redacted ("webhook secret 0123…"). A commit SHA in ordinary
+  context ("commit <sha>", "head <sha>") has no secret word nearby and is kept.
 - **(c) URLs**: `scheme://user:pass@` credentials and token-like query parameters (`token`, `access_token`, `key`, `api_key`,
   `sig`, `signature`, `code`, `password`, `secret`, `session`, `client_secret`, AWS `x-amz-*`).
 - **(d) Assignments** to secret-like names: `NAME=value`, `NAME: value`, `NAME := value`, `NAME == value`, `"name": "value"`,
@@ -379,10 +388,15 @@ Rules, in order:
   credential(s), auth, authorization, private, bearer, cookie, session, sessionid, signature, or a compound apikey, accesskey,
   secretkey, privatekey, clientsecret, authtoken, accesstoken, refreshtoken, sessiontoken. Prose words that merely contain
   "key" ("keyboard", "monkey") are not names. Left alone: booleans/null, type names (`token: string`), code references
-  (`process.env.X`, `env.X`, `config.X`, `req.X`, …), calls (`getToken()`), 1–3 digit numbers, and after `:` a single lowercase
+  (`process.env.X`, `env.X`, `config.X`, `req.X`, …), member access without digits (`form.password`), calls (`getToken()`),
+  1–3 digit numbers, and after `:` a single lowercase
   word (prose like "auth: users must sign in").
 - **(e) Local paths** (`/Users/…`, `/home/…`, `/tmp/…`, `~/…`, `C:\…`) become `<path>`.
-- **(f) Hand-off brief only:** every `http(s)://`, `ftp://`, `file://` URL and `www.` host becomes `[link removed]`.
+- **(f) Hand-off brief only:** every link becomes `[link removed]`: any `scheme://…`; `javascript:`, `vbscript:`, `data:`,
+  `mailto:`, `about:`, `blob:`, `tel:`, `sms:`, `intent:`; `www.` hosts; and a bare host whose last label looks like a TLD
+  followed by a path (`evil.example.invalid/payload.sh`). Ordinary file paths (`src/invoice.js`, `test/test_stock.py`) are kept:
+  a last label that is a code file extension (js, py, md, json, …) is not a host. Model-bound text keeps ordinary links
+  (only credentials and token query parameters are redacted there).
 
 Where it runs: the AI prompt redacts the diff with `redactDiff` and every other field with `redactText` before building the
 prompt; the citation index is built from the redacted diff, so a citation is checked against exactly the text that was sent (a
@@ -393,6 +407,9 @@ criterion, exclusions, allowed paths, title, location) as a whole text, links st
 Hand-off when disabled: a superseded review reads "This review is superseded — Open latest review"; "This review is out of
 date — Re-review first" only where the page offers Re-review (current link bound to the approved version); otherwise "This
 review is out of date — Open request".
+
+Regression corpus: `test/fixtures/redaction-corpus.mjs` (81 synthetic red-team cases) runs through `redactText`/`redactDiff`,
+the final hand-off text and the serialized provider HTTP body in `test/redaction-corpus.test.js`.
 
 Limits: redaction is best-effort pattern matching. It does not catch secrets with no recognisable name or shape (a bare
 random string, a password in prose, a key split across a multi-line string literal without BEGIN/END markers, base64 blobs),

@@ -25,8 +25,18 @@ export const PATH_MARK = '<path>';
 export const LINK_REMOVED = '[link removed]';
 
 // ---- (a) blocks
-const BLOCK_BEGIN = /-----BEGIN ([A-Z0-9][A-Z0-9 ._-]*?)-----/i;
-const blockEnd = (label) => new RegExp(`-----END ${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-----`, 'i');
+const BLOCK_BEGIN = /-----\s*BEGIN\s+([A-Z0-9][A-Z0-9 \t._-]*?)\s*-----/i;
+// END must carry the same label words; any run of spaces between them matches ("BEGIN  DEMO   KEY" ... "END DEMO KEY").
+const blockEnd = (label) => new RegExp(`-----\\s*END\\s+${label.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}\\s*-----`, 'i');
+
+// ---- (0) Unicode: normalised BEFORE matching, within each line (line count unchanged). Zero-width, bidi and control
+// characters (except tab) are removed and NFKC folds look-alikes (fullwidth "ＡＰＩ_ＫＥＹ" -> "API_KEY").
+// eslint-disable-next-line no-control-regex
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+export function normalizeLine(line) {
+  const s = String(line).replace(INVISIBLE, '');
+  return typeof s.normalize === 'function' ? s.normalize('NFKC').replace(INVISIBLE, '') : s;
+}
 
 // ---- (b) token shapes
 const TOKENS = [
@@ -71,6 +81,7 @@ function redactAssignments(line, onHit) {
     if (!v || v.startsWith(REDACTED) || v === PATH_MARK || KEEP_VALUE.test(v)) { keep(); continue; }
     if (!q) {
       if (CODE_REF.test(v) || /^\d{1,3}$/.test(v)) { keep(); continue; }
+      if (/^[A-Za-z_$][A-Za-z_$]*(?:\.[A-Za-z_$][A-Za-z_$]*)+$/.test(v)) { keep(); continue; } // member access: form.password
       if (line[m.index + all.length] === '(') { keep(); continue; } // a call: getToken(), z.string()
       if (op.trim() === ':' && /^[a-z]{1,15}$/.test(v)) { keep(); continue; } // prose ("auth: users must sign in")
     }
@@ -86,16 +97,42 @@ const PATHS = [
   /(?<![\w.~/-])(?:\/Users|\/home|\/root|\/workspaces|\/private\/var|\/tmp|\/var\/folders)\/[^\s"'`<>)\]]*/g,
   /(?<![\w.~/-])~\/[^\s"'`<>)\]]*/g, /\b[A-Za-z]:\\[^\s"'`<>]*/g,
 ];
-const LINKS = [/\b(?:https?|ftp|file):\/\/[^\s<>"'`)\]]*/gi, /\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>"'`)\]]*/gi];
+const CODE_EXT = 'js|mjs|cjs|jsx|ts|tsx|py|rb|go|rs|sh|md|json|ya?ml|toml|lock|css|scss|html?|txt|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sql|xml|vue|svelte|ini|cfg|conf|env|gradle|bat|ps1|pl|lua|dart|ex|exs|erl|clj|scala|r|m';
+const LINKS = [
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`)\]]*/gi, // any scheme://
+  /\b(?:javascript|vbscript|data|mailto|about|blob|tel|sms|intent):[^\s<>"'`)\]]+/gi,
+  /\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>"'`)\]]*/gi,
+  // bare host with a TLD-like last label (not a code file extension) followed by a path: evil.example.invalid/x.sh
+  new RegExp(`(?<![\\w./@-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?!(?:${CODE_EXT})(?![a-z]))[a-z]{2,24}(?::\\d{1,5})?\\/[^\\s<>"'\`)\\]]*`, 'gi'),
+];
+
+// ---- (b2) a long hex or base64-like value within three words after a secret word: "webhook secret 0123…".
+// A 40-hex commit SHA in ordinary context ("commit <sha>", "head <sha>") has no secret word and is kept.
+const NEAR_WORD = /^(?:secrets?|tokens?|keys?|passwords?|passwd|pwd|passphrase|credentials?|signature|apikey|api[_-]key|bearer|auth)$/i;
+const LONG_VALUE = /^(?:[A-Fa-f0-9]{32,}|(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[A-Za-z])[A-Za-z0-9+/_-]{32,}={0,2})$/;
+function redactNearValues(line, onHit) {
+  const parts = line.split(/(\s+)/);
+  let armed = 0;
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i] || /^\s+$/.test(parts[i])) continue;
+    const m = /^([^A-Za-z0-9+/_-]*)([A-Za-z0-9+/_=-]+)([^A-Za-z0-9+/_=-]*)$/.exec(parts[i]);
+    const core = m ? m[2] : '';
+    if (armed > 0 && m && LONG_VALUE.test(core)) { parts[i] = m[1] + REDACTED + m[3]; onHit(); armed = 0; continue; }
+    const word = parts[i].replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+    if (NEAR_WORD.test(word) || /(?:^|[_-])(?:secret|token|key|password)$/i.test(word)) armed = 4; else if (armed > 0) armed--;
+  }
+  return parts.join('');
+}
 
 // One line, no block state. Returns the redacted line; counts hits through onHit.
 export function redactLine(line, { links = false, onHit = () => {} } = {}) {
-  let out = String(line);
+  let out = normalizeLine(line);
   if (links) for (const re of LINKS) out = out.replace(re, () => { onHit(); return LINK_REMOVED; });
   for (const re of TOKENS) out = out.replace(re, () => { onHit(); return REDACTED; });
   out = out.replace(URL_USERINFO, (m, scheme) => { onHit(); return `${scheme}${REDACTED}@`; });
   out = out.replace(URL_TOKEN, (m, pre) => { onHit(); return `${pre}${REDACTED}`; });
   out = redactAssignments(out, onHit);
+  out = redactNearValues(out, onHit);
   for (const re of PATHS) out = out.replace(re, () => { onHit(); return PATH_MARK; });
   return out;
 }
@@ -142,7 +179,8 @@ export function redactText(s, { links = false } = {}) {
   let count = 0;
   const onHit = () => { count++; };
   const blocks = blockTracker();
-  const lines = String(s == null ? '' : s).replace(/\r\n?/g, '\n').split('\n').map((line) => {
+  const lines = String(s == null ? '' : s).replace(/\r\n?/g, '\n').split('\n').map((raw) => {
+    const line = normalizeLine(raw);
     if (blocks.step(line)) { count++; return REDACTED; }
     return redactLine(line, { links, onHit });
   });
@@ -150,24 +188,25 @@ export function redactText(s, { links = false } = {}) {
 }
 
 // A unified diff. Every line keeps its +/-/space marker and the line count is unchanged, so new-side line
-// numbers and hunk headers stay valid. Block state resets at each file and hunk header (an unclosed block is
-// redacted to the end of its hunk).
+// numbers and hunk headers stay valid. An open block stays open across hunk and file boundaries (a key split by an
+// @@ or diff --git header is still one key): body lines are redacted until the matching END, or to the end of the
+// diff when there is none. Structural lines (diff --git, index, ---/+++, @@ ranges) are never blanked.
 export function redactDiff(diff, { links = false } = {}) {
   let count = 0;
   const onHit = () => { count++; };
   const blocks = blockTracker();
   let inHunk = false;
   const lines = String(diff == null ? '' : diff).replace(/\r\n/g, '\n').split('\n').map((line) => {
-    if (line.startsWith('diff --git ')) { blocks.reset(); inHunk = false; return redactLine(line, { links, onHit }); }
+    if (line.startsWith('diff --git ')) { inHunk = false; return redactLine(line, { links, onHit }); }
     if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(line)) {
-      blocks.reset(); inHunk = true;
+      inHunk = true;
       const m = /^(@@ [^@]* @@)(.*)$/.exec(line);
       return m ? m[1] + redactLine(m[2], { links, onHit }) : line;
     }
     const isBody = inHunk && /^[+\- ]/.test(line);
     if (!isBody) return redactLine(line, { links, onHit });
     const prefix = line[0];
-    const rest = line.slice(1);
+    const rest = normalizeLine(line.slice(1));
     if (blocks.step(rest)) { count++; return prefix + REDACTED; }
     return prefix + redactLine(rest, { links, onHit });
   });

@@ -24,7 +24,7 @@ function diffFor(c) {
   return [`diff --git a/${FILE} b/${FILE}`, 'index 1111111..2222222 100644', `--- a/${FILE}`, `+++ b/${FILE}`, ...body, ''].join('\n');
 }
 // New-side line numbers in FILE of every line containing one of the needles.
-function linesWith(diff, needles) {
+function linesWith(diff, needles, allFiles = false) {
   const out = []; let n = 0; let cur = null; let inH = false;
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('diff --git ')) { cur = null; inH = false; continue; }
@@ -33,7 +33,7 @@ function linesWith(diff, needles) {
     const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (m) { n = Number(m[1]); inH = true; continue; }
     if (!inH) continue;
-    if (raw.startsWith('+') || raw.startsWith(' ')) { if (cur === FILE && needles.some((s) => raw.includes(s))) out.push(n); n++; }
+    if (raw.startsWith('+') || raw.startsWith(' ')) { if ((allFiles || cur === FILE) && needles.some((s) => raw.includes(s))) out.push(n); n++; }
   }
   return out;
 }
@@ -90,7 +90,7 @@ for (const c of CASES) {
     assert.equal(typeof body, 'string');
     expectClean(c, 'provider HTTP body', body, { model: true });
     // Diff line numbers survive: the index has every new-side line of the original diff.
-    const want = linesWith(diff, ['']).length;
+    const want = linesWith(diff, [''], true).length;
     const got = [...prompt.index.values()].reduce((n, m) => n + m.size, 0);
     assert.equal(got, want, `${c.id}: every new-side line is indexed under its number`);
   });
