@@ -71,6 +71,10 @@ people from entering real requests."
   treated as guest and the cookie is cleared. Guests stay demo-only (ruling E): GitHub endpoints → 401 `not_signed_in` /
   `sign_in_required`, AI → 403 `sign_in_required`, zero GitHub or model calls.
 - `/api/session` adds `access:"restricted"|"open"` and `access_label` ("Restricted staging — invited testers only" or null).
+- KAN-146 C2: the wording is env-aware (`accessCopy(env)` in `worker/auth.js`). `CADENCE_ENV = "production"`: label "Private beta —
+  invited accounts only" and not_allowed text "Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right
+  now." (pill short form "Private beta"); every other env keeps the staging text above. `/api/session` also adds `access_message`
+  (this environment's not_allowed text, present even while access is open), which the UI uses for the `?auth_error=not_allowed` toast.
   The UI shows that notice in the top bar for guests (short "Restricted staging" below 1600 px, lock icon only at <= 520 px;
   full text in its tooltip and accessible name), under the sidebar sign-in button and on the sign-in tooltips.
 - Recommended extra layer (owner-managed, outside this code): Cloudflare Access in front of the staging hostname.

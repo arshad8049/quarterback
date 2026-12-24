@@ -620,7 +620,12 @@ async function api(req, res, url, ws, opts) {
   const mode = opts.authMode;
   // KAN-132: staging is restricted to invited testers (the Worker's ALLOWED_GITHUB_LOGINS); the mock's
   // signed_in user stands for an invited tester.
-  const access = { ...(opts.env === 'staging' ? { access: 'restricted', access_label: 'Restricted staging — invited testers only' } : { access: 'open', access_label: null }), ai_beta_off: !!opts.betaNoAi };
+  // KAN-146 C2: production says "private beta" (the Worker's accessCopy); a mock_access=restricted cookie stands for a production allowlist.
+  const prod = opts.env === 'production';
+  const copy = prod ? { access_label: 'Private beta — invited accounts only', access_message: 'Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right now.' }
+    : { access_label: 'Restricted staging — invited testers only', access_message: 'This staging environment is restricted to invited testers.' };
+  const restricted = opts.env === 'staging' || opts.forceRestricted;
+  const access = { access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
       return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
@@ -953,6 +958,8 @@ function createServer(opts = {}) {
     const authMode = cookieMode ? cookieMode[1] : baseAuth;
     const betaCookie = /(?:^|;\s*)mock_beta_no_ai=(yes|no)(?:;|$)/.exec(req.headers.cookie || '');
     const betaNoAi = betaCookie ? betaCookie[1] === 'yes' : process.env.MOCK_BETA_NO_AI === 'yes';
+    const envCookie = /(?:^|;\s*)mock_env=(production|staging|dev)(?:;|$)/.exec(req.headers.cookie || '');
+    const forceRestricted = /(?:^|;\s*)mock_access=restricted(?:;|$)/.test(req.headers.cookie || '');
     if (url.pathname.startsWith('/auth/')) return mockAuth(req, res, url, authMode);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
@@ -970,7 +977,7 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, { ...o, authMode, betaNoAi });
+      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), authMode, betaNoAi, forceRestricted });
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });

@@ -268,7 +268,7 @@ const AUTH_ERRORS = {
   sign_in_failed: 'GitHub sign-in failed. Try again.',
   github_unreachable: 'Could not reach GitHub. Try again shortly.',
   github_error: 'GitHub reported an error during sign-in. Try again.',
-  not_allowed: 'This staging environment is restricted to invited testers.', // KAN-132 senior 11176
+  not_allowed: 'This staging environment is restricted to invited testers.', // KAN-132 senior 11176; production: session.access_message (KAN-146 C2)
 };
 const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
 // KAN-146 C1: production beta with AI review off (the Worker's CADENCE_BETA_NO_AI, reported as session.ai_beta_off).
@@ -330,6 +330,9 @@ function applySession(s) {
   const restrictedText = (s && s.access_label) || RESTRICTED_LABEL;
   els.accessPill.hidden = !(restricted && !auth.signed_in);
   els.accessPill.title = restrictedText;
+  els.accessPill.setAttribute('aria-label', restrictedText);
+  els.accessPill.querySelector('.access-long').textContent = restrictedText;
+  els.accessPill.querySelector('.access-short').textContent = restrictedText === RESTRICTED_LABEL ? 'Restricted staging' : 'Private beta';
   const betaOff = !!(s && s.ai_beta_off);
   els.aiBetaPill.hidden = !betaOff;
   const signinTip = restricted ? `Sign in with GitHub — ${restrictedText}` : 'Sign in with GitHub';
@@ -355,8 +358,8 @@ function applySession(s) {
   }
   const q = new URLSearchParams(location.search);
   const err = q.get('auth_error');
-  if (err) {
-    toastError(new Error(AUTH_ERRORS[err] || AUTH_ERRORS.sign_in_failed));
+  if (err && s !== null) { // KAN-146 C2: wait for the session (buildShell's first call passes null) so not_allowed uses its env text
+    toastError(new Error((err === 'not_allowed' && s && s.access_message) || AUTH_ERRORS[err] || AUTH_ERRORS.sign_in_failed));
     q.delete('auth_error');
     history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : ''));
   }

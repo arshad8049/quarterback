@@ -37,6 +37,12 @@ export const authEnabled = env => authStatus(env).enabled;
 // Checked in the OAuth callback (before any token is stored) and again on every request carrying a session.
 export const NOT_ALLOWED_MESSAGE = 'This staging environment is restricted to invited testers.';
 export const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
+// KAN-146 C2: production (the public domain during the invited-accounts test) never says "staging" or "testers".
+export const BETA_NOT_ALLOWED_MESSAGE = 'Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right now.';
+export const BETA_RESTRICTED_LABEL = 'Private beta — invited accounts only';
+export const accessCopy = env => (env?.CADENCE_ENV === 'production'
+  ? { message: BETA_NOT_ALLOWED_MESSAGE, label: BETA_RESTRICTED_LABEL }
+  : { message: NOT_ALLOWED_MESSAGE, label: RESTRICTED_LABEL });
 export function accessPolicy(env) {
   const raw = typeof env?.ALLOWED_GITHUB_LOGINS === 'string' ? env.ALLOWED_GITHUB_LOGINS : '';
   const list = new Set(raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
