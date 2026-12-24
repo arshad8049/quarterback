@@ -114,19 +114,26 @@ export function parsePrUrl(s) {
   return { kind: 'github', owner: m[1], repo: m[2], number, url: `https://github.com/${m[1]}/${m[2]}/pull/${number}` };
 }
 
-// ---------- GitHub (public, unauthenticated) ----------
+// ---------- GitHub (public repositories) ----------
+// deps.fetchGitHub decides the credentials: unauthenticated only in guest workspaces (which ruling E keeps off real
+// GitHub anyway); in a signed-in workspace an installation token or the user's own token (github.js, KAN-143).
 const GH_JSON = 'application/vnd.github+json';
 const GH_DIFF = 'application/vnd.github.diff';
 
 async function ghFetch(deps, url, accept, notFoundCode, what) {
   let r;
   try { r = await deps.fetchGitHub(url, accept); }
-  catch { fail(502, 'github_unreachable', 'Could not reach api.github.com. Try again shortly.'); }
+  catch (e) {
+    if (e && Number.isInteger(e.status) && typeof e.code === 'string') fail(e.status, e.code, e.message); // e.g. github_reauth_required
+    fail(502, 'github_unreachable', 'Could not reach api.github.com. Try again shortly.');
+  }
   const remaining = r.headers.get('x-ratelimit-remaining');
   if (r.status === 429 || (r.status === 403 && (remaining === '0' || r.headers.get('retry-after')))) {
     const reset = Number(r.headers.get('x-ratelimit-reset'));
     const when = Number.isFinite(reset) && reset > 0 ? ' after ' + new Date(reset * 1000).toISOString().slice(11, 16) + ' UTC' : ' later';
-    fail(503, 'github_rate_limited', `GitHub's public API rate limit is exhausted for this server (unauthenticated access only). Try again${when}.`);
+    fail(503, 'github_rate_limited', deps.user
+      ? `GitHub's API rate limit for your GitHub account is exhausted. Try again${when}.`
+      : `GitHub's public API rate limit is exhausted for this server (unauthenticated access only). Try again${when}.`);
   }
   if (r.status === 404 || r.status === 410 || r.status === 451)
     fail(404, notFoundCode, `GitHub has no public ${what}. Private repositories are not supported yet.`);
@@ -147,6 +154,7 @@ async function fetchGitHubPr(deps, p) {
   const j = await ghFetch(deps, ghPullUrl(p), GH_JSON, 'pr_not_found', `pull request ${p.owner}/${p.repo}#${p.number}`);
   const head = j?.head?.sha, base = j?.base?.sha;
   if (!SHA40.test(head || '') || !SHA40.test(base || '')) fail(502, 'github_error', 'GitHub returned a pull request without head/base commits.');
+  if (j?.base?.repo?.private === true) fail(422, 'private_repo_unsupported', 'Private repositories are not supported yet: Cadence connects public repositories only.');
   const int = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
   return {
     pr: {

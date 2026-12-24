@@ -482,8 +482,18 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'GET' && p === '/api/repos') return { repos: ws.repos };
   if (m === 'POST' && p === '/api/repos') {
-    await readJson(req);
-    throw signInRequired(); // the Worker validates a manual repo on api.github.com: real data, sign-in only
+    const b = await readJson(req);
+    if (mode !== 'signed_in') throw signInRequired(); // the Worker validates a manual repo on api.github.com: real data, sign-in only
+    // Signed in (KAN-143): the Worker reads the repo with the user's own token; no installation here, so the
+    // answer carries the install hint. No network in the mock.
+    const full = b && typeof b.full_name === 'string' ? b.full_name.trim() : '';
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(full)) throw new HttpError(400, 'invalid_input', 'full_name must look like owner/name.');
+    const existing = ws.repos.find((x) => x.full_name.toLowerCase() === full.toLowerCase());
+    const hint = { message: 'Install Quarterback Cadence on this repository to connect it', install_url: '/auth/github/install' };
+    if (existing) return { repo: existing, install_hint: hint };
+    const repo = { id: rid('repo_'), full_name: full, source: 'github-public', fixture: false, added_at: now(), html_url: `https://github.com/${full}`, default_branch: 'main' };
+    ws.repos.push(repo);
+    return { repo, install_hint: hint, __status: 201 };
   }
   if (m === 'DELETE' && (mm = /^\/api\/repos\/([\w]+)$/.exec(p))) {
     const i = ws.repos.findIndex((x) => x.id === mm[1]);

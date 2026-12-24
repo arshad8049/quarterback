@@ -139,7 +139,8 @@ async function deliverAuth(env, user, tokens) {
   if (res.status >= 400) throw Object.assign(new Error('token hand-off failed'), { code: 'sign_in_failed' });
 }
 
-// Public, unauthenticated GitHub REST only (KAN-132 adds auth later). No tokens, ever.
+// Unauthenticated GitHub REST: the default for guest workspaces only (ruling E keeps them off real GitHub).
+// Signed-in workspaces override it with githubDeps().fetchGitHub (installation or user token, KAN-143).
 async function fetchGitHub(url, accept) {
   if (!url.startsWith('https://api.github.com/repos/')) throw new Error('refused non-GitHub URL');
   return fetch(url, {

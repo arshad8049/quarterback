@@ -65,11 +65,12 @@ export function clearOldToasts(maxAge = 1000) {
 }
 // Text for an inline (persistent) API error next to the field that caused it.
 export const RATE_LIMIT_HELP = "GitHub's public API limit for this server was reached; try again in a few minutes.";
+export const ACCOUNT_RATE_LIMIT_HELP = "Your GitHub account's API limit was reached; try again after the reset time.";
 export function inlineError(errEl, e, input) {
   const msg = (e && e.message) || String(e);
   errEl.textContent = '';
   errEl.append(document.createTextNode(msg));
-  if (e && e.code === 'github_rate_limited') errEl.append(' ', h('span', { class: 'field-error-help', text: RATE_LIMIT_HELP }));
+  if (e && e.code === 'github_rate_limited') errEl.append(' ', h('span', { class: 'field-error-help', text: /your GitHub account/.test(msg) ? ACCOUNT_RATE_LIMIT_HELP : RATE_LIMIT_HELP }));
   if (input) input.setAttribute('aria-invalid', 'true');
 }
 export function toastError(e) { toast(e && e.message ? e.message : String(e), 'error'); }

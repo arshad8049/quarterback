@@ -713,6 +713,22 @@ test('repositories: manually added repos are listed under the public list for gu
   assert.equal(await page.getByText('Connected via GitHub').count(), 0);
 });
 
+test('repositories (signed in, KAN-143): manual add of a repo without the App shows "Install Quarterback Cadence on this repository to connect it" with the install link next to the field', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await go(page, '/repositories');
+  const input = page.getByLabel('Repository', { exact: true });
+  await input.fill('arshad8049/cadence-demo-stock');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  const hint = page.getByTestId('install-hint');
+  await hint.waitFor();
+  assert.match(await hint.textContent(), /arshad8049\/cadence-demo-stock: Install Quarterback Cadence on this repository to connect it\./);
+  assert.equal(await hint.getByRole('link', { name: 'Install the GitHub App' }).getAttribute('href'), '/auth/github/install');
+  await page.getByTestId('repo-row').filter({ hasText: 'arshad8049/cadence-demo-stock' }).waitFor();
+  assert.equal(await page.getByText(/unauthenticated/).count(), 0);
+  await shot(page, 'repos-install-hint');
+});
+
 // ---------------------------------------------------------------- AI review + usage (KAN-139/142)
 // No model is ever called: the real Worker has no key and AI_APPROVED unset; the mock's "enabled"
 // mode returns a scripted answer (test-only switch POST /api/__mock/ai, mock server only).

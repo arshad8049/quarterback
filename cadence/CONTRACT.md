@@ -18,8 +18,14 @@ Owner of this file: integration (junior). Backend (`cadence/worker/`) and fronte
   (a person's decision + note), `missing`.
 - Fixture data carries `fixture: true` and is labelled "Fixture" in the UI. Fixture seeding is
   refused when `FIXTURES != "on"` (production will set it off).
-- No execution of PR code. GitHub access is public, unauthenticated REST, except for repositories connected through the
-  GitHub App (KAN-135), which are read with short-lived installation tokens. Public repositories only, always.
+- No execution of PR code. Public repositories only, always. GitHub credentials (KAN-143): in a signed-in workspace every
+  GitHub REST call is authenticated, never unauthenticated: an installation token when the repo is in an active connected
+  installation (a connected `github-app` repo, or a public repo of one of the user's non-suspended installations in the
+  membership cache), otherwise the user's own OAuth user-to-server token from `gh_auth` (refreshed when expired; the
+  user's 5,000/h quota). No stored token → 401 `github_reauth_required` with no GitHub call. Unauthenticated REST is left
+  only for guest workspaces, which ruling E already keeps off real GitHub. A PR whose base repository GitHub reports as
+  private (now visible through a user token) is refused with 422 `private_repo_unsupported`. Signed-in rate limits answer
+  503 `github_rate_limited` naming "your GitHub account", never the unauthenticated server limit.
   Real GitHub data is read **only for signed-in users** (senior ruling E); guest workspaces are demos on fixture data.
 - No secrets, no personal emails in fixtures.
 
@@ -126,7 +132,7 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | GET | /api/session | – | `{workspace, user, fixtures_enabled}` |
 | GET | /api/overview | – | `{counts:{requests,awaiting_approval,approved_unlinked,reviews_open,stale}, recent:[Event]}` |
 | GET | /api/repos | – | `{repos:[Repo]}` |
-| POST | /api/repos | `{full_name}` | `{repo}` (validates public repo via api.github.com; 404 → error `repo_not_found`; guests: 401 `sign_in_required`) |
+| POST | /api/repos | `{full_name}` | `{repo, install_hint?}` (guests: 401 `sign_in_required`, no GitHub call). Signed in (KAN-143): a repo in one of the user's installations is connected through it (`source:"github-app"`, same as `POST /api/github/repos`; private → 422 `private_repo_unsupported`); otherwise validated as a public repo with the user's token (404 → `repo_not_found`), added as `github-public`, and the answer carries `install_hint:{message:"Install Quarterback Cadence on this repository to connect it", install_url}` (`/auth/github/install` when `GITHUB_APP_SLUG` is set, else `https://github.com/apps/quarterback-cadence/installations/new`), shown next to the field |
 | DELETE | /api/repos/:id | – | `{ok:true}` |
 | GET | /api/requests | `?limit=1..200` (default 50), `?cursor=` | `{requests:[Request summary + latest version + status], next_cursor:string\|null}` (newest first; see Pagination) |
 | POST | /api/requests | `{title, repo_id?, description, criteria:[string], exclusions:[string]}` | `{request}` (mode pre-coding, version 1 unapproved) |
@@ -156,8 +162,8 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/inbox/refresh | `{repo_id?}` | inbox body + `results:[{repo_id, full_name, status:"refreshed"|"throttled"|"error", open?, retry_after_s?, error?}]`; ≤ 1 GitHub call per repo per minute (a throttled refresh is queued once) |
 | POST | /api/github/webhook | GitHub payload | `X-Hub-Signature-256` verified (constant time) else 401 `bad_signature`; idempotent on `X-GitHub-Delivery` (`{duplicate:true}`); 404 when sign-in is off |
 
-Inbox sources: active `github-app` repos (webhooks + refresh with an installation token), `github-public` repos (refresh,
-unauthenticated; signed-in users only) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to
+Inbox sources: active `github-app` repos (webhooks + refresh with an installation token), `github-public` repos (refresh
+with the user's token; signed-in users only) and the fixture repo when fixtures are on. Inbox actions reuse `POST /api/requests/:id/links` ("Link to
 request…") and `POST /api/imports` ("Import (retrospective)") with the entry's `url`.
 
 Webhooks handled: `installation` (`deleted` → repos `revoked`; `suspend`/`unsuspend` → `suspended`/`active`),
@@ -286,8 +292,10 @@ Prompt: built only from the **approved request version** (description, criteria,
 description are never sent. The diff is redacted (secret patterns from the Review Desk bridge, PEM blocks, quoted
 password/secret/token/api_key values; line count unchanged), lockfiles, binaries and minified files are dropped, and the rest is
 cut to the input budget; `review.ai.truncation = {truncated, dropped:[{file, reason:"lockfile"|"binary"|"generated"|"no-text-hunks"|"budget"|"partial"}], notice, budget_tokens, redactions}`.
-Re-assessment follows the KAN-140 link chain: prior AI findings (at-risk + unrequested) come from the review this one supersedes
-(`previous_review_id`, then back along it to the nearest review with a completed AI run on an older head of the same PR).
+Re-assessment uses prior AI findings (at-risk + unrequested) of earlier heads of the SAME PR only (same owner/repo/number, or
+the same fixture PR, in the same request; KAN-143): first the KAN-140 link chain (`previous_review_id`, then back along it to the
+nearest review with a completed AI run on an older head of that PR); without a chain, the most recent earlier-head review of that
+PR with a completed AI run. Different PRs linked to one request are independent: none of their findings are ever "prior".
 
 Validation: per criterion `status` ∈ at-risk | no-evidence-of-violation | cannot-tell, `finding`, `confidence` ∈ low|medium|high,
 `citations:[{file, line (new side), quote, verified:true}]`. A citation survives only if that file/line is in the diff that was

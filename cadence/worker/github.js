@@ -7,7 +7,7 @@
 // installation tokens live in memory only.
 
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature } from './auth.js';
-import { errorBody, sha256Hex, parsePrUrl } from './domain.js';
+import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
 import { guestGate, signInRequiredError, DEMO_LABEL, GUEST_TTL_HOURS } from './guest.js';
 
@@ -20,6 +20,9 @@ const EVENTS_CAP = 200;
 const SHA40 = /^[0-9a-f]{40}$/;
 const GH_HEADERS = { 'User-Agent': 'quarterback-cadence', 'X-GitHub-Api-Version': '2022-11-28' };
 export const PRIVATE_REPO_MESSAGE = 'Private repositories are not supported yet: Cadence connects public repositories only.';
+export const INSTALL_HINT_MESSAGE = 'Install Quarterback Cadence on this repository to connect it';
+export const DEFAULT_INSTALL_URL = 'https://github.com/apps/quarterback-cadence/installations/new';
+const FULL_NAME_RE = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/;
 const FIXTURE_ENTRY = {
   full_name: 'fixture/invoice-js', number: 1, url: 'fixture:invoice-js#1', title: 'Add shipping to invoice totals (fixture)',
   head_sha: '8c27db94e1f0a3b5c6d7e8f90a1b2c3d4e5f6a7b', base_sha: 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13', author_login: 'fixture-author',
@@ -185,13 +188,15 @@ export function inboxView(state, { all = false, fixtures = false, github = {} } 
 async function listPulls(deps, repo) {
   const url = `${API}/repos/${repo.full_name}/pulls?state=open&per_page=50&sort=updated&direction=desc`;
   let r;
-  try { r = await deps.fetchGitHub(url, 'application/vnd.github+json'); } catch { fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
-  if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', "GitHub's API rate limit is exhausted for this server. Try again later.");
+  try { r = await deps.fetchGitHub(url, 'application/vnd.github+json'); }
+  catch (e) { if (e instanceof GhError) throw e; fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
+  if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', deps.user ? "GitHub's API rate limit for your GitHub account is exhausted. Try again later." : "GitHub's API rate limit is exhausted for this server. Try again later.");
   if (r.status === 404) fail(404, 'repo_not_found', `GitHub has no public repository ${repo.full_name}.`);
   if (r.status < 200 || r.status >= 300) fail(502, 'github_error', `GitHub returned ${r.status} for the pull requests of ${repo.full_name}.`);
   let j;
   try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
   if (!Array.isArray(j)) fail(502, 'github_error', 'GitHub returned no pull request list.');
+  if (j.some(p => p?.base?.repo?.private === true)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
   return j;
 }
 
@@ -347,16 +352,32 @@ async function installationToken(dobj, id) {
   return j.token;
 }
 
-// fetchGitHub for domain.js: installation token for active GitHub-connected repos, else public/unauthenticated.
+// fetchGitHub for domain.js and the inbox in a signed-in workspace (KAN-143: never unauthenticated). In order:
+// 1. an installation token when the repo is in an active connected installation (a connected github-app repo,
+//    or a public repo of one of the user's non-suspended installations already in the membership cache);
+// 2. otherwise the user's own OAuth user-to-server token from gh_auth (refreshed when expired), so reads count
+//    against the user's 5,000/h quota, not the shared unauthenticated limit.
+// No token -> 401 github_reauth_required and no GitHub call. Guests never get this function (githubDeps).
+// Tokens stay server-side: they are only ever sent to api.github.com.
+function installationFor(dobj, full) {
+  const repo = dobj.state.repos.find(r => r.source === 'github-app' && repoStatus(r) === 'active' && r.full_name.toLowerCase() === full);
+  if (repo) return repo.installation_id;
+  for (const i of (dobj.instCache && dobj.instCache.list) || []) {
+    if (!i.suspended && i.repos.some(r => !r.private && r.full_name.toLowerCase() === full)) return i.id;
+  }
+  return null;
+}
 export function authedFetchGitHub(dobj) {
   return async (url, accept) => {
     if (!url.startsWith(API + '/repos/')) throw new Error('refused non-GitHub URL');
     const m = url.slice(API.length).match(/^\/repos\/([^/]+)\/([^/?#]+)/);
     const full = m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
-    const repo = dobj.state.repos.find(r => r.source === 'github-app' && repoStatus(r) === 'active' && r.full_name.toLowerCase() === full);
-    const headers = { ...GH_HEADERS, Accept: accept };
-    if (repo) headers.Authorization = `Bearer ${await installationToken(dobj, repo.installation_id)}`;
-    return fetch(url, { method: 'GET', headers, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+    const inst = installationFor(dobj, full);
+    const token = inst != null ? await installationToken(dobj, inst) : await userToken(dobj);
+    const headers = { ...GH_HEADERS, Accept: accept, Authorization: `Bearer ${token}` };
+    const r = await fetch(url, { method: 'GET', headers, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+    if (r.status === 401 && inst == null) { await clearAuth(dobj); reauth(); }
+    return r;
   };
 }
 export function githubDeps(dobj) {
@@ -366,9 +387,9 @@ export function githubDeps(dobj) {
   return { fetchGitHub: authedFetchGitHub(dobj), ...(u && u.login ? { user: { id: u.login, name: u.name, github_id: gid } } : {}) };
 }
 
-async function connectRepo(dobj, b) {
+async function connectRepo(dobj, b, list = null) {
   if (!isObj(b) || !posInt(b.installation_id) || !posInt(b.repo_id)) fail(400, 'invalid_input', 'Send {installation_id, repo_id} as positive integers.');
-  const list = await listInstallations(dobj, { fresh: true });
+  list ||= await listInstallations(dobj, { fresh: true });
   const inst = list.find(i => i.id === b.installation_id);
   if (!inst) fail(404, 'installation_not_found', 'That GitHub App installation is not one of yours.');
   const gr = inst.repos.find(r => r.id === b.repo_id);
@@ -417,6 +438,31 @@ function protectedRepo(state, method, path, body) {
 }
 
 const out = (status, json, persist = false) => ({ status, json, persist });
+
+export const installUrl = env => (env.GITHUB_APP_SLUG ? '/auth/github/install' : DEFAULT_INSTALL_URL);
+
+// KAN-143: manual "Add a repository" for a signed-in user. A repo in one of the user's installations is connected
+// through that installation (as Repositories -> GitHub does). Otherwise the domain adds it as a public repo, read
+// with the user's own token, and the answer carries an install hint for the field.
+async function manualAdd(dobj, { method, path, query, body }) {
+  const full = isObj(body) && typeof body.full_name === 'string' ? body.full_name.trim() : '';
+  if (FULL_NAME_RE.test(full)) {
+    const list = await listInstallations(dobj, { fresh: true });
+    for (const inst of list) {
+      const gr = inst.repos.find(r => r.full_name.toLowerCase() === full.toLowerCase());
+      if (!gr) continue;
+      if (gr.private) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+      if (inst.suspended) continue;
+      const r = await connectRepo(dobj, { installation_id: inst.id, repo_id: gr.id }, list);
+      return out(r.status, r.json, true);
+    }
+  }
+  const res = await route(dobj.state, { method, path, body, query }, dobj.deps());
+  if (res.status >= 400) return out(res.status, res.json, false);
+  const repo = res.json && res.json.repo;
+  const json = repo && repo.source === 'github-app' ? res.json : { ...res.json, install_hint: { message: INSTALL_HINT_MESSAGE, install_url: installUrl(dobj.env) } };
+  return out(res.status, json, true);
+}
 const errOut = e => out(e.status, errorBody(e.code, e.message));
 
 // Handles /internal/*, /api/github/*, /api/inbox*, and pre-checks repo-scoped domain routes.
@@ -456,6 +502,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       if (path === '/api/github/repos' && method === 'POST') { const r = await connectRepo(dobj, body); return out(r.status, r.json, true); }
       fail(404, 'not_found', 'No such API endpoint.');
     }
+    if (path === '/api/repos' && method === 'POST') return await manualAdd(dobj, { method, path, query, body }); // guests were refused above
     if (path === '/api/inbox' || path === '/api/inbox/refresh') {
       const fixtures = dobj.env.FIXTURES === 'on';
       const github = { enabled: st.enabled, signed_in: !!dobj.ghUser };

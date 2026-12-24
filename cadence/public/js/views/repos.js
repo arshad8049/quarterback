@@ -38,18 +38,33 @@ function githubCard(ctx) {
   return card({}, cardHeader('Connect from GitHub', { icon: 'pr', sub: 'Public repositories in your GitHub App installations. Read-only.', actions: install }), body);
 }
 
+// KAN-143: a signed-in manual add of a repo the GitHub App is not installed on answers with install_hint; it is
+// shown next to the field after the re-render (one render only). Only same-site or github.com links are used.
+let pendingHint = null;
+const DEFAULT_INSTALL_URL = 'https://github.com/apps/quarterback-cadence/installations/new';
+const safeInstallUrl = (u) => (typeof u === 'string' && ((u.startsWith('/') && !u.startsWith('//')) || u.startsWith('https://github.com/')) ? u : DEFAULT_INSTALL_URL);
+function installHint(hint) {
+  return h('p', { class: 'field-hint install-hint', 'data-testid': 'install-hint', role: 'status' },
+    icon('info'), ' ', hint.full_name ? h('strong', { class: 'mono', text: hint.full_name }) : null, hint.full_name ? ': ' : null,
+    (hint.message || 'Install Quarterback Cadence on this repository to connect it') + '. ',
+    h('a', { href: safeInstallUrl(hint.install_url), 'data-testid': 'install-hint-link' }, 'Install the GitHub App'));
+}
+
 export async function reposView(ctx) {
   ctx.setTitle('Repositories');
   const { repos = [] } = await api.repos();
   const id = nextId('repo');
   const input = h('input', { id, class: 'input mono-input', type: 'text', placeholder: 'owner/name', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': `${id}-hint` });
   const err = h('p', { class: 'field-error', role: 'alert' });
+  const hint = pendingHint; pendingHint = null;
   const addBtn = button('Add repository', { kind: 'primary', type: 'submit', icon: 'plus' });
   const form = h('form', { class: 'link-form', novalidate: true },
     h('label', { class: 'field-label', for: id, text: 'Repository' }),
     h('div', { class: 'input-row' }, input, addBtn),
     err,
-    h('p', { class: 'field-hint', id: `${id}-hint`, text: 'Public GitHub repositories only. Cadence reads PR metadata and diffs; it never runs PR code.' }));
+    hint ? installHint(hint) : null,
+    h('p', { class: 'field-hint', id: `${id}-hint`, text: 'Public GitHub repositories only. Cadence reads PR metadata and diffs; it never runs PR code.'
+      + (isGuest() ? '' : ' A repository in one of your GitHub App installations is connected through the App.') }));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     err.textContent = '';
@@ -58,7 +73,9 @@ export async function reposView(ctx) {
     input.removeAttribute('aria-invalid');
     busy(addBtn, async () => {
       const res = await api.addRepo(v);
-      toast(`Added ${(res.repo && res.repo.full_name) || v}.`, 'success');
+      const name = (res.repo && res.repo.full_name) || v;
+      pendingHint = res.install_hint ? { ...res.install_hint, full_name: name } : null;
+      toast(res.repo && res.repo.source === 'github-app' ? `Connected ${name} via GitHub.` : `Added ${name}.`, 'success');
       ctx.rerender();
     }, (e2) => { inlineError(err, e2, input); input.focus(); });
   });
