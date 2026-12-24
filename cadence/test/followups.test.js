@@ -30,11 +30,13 @@ test('follow-up 1: after an AI run, the request history counts the same findings
   assert.ok(aiCount >= 3, `AI findings are outstanding: ${aiCount}`);
   const last = page.history.at(-1);
   assert.equal(last.review_id, rv.id);
-  assert.equal(last.finding_changes.new + last.finding_changes.still_present, page.unresolved.length,
+  // Senior 11227 #2: cannot-tell needs a decision and is counted apart from findings; together they cover the list.
+  const sum = (fc) => fc.new + fc.still_present + (fc.needs_decision ?? NaN) + (fc.decided ?? NaN);
+  assert.equal(sum(last.finding_changes), page.unresolved.length,
     `history ${JSON.stringify(last.finding_changes)} vs ${page.unresolved.length} outstanding`);
   // The JSON export says the same as its own unresolved list.
   const exp = (await h.call('GET', `/api/reviews/${rv.id}/export.json`)).json;
-  assert.equal(exp.review.finding_changes.new + exp.review.finding_changes.still_present, exp.unresolved.length);
+  assert.equal(sum(exp.review.finding_changes), exp.unresolved.length);
 });
 
 test('follow-up 1: requestHistory counts findings without a change mark (added by an AI run) as new; resolved from resolved_findings', () => {
@@ -43,9 +45,10 @@ test('follow-up 1: requestHistory counts findings without a change mark (added b
     findings: [{ kind: 'rule', change: 'still-present' }, { kind: 'ai', status: 'cannot-tell' }, { kind: 'ai', status: 'at-risk' }],
     resolved_findings: [{ kind: 'rule', change: 'resolved' }, { kind: 'fixture', change: 'resolved' }],
   };
-  assert.deepEqual(requestHistory([r])[0].finding_changes, { new: 2, still_present: 1, resolved: 2 });
+  // Senior 11227 #2: the cannot-tell needs a decision; it is not a new finding.
+  assert.deepEqual(requestHistory([r])[0].finding_changes, { new: 1, still_present: 1, resolved: 2, needs_decision: 1, decided: 0 });
   // Older records keep working: no findings array, no resolved list.
-  assert.deepEqual(requestHistory([{ id: 'rev_y', items: [] }])[0].finding_changes, { new: 0, still_present: 0, resolved: 0 });
+  assert.deepEqual(requestHistory([{ id: 'rev_y', items: [] }])[0].finding_changes, { new: 0, still_present: 0, resolved: 0, needs_decision: 0, decided: 0 });
 });
 
 test('follow-up 3: hand-off applies to at-risk, cited, rule, fixture and needs-human-review findings, not to an uncited cannot-tell', () => {

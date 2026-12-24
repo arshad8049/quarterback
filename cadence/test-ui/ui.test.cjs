@@ -2911,9 +2911,12 @@ test('KAN-153 follow-up 1: the request page Review history counts the same findi
   await go(page, `/requests/${rv.request_id}`);
   const n = await page.getByTestId('unresolved-item').count();
   assert.ok(n > 2, `AI findings are listed (${n})`);
-  await page.getByTestId('linked-pr').first().getByText(`${n} outstanding findings`).waitFor();
+  // Senior 11227 #2: cannot-tell needs a decision and is counted apart from findings, the same way in both places.
+  const { F, D } = await countsOf(page, rv.request_id);
+  assert.equal(F + D, n);
+  await page.getByTestId('linked-pr').first().getByText(summaryOf(F, D), { exact: true }).waitFor();
   const item = page.getByTestId('review-history').getByTestId('history-item').first();
-  assert.equal((await item.locator('.hist-changes').innerText()).trim(), `findings: ${n}`, 'history agrees with the outstanding count');
+  assert.equal((await item.locator('.hist-changes').innerText()).trim(), `findings: ${F}${D ? ` · ${nNeed(D)}` : ''}`, 'history agrees with the outstanding counts');
   await mockAi(page, { enabled: false });
 });
 
@@ -3000,6 +3003,51 @@ test('KAN-153 senior 11227 #1: a cited cannot-tell offers no hand-off (AI row, r
   assert.equal(await ct.count(), 2);
   assert.equal(await page.getByTestId('unresolved').getByTestId('handoff-button').count(), 0);
   await ct.filter({ hasText: 'src/invoice.js:6' }).getByTestId('view-finding').waitFor();
+  await mockAi(page, { enabled: false });
+});
+
+// KAN-153 senior 11227 #2: undecided cannot-tell stays in the queue (and Next unresolved) but is not a defect finding:
+// "2 findings · 1 needs a decision", the same categories on the request page, its history and the review page.
+const isDecisionKind = (f) => f.kind === 'ai' && (f.status === 'cannot-tell' || f.status === 'needs-human-review');
+const nNeed = (n) => `${n} ${n === 1 ? 'needs' : 'need'} a decision`;
+const nFind = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
+const summaryOf = (F, D) => [F ? nFind(F) : null, D ? nNeed(D) : null].filter(Boolean).join(' · ');
+async function countsOf(page, requestId) {
+  const unres = (await apiJson(page, 'GET', `/api/requests/${requestId}`)).unresolved;
+  const open = unres.filter((f) => !(isDecisionKind(f) && f.human_state && f.human_state !== 'open'));
+  return { F: open.filter((f) => !isDecisionKind(f)).length, D: open.filter(isDecisionKind).length };
+}
+test('KAN-153 senior 11227 #2: cannot-tell counts as "needs a decision", not as a finding, on the request page, its history and the review queue; a decision moves it out', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunOnFixture(page);
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  const { F, D } = await countsOf(page, rv.request_id);
+  assert.ok(F >= 1 && D >= 2, `fixture run: ${F} findings, ${D} need a decision`);
+  await go(page, `/requests/${rv.request_id}`);
+  await page.getByTestId('linked-pr').first().getByText(summaryOf(F, D), { exact: true }).waitFor();
+  assert.equal((await page.getByTestId('unresolved-summary').innerText()).trim(), summaryOf(F, D));
+  assert.equal(await page.getByText(/outstanding findings?$/).count(), 0, 'no combined "N outstanding findings" total');
+  const ct = page.getByTestId('unresolved-item').filter({ hasText: 'The shown diff does not settle this criterion.' });
+  for (let i = 0; i < await ct.count(); i++) await ct.nth(i).getByTestId('finding-needs-decision').getByText('Needs a decision', { exact: true }).waitFor();
+  const hist = page.getByTestId('review-history').getByTestId('history-item').first();
+  assert.equal((await hist.locator('.hist-changes').innerText()).trim(), `findings: ${F} · ${nNeed(D)}`);
+  // Review page: the undecided cannot-tell C1 is the next unresolved criterion on this current review.
+  await go(page, `/reviews/${reviewId}`);
+  await page.getByTestId('next-unresolved').getByText('C1', { exact: true }).waitFor();
+  const c1 = page.locator('#crit-C1');
+  await c1.getByRole('radio', { name: 'Supported' }).check();
+  await c1.locator('textarea').fill('read the diff myself');
+  await c1.getByRole('button', { name: 'Save decision' }).click();
+  await c1.locator('.dec-status.is-saved').waitFor();
+  assert.equal(await page.getByTestId('next-unresolved').getByText('C1', { exact: true }).count(), 0, 'decided: out of the queue');
+  // Request page: one fewer needs a decision; the C1 row stays as evidence, labelled with the human decision.
+  await go(page, `/requests/${rv.request_id}`);
+  await page.getByTestId('linked-pr').first().getByText(summaryOf(F, D - 1), { exact: true }).waitFor();
+  assert.equal((await page.getByTestId('unresolved-summary').innerText()).trim(), summaryOf(F, D - 1));
+  const c1row = page.getByTestId('unresolved-item').filter({ has: page.locator('.crit-id', { hasText: 'C1' }) }).filter({ hasText: 'The shown diff does not settle this criterion.' });
+  await c1row.getByTestId('finding-decided').getByText('Decided: Supported', { exact: true }).waitFor();
+  assert.equal(await c1row.getByTestId('finding-needs-decision').count(), 0);
+  assert.equal(await page.getByText('No unresolved findings on the latest review.').count(), 0, 'no false all-clear');
   await mockAi(page, { enabled: false });
 });
 
