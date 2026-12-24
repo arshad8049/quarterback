@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Quarterback · Change review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#19243b;font:14px/1.55 system-ui,sans-serif;--blue:#473bcc;--line:#dfe4ef;--muted:#5e6d85}header,nav,.row,.spread,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.spread,header{justify-content:space-between}header{padding:16px max(4%,calc((100% - 1240px)/2));background:#101b32;color:white}.brand{font-size:19px;font-weight:680;letter-spacing:-.6px}.logo{border:4px solid #83e4cc;width:25px;height:25px;border-radius:9px;transform:rotate(-12deg);position:relative}.logo:after{content:"";position:absolute;right:-7px;bottom:-4px;background:#83e4cc;width:14px;height:4px;transform:rotate(45deg)}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #cdd5e4;border-radius:8px;background:white;padding:9px 13px}button{font-weight:600;cursor:pointer;transition:.15s}button:hover{border-color:#7168dc;background:#f0efff;color:#3526b4}button:focus-visible,:focus-visible{outline:3px solid #65bdfc;outline-offset:2px}button.primary{background:var(--blue);border-color:var(--blue);color:white}button.primary:hover{background:#3627ab}header button{background:#27344e;border-color:#48536b;color:white}main{max-width:1280px;margin:auto;padding:32px 20px 50px}.muted,small{color:var(--muted)}small{font-size:12px}.label{font-size:11px;font-weight:720;letter-spacing:1.25px;text-transform:uppercase;color:var(--muted)}h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,33px);line-height:1.2;letter-spacing:-1px;margin:8px 0}h2{font-size:16px;letter-spacing:-.3px}p{margin:8px 0}article,.panel{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #17243b04;min-width:0;overflow:hidden}article,.pad{padding:20px}.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);gap:18px;align-items:start;margin-top:18px}.stack{display:grid;gap:16px;min-width:0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0;margin-top:22px}.metric{padding:0 22px;border-right:1px solid var(--line)}.metric:last-child{border:0}.num{font-size:23px;font-weight:650;letter-spacing:-.7px;margin-top:4px}.good{color:#087359}.bad{color:#b13748}.pill{display:inline-block;background:#efedff;color:#5342bc;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:650}.pill.good{background:#def7ed;color:#08644e}.pill.warn{background:#fff1d7;color:#884800}.callout{border-left:3px solid #e5a53a;padding:10px 14px;background:#fff8e9;color:#714716;border-radius:4px;font-size:13px;margin-top:12px}.criterion{padding:15px 0;border-top:1px solid var(--line);margin-top:10px}.criterion:last-child{padding-bottom:0}code,pre,.mono{font:12.5px/1.75 ui-monospace,Consolas,monospace}pre{margin:0;overflow:auto;max-height:470px;padding:8px 0}pre span{display:block;padding:0 15px;min-width:max-content}.add{background:#e3f8ed;color:#115542}.del{background:#ffedee;color:#8e2036}.hunk{background:#eef2ff;color:#51598b}.file{border-top:1px solid var(--line);background:#fafbfe}summary{padding:12px 18px;font-weight:650;cursor:pointer;overflow-wrap:anywhere}details[open] summary{border-bottom:1px solid var(--line)}.wrap{overflow-wrap:anywhere}.chip{font-size:12px;padding:5px 9px}.bar{border-radius:8px;background:#e9edf6;height:6px;margin:14px 0}.bar div{background:#199676;border-radius:8px;height:100%}textarea,input:not([type=checkbox]){width:100%}textarea{resize:vertical;min-height:74px}.criterion textarea{min-height:52px}label{display:block;font-weight:600;margin:13px 0 5px}dialog{color:inherit;border:0;border-radius:18px;width:min(650px,96%);max-height:92vh;padding:24px}dialog::backdrop{background:#0d1837a6}nav{margin:20px 0;gap:6px}nav button[aria-pressed=true]{background:#eae8ff;color:var(--blue);border-color:#9e98ec}#err{color:#a42a37;font-weight:600}a{color:var(--blue)}footer{padding-top:22px;font-size:12px;color:var(--muted)}.item{padding:8px 0;border-bottom:1px solid var(--line)}.item:last-child{border:none}#msg{color:#9ff1db;font-size:13px}.light{color:#c1c9de;font-size:12px}button:disabled{opacity:.5;cursor:wait}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr;row-gap:14px}.metric:nth-child(2){border:none}main{padding:22px 12px}.metric{padding:0 13px}article,.pad{padding:15px}.num{font-size:20px}header{padding:14px}.light{display:none}}
+</style></head>
+<body spellcheck="false"><header><div class="brand"><i class="logo"></i>Quarterback <span class="light">/ &nbsp; Review desk · Preview</span></div><div class="row"><span id="msg" role="status"></span><button id="example">Example</button><button id="export">Export review ↓</button></div></header>
+<main><div id="view"></div><footer>Local session · Review notes clear on refresh. Export before leaving. No telemetry or model calls. Only public PR import contacts GitHub.</footer></main>
+<dialog id="modal"><form id="newReview" autocomplete="off">
+<div class="spread"><h2>Review your own change</h2><button type="button" id="close" aria-label="Close">×</button></div>
+<nav><button type="button" id="pair">Before &amp; after</button><button type="button" id="local">Local diff</button><button type="button" id="remote">Public GitHub PR</button></nav>
+<section id="pairPane" hidden>
+<label for="path">File path in your project</label><input id="path" placeholder="src/cart.py">
+<label for="before">Before</label><textarea id="before" class="mono" placeholder="Paste original text. Leave blank for a new file."></textarea>
+<label for="after">After</label><textarea id="after" class="mono" placeholder="Paste changed text. Leave blank to show deletion."></textarea>
+<small>Compares a single changed block between shared lines at the start and end. For separate edits use Local diff.</small></section>
+<section id="localPane"><p class="muted">From your project folder, copy the output of <code>git diff HEAD --</code> or <code>git show --format= HEAD</code>. Untracked files are excluded. Use a small text patch without secrets.</p>
+<input type="file" id="upload" accept=".patch,.diff,.txt" aria-label="Load patch"><label for="diff">Git diff</label><textarea class="mono" id="diff" placeholder="diff --git a/… b/…" rows="4"></textarea></section>
+<section id="remotePane" hidden><label for="url">Public pull request URL</label><input type="url" id="url" placeholder="https://github.com/owner/project/pull/123"><p class="muted">Import sends the repository and PR number to api.github.com without credentials. No comments, code or review notes are posted. Use a local diff for private work.</p></section>
+<label for="goal">What did you ask for?</label><input id="goal" maxlength="260" required placeholder="Keep the cart total accurate after removing a discount">
+<label for="req">Acceptance criteria · one per line</label><textarea id="req" required placeholder="Restore the original total&#10;Keep shipping unchanged"></textarea>
+<label for="scope">Allowed file paths or folders · optional</label><input id="scope" placeholder="src/cart/, tests/cart.test.ts"><small>Comma-separated. End a folder with /. Paths are case-sensitive.</small>
+<div class="row"><label><input type="checkbox" id="tests"> Expect a changed test file</label></div>
+<p id="err" role="alert"></p><button class="primary" id="go">Review change →</button> <small>Replaces this session. Up to 1 MiB.</small>
+</form></dialog>
+<script>
+'use strict';
+const exampleData = {"diff":"diff --git a/src/duration.js b/src/duration.js\nindex fee990eb3b008c893f32b9fb90197b7f11c7933c..83a51b4286f29c97e3e26232595ea8a79533261c 100644\n--- a/src/duration.js\n+++ b/src/duration.js\n@@ -1,9 +1,10 @@\n 'use strict';\n \n-/** Formats a duration in milliseconds for the status line, e.g. 90000 -> \"1m 30s\". */\n+/** Formats a duration in milliseconds for the status line, e.g. 90000 -> \"1m 30s\", 30000 -> \"30s\". */\n function formatDuration(ms) {\n   const minutes = Math.floor(ms / 60000);\n   const seconds = Math.floor((ms % 60000) / 1000);\n+  if (minutes === 0) return `${seconds}s`;\n   return `${minutes}m ${seconds}s`;\n }\n \n","goal":"formatDuration should show durations under one minute as seconds only, for example 30000 ms as \"30s\" instead of \"0m 30s\". Durations of one minute or more keep the current format.","source":"hero-demo · 15 Oct 2026 · QB 3fc08fd","criteria":[{"title":"formatDuration(30000) should return \"30s\"","record":"CHK-1: formatDuration(…) returned the expected value"},{"title":"formatDuration(90000) should return \"1m 30s\"","record":"CHK-2: formatDuration(…) returned the expected value"},{"title":"Check zero milliseconds (0 ms)","record":"Contract edge case · no dedicated result in this report"}],"scope":["src/duration.js"],"tests":false,"example":true};
+const $ = id => document.getElementById(id);
+const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let review, remote=false;
+const plural=(n,one,many)=>n+' '+(n===1?one:many);
+const limit=1048576;
+function compareFiles(path,before,after){
+  if(!path||/[\r\n\t]/.test(path)||path.startsWith('/')||path.endsWith('/'))throw Error('Enter a relative file path.');
+  if(before===after)throw Error('Both versions are identical.');
+  const lines=s=>s?s.replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n'):[];
+  const a=lines(before),b=lines(after);
+  let start=0,end=0;
+  while(start<Math.min(a.length,b.length)&&a[start]===b[start])start++;
+  if(start===a.length&&start===b.length)throw Error('Only line endings differ.');
+  while(end<Math.min(a.length,b.length)-start&&a[a.length-end-1]===b[b.length-end-1])end++;
+  const block=(arr,prefix)=>arr.slice(start,arr.length-end).map(x=>prefix+x);
+  return ['diff --git a/'+path+' b/'+path,'--- '+(a.length?'a/'+path:'/dev/null'),'+++ '+(b.length?'b/'+path:'/dev/null'),
+    '@@ -'+(a.length?1:0)+','+a.length+' +'+(b.length?1:0)+','+b.length+' @@',
+    ...a.slice(0,start).map(x=>' '+x),...block(a,'-'),...block(b,'+'),...a.slice(a.length-end).map(x=>' '+x)].join('\n')+'\n';
+}
+function parsePatch(raw){
+  if(!raw || new TextEncoder().encode(raw).length>limit || raw.includes('\0'))throw Error('Choose a nonempty Git text diff under 1 MiB.');
+  const blocks=raw.replace(/\r\n/g,'\n').split(/^diff --git /m);
+  if(blocks.shift().trim() || !blocks.length || blocks.length>100)throw Error('Use a Git diff starting with diff --git, up to 100 files.');
+  let total=0;
+  return blocks.map(block=>{
+    const lines=block.split('\n');
+    if(lines[lines.length-1]==='')lines.pop();
+    total+=lines.length;
+    if(total>12000)throw Error('Use a smaller diff (12,000 lines maximum).');
+    const start=lines.findIndex(l=>l.startsWith('@@ '));
+    const head=lines.slice(0,start);
+    const old=head.find(l=>l.startsWith('--- '))?.slice(4).replace(/\t$/,'');
+    const next=head.find(l=>l.startsWith('+++ '))?.slice(4).replace(/\t$/,'');
+    const path=next==='/dev/null'?old?.slice(2):next?.slice(2);
+    if(start<0 || !path || ![old,next].every((p,i)=>p==='/dev/null'||p===(i?'b/':'a/')+path) ||
+      lines[0]!=='a/'+path+' b/'+path || /[\x00-\x1f\\\u202a-\u202e\u2066-\u2069]/.test(path) ||
+      path.split('/').some(x=>!x||x==='.'||x==='..') || head.some(l=>/^(rename|copy|old mode|new mode|.* 1[26]0000)/.test(l)))
+      throw Error('Unsupported patch. Use standard text hunks without renames, binary, quoted paths, mode changes, links or submodules.');
+    let left=0,right=0,plus=0,minus=0;
+    const body=lines.slice(start);
+    for(const line of body){
+      const h=line.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
+      if(h && !left && !right){left=Number(h[1]??1);right=Number(h[2]??1)}
+      else if(line.startsWith('+')){right--;plus++}
+      else if(line.startsWith('-')){left--;minus++}
+      else if(line.startsWith(' ')){left--;right--}
+      else if(line!=='\\ No newline at end of file')throw Error('Malformed or incomplete diff. Include full hunks.');
+      if(left<0||right<0)throw Error('Hunk length mismatch.');
+    }
+    if(left||right||!plus&&!minus)throw Error('Incomplete diff. Include all lines in each hunk.');
+    return {path,body,plus,minus,deleted:next==='/dev/null'};
+  });
+}
+async function fromGitHub(url){
+  const m=url.trim().match(/^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)\/pull\/([1-9]\d*)\/?$/);
+  if(!m || ['.','..'].includes(m[2]))throw Error('Enter a public github.com pull request URL.');
+  const root='https://api.github.com/repos/'+m[1]+'/'+m[2]+'/pulls/'+m[3];
+  async function get(type){
+    const r=await fetch(root,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Accept:'application/vnd.github.'+type}});
+    if(!r.ok)throw Error('GitHub returned '+r.status+'. Try a local diff.');
+    if(Number(r.headers.get('content-length'))>limit)throw Error('Response too large. Use a local diff.');
+    const data=await r.text();
+    if(data.length>limit)throw Error('Response too large. Use a local diff.');
+    if(type==='diff')return data;
+    try{return JSON.parse(data)}catch{throw Error('GitHub returned unreadable data. Try a local diff.')}
+  }
+  const before=await get('v3+json');
+  const diff=await get('diff'), after=await get('v3+json');
+  const changes=parsePatch(diff);
+  if(!before.base?.sha||!before.head?.sha||before.head.sha!==after.head?.sha||before.base?.sha!==after.base?.sha||
+    changes.length!==after.changed_files||changes.reduce((n,f)=>n+f.plus,0)!==after.additions||changes.reduce((n,f)=>n+f.minus,0)!==after.deletions)
+    throw Error('PR changed or patch is incomplete. Use a fresh local diff.');
+  return {diff,source:m[1]+'/'+m[2]+' #'+m[3]+' · '+after.head.sha};
+}
+function create(input){
+  const files=parsePatch(input.diff);
+  const count=key=>files.reduce((sum,f)=>sum+f[key],0);
+  const outside=files.filter(f=>input.scope.length&&!input.scope.some(p=>p.endsWith('/')?f.path.startsWith(p):p===f.path));
+  const testFiles=files.filter(f=>!f.deleted&&f.plus&&/(^|\/)(__tests__|tests?|specs?)\/|(^|\/)(test_|spec_)|[._-](test|spec)\./i.test(f.path));
+  const risk=files.filter(f=>/(^|\/)(\.github\/workflows\/|\.env($|\.)|package\.json$|Dockerfile|.*\.pem$)/i.test(f.path));
+  const flags=outside.map(f=>'Outside allowed paths · '+f.path);
+  if(input.tests&&!testFiles.length)flags.push('No additions in recognized test paths. Check the test plan.');
+  for(const f of files)if(f.deleted)flags.push('File deleted · '+f.path);
+  for(const f of testFiles){
+    if(f.body.some(l=>l.startsWith('+')&&/\b(?:it|test|describe)\.(?:skip|only|todo)\b|\b(?:xit|xdescribe)\s*\(|@(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip|Disabled|Ignore)\b/.test(l)))
+      flags.push('Potential disabled or focused test · '+f.path);
+  }
+  for(const f of risk)flags.push('Check configuration or sensitive path · '+f.path);
+  return {...input,files,flags,plus:count('plus'),minus:count('minus'),testFiles:testFiles.length,
+    items:input.criteria.map(c=>({...c,note:'',state:'Open'}))};
+}
+function summary(){
+  const open=review.items.filter(i=>i.state==='Open').length;
+  const gaps=review.items.filter(i=>i.state==='Gap').length;
+  return {open,gaps,status:gaps||review.flags.length?'Needs attention':open?'In review':'Notes complete'};
+}
+function refresh(){
+  const s=summary();
+  $('status').textContent=s.status;
+  $('count').textContent=s.open+' open · '+plural(s.gaps,'gap','gaps');
+  $('progress').style.width=(100*(1-s.open/review.items.length))+'%';
+}
+function render(){
+  const r=review;
+  $('msg').textContent='';
+  $('view').innerHTML=`
+  <div class="spread"><div class="wrap"><div class="label">${r.example?'Archived example':'Review workspace'} &nbsp; / &nbsp; ${esc(r.source)}</div>
+  <h1>${r.example?'Format short durations':'Review this change'}</h1><span class="pill" id="status"></span> <span class="muted"> &nbsp; Human review · No code executed</span></div>
+  <button class="primary" id="start">＋ Review your project</button></div>
+  <div class="panel metrics">
+  ${[['Changed files',r.files.length],['Lines changed','<span class="good">+'+r.plus+'</span> <span class="bad">−'+r.minus+'</span>'],['Review flags',r.flags.length],['Behavior checks',r.example?'2 archived':'Not run']].map(([l,v])=>'<div class="metric"><div class="label">'+l+'</div><div class="num">'+v+'</div></div>').join('')}
+  </div>
+  <div class="grid">
+  <div class="stack">
+    <article><div class="spread"><h2>Original request</h2><span class="pill">${r.example?'Recorded run':'Your brief'}</span></div>
+    <p class="wrap">${esc(r.goal)}</p><small class="wrap">Allowed scope · ${esc(r.scope.join(', ')||'Unspecified')}</small></article>
+    <div class="panel"><div class="pad spread"><h2>Patch</h2><button class="chip" id="fold">Collapse all</button></div>
+    ${r.files.map((f,i)=>`<details class="file" ${i<3?'open':''}><summary>${esc(f.path)} &nbsp; <span class="good">+${f.plus}</span> <span class="bad">−${f.minus}</span></summary><pre>${f.body.map(l=>'<span class="'+({'+':'add','-':'del','@':'hunk'}[l[0]]||'')+'">'+esc(l||' ')+'</span>').join('')}</pre></details>`).join('')}
+    </div>
+    <article><div class="spread"><h2>Scope &amp; test signals</h2><span class="pill ${r.flags.length?'warn':''}">${plural(r.flags.length,'flag','flags')}</span></div>
+    ${r.flags.map(f=>'<div class="callout wrap">'+esc(f)+'</div>').join('')}
+    <p>${r.testFiles===1?'1 path with a test-like name has':r.testFiles+' paths with test-like names have'} added lines.</p><small>Path and text heuristics only. A clean list does not prove correctness or test coverage.</small></article>
+  </div>
+  <div class="stack">
+  <article><div class="spread"><h2>Requirement review</h2><small id="count"></small></div><div class="bar"><div id="progress"></div></div>
+  <small>${r.example?'Compare the archived checks with the original constraints.':'Record what you checked. Text matches alone are insufficient.'}</small>
+  ${r.items.map((c,i)=>`<div class="criterion"><div class="spread"><span class="label">Requirement ${String(i+1).padStart(2,'0')}</span>
+    <select id="state${i}" aria-label="Review requirement ${i+1}"><option>Open</option><option>Supported</option><option>Gap</option></select></div>
+    <p class="wrap"><strong>${esc(c.title)}</strong></p>
+    ${c.record?'<p class="'+(i<2?'good':'callout')+'">'+esc(c.record)+'</p>':''}
+    <textarea id="note${i}" rows="2" aria-label="Evidence for requirement ${i+1}" placeholder="Evidence, test result or missing case…" maxlength="1000"></textarea></div>`).join('')}
+  </article>
+  <article><h2>${r.example?'Where the evidence came from':'Review handoff'}</h2>
+  ${r.example?'<p>Recorded QB verdict · <strong>VERIFIED</strong> · 1 suite test passed. The third question comes from a constraint outside the two checked criteria.</p><a rel="noreferrer" target="_blank" href="https://github.com/arshad8049/quarterback/tree/b174302ba44ef49241e67ca18f9811065d970430/landing_page/evidence/2026-10-15-hero-run">Inspect the original run ↗</a>':'<p>No QB verdict for an imported patch. Export a text review with your decisions, flags and patch fingerprint. Check notes and paths for sensitive details before sharing.</p>'}
+  </article></div></div>`;
+  $('start').onclick=()=>{$('err').textContent='';$('modal').showModal()};
+  $('fold').onclick=()=>{
+    const list=[...document.querySelectorAll('details')],open=!list.some(el=>el.open);
+    list.forEach(el=>el.open=open);$('fold').textContent=open?'Collapse all':'Expand all';
+  };
+  r.items.forEach((c,i)=>{
+    const sel=$('state'+i),note=$('note'+i);
+    note.value=c.note;sel.value=c.state;
+    sel.onchange=()=>{
+      if(sel.value!=='Open'&&!note.value.trim()){
+        sel.value='Open';note.focus();note.setCustomValidity('Add evidence or explain the gap first.');note.reportValidity();
+      }
+      c.state=sel.value;refresh();
+    };
+    note.oninput=()=>{note.setCustomValidity('');c.note=note.value.trim();c.state=sel.value='Open';refresh()};
+  });
+  refresh();window.scrollTo(0,0);
+}
+let pair=false;
+function choose(useRemote,usePair=false){
+  pair=usePair;$('pairPane').hidden=!pair;$('pair').setAttribute('aria-pressed',String(pair));
+  remote=useRemote;
+  $('localPane').hidden=remote||pair;$('remotePane').hidden=!remote;
+  $('url').disabled=!remote;$('url').required=remote;$('diff').required=!remote&&!pair;
+  $('local').setAttribute('aria-pressed',String(!remote&&!pair));$('remote').setAttribute('aria-pressed',String(remote));
+  $('err').textContent='';$('go').textContent=remote?'Import public PR →':'Review change →';
+}
+choose(false,true);
+$('pair').onclick=()=>choose(false,true);
+$('local').onclick=()=>choose(false);$('remote').onclick=()=>choose(true);
+$('close').onclick=()=>$('modal').close();
+$('upload').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('diff').value='';
+  if(f.size>limit){$('err').textContent='File exceeds 1 MiB.';return}
+  $('diff').value=await f.text();$('err').textContent='';
+};
+let sequence=0;
+$('modal').onclose=()=>{
+  sequence++;$('go').disabled=false;
+  $('newReview').querySelectorAll('input,textarea,nav button').forEach(f=>f.disabled=false);
+  $('url').disabled=!remote;
+};
+$('newReview').onsubmit=async e=>{
+  e.preventDefault();
+  const id=++sequence;
+  const fields=[...$('newReview').querySelectorAll('input,textarea,nav button')];
+  fields.forEach(f=>f.disabled=true);
+  $('go').disabled=true;$('err').textContent='';
+  try{
+    const goal=$('goal').value.trim(),criteria=$('req').value.split('\n').map(s=>s.trim()).filter(Boolean).map(title=>({title}));
+    const scope=$('scope').value.split(',').map(s=>s.trim()).filter(Boolean);
+    const tests=$('tests').checked;
+    if(!goal||!criteria.length||criteria.length>30)throw Error('Enter a request and 1–30 requirements.');
+    const patch=remote?await fromGitHub($('url').value):pair?{diff:compareFiles($('path').value.trim(),$('before').value,$('after').value),source:'Local file comparison'}:{diff:$('diff').value,source:'Local Git diff'};
+    if(id!==sequence||!$('modal').open)return;
+    const next=create({...patch,goal,criteria,scope,tests});
+    if(review.items.some(c=>c.note)&&!confirm('Replace this review and discard its notes?'))return;
+    review=next;$('modal').close();render();
+  }catch(err){$('err').textContent=err.message+' No review was replaced.'}
+  finally{if(id===sequence){$('go').disabled=false;fields.forEach(f=>f.disabled=false);$('url').disabled=!remote}}
+};
+$('example').onclick=()=>{
+  if(review.items.some(c=>c.note)&&!confirm('Discard notes and reopen the example?'))return;
+  review=create(exampleData);render()
+};
+$('export').onclick=async()=>{
+  const r=review;
+  try{
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.diff))),v=>v.toString(16).padStart(2,'0')).join('');
+    if(review!==r)return;
+    const lines=['Quarterback • Human review',r.source,new Date().toISOString(),'Patch SHA-256 (input UTF-8 text) '+hash,summary().status,
+      r.example?'Archived example • original run e01b3273-1737-4ca6-8f0a-5a172f4e74e6':'No automated behavior checks or QB verdict',
+      '',r.goal,'Allowed paths: '+(r.scope.join(', ')||'unspecified'),'Expect test changes: '+(r.tests?'yes':'no'),
+      ...r.files.map(f=>f.path+' +'+f.plus+' -'+f.minus),'',...r.flags.map(f=>'FLAG '+f),'',
+      ...r.items.map(c=>[c.state+' | '+c.title,c.record,c.note].filter(Boolean).join('\n'))];
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/plain'}));
+    a.download='qb-review-'+hash.slice(0,10)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    $('msg').textContent='Review exported';
+  }catch{$('msg').textContent='Export needs a secure browser context.'}
+};
+review=create(exampleData);render();
+</script></body></html>
