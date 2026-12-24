@@ -63,9 +63,10 @@ reproducible: no bundler and no npm dependencies; wrangler uploads `worker/` and
 - [ ] **Secrets set** for `--env production` (names only here; values never go in git, chat or Jira).
       Set each with `npx wrangler secret put <NAME> --env production`, and only once the feature that
       reads it is merged and approved. Confirm the names against the merged code before launch:
-  - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (GitHub sign-in, KAN-135)
-  - `SESSION_SIGNING_KEY` (session cookies, KAN-135)
-  - `ANTHROPIC_API_KEY` (only after the owner approves paid inference; not needed for launch)
+  - `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY` (PKCS#8),
+    `GITHUB_WEBHOOK_SECRET` (GitHub App + sign-in, KAN-135/138)
+  - `SESSION_SECRET` (signs session cookies, KAN-135)
+  - `ANTHROPIC_API_KEY` (only after the owner approves paid inference; also needs var `AI_APPROVED=yes` and caps)
   - Check: `npx wrangler secret list --env production` shows exactly the expected names.
 - [ ] **Caps written** (KAN-132): the spending caps and who may raise them are written on Jira, and set
       where the provider allows it (Cloudflare usage notifications; Anthropic workspace spend limit
