@@ -2910,6 +2910,38 @@ test('KAN-153 follow-up 2: no "Next unresolved" jump on a review whose head move
   await page.getByTestId('next-unresolved').getByText(/Next unresolved/).waitFor();
 });
 
+test('KAN-153 follow-up 3: an uncited cannot-tell AI result is not shown as a new problem and is not handed off; at-risk keeps both', async (page) => {
+  if (REAL) return;
+  const reviewId = await aiRunOnFixture(page);
+  const ctCards = page.getByTestId('criterion-card').filter({ has: page.locator('[data-evidence="ai"] .pill', { hasText: /^cannot-tell$/ }) });
+  const nCt = await ctCards.count();
+  assert.ok(nCt >= 1, 'the fixture run has cannot-tell criteria');
+  for (let i = 0; i < nCt; i++) {
+    const row = ctCards.nth(i).locator('[data-evidence="ai"]');
+    assert.equal(await row.getByTestId('handoff-button').count(), 0, 'no hand-off for an uncited cannot-tell');
+    await row.getByTestId('ai-no-handoff').getByText('Nothing to hand off: the AI could not tell from the diff. Decide this criterion yourself.').waitFor();
+  }
+  // at-risk (cited) keeps its hand-off, and the brief has its location.
+  const risk = page.getByTestId('criterion-card').filter({ has: page.locator('[data-evidence="ai"] .pill', { hasText: /^at-risk$/ }) }).first();
+  await risk.locator('[data-evidence="ai"]').getByTestId('handoff-button').waitFor();
+  // Request page: cannot-tell rows read "AI: cannot tell", never "New on this head" with a warning; at-risk rows unchanged.
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await go(page, `/requests/${rv.request_id}`);
+  const rows = page.getByTestId('unresolved-item');
+  const ct = rows.filter({ hasText: 'The shown diff does not settle this criterion.' });
+  assert.equal(await ct.count(), nCt);
+  for (let i = 0; i < nCt; i++) {
+    const r = ct.nth(i);
+    await r.getByTestId('finding-cannot-tell').getByText('AI: cannot tell', { exact: true }).waitFor();
+    assert.equal(await r.getByText('New on this head').count(), 0, 'not presented as a new problem');
+    assert.equal(await r.locator('.status-warn').count(), 0, 'no warning state');
+    await r.getByTestId('view-finding').waitFor();
+  }
+  const atRisk = rows.filter({ hasText: /Tax is now floored with Math\.floor/ }).first();
+  await atRisk.getByText('New on this head').waitFor();
+  await mockAi(page, { enabled: false });
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
