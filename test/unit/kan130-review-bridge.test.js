@@ -275,3 +275,93 @@ test('desk (KAN-133): a QB run file is validated before the discard-notes prompt
   assert.ok(d.getReview().items.every((c) => c.note === '' && c.state === 'Open'));
   assert.equal(d.$('note0').value, '');
 });
+
+// KAN-79 / senior 11175: the event log is required evidence. Missing, empty, truncated, incomplete or inconsistent
+// logs must leave the run unbound with every automated result unknown and no patch. Internal consistency only.
+function withEvents(fn, src = HERO) {
+  const dir = copyRun(src);
+  const ev = path.join(dir, 'events.jsonl');
+  const lines = fs.readFileSync(ev, 'utf8').split('\n').filter(Boolean);
+  const out = fn(lines);
+  if (out === null) fs.rmSync(ev); else fs.writeFileSync(ev, out);
+  return buildEvidence(dir);
+}
+const objs = lines => lines.map(l => JSON.parse(l));
+const jsonl = list => list.map(e => JSON.stringify(e)).join('\n') + '\n';
+function assertUnbound(e, why) {
+  assert.equal(e.binding.status, 'unbound');
+  assert.ok(e.binding.problems.some(p => why.test(p)), `problems ${JSON.stringify(e.binding.problems)} should match ${why}`);
+  assert.ok(e.criteria.length > 0, 'criteria are still listed');
+  for (const c of e.criteria) assert.equal(c.automated.status, 'unknown', c.id);
+  assert.equal(e.patch, null);
+}
+
+test('events (11175): positive control, the hero run stays bound with two passing checks', () => {
+  const e = buildEvidence(HERO);
+  assert.equal(e.binding.status, 'bound');
+  assert.deepEqual(e.criteria.filter(c => c.automated.status === 'passed').map(c => c.id), ['AC-1', 'AC-2']);
+  assert.ok(e.patch);
+});
+
+test('events (11175): missing events.jsonl is unbound', () => {
+  assertUnbound(withEvents(() => null), /events\.jsonl.*missing/i);
+});
+
+test('events (11175): empty events.jsonl is unbound', () => {
+  assertUnbound(withEvents(() => ''), /event log is empty/i);
+  assertUnbound(withEvents(() => '\n\n'), /event log is empty/i);
+});
+
+test('events (11175): truncated log (cut mid-file, run.finished lost) is unbound', () => {
+  const whole = withEvents(lines => lines.join('\n') + '\n'), src = fs.readFileSync(path.join(HERO, 'events.jsonl'), 'utf8');
+  assert.equal(whole.binding.status, 'bound', 'rewriting the same lines changes nothing');
+  assertUnbound(withEvents(() => src.slice(0, Math.floor(src.length * 0.6))), /run\.finished|unreadable|line/i);
+  assertUnbound(withEvents(lines => lines.slice(0, 12).join('\n') + '\n'), /no run\.finished/i);
+  assertUnbound(withEvents(lines => lines.slice(0, -1).join('\n') + '\n' + lines.at(-1).slice(0, 30)), /line 14/i);
+});
+
+test('events (11175): log with a gap in its record sequence is unbound', () => {
+  assertUnbound(withEvents(lines => lines.filter((_, i) => i !== 6).join('\n') + '\n'), /sequence/i);
+});
+
+test('events (11175): final attempt.finished missing is unbound', () => {
+  assertUnbound(withEvents(lines => jsonl(objs(lines).filter(e => e.type !== 'attempt.finished').map((e, i) => ({ ...e, seq: i + 1 })))), /attempt\.finished/i);
+});
+
+test('events (11175): artifact.stored missing for the report or the patch is unbound', () => {
+  for (const name of ['a1-report', 'a1-patch']) {
+    const e = withEvents(lines => jsonl(objs(lines).filter(x => !(x.type === 'artifact.stored' && x.data.name === name)).map((x, i) => ({ ...x, seq: i + 1 }))));
+    assertUnbound(e, new RegExp(name + '.*event log'));
+  }
+});
+
+test('events (11175): run.finished outcome that differs from the manifest is unbound', () => {
+  assertUnbound(withEvents(lines => jsonl(objs(lines).map(e => e.type === 'run.finished' ? { ...e, data: { ...e.data, outcome: 'FAILED' } } : e))), /outcome/i);
+});
+
+test('events (11175): attempt.finished patch digest or verdict that differs is unbound', () => {
+  assertUnbound(withEvents(lines => jsonl(objs(lines).map(e => e.type === 'attempt.finished' ? { ...e, data: { ...e.data, patch_sha256: 'f'.repeat(64) } } : e))), /patch digest/i);
+  assertUnbound(withEvents(lines => jsonl(objs(lines).map(e => e.type === 'attempt.finished' ? { ...e, data: { ...e.data, patch_sha256: null } } : e))), /patch digest/i);
+  assertUnbound(withEvents(lines => jsonl(objs(lines).map(e => e.type === 'attempt.finished' ? { ...e, data: { ...e.data, verdict: 'fail' } } : e))), /verdict/i);
+});
+
+test('events (11175): duplicate run.finished or attempt.finished is unbound', () => {
+  assertUnbound(withEvents(lines => { const l = objs(lines); return jsonl([...l, { ...l.at(-1), seq: l.length + 1 }]); }), /run\.finished/i);
+  assertUnbound(withEvents(lines => {
+    const l = objs(lines), i = l.findIndex(e => e.type === 'attempt.finished');
+    return jsonl([...l.slice(0, i + 1), l[i], ...l.slice(i + 1)].map((e, k) => ({ ...e, seq: k + 1 })));
+  }), /attempt\.finished/i);
+});
+
+test('events (11175): run.finished that is not the last record is unbound', () => {
+  assertUnbound(withEvents(lines => { const l = objs(lines); return jsonl([...l.slice(0, -2), l.at(-1), l.at(-2)].map((e, k) => ({ ...e, seq: k + 1 }))); }), /last record/i);
+});
+
+test('events (11175): the archived ERROR run (no patch) stays bound; its empty log is unbound', () => {
+  assert.equal(buildEvidence(ERROR_RUN).binding.status, 'bound');
+  assertUnbound(withEvents(() => '', ERROR_RUN), /event log is empty/i);
+});
+
+test('ruling A (11175): no head_sha, QB runs establish base + patch, not a head commit', () => {
+  for (const dir of [HERO, ERROR_RUN]) assert.equal('head_sha' in buildEvidence(dir).binding, false);
+});
