@@ -1,19 +1,66 @@
+// KAN-153 phase 3: Settings in five groups — Account, Workspace, AI usage and limits, Appearance, Data and privacy.
+// The theme control stays the single item in the account menu (DESIGN.md); Settings only reports the current theme.
 import { h, icon, fullDate } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
-import { pageHeader, card, cardHeader, button, kv, pill, toast, confirmModal } from '../ui.js';
-import { aiAdminDetails } from './ai.js';
+import { pageHeader, button, kv, toast, toastError, confirmModal, emptyState } from '../ui.js';
+import { aiAdminDetails, plainAiReason } from './ai.js';
+import { statusEl } from './overview.js';
+
+const group = (id, title, sub, ...body) => h('section', { class: 'settings-group', 'aria-labelledby': id, 'data-testid': `settings-${id}` },
+  h('div', { class: 'settings-group-head' }, h('h2', { class: 'section-title', id, text: title }), sub ? h('p', { class: 'section-sub', text: sub }) : null),
+  h('div', { class: 'settings-group-body' }, ...body));
+
+// One line per setting: name and note on the left, state (icon + text) on the right.
+const limitRow = (title, stateEl, note) => h('li', { class: 'limit-row' },
+  h('span', { class: 'limit-text' }, h('span', { class: 'limit-title', text: title }), note ? h('span', { class: 'limit-note', text: note }) : null),
+  stateEl);
+
+// Plain reasons AI review is off, one line each (the codes stay in the collapsed administrator details).
+function offReasons(ai) {
+  const seen = new Set();
+  const out = [];
+  for (const r of (ai && ai.reasons) || []) {
+    const key = r.code === 'cap_missing' ? 'cap_missing' : r.code;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r.code === 'cap_missing' ? 'Usage limits are not set yet.' : plainAiReason(r));
+  }
+  return out;
+}
 
 export async function settingsView(ctx) {
   ctx.setTitle('Settings');
-  const [session, health, ai] = await Promise.all([api.session(), state.health ? Promise.resolve(state.health) : api.health().catch(() => null), api.aiStatus().then((j) => j.ai).catch(() => null)]);
+  const header = pageHeader({ title: 'Settings' });
+  let session; let health; let ai;
+  try {
+    [session, health, ai] = await Promise.all([api.session(), state.health ? Promise.resolve(state.health) : api.health().catch(() => null), api.aiStatus().then((j) => j.ai).catch(() => null)]);
+  } catch (e) {
+    return h('div', { class: 'page page-narrow pg-settings' }, header, h('div', { class: 'pg-error' }, emptyState({ title: 'Settings did not load', body: e.message, actions: button('Try again', { onClick: () => ctx.rerender() }) })));
+  }
   const ws = session.workspace || {};
-  const theme = state.currentTheme();
-  const themeBtn = (t, label, ic) => {
-    const b = h('button', { type: 'button', class: ['theme-opt', theme === t && 'is-active'], 'aria-pressed': String(theme === t) }, icon(ic), label);
-    b.addEventListener('click', () => { state.setTheme(t); ctx.rerender(); });
-    return b;
-  };
+  const auth = session.auth || { github: 'off', signed_in: false };
+  const signedIn = !!(auth.signed_in && session.user);
+  const demo = !!ws.demo || (!signedIn && ws.kind !== 'github');
+
+  // Account
+  let account;
+  if (signedIn) {
+    const out = button('Sign out', { kind: 'secondary', icon: 'logout' });
+    out.addEventListener('click', async () => { try { await api.logout(); } catch (e) { toastError(e); return; } location.assign('/'); });
+    account = group('account', 'Account', null,
+      kv([['GitHub', h('span', { class: 'mono', text: session.user.login || session.user.name || 'GitHub user' })], session.user.name && session.user.name !== session.user.login ? ['Name', session.user.name] : null]),
+      h('div', { class: 'pg-actions' }, out));
+  } else {
+    const signIn = auth.github === 'on' && auth.login_url
+      ? h('a', { class: 'btn btn-secondary', href: `${auth.login_url}?next=${encodeURIComponent('/settings')}` }, icon('github'), h('span', { class: 'btn-label', text: 'Sign in with GitHub' }))
+      : h('span', { class: 'field-hint', text: 'GitHub sign-in is not switched on in this environment yet.' });
+    account = group('account', 'Account', null,
+      h('p', { class: 'pg-quiet', text: 'No account: this is a guest workspace in this browser. Signing in with GitHub gives you a workspace that keeps your requests and can read your repositories.' }),
+      h('div', { class: 'pg-actions' }, signIn));
+  }
+
+  // Workspace
   const resetBtn = button('Reset this workspace', { kind: 'danger', icon: 'trash' });
   resetBtn.addEventListener('click', () => confirmModal({
     title: 'Reset this workspace?',
@@ -21,38 +68,51 @@ export async function settingsView(ctx) {
     confirmLabel: 'Reset workspace', typed: 'reset',
     onConfirm: async () => { await api.reset(); state.invalidateSearch(); toast('Workspace reset. It is empty now.', 'success'); ctx.navigate('/'); },
   }));
-  const limitRow = (ic, title, value, kind, note) => h('li', { class: 'limit-row' },
-    h('span', { class: 'limit-icon' }, icon(ic)),
-    h('span', { class: 'limit-text' }, h('span', { class: 'limit-title', text: title }), note ? h('span', { class: 'limit-note', text: note }) : null),
-    pill(value, kind, { class: `pill pill-${kind} pill-sm pill-dot` }));
+  const workspace = group('workspace', 'Workspace', null,
+    kv([
+      ['Name', ws.name || 'Guest workspace'],
+      ['Type', demo ? (ws.label || 'Demo workspace — sample data') : 'GitHub workspace'],
+      ['ID', h('code', { class: 'mono small', title: ws.id || '', text: ws.id ? `${String(ws.id).slice(0, 8)}…` : '—' })],
+      ['Created', fullDate(ws.created_at) || '—'],
+      ['Environment', health ? h('span', {}, health.env === 'production' ? 'Production' : health.env === 'staging' ? 'Staging' : String(health.env), h('span', { class: 'muted mono small', text: ` · ${health.revision || 'unknown'} · schema v${health.schema_version ?? ws.schema_version ?? 1}` })) : '—'],
+    ]),
+    h('div', { class: 'pg-danger' },
+      h('div', {}, h('p', { class: 'pg-danger-title', text: 'Reset this workspace' }), h('p', { class: 'limit-note', text: 'Deletes everything in this workspace and starts it empty. You type reset to confirm.' })),
+      resetBtn));
 
-  return h('div', { class: 'page page-narrow' },
-    pageHeader({ title: 'Settings', subtitle: 'This workspace lives in this browser only, until GitHub sign-in.' }),
-    card({}, cardHeader('Workspace', { icon: 'layers' }),
-      kv([
-        ['Name', ws.name || 'Guest workspace'],
-        ['Signed in as', (session.user && session.user.name) || 'Guest'],
-        ['Workspace ID', h('code', { class: 'mono small', title: ws.id || '', text: ws.id ? `${String(ws.id).slice(0, 8)}…` : '—' })],
-        ['Created', fullDate(ws.created_at) || '—'],
-        ['Environment', health ? h('span', {}, health.env !== 'production' ? h('span', { class: 'env-badge env-badge-inline', text: 'Staging' }) : 'Production', h('span', { class: 'muted mono small', text: ` ${health.env} · ${health.revision || 'unknown'} · schema v${health.schema_version ?? ws.schema_version ?? 1}` })) : '—'],
-      ])),
-    card({}, cardHeader('Appearance', { icon: 'sun' }),
-      h('div', { class: 'theme-opts', role: 'group', 'aria-label': 'Theme' }, themeBtn('dark', 'Dark', 'moon'), themeBtn('light', 'Light', 'sun')),
-      h('p', { class: 'field-hint', text: 'Saved in this browser. Press T anywhere to toggle.' })),
-    card({ class: 'usage', id: 'usage' }, cardHeader('Usage & limits', { icon: 'cpu', sub: 'What this workspace can and cannot spend or run.' }),
-      h('ul', { class: 'limits' },
-        ai && ai.enabled
-          ? limitRow('sparkle', 'AI review: enabled (advisory only)', 'Enabled', 'info', 'Each run is checked against your caps and the service-wide caps before any model call.')
-          : limitRow('sparkle', 'AI review: off — awaiting approved usage limits', 'Off', 'neutral', 'No model is called. Fixture findings only illustrate the format.'),
-        limitRow('bolt', 'Automated evidence', 'Upload only', 'info', 'QB evidence files you attach. Cadence never executes PR code.'),
-        limitRow('pr', 'GitHub access', 'Public, unauthenticated', 'info', 'Public REST API, shared rate limit. Private repos arrive with sign-in.'),
-        limitRow('flask', 'Fixture data', session.fixtures_enabled === false ? 'Off' : 'On', session.fixtures_enabled === false ? 'neutral' : 'warn', 'Labelled sample data for trying the flow.')),
-      ai ? usageLimits(ai) : null,
-      ai && !ai.enabled ? aiAdminDetails(ai) : null),
-    card({ class: 'danger-zone' }, cardHeader('Danger zone', { icon: 'alert' }),
-      h('div', { class: 'danger-row' },
-        h('div', {}, h('strong', { text: 'Reset this workspace' }), h('p', { class: 'muted small', text: 'Delete everything in this workspace and start empty.' })),
-        resetBtn)));
+  // AI usage and limits
+  const aiOn = !!(ai && ai.enabled);
+  const reasons = aiOn ? [] : offReasons(ai);
+  const usage = group('usage', 'AI usage and limits', 'What this workspace can spend or run.',
+    h('ul', { class: 'limits' },
+      aiOn
+        ? limitRow('AI review: enabled (advisory only)', statusEl('ok', 'check', 'On'), 'Each run is checked against your caps and the service-wide caps before any model call.')
+        : limitRow('AI review: off — awaiting approved usage limits', statusEl('muted', 'lock', 'Off'), 'No model is called. Fixture findings only illustrate the format.'),
+      limitRow('Model', h('span', { class: 'mono small', text: (ai && ((ai.pricing && ai.pricing.model) || ai.model)) || 'Unknown' })),
+      limitRow('Automated evidence', h('span', { class: 'pg-state', text: 'Upload only' }), 'QB evidence files you attach. Cadence never executes PR code.'),
+      // KAN-153 11212: per mode. Guests make no GitHub calls; signed-in reads use the installation, never private repos.
+      limitRow('GitHub access', h('span', { class: 'pg-state', 'data-testid': 'github-access', text: signedIn ? `Signed in as ${session.user.login || session.user.name || 'GitHub user'}` : 'Guest demo — no GitHub access' }),
+        signedIn ? 'Reads connected public repos with your GitHub App installation; private repos not supported.' : 'Sample data only. Guest workspaces make no GitHub calls.'),
+      limitRow('Fixture data', session.fixtures_enabled === false ? statusEl('muted', 'flask', 'Off') : statusEl('muted', 'flask', 'On'), 'Labelled sample data for trying the flow.')),
+    reasons.length ? h('div', { class: 'pg-reasons', 'data-testid': 'ai-off-reasons' }, h('p', { class: 'pg-subhead', text: 'Why AI review is off' }), h('ul', {}, reasons.map((t) => h('li', { text: t })))) : null,
+    ai ? usageLimits(ai) : h('p', { class: 'pg-quiet', text: 'AI usage could not be loaded.' }),
+    ai && !ai.enabled ? aiAdminDetails(ai) : null);
+
+  // Appearance (the control itself is in the account menu)
+  const appearance = group('appearance', 'Appearance', null,
+    kv([['Theme', h('span', { 'data-testid': 'theme-state' }, state.currentTheme() === 'dark' ? 'Dark' : 'Light', h('span', { class: 'muted', text: '. Change it from the account menu, or press T.' }))]]));
+
+  // Data and privacy
+  const privacy = group('privacy', 'Data and privacy', 'Retention periods below are proposed, not commitments.',
+    kv([
+      demo ? ['This workspace', ws.retention_hours ? `Deleted after ${ws.retention_hours} hours without a change.` : 'Deleted after a period without a change.'] : null,
+      ['Diffs and findings', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept for 30 days after the review.')],
+      ['Requests and decisions', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept while the workspace is active.')],
+      ['AI usage records', 'Numbers only (cost, tokens, counts); no diffs or prompts. Kept after a workspace reset.'],
+    ]),
+    h('p', { class: 'pg-links' }, h('a', { href: '/legal/privacy.html' }, 'Privacy notice (draft)'), h('a', { href: '/legal/terms.html' }, 'Terms (draft)')));
+
+  return h('div', { class: 'page page-narrow pg-settings' }, header, account, workspace, usage, appearance, privacy);
 }
 
 // KAN-142: caps (labelled proposed while they are placeholders), usage today / this month, free allowance.
@@ -64,14 +124,14 @@ function usageLimits(ai) {
   const proposed = ai.caps_status !== 'configured';
   const row = (k, v) => h('div', { class: 'kv-row' }, h('dt', { text: k }), h('dd', {}, v));
   return h('div', { class: 'usage-limits', 'data-testid': 'usage-limits' },
-    h('div', { class: 'ev-line' }, h('strong', { text: 'AI caps' }), pill(ai.caps_label || (proposed ? 'proposed — awaiting owner approval' : 'configured'), proposed ? 'warn' : 'ok', { class: `pill pill-${proposed ? 'warn' : 'ok'} pill-sm` })),
-    h('dl', { class: 'kv' },
+    h('p', { class: 'pg-subhead' }, 'Caps ', h('span', { class: proposed ? 'pg-proposed' : 'muted', text: `(${ai.caps_label || (proposed ? 'proposed — awaiting owner approval' : 'configured')})` })),
+    h('dl', { class: 'kv pg-kv-wide' },
       row('Per user', `${usd(c.user_daily_usd)} / day · ${c.user_daily_reviews ?? '—'} reviews / day`),
       row('Service-wide', `${usd(c.global_daily_usd)} / day · ${usd(c.global_monthly_usd)} / month`),
       row('At a cap', 'Blocked until the next day or month (no overage).'),
       row('Used today', `${usd(u.today_usd)} · ${u.today_reviews || 0} AI review${u.today_reviews === 1 ? '' : 's'}${g ? ` (service: ${usd(g.today_usd)})` : ''}`),
       row('Used this month', `${usd(u.month_usd)}${g ? ` (service: ${usd(g.month_usd)})` : ''}`),
       row('Free allowance', `${(ai.free_allowance && ai.free_allowance.reviews_per_month) || 5} reviews / month (placeholder, ${(ai.free_allowance && ai.free_allowance.status) || 'proposed'})`),
-      row('Model and price', `${(ai.pricing && ai.pricing.model) || ai.model} · $${ai.pricing ? ai.pricing.input_per_mtok : '?'} / MTok in · $${ai.pricing ? ai.pricing.output_per_mtok : '?'} / MTok out`)),
+      row('Price', `${(ai.pricing && ai.pricing.model) || ai.model} · $${ai.pricing ? ai.pricing.input_per_mtok : '?'} / MTok in · $${ai.pricing ? ai.pricing.output_per_mtok : '?'} / MTok out`)),
     h('p', { class: 'field-hint', text: 'Costs are estimates from the documented per-token prices. Usage is kept as numbers only (no diffs or prompts) and survives a workspace reset.' }));
 }

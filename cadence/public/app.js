@@ -48,12 +48,14 @@ export function setTheme(t) {
   syncThemeButtons();
 }
 function toggleTheme() { setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); }
+// KAN-153: one theme control, the item in the account menu ([data-theme-toggle]); T toggles too.
 function syncThemeButtons() {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
   document.querySelectorAll('[data-theme-toggle]').forEach((b) => {
-    const next = currentTheme() === 'dark' ? 'light' : 'dark';
-    b.setAttribute('aria-label', `Switch to ${next} theme`);
-    b.title = `Switch to ${next} theme (T)`;
-    mount(b, icon(currentTheme() === 'dark' ? 'sun' : 'moon'));
+    const l = b.querySelector('.menu-label');
+    if (l) l.textContent = `Switch to ${next} theme`;
+    const ic = b.querySelector('svg.icon');
+    if (ic) ic.replaceWith(icon(next === 'dark' ? 'moon' : 'sun'));
   });
 }
 state.setTheme = setTheme;
@@ -71,6 +73,12 @@ function onDocClick(e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = e.target.closest('a[href]');
   if (!a || a.target || a.hasAttribute('download')) return;
+  const raw = a.getAttribute('href') || '';
+  if (raw.startsWith('#')) { // in-page anchor (skip link): move focus, keep the route
+    const t = document.getElementById(raw.slice(1));
+    if (t) { e.preventDefault(); t.focus(); }
+    return;
+  }
   const url = new URL(a.href, location.href);
   if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/auth/')) return;
   e.preventDefault();
@@ -94,8 +102,8 @@ function match(pathname) {
 function notFoundView(ctx) {
   ctx.setTitle('Page not found');
   return h('div', { class: 'page page-narrow' },
-    h('h1', { class: 'sr-only', text: 'Page not found' }),
-    emptyState({ illus: 'football', title: 'Page not found', body: `Nothing lives at ${location.pathname}. The play may have moved.`, actions: [linkButton('Go to Overview', '/', { kind: 'primary', icon: 'home' }), button2('Search', () => openCommandPalette())] }));
+    h('h1', { class: 'page-title', text: 'Page not found' }),
+    emptyState({ title: `Nothing at ${location.pathname}`, body: 'The link may be out of date. Search for the request or review instead.', actions: [linkButton('Go to Overview', '/', { kind: 'secondary' }), button2('Search', () => openCommandPalette())] }));
 }
 function button2(label, onClick) {
   return h('button', { class: 'btn btn-secondary', type: 'button', onclick: onClick }, icon('search'), h('span', { class: 'btn-label', text: label }), h('kbd', { class: 'kbd-hint', text: paletteKeys() }));
@@ -103,6 +111,8 @@ function button2(label, onClick) {
 
 async function render() {
   const token = ++renderToken;
+  const focusAtStart = document.activeElement;
+  state.pageKeys = null; // a view may register page shortcuts (review: J/K, [ ])
   if (!state.firstRender) clearOldToasts(1000);
   const main = els.main;
   const m = match(location.pathname);
@@ -115,7 +125,7 @@ async function render() {
   els.shell.classList.toggle('is-wide', !!(m && m.route.wide));
   main.dataset.ready = 'false';
   main.setAttribute('aria-busy', 'true');
-  const skelTimer = setTimeout(() => { if (token === renderToken) mount(main, skeleton(view === requestsListView || view === reviewsListView ? 'rows' : 'page')); }, 80);
+  const skelTimer = setTimeout(() => { if (token === renderToken) mount(main, skeleton(view === requestsListView || view === reviewsListView || view === inboxView ? 'rows' : 'page')); }, 80);
   const query = Object.fromEntries(new URLSearchParams(location.search));
   const ctx = {
     params: m ? m.params : {}, query, navigate,
@@ -130,7 +140,7 @@ async function render() {
     if (!(e instanceof ApiError)) console.warn(e);
     const nfTitle = `${(m && m.route.noun) || 'Page'} not found`;
     const is404 = e && e.status === 404;
-    out = h('div', { class: 'page page-narrow' }, h('h1', { class: 'sr-only', text: is404 ? nfTitle : 'Error' }), errorState(e, is404 ? null : () => render(), nfTitle),
+    out = h('div', { class: 'page page-narrow' }, h('h1', { class: 'page-title', text: is404 ? nfTitle : 'Error' }), errorState(e, is404 ? null : () => render(), nfTitle),
       is404 && m && m.route.noun ? h('div', { class: 'empty-actions' }, linkButton(`All ${m.route.noun.toLowerCase()}s`, m.route.noun === 'Review' ? '/reviews' : '/requests', { kind: 'secondary' })) : null);
     ctx.setTitle(is404 ? nfTitle : 'Error');
   }
@@ -141,7 +151,9 @@ async function render() {
   main.removeAttribute('aria-busy');
   if (!state.firstRender) {
     window.scrollTo(0, 0);
-    if (document.activeElement === document.body || !document.activeElement || !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    // Move focus to the new page, unless the user already moved it during the load (e.g. pressed / to search).
+    const userMoved = document.activeElement && document.activeElement !== focusAtStart && document.activeElement !== document.body && !main.contains(document.activeElement);
+    if (!userMoved && (document.activeElement === document.body || !document.activeElement || !main.contains(document.activeElement))) main.focus({ preventScroll: true });
   }
   state.firstRender = false;
 }
@@ -151,7 +163,7 @@ state.render = render;
 function openDrawer() {
   els.shell.classList.add('drawer-open');
   els.menuBtn.setAttribute('aria-expanded', 'true');
-  const first = els.sidebar.querySelector('a, button');
+  const first = els.panel.querySelector('.nav a, button');
   if (first) first.focus();
 }
 function closeDrawer() {
@@ -175,7 +187,7 @@ async function loadSearch() {
 state.invalidateSearch = () => { searchCache = null; };
 
 function buildSearch() {
-  const input = h('input', { type: 'search', class: 'search-input', id: 'global-search', placeholder: 'Search requests and reviews', 'aria-label': 'Search requests and reviews', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-results', 'aria-autocomplete': 'list' });
+  const input = h('input', { type: 'search', class: 'search-input', id: 'global-search', placeholder: 'Search', 'aria-label': 'Search requests and reviews', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-results', 'aria-autocomplete': 'list' });
   const list = h('ul', { class: 'search-results', id: 'search-results', role: 'listbox', hidden: true });
   let results = []; let active = -1;
   const draw = () => {
@@ -209,15 +221,19 @@ function buildSearch() {
 
 // ---------------------------------------------------------------- shortcuts
 const SHORTCUTS = [
-  [paletteKeys(), 'Command palette: search and run actions'], ['C', 'New request'], ['I', 'Import a PR'], ['/', 'Search'], ['G then O', 'Go to Overview'], ['G then R', 'Go to Requests'],
-  ['G then V', 'Go to Reviews'], ['G then I', 'Go to Inbox'], ['G then P', 'Go to Repositories'], ['G then S', 'Go to Settings'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus'],
+  ['Anywhere', [[paletteKeys(), 'Command palette: search and run actions'], ['/', 'Search'], ['C', 'New request'], ['I', 'Import a PR'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus']]],
+  ['Go to', [['G then O', 'Overview'], ['G then R', 'Requests'], ['G then V', 'Reviews'], ['G then I', 'Inbox'], ['G then P', 'Repositories'], ['G then S', 'Settings']]],
+  ['In a review', [['J', 'Next criterion'], ['K', 'Previous criterion'], [']', 'Next changed file'], ['[', 'Previous changed file'], ['E', 'Expand or collapse the current criterion'], ['U', 'Next unresolved criterion and its cited line']]],
 ];
 function showHelp() {
   modal({
     title: 'Keyboard shortcuts', size: 'sm',
-    body: h('dl', { class: 'shortcut-list' }, SHORTCUTS.map(([k, d]) => h('div', { class: 'shortcut-row' }, h('dt', {}, k.split(' then ').map((p, i) => [i ? h('span', { class: 'then', text: 'then' }) : null, h('kbd', { text: p })])), h('dd', { text: d })))),
+    body: h('dl', { class: 'shortcut-list' }, SHORTCUTS.map(([group, rows]) => [
+      h('div', { class: 'shortcut-group', role: 'presentation', text: group }),
+      rows.map(([k, d]) => h('div', { class: 'shortcut-row' }, h('dt', {}, k.split(' then ').map((p, i) => [i ? h('span', { class: 'then', text: 'then' }) : null, h('kbd', { text: p })])), h('dd', { text: d })))])),
   });
 }
+state.showHelp = showHelp;
 let gPending = 0;
 function onKey(e) {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
@@ -231,6 +247,7 @@ function onKey(e) {
   const t = e.target;
   if (isModalOpen() || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
   const k = e.key;
+  if (state.pageKeys && state.pageKeys(e)) return;
   if (Date.now() - gPending < 1200) {
     const dest = { o: '/', r: '/requests', v: '/reviews', i: '/inbox', p: '/repositories', s: '/settings' }[k.toLowerCase()];
     gPending = 0;
@@ -275,6 +292,29 @@ async function signOut() {
 }
 const githubBtn = (cls, label, href, attrs = {}) => h('a', { class: cls, href, ...attrs }, icon('github'), h('span', { class: 'btn-label', text: label }));
 
+function accountMenu(s, auth) {
+  const signedIn = !!(auth.signed_in && s && s.user);
+  const ws = (s && s.workspace) || {};
+  const login = signedIn ? (s.user.login || s.user.name || 'GitHub user') : 'Guest workspace';
+  const sub = signedIn ? (s.user.name && s.user.name !== s.user.login ? s.user.name : 'Signed in with GitHub') : 'Private to this browser';
+  const who = signedIn ? avatar(s.user) : h('span', { class: 'avatar', 'aria-hidden': 'true' }, h('span', { class: 'avatar-initials', text: 'G' }));
+  const nextTheme = currentTheme() === 'dark' ? 'light' : 'dark';
+  const items = [
+    { header: [signedIn ? avatar(s.user, 'avatar avatar-lg') : who.cloneNode(true), h('span', { class: 'menu-head-text' }, h('span', { class: 'menu-head-login', text: login }), h('span', { class: 'menu-head-sub', text: signedIn ? sub : (ws.label || sub) }))] },
+    signedIn && installUrl(auth) ? { label: 'Install on repositories', icon: 'github', href: installUrl(auth), title: 'Choose the public repositories Cadence may read (GitHub App, read-only)' } : null,
+    { label: 'Settings', icon: 'settings', href: '/settings' },
+    { label: 'Keyboard shortcuts', icon: 'keyboard', kbd: '?', onClick: () => showHelp() },
+    { label: `Switch to ${nextTheme} theme`, icon: nextTheme === 'dark' ? 'moon' : 'sun', kbd: 'T', attrs: { 'data-theme-toggle': '' }, onClick: () => toggleTheme() },
+    signedIn ? { separator: true } : null,
+    signedIn ? { label: 'Sign out', icon: 'logout', onClick: () => signOut() } : null,
+  ];
+  return menuButton(signedIn ? 'Account' : 'Workspace', items, {
+    kind: 'ghost', up: true, caret: false, ariaLabel: signedIn ? `Account menu for ${login}` : 'Guest workspace menu', menuLabel: signedIn ? 'Account' : 'Workspace',
+    content: [who, h('span', { class: 'account-text' }, h('span', { class: 'account-name', 'data-user-name': '', text: login }), h('span', { class: 'account-sub', text: signedIn ? sub : 'Private to this browser' }))],
+    triggerClass: 'account-trigger', testid: signedIn ? 'account-menu' : 'workspace-menu',
+  });
+}
+
 function applySession(s) {
   const auth = (s && s.auth) || { github: 'off', signed_in: false };
   // Senior ruling E: a guest workspace is a disposable demo on sample data.
@@ -287,31 +327,17 @@ function applySession(s) {
   els.accessPill.hidden = !(restricted && !auth.signed_in);
   els.accessPill.title = restrictedText;
   const signinTip = restricted ? `Sign in with GitHub — ${restrictedText}` : 'Sign in with GitHub';
+  mount(els.account, accountMenu(s, auth));
   const slot = els.authSlot;
   if (auth.signed_in && s.user) {
-    const login = s.user.login || s.user.name || 'GitHub user';
-    els.sidebar.querySelector('.ws-name').textContent = login;
-    els.sidebar.querySelector('.ws-sub').textContent = 'GitHub workspace';
-    els.sidebar.querySelector('.ws-avatar').textContent = login.slice(0, 1).toUpperCase();
-    els.sidebar.querySelector('.ws-switcher').title = ws.name || login;
-    document.querySelectorAll('[data-user-name]').forEach((n) => { n.textContent = login; });
-    mount(els.sidebar.querySelector('.user-avatar'), avatar(s.user));
     mount(slot);
-    const sub = s.user.name && s.user.name !== login ? s.user.name : 'Signed in with GitHub';
-    mount(els.topAuth, menuButton('Account', [
-      { header: [avatar(s.user, 'avatar avatar-lg'), h('span', { class: 'menu-head-text' }, h('span', { class: 'menu-head-login', text: login }), h('span', { class: 'menu-head-sub', text: sub }))] },
-      installUrl(auth) ? { label: 'Install on repositories', icon: 'github', href: installUrl(auth), title: 'Choose the public repositories Cadence may read (GitHub App, read-only)' } : null,
-      { label: 'Repositories', icon: 'repo', href: '/repositories' },
-      { label: 'Settings', icon: 'settings', href: '/settings' },
-      { separator: true },
-      { label: 'Sign out', icon: 'logout', onClick: () => signOut() },
-    ], { kind: 'ghost', ariaLabel: `Account menu for ${login}`, menuLabel: 'Account', content: [avatar(s.user), h('span', { class: 'account-login', text: login })], triggerClass: 'account-trigger', testid: 'account-menu' }));
+    mount(els.topAuth);
   } else if (auth.github === 'on' && auth.login_url) {
     mount(slot,
       githubBtn('btn btn-primary btn-block btn-github', 'Sign in with GitHub', auth.login_url, { 'data-testid': 'signin', title: signinTip }),
       h('p', { class: 'auth-note', text: 'Connect real repositories and run AI review.' }),
       restricted ? h('p', { class: 'auth-note access-note', 'data-testid': 'access-note', text: restrictedText }) : null);
-    mount(els.topAuth, githubBtn('btn btn-secondary btn-github topbar-signin', 'Sign in', auth.login_url, { 'data-testid': 'topbar-signin', 'aria-label': 'Sign in with GitHub', title: signinTip }));
+    mount(els.topAuth, githubBtn('btn btn-secondary btn-sm btn-github topbar-signin', 'Sign in', auth.login_url, { 'data-testid': 'topbar-signin', 'aria-label': 'Sign in with GitHub', title: signinTip }));
   } else if (auth.github === 'restricted') {
     mount(els.topAuth);
     mount(slot, h('button', { class: 'btn btn-ghost btn-block btn-sm', type: 'button', disabled: true, 'aria-disabled': 'true', 'data-testid': 'signin', title: `${restrictedText}. No testers are invited yet.` },
@@ -379,54 +405,43 @@ function buildShell() {
       navLinks[key] = a;
       return h('li', {}, a);
     })));
-  const themeBtn = () => h('button', { class: 'icon-btn', type: 'button', 'data-theme-toggle': '', onclick: toggleTheme });
-  const sidebar = h('aside', { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'ws-switcher-wrap' },
-      h('button', { class: 'ws-switcher', type: 'button', 'aria-haspopup': 'false', title: 'Workspaces arrive with GitHub sign-in (KAN-135)', 'aria-describedby': 'ws-hint' },
-        h('span', { class: 'ws-avatar', 'aria-hidden': 'true', text: 'G' }),
-        h('span', { class: 'ws-text' }, h('span', { class: 'ws-name', text: 'Guest workspace' }), h('span', { class: 'ws-sub', id: 'ws-hint', text: 'Private to this browser' })),
-        icon('chevronDown', 'ws-chev')),
-      h('button', { class: 'icon-btn drawer-close', type: 'button', 'aria-label': 'Close menu', onclick: () => { closeDrawer(); els.menuBtn.focus(); } }, icon('close'))),
-    h('div', { class: 'sidebar-section' }, nav),
-    h('div', { class: 'sidebar-section sidebar-cta' },
-      linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', attrs: { class: 'btn btn-primary btn-block', title: 'Write down what the change must do — before any code exists' } }),
-      linkButton('Import a PR', '/import', { kind: 'ghost', icon: 'import', attrs: { class: 'btn btn-ghost btn-block' } })),
-    h('div', { class: 'sidebar-auth', 'data-auth-slot': '' }),
-    h('div', { class: 'sidebar-foot' },
-      h('div', { class: 'user-chip' }, h('span', { class: 'user-avatar', 'aria-hidden': 'true' }, icon('user')), h('span', { class: 'user-name', 'data-user-name': '', text: 'Guest (staging)' })),
-      h('div', { class: 'sidebar-foot-actions' },
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)', onclick: showHelp }, icon('keyboard')),
-        themeBtn())));
-  const menuBtn = h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', 'aria-controls': 'sidebar', 'aria-expanded': 'false', onclick: openDrawer }, icon('menu'));
+  const menuBtn = h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', 'aria-controls': 'sidebar-panel', 'aria-expanded': 'false', onclick: openDrawer }, icon('menu'));
   const envBadge = h('span', { class: 'env-badge', 'data-testid': 'env-badge', hidden: true });
-  const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, icon('flask'), h('span', { class: 'demo-long', text: 'Demo workspace' }), h('span', { class: 'demo-short', text: 'Demo' }));
-  const accessPill = h('span', { class: 'demo-pill access-pill', 'data-testid': 'access-pill', role: 'note', 'aria-label': RESTRICTED_LABEL, hidden: true }, icon('lock'), h('span', { class: 'access-long', text: RESTRICTED_LABEL }), h('span', { class: 'access-short', text: 'Restricted staging' }));
+  const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, h('span', { class: 'demo-long', text: 'Demo workspace' }), h('span', { class: 'demo-short', text: 'Demo' }));
+  const accessPill = h('span', { class: 'access-pill', 'data-testid': 'access-pill', role: 'note', 'aria-label': RESTRICTED_LABEL, hidden: true }, icon('lock'), h('span', { class: 'access-long', text: RESTRICTED_LABEL }), h('span', { class: 'access-short', text: 'Restricted staging' }));
   const topAuth = h('span', { class: 'topbar-auth', 'data-auth-top': '' });
   const paletteBtn = h('button', { class: 'icon-btn topbar-palette', type: 'button', 'aria-label': 'Open command palette', title: `Search and commands (${paletteKeys()})`, onclick: () => openCommandPalette() }, icon('search'));
+  // KAN-153: creation lives in one compact Create menu (shortcuts C and I still work).
+  const create = menuButton('Create', [
+    { label: 'New request', icon: 'plus', href: '/requests/new', kbd: 'C', title: 'Write down what the change must do, before any code exists' },
+    { label: 'Import a PR', icon: 'import', href: '/import', kbd: 'I', title: 'Review existing work against requirements written now (retrospective)' },
+  ], { kind: 'ghost', icon: 'plus', caret: false, ariaLabel: 'Create', menuLabel: 'Create', wrapClass: 'create-menu', title: 'Create (C: new request, I: import a PR)', content: [icon('plus')] });
   const topbar = h('header', { class: 'topbar' },
     menuBtn,
     h('a', { class: 'wordmark', href: '/', 'data-link': '', 'data-testid': 'wordmark', 'aria-label': 'Quarterback Cadence home' },
       brandMark(24, 'wordmark-logo'),
       h('span', { class: 'wordmark-text' }, h('span', { class: 'wm-qb', text: 'Quarterback' }), ' ', h('span', { class: 'wm-cad', text: 'Cadence' }))),
-    envBadge,
-    demoPill,
-    accessPill,
-    h('div', { class: 'topbar-search' }, buildSearch()),
-    h('div', { class: 'topbar-actions' },
-      paletteBtn,
-      themeBtn(),
-      linkButton('Import a PR', '/import', { kind: 'secondary', icon: 'import', attrs: { class: 'btn btn-secondary topbar-import' } }),
-      linkButton('New request', '/requests/new', { kind: 'primary', icon: 'plus', kbd: 'C', attrs: { class: 'btn btn-primary btn-command topbar-start', title: 'Write down what the change must do — before any code exists (C)' } }),
-      topAuth));
+    create,
+    h('span', { class: 'markers' }, envBadge, demoPill, accessPill),
+    h('span', { class: 'spacer', 'aria-hidden': 'true' }),
+    paletteBtn,
+    topAuth);
+  const account = h('div', { class: 'account' });
+  const panel = h('div', { class: 'sidebar-panel', id: 'sidebar-panel' },
+    h('button', { class: 'icon-btn drawer-close', type: 'button', 'aria-label': 'Close menu', onclick: () => { closeDrawer(); els.menuBtn.focus(); } }, icon('close')),
+    h('div', { class: 'side-tools' }, buildSearch()),
+    nav,
+    h('div', { class: 'side-foot' }, h('div', { class: 'sidebar-auth', 'data-auth-slot': '' }), account));
+  const sidebar = h('aside', { class: 'sidebar', id: 'sidebar' }, topbar, panel);
   const main = h('main', { id: 'main', class: 'main', tabindex: '-1', 'data-ready': 'false' });
   const scrim = h('div', { class: 'drawer-scrim', onclick: closeDrawer, 'aria-hidden': 'true' });
-  const shell = h('div', { class: 'shell' }, sidebar, scrim, h('div', { class: 'main-col' }, topbar, main));
+  const shell = h('div', { class: 'shell' }, sidebar, scrim, main);
   const app = document.getElementById('app');
   mount(app, shell);
   app.classList.remove('boot');
   app.removeAttribute('aria-busy');
-  els = { shell, sidebar, main, navLinks, menuBtn, envBadge, demoPill, accessPill, topAuth, authSlot: sidebar.querySelector('[data-auth-slot]') };
-  syncThemeButtons();
+  els = { shell, sidebar, panel, main, navLinks, menuBtn, envBadge, demoPill, accessPill, topAuth, account, authSlot: panel.querySelector('[data-auth-slot]') };
+  applySession(null);
 }
 
 async function boot() {
@@ -438,7 +453,6 @@ async function boot() {
   // Session first: it sets the workspace cookie that every later call relies on.
   try {
     state.session = await api.session();
-    document.querySelectorAll('[data-user-name]').forEach((n) => { n.textContent = (state.session.user && state.session.user.name) || 'Guest'; });
   } catch (e) { toastError(e); }
   applySession(state.session);
   api.health().then((hl) => {

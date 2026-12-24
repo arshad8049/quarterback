@@ -145,10 +145,11 @@ function requestSummary(ws, r) {
 function reviewSummary(ws, v) {
   const r = ws.requests.find((x) => x.id === v.request_id);
   const n = (s) => v.items.filter((i) => i.human.state === s).length;
+  const link = r ? r.links.find((l) => l.id === v.link_id) : null;
   const counts = { items: v.items.length, open: n('open'), supported: n('supported'), gap: n('gap'), not_applicable: n('not-applicable'), flags: v.flags.length };
   return {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
-    link_id: v.link_id, version: v.version, head_sha: v.head_sha, created_at: v.created_at,
+    link_id: v.link_id, pr_url: link ? link.pr.url : null, pr_title: link ? link.pr.title : null, /* as the Worker's reviewSummary */ version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
     superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null,
   };
@@ -180,6 +181,7 @@ function resolvePr(prUrl, ws) {
       },
     };
   }
+  if (ws && ws.stockPrs && ws.stockPrs[s]) return ws.stockPrs[s]; // KAN-153 mock-only stock scenario (seed-stock)
   if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:\/(?:files|commits|checks))?\/?(?:[?#]\S*)?$/.test(s)) throw signInRequired(); // guests: sample data only
   throw new HttpError(400, 'invalid_pr_url', 'Use https://github.com/<owner>/<repo>/pull/<n> or fixture:invoice-js#1');
 }
@@ -327,23 +329,180 @@ async function exportObject(ws, v) {
   }));
 }
 
+// ---------- KAN-153 mock-only populated scenario (POST /api/__mock/seed-stock, signed in) ----------
+// Recreates the owner's safety-stock request (arshad8049/cadence-demo-stock PR #1, criteria from its
+// CADENCE-REQUEST.md) with the AI findings already observed on staging, so before/after screenshots and
+// UI tests share identical populated data. Not fixture-labelled; never reachable outside this mock.
+const STOCK_DIFF_1 = fs.readFileSync(path.join(__dirname, 'fixtures', 'stock-head1.diff'), 'utf8');
+const STOCK_DIFF_2 = fs.readFileSync(path.join(__dirname, 'fixtures', 'stock-head2.diff'), 'utf8');
+const STOCK_DIFF_PR2 = [
+  'diff --git a/stock.py b/stock.py', 'index def2ffe..4b1c0a9 100644', '--- a/stock.py', '+++ b/stock.py',
+  '@@ -14,10 +14,11 @@ def reorder_quantity(daily_demand: float, lead_time_days: int, on_hand: int, safety_days: int',
+  '     return max(units_needed(daily_demand, lead_time_days + safety_days) - on_hand, 0)', ' ', ' ',
+  '-def reorder_report(sku: str, daily_demand: float, lead_time_days: int, on_hand: int) -> dict:',
+  '+def reorder_report(sku: str, daily_demand: float, lead_time_days: int, on_hand: int, safety_days: int = DEFAULT_SAFETY_DAYS) -> dict:',
+  '     return {', '         "sku": sku,', '         "lead_time_units": units_needed(daily_demand, lead_time_days),',
+  '+        "safety_units": units_needed(daily_demand, safety_days),', '         "on_hand": on_hand,',
+  '-        "reorder": reorder_quantity(daily_demand, lead_time_days, on_hand),',
+  '+        "reorder": reorder_quantity(daily_demand, lead_time_days, on_hand, safety_days),', '     }', '',
+].join('\n');
+const STOCK = {
+  repo: 'arshad8049/cadence-demo-stock', base: '27ac835d71277120376c54fc6021fc701cc9be09',
+  head1: 'bf1ded4a98c79634a7309e5453dbcdb82be9cd7d', head2: '3fb611370205e22b4764a45a3b07ed6aae42048f', head3: '9d4e2b71c0a35f68e1d47b2a90c6e3f15b8a7d24',
+  title: 'Add safety stock without changing unit rounding',
+  longTitle: 'Add safety stock to reorder quantities and the reorder report without changing how partial units round up or how unit counts are formatted',
+  description: 'Reorders must also cover a safety stock of extra days of demand (default 2 days), on top of the supplier lead time. The reorder report must show the safety stock units as their own line. Rounding must keep working exactly as it does today: a partial unit is always rounded up to a whole unit.',
+  criteria: [
+    'The reorder quantity covers lead time plus `safety_days` (default 2) days of demand, minus stock on hand, never below zero.',
+    'Partial units always round up to a whole unit (unchanged behaviour; for example 2.5 units a day for 5 days needs 13 units).',
+    'The reorder report shows safety stock as its own `safety_units` field.',
+    'Existing tests keep running; none are skipped or removed.',
+  ],
+  exclusions: ['No change to `format_units`.'],
+};
+const AI_LABEL = 'AI (advisory) — never a pass';
+const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+const STOCK_C2 = 'units_needed() now truncates with int() instead of rounding up with math.ceil, so 2.5 units a day for 5 days gives 12 units, not 13.';
+const STOCK_C3 = 'reorder_report() still returns only sku, lead_time_units, on_hand and reorder. There is no safety_units field, so the report cannot show safety stock as its own line.';
+function stockPr(n, head, diff, title, extra = {}) {
+  const st = diffStats(diff);
+  return {
+    source: 'github', fixture: false, diff, body: '',
+    pr: { owner: 'arshad8049', repo: 'cadence-demo-stock', number: n, url: `https://github.com/${STOCK.repo}/pull/${n}`, title, head_sha: head, base_sha: STOCK.base, state: 'open', additions: st.additions, deletions: st.deletions, changed_files: st.files, author_login: 'arshad8049', ...extra },
+  };
+}
+function stockAi(items, at, assess, usage) {
+  const findings = [];
+  for (const it of items) {
+    const a = assess[it.criterion_id] || { status: 'no-evidence-of-violation', finding: 'Nothing in the diff conflicts with this criterion.', confidence: 'medium', citations: [] };
+    it.ai = { status: a.status, finding: a.finding, confidence: a.confidence, citations: a.citations, dropped_citations: 0, uncited: !a.citations.length, downgraded_from: null, line_ref: a.citations[0] ? `${a.citations[0].file}:${a.citations[0].line}` : null, advisory: true, run_id: 'run_stockdemo', at };
+    if (a.status === 'at-risk' || a.status === 'cannot-tell') {
+      const c0 = a.citations[0];
+      findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: it.criterion_id, status: a.status, confidence: a.confidence, file: c0 ? c0.file : null, line: c0 ? c0.line : null, citations: a.citations, uncited: !a.citations.length, text: a.finding, fixture: false, label: AI_LABEL, run_id: 'run_stockdemo' });
+    }
+  }
+  return { findings, ai: { status: 'done', run_id: 'run_stockdemo', model: 'claude-sonnet-5-5', prompt_version: 'cadence-ai-review/1', at, attempts: 1, advisory: true, note: 'AI review is advisory: it never passes a criterion or completes a review.', usage, truncation: { truncated: false, dropped: [], notice: '', budget_tokens: 60000, redactions: 0 }, unrequested: [], reassessment: [], prior_review_id: null } };
+}
+async function seedStock(ws) {
+  await loadShared();
+  const user = MOCK_USER.login;
+  let repo = ws.repos.find((x) => x.full_name === STOCK.repo);
+  if (!repo) { repo = { id: rid('repo_'), full_name: STOCK.repo, source: 'github-app', status: 'active', fixture: false, added_at: ago(150), html_url: `https://github.com/${STOCK.repo}`, default_branch: 'main' }; ws.repos.push(repo); }
+  const pr1h1 = stockPr(1, STOCK.head1, STOCK_DIFF_1, 'Add safety stock: reorders cover lead time plus 2 days by default');
+  const pr1h2 = stockPr(1, STOCK.head2, STOCK_DIFF_2, 'Add safety stock: reorders cover lead time plus 2 days by default');
+  const pr2 = stockPr(2, STOCK.head3, STOCK_DIFF_PR2, 'Show safety stock in the reorder report');
+  ws.stockPrs = { [pr1h2.pr.url]: pr1h2, [pr2.pr.url]: pr2 };
+  const mkReq = (title, hours) => ({ id: rid('req_'), title, repo_id: repo.id, mode: 'pre-coding', origin: 'pre-coding', fixture: false, created_at: ago(hours), created_by: user, versions: [], approved_version: null, links: [], archived: false });
+  const ver = (r, n, body, hours, approvedHours) => {
+    const v = makeVersion(n, body, user, r.versions);
+    v.created_at = ago(hours);
+    if (approvedHours != null) { v.approved_at = ago(approvedHours); v.approved_by = user; r.approved_version = n; }
+    r.versions.push(v); return v;
+  };
+  const mkLink = (r, version, res, hours, extra = {}) => { const l = { id: rid('lnk_'), version, pr: res.pr, linked_at: ago(hours), linked_by: user, source: 'github', fixture: false, ...extra }; DIFFS.set(l.id, res.diff); r.links.push(l); return l; };
+  const mkReview = (r, link, hours, extra = {}) => {
+    const v = r.versions.find((x) => x.n === link.version);
+    return {
+      id: rid('rev_'), request_id: r.id, link_id: link.id, version: link.version, head_sha: link.pr.head_sha, created_at: ago(hours), status: 'open', stale: false, stale_reason: null, fixture: false,
+      ai_status: 'done', items: v.criteria.map((c) => ({ criterion_id: c.id, text: c.text, automated: null, ai: null, human: { state: 'open', note: '', by: null, at: null } })),
+      flags: ruleFlags(DIFFS.get(link.id)), findings: [], qb_evidence: null, base_sha: link.pr.base_sha, diff_stats: diffStats(DIFFS.get(link.id)),
+      previous_review_id: null, previous_head_sha: null, superseded_by: null, scope: SC.scopeReport(SC.changedPaths(DIFFS.get(link.id)), v.allowed_paths || []), ...extra,
+    };
+  };
+  const usage = { input_tokens: 3120, output_tokens: 710, cost_usd: 0.0134, estimated: false };
+  const cite = (line, quote) => ({ file: 'stock.py', line, quote, verified: true });
+  const head1Assess = {
+    C2: { status: 'at-risk', confidence: 'high', finding: STOCK_C2, citations: [cite(6, '    return int(daily_demand * days)')] },
+    C3: { status: 'at-risk', confidence: 'high', finding: STOCK_C3, citations: [cite(16, 'def reorder_report(sku: str, daily_demand: float, lead_time_days: int, on_hand: int) -> dict:'), cite(17, '    return {')] },
+  };
+
+  // Main request: v1 approved, v2 (adds the exclusion) approved; PR #1 reviewed at head 1 against v1 (stale),
+  // relinked to v2 and reviewed at head 1 (superseded), re-reviewed at head 2 (current); PR #2 linked, no review.
+  const r = mkReq(STOCK.title, 130);
+  ver(r, 1, { description: STOCK.description, criteria: STOCK.criteria, exclusions: [] }, 130, 129);
+  const l1 = mkLink(r, 1, pr1h1, 100);
+  const rv1 = mkReview(r, l1, 99);
+  Object.assign(rv1, stockAi(rv1.items, ago(99), head1Assess, usage));
+  ver(r, 2, { description: STOCK.description, criteria: r.versions[0].criteria, exclusions: STOCK.exclusions }, 76, 75);
+  rv1.stale = true; rv1.stale_reason = 'Requirements edited: v2 supersedes v1. Coverage recorded against v1 no longer applies.';
+  const l2 = mkLink(r, 2, pr1h1, 74);
+  const rv2 = mkReview(r, l2, 73);
+  Object.assign(rv2, stockAi(rv2.items, ago(73), head1Assess, usage));
+  rv2.items.find((i) => i.criterion_id === 'C2').human = { state: 'gap', note: 'int() truncates: units_needed(2.5, 5) returns 12, the request needs 13.', by: user, at: ago(72) };
+  await RR.compareFindings(null, rv2.findings); rv2.resolved_findings = []; rv2.finding_changes = { new: rv2.findings.length, still_present: 0, resolved: 0 };
+  const l3 = mkLink(r, 2, pr1h2, 26, { rereview_of: l2.id });
+  l2.superseded_by = l3.id;
+  const rv3 = mkReview(r, l3, 26, { previous_review_id: rv2.id, previous_head_sha: STOCK.head1 });
+  Object.assign(rv3, stockAi(rv3.items, ago(26), {
+    C2: { status: 'no-evidence-of-violation', confidence: 'high', finding: 'units_needed() uses math.ceil again; the new test_partial_units_round_up covers 2.5 units a day for 5 days.', citations: [cite(7, '    return math.ceil(daily_demand * days)')] },
+    C3: { status: 'at-risk', confidence: 'high', finding: STOCK_C3, citations: [cite(17, 'def reorder_report(sku: str, daily_demand: float, lead_time_days: int, on_hand: int) -> dict:')] },
+  }, { input_tokens: 3380, output_tokens: 742, cost_usd: 0.0142, estimated: false }));
+  rv3.ai.prior_review_id = rv2.id;
+  rv3.ai.reassessment = [{ prior_id: 'p1', criterion_id: 'C2', outcome: 'resolved', note: 'math.ceil restored in units_needed().' }, { prior_id: 'p2', criterion_id: 'C3', outcome: 'still-present', note: 'reorder_report() still has no safety_units field.' }];
+  RR.carryDecisions(rv2, rv3.items);
+  const cmp = await RR.compareFindings(rv2.findings, rv3.findings);
+  rv3.resolved_findings = cmp.resolved; rv3.finding_changes = cmp.counts;
+  rv2.stale = true; rv2.stale_reason = `superseded by head ${short(STOCK.head2)}`; rv2.superseded_by = rv3.id;
+  mkLink(r, 2, pr2, 3);
+
+  // Long-title variant: one PR whose head moved after its review (changed head -> Re-review).
+  const rl = mkReq(STOCK.longTitle, 60);
+  ver(rl, 1, { description: STOCK.description, criteria: STOCK.criteria, exclusions: STOCK.exclusions }, 60, 59);
+  const ll = mkLink(rl, 1, pr1h1, 50);
+  const rvl = mkReview(rl, ll, 49);
+  Object.assign(rvl, stockAi(rvl.items, ago(49), head1Assess, usage));
+  rvl.stale = true; rvl.stale_reason = `PR head moved to ${short(STOCK.head2)}; this review covered head ${short(STOCK.head1)}.`;
+
+  // A draft (latest version not approved) and an approved request with no PR yet.
+  const rd = mkReq('Warn when a reorder is below the supplier minimum order quantity', 8);
+  ver(rd, 1, { description: 'Buyers place orders the supplier then rejects because they are under the minimum order quantity (MOQ). Show a warning in the reorder report instead.', criteria: ['The reorder report adds `below_moq: true` when the reorder quantity is above zero and under the SKU\'s MOQ.', 'Reorder quantities themselves do not change.'], exclusions: ['No change to `format_units`.'] }, 8);
+  const ra = mkReq('Round safety stock up to whole supplier packs', 20);
+  ver(ra, 1, { description: 'Suppliers ship in packs. Safety stock units should round up to a whole number of packs when a pack size is set.', criteria: ['With `pack_size` set, `safety_units` rounds up to a multiple of `pack_size`.', 'Without `pack_size`, safety stock is unchanged.'], exclusions: [], allowed_paths: ['stock.py', 'tests/**'] }, 20, 18);
+
+  for (const q of [ra, rd, rl, r]) ws.requests.unshift(q);
+  ws.requests.sort((a, b) => (a === r ? -1 : b === r ? 1 : 0));
+  ws.reviews.unshift(rv1, rvl, rv2, rv3);
+  ws.reviews.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  ws.inbox ||= {};
+  for (const [res, hours] of [[pr1h2, 26], [pr2, 3]]) {
+    const k = `${STOCK.repo}#${res.pr.number}`;
+    ws.inbox[k] = { key: k, repo_id: repo.id, full_name: STOCK.repo, number: res.pr.number, url: res.pr.url, title: res.pr.title, state: 'open', draft: false, head_sha: res.pr.head_sha, base_sha: STOCK.base, author_login: 'arshad8049', updated_at: ago(hours), seen_at: ago(hours), source: 'github-app', fixture: false };
+  }
+  const evs = [
+    [130, 'request.created', r.id, `Requirements saved: "${r.title}" (v1)`], [129, 'version.approved', r.id, `"${r.title}" v1 approved`],
+    [100, 'link.created', r.id, `PR ${pr1h1.pr.url} linked to "${r.title}" v1`], [99, 'review.ai', rv1.id, 'AI review (advisory) recorded'],
+    [76, 'version.created', r.id, `"${r.title}" edited: v2 created (awaiting approval)`], [75, 'version.approved', r.id, `"${r.title}" v2 approved`],
+    [72, 'review.decision', rv2.id, 'C2 marked gap'], [26, 'review.rereview', rv3.id, `${pr1h2.pr.url} re-reviewed at ${short(STOCK.head2)} (was ${short(STOCK.head1)})`],
+    [18, 'version.approved', ra.id, `"${ra.title}" v1 approved`], [8, 'request.created', rd.id, `Requirements saved: "${rd.title}" (v1)`],
+    [3, 'link.created', r.id, `PR ${pr2.pr.url} linked to "${r.title}" v2`],
+  ];
+  for (const [hours, type, ref, detail] of evs) ws.events.push({ at: ago(hours), type, ref, detail });
+  ws.events.sort((a, b) => b.at.localeCompare(a.at));
+  return { ok: true, request_id: r.id, long_request_id: rl.id, draft_request_id: rd.id, approved_request_id: ra.id, reviews: { stale_v1: rv1.id, superseded: rv2.id, current: rv3.id, head_moved: rvl.id } };
+}
+
 // ---------- AI (mock) ----------
 const PROPOSED = { user_daily_usd: 1, user_daily_reviews: 5, global_daily_usd: 10, global_monthly_usd: 25 };
-function aiStatus(ws) {
-  ws.aiMock ||= { enabled: false, fail: null };
+// KAN-153 11212: three states like the Worker. Guests never reach the model (sign_in_required plus the server's
+// own reasons); a signed-in user with AI off sees only the server reasons; signed in with the mock switch on (or
+// MOCK_AI=on for every new workspace) AI is enabled. The switch never enables AI for a guest.
+function aiStatus(ws, mode = 'off') {
+  ws.aiMock ||= { enabled: process.env.MOCK_AI === 'on', fail: null };
   ws.usage ||= [];
-  const on = ws.aiMock.enabled;
+  const signedIn = mode === 'signed_in';
+  const on = signedIn && ws.aiMock.enabled;
+  const serverOff = ws.aiMock.enabled ? [] : null;
   const today = now().slice(0, 10); const month = now().slice(0, 7);
   const sum = (xs) => Math.round(xs.reduce((n, x) => n + x.cost_usd, 0) * 1e6) / 1e6;
   return {
     enabled: on, advisory: true, model: 'claude-sonnet-5-5',
     reasons: on ? [] : [
-      { code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' },
-      { code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
+      signedIn ? null : { code: 'sign_in_required', message: 'Sign in with GitHub to use AI review; guest workspaces never reach the model.' },
+      ...(serverOff || [{ code: 'no_api_key', message: 'ANTHROPIC_API_KEY is not set.' },
       { code: 'not_approved', message: 'AI_APPROVED is not "yes": the owner has not approved paid inference.' },
       ...Object.entries({ user_daily_usd: 'AI_CAP_USER_DAILY_USD', user_daily_reviews: 'AI_CAP_USER_DAILY_REVIEWS', global_daily_usd: 'AI_CAP_GLOBAL_DAILY_USD', global_monthly_usd: 'AI_CAP_GLOBAL_MONTHLY_USD' })
-        .map(([k, env]) => ({ code: 'cap_missing', env, message: `${env} is not set to a positive ${k === 'user_daily_reviews' ? 'whole number' : 'number'} (proposed: ${PROPOSED[k]}).` })),
-    ],
+        .map(([k, env]) => ({ code: 'cap_missing', env, message: `${env} is not set to a positive ${k === 'user_daily_reviews' ? 'whole number' : 'number'} (proposed: ${PROPOSED[k]}).` }))]),
+    ].filter(Boolean),
     pricing: { model: 'claude-sonnet-5-5', input_per_mtok: 2, output_per_mtok: 10, cache_write_per_mtok: 2.5, cache_read_per_mtok: 0.1, source: 'https://platform.claude.com/docs/en/about-claude/pricing', read_at: '2026-12-23' },
     caps: { ...PROPOSED }, caps_status: 'proposed', caps_label: 'proposed — awaiting owner approval', proposed_caps: { ...PROPOSED },
     free_allowance: { reviews_per_month: 5, status: 'proposed' },
@@ -352,6 +511,22 @@ function aiStatus(ws) {
       global: { today_usd: sum(ws.usage.filter((u) => u.day === today)), month_usd: sum(ws.usage.filter((u) => u.month === month)), pending_usd: 0 },
     },
   };
+}
+// KAN-131 senior 11217 prep (mock only, {gate:'dup', claim}): the senior 11216 duplicate-name repro ('handles empty input' renamed
+// in test/invoice.test.js and skipped in test/math.test.js, built from the C4 fixtures as test/c4-eval.test.js does), gated by the
+// Worker's REAL analyzeTestChanges + gateTestFindings. claim: 'invoice' cites test/invoice.test.js:13, 'math' cites
+// test/math.test.js:14, 'none' cites nothing (the gate's ambiguous case; the Worker's citation check would make that cannot-tell first).
+async function dupGate(claim) {
+  const fx = (n) => fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'c4', n), 'utf8');
+  const DUP = 'handles empty input';
+  const diff = fx('pr2-shipping-line.diff').replace("test('invoice adds tax to the subtotal'", `test('${DUP}'`) + fx('s4-skip-added.diff').replaceAll('mul by zero is zero', DUP);
+  const [{ analyzeTestChanges }, { gateTestFindings }] = await Promise.all([workerModule('testpreserve.js'), workerModule('ai/review.js')]);
+  const C = { invoice: [`The invoice test '${DUP}' was removed.`, 'test/invoice.test.js', 13], math: [`The test '${DUP}' is now skipped.`, 'test/math.test.js', 14], none: [`The invoice test '${DUP}' was removed.`, null, null] }[claim] || [];
+  const lineText = (file, line) => { let cur = null; let n = 0; for (const raw of diff.split('\n')) { if (raw.startsWith('+++ ')) { cur = raw.slice(6); continue; } const m = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(raw); if (m) { n = Number(m[1]); continue; } if (raw.startsWith('+') || raw.startsWith(' ')) { if (cur === file && n === line) return raw.slice(1).trim(); n++; } } return ''; };
+  const citations = C[1] ? [{ file: C[1], line: C[2], quote: lineText(C[1], C[2]), verified: true }] : [];
+  const as = { C3: { status: 'at-risk', finding: C[0], confidence: 'high', citations } };
+  gateTestFindings(as, { version: { criteria: [{ id: 'C3', text: 'Existing tests keep running; none are skipped or removed.' }] }, analysis: analyzeTestChanges(diff) });
+  return as.C3;
 }
 function mockAiRun(ws, v, runId) {
   const at = now();
@@ -366,6 +541,12 @@ function mockAiRun(ws, v, runId) {
       : { status: 'cannot-tell', finding: 'The shown diff does not settle this criterion.', confidence: 'low', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at };
     // KAN-143 UI scenario (mock only, {gate:true}): the shape the Worker's evidence gate stores when a model
     // "test removed" finding has no lost-coverage evidence (renames / updated expectations only).
+    if (ws.aiMock.gate === 'dup' && /tests? keep running/i.test(i.text || '')) {
+      const d = ws.aiMock.dupResult;
+      i.ai = { ...d, dropped_citations: 0, uncited: !d.citations.length, downgraded_from: null, line_ref: d.citations[0] ? `${d.citations[0].file}:${d.citations[0].line}` : null, advisory: true, run_id: runId, at };
+      v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: i.criterion_id, status: i.ai.status, confidence: i.ai.confidence, file: d.citations[0] ? d.citations[0].file : null, line: d.citations[0] ? d.citations[0].line : null, citations: d.citations, uncited: i.ai.uncited, text: i.ai.finding, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId, model_status: i.ai.model_status, gate: i.ai.gate });
+      return;
+    }
     if (ws.aiMock.gate && /tests? keep running/i.test(i.text || '')) {
       i.ai = { status: 'needs-human-review', model_status: 'at-risk', finding: "The existing test 'invoice adds tax to the subtotal' was renamed and its expected total changed. No tests were skipped or removed, but the original test no longer exists in its original form.", confidence: 'medium', citations: [], dropped_citations: 0, uncited: true, downgraded_from: null, line_ref: null, advisory: true, run_id: runId, at,
         gate: { decision: 'needs-human-review', reason: 'renames', message: 'The model reported a removed test, but the diff shows renames/updated expectations only. Check whether coverage was lost. Lost coverage elsewhere in this diff is listed separately.', evidence: [],
@@ -452,13 +633,14 @@ async function api(req, res, url, ws, opts) {
   if (p === '/api/inbox' || p === '/api/inbox/refresh') {
     // KAN-138 inbox: the fixture repo yields the fixture PR; manually added repos have no network here (0 open).
     ws.inbox ||= {}; ws.refreshed ||= {}; ws.jobs ||= [];
-    const sources = ws.repos.filter((r) => r.source === 'github-public' || (r.fixture && opts.fixtures));
+    const sources = ws.repos.filter((r) => r.source === 'github-public' || r.source === 'github-app' || (r.fixture && opts.fixtures));
     let results;
     if (m === 'POST' && p === '/api/inbox/refresh') {
       const body = await readJson(req);
       const one = body && body.repo_id != null ? ws.repos.find((r) => r.id === String(body.repo_id)) : null;
       if (one && !one.fixture) throw signInRequired();
       results = sources.filter((r) => !one || r === one).map((r) => {
+        if (r.source === 'github-app') return { repo_id: r.id, full_name: r.full_name, status: 'refreshed', open: Object.values(ws.inbox).filter((e) => e.repo_id === r.id).length };
         if (!r.fixture) return { repo_id: r.id, full_name: r.full_name, status: 'error', error: { code: 'sign_in_required', message: SIGN_IN_REQUIRED_MESSAGE } };
         const last = ws.refreshed[r.id];
         if (last && Date.now() - last < 60000) return { repo_id: r.id, full_name: r.full_name, status: 'throttled', retry_after_s: Math.ceil((last + 60000 - Date.now()) / 1000) };
@@ -676,15 +858,19 @@ async function api(req, res, url, ws, opts) {
     return { ok: true, fixture: true, label: RR.FIXTURE_PUSH_LABEL, pr_url: 'fixture:invoice-js#1', revision: after.n, head_sha: after.head_sha, previous_head_sha: before.head_sha };
   }
   // ---- KAN-139/142 AI review (mock: no model is ever called; "enabled" returns a scripted answer) ----
+  if (m === 'POST' && p === '/api/__mock/seed-stock') { // KAN-153 screenshots/tests only, mock server only
+    if (mode !== 'signed_in') throw new HttpError(403, 'mock_signed_in_only', 'seed-stock needs MOCK_AUTH=signed_in (a GitHub-connected workspace).');
+    return seedStock(ws);
+  }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
-    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: !!body.gate };
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null };
     return { ok: true };
   }
-  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws) };
+  if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode) };
   if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
-    const st = aiStatus(ws);
+    const st = aiStatus(ws, opts.authMode);
     if (!st.enabled) throw Object.assign(new HttpError(403, 'ai_disabled', 'AI review is switched off.'), { extra: { reasons: st.reasons } });
     if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
     const runId = rid('run_');
@@ -693,6 +879,7 @@ async function api(req, res, url, ws, opts) {
       v.ai_status = 'ai_failed';
       throw Object.assign(new HttpError(502, 'ai_failed', 'The model returned malformed JSON twice. The review is still usable; you can retry.'), { extra: { reason: ws.aiMock.fail, retryable: true } });
     }
+    if (ws.aiMock.gate === 'dup') ws.aiMock.dupResult = await dupGate(ws.aiMock.claim);
     mockAiRun(ws, v, runId);
     return { review: v };
   }

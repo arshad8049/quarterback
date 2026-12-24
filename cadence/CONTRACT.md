@@ -361,13 +361,30 @@ deletion when the cited line is in no test. Only matching items go in `gate.evid
 coverage is lost elsewhere) and `not-this-test` (the named/cited test was not removed or disabled). When `other_evidence` is non-empty the
 message ends "Lost coverage elsewhere in this diff is listed separately." Senior 11216: test identity is (file, side, name, location), with
 rename/move pairs linked; citations scope the claim to the cited files (a name counts only for a test in a cited file), a name that exists
-only outside the cited files is reason `conflict`, and without citations a name shared by more than one test is reason `ambiguous` (both
+only outside the cited files is reason `conflict`, and with no citation inside a changed test (none, or only unchanged lines cited) a name shared by more than one test is reason `ambiguous` (both
 needs-human-review). Senior 11220: a precise citation (a line inside a changed test) selects that test span and its pair only, never
-other same-titled tests in the file; new-side evidence must lie inside a claimed new-side span; a name-only claim must resolve to one test.
+other same-titled tests in the file; new-side evidence must lie inside a claimed new-side span; a name-only claim must resolve to one test. The `ambiguous` gate message and hand-off status line say "no cited line inside a changed test" (11222 integration: a cited unchanged line is still a cited line).
 `gate.claim_tests` = `[{file, name}]`. Text export: `      also in this diff (not tied to this finding): <file>:<line> <text>`.
 The prompt (`prompt_version:"cadence-ai-review/2"`) adds rule 8 (renamed tests / updated expected values are not removals; cite the
 disabling line and name the test) and a `<test_change_analysis>` block: the analysis summary of the redacted diff, each line redacted with
 the shared spec, declared untrusted data. Evaluation: `docs/C4-EVAL.md`, `test/c4-eval.test.js`.
+UI and hand-off on the redesign (KAN-131 senior 11213; integration of #81 and #82): `needs-human-review` is its own state everywhere,
+never at-risk and never a pass. Review page: the compact criterion row reads "AI: needs human review" (warn, person icon) and the AI
+evidence row a "Needs human review" pill with the same icon, the gate message, "Model said: at-risk", then `other_evidence` on its own
+set-apart line after everything about the finding. Request page outstanding findings: the row adds "Needs human review" (icon + text),
+"Model said: <status> · <gate message>" and a "View finding" link to the review at that criterion. Counting: Overview and the Requests /
+Reviews lists count human decisions only (gaps, undecided), so a needs-human-review criterion counts as undecided (needs attention) until a
+person decides it, never as a gap, at-risk or passed; on the request page it is one of the "N outstanding findings", labelled distinctly. The review page's "Next unresolved" jump
+(senior 11212) follows the same rule: an Open criterion with an outstanding needs-human-review finding is unresolved; once a person decides
+it (Supported, Gap or N.A.) the human decision governs. Every outstanding finding, needs-human-review included, has the 11212 "View finding" link.
+Hand-off brief (`public/js/handoff.js`): after `Kind:` it adds `Status: needs human review (model said at-risk; the diff shows <reason>)`
+(reason text from the gate reason code, not model text; covers renames, no-test-removal, uncertain, not-this-test, unaligned and the 11216 ambiguous / conflict) and asks the agent to verify whether coverage was actually lost before changing
+anything; `other_evidence` never enters the brief; nothing else in the brief changes. Tests: `test/handoff.test.js`,
+`test/integration-nhr.test.js` (exports + hand-off through the Worker), `test-ui/ui.test.cjs` "11213" block.
+Duplicate test names (senior 11216 repro) on the integrated tree: `test/integration-nhr.test.js` "11216 dup" (real Worker path) and the UI
+"11216 dup" tests (mock `{gate:'dup', claim:'invoice'|'math'|'none'}` runs the Worker's real `analyzeTestChanges` + `gateTestFindings` on the
+repro diff). Through the Worker an uncited at-risk becomes cannot-tell at the citation check, before the gate, so a no-citation claim is
+stored as cannot-tell; the gate's `ambiguous` output is covered at the gate (node) and rendered through the UI mock.
 
 Stored (additive fields): `item.ai = {status: at-risk|no-evidence-of-violation|cannot-tell|needs-human-review, finding, confidence, citations, dropped_citations, uncited, downgraded_from, line_ref, advisory:true, run_id, at, model_status?, gate?}`;
 findings `{kind:"ai", criterion_id, status, confidence, file, line, citations, uncited, text, label:"AI (advisory) — never a pass", run_id, model_status?, gate?}` (at-risk, cannot-tell and needs-human-review are listed) and
