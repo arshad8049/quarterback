@@ -38,20 +38,48 @@ function buildEvidence(runDir) {
   const problems = [];
   const attempt = (m.attempts || []).at(-1) || null;
 
-  // Event log: the record written as the run happened.
+  // Event log: the record written as the run happened. It is required evidence (senior 11175): a missing, empty,
+  // truncated, incomplete or inconsistent log leaves the run unbound. This checks internal consistency only.
   let events = [];
-  try {
-    events = fs.readFileSync(path.join(runDir, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
-  } catch { problems.push('Event log events.jsonl is missing or unreadable.'); }
-  const stored = new Map(events.filter(e => e.type === 'artifact.stored').map(e => [e.data.name, e.data.sha256]));
-  const finished = events.filter(e => e.type === 'run.finished').at(-1);
-  const attemptEvent = attempt && events.filter(e => e.type === 'attempt.finished' && e.data.attempt === attempt.attempt).at(-1);
+  let text = null;
+  try { text = fs.readFileSync(path.join(runDir, 'events.jsonl'), 'utf8'); } catch { problems.push('Event log events.jsonl is missing or unreadable.'); }
+  if (text !== null) {
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+      let e = null;
+      try { e = JSON.parse(lines[i]); } catch { /* reported below */ }
+      if (!e || typeof e !== 'object' || typeof e.type !== 'string') { problems.push(`Event log line ${i + 1} is not a readable record (truncated or corrupt).`); events = null; break; }
+      events.push(e);
+    }
+    if (events && !events.length) problems.push('Event log is empty.');
+    if (events && events.some((e, i) => e.seq !== i + 1)) problems.push('Event log record sequence has a gap or is out of order.');
+    events = events || [];
+  }
+  const ofType = t => events.filter(e => e.type === t);
+  const stored = new Map(ofType('artifact.stored').map(e => [e.data && e.data.name, e.data && e.data.sha256]));
+  const runFinished = ofType('run.finished');
+  const finished = runFinished.length === 1 ? runFinished[0] : null;
+  if (events.length) {
+    if (!runFinished.length) problems.push('Event log has no run.finished record.');
+    else if (runFinished.length > 1) problems.push(`Event log has ${runFinished.length} run.finished records.`);
+    else if (events.at(-1) !== finished) problems.push('Event log run.finished is not the last record.');
+  }
+  const attemptEvents = attempt ? ofType('attempt.finished').filter(e => e.data && e.data.attempt === attempt.attempt) : [];
+  const attemptEvent = attemptEvents.length === 1 ? attemptEvents[0] : null;
+  if (attempt && events.length) {
+    if (!attemptEvents.length) problems.push(`Event log has no attempt.finished record for the final attempt ${attempt.attempt}.`);
+    else if (attemptEvents.length > 1) problems.push(`Event log has ${attemptEvents.length} attempt.finished records for the final attempt ${attempt.attempt}.`);
+    else {
+      if ((attemptEvent.data.patch_sha256 || null) !== (attempt.patch_sha256 || null)) problems.push('Patch digest in the manifest disagrees with the event log.');
+      if (attemptEvent.data.verdict !== attempt.verdict) problems.push(`Attempt verdict ${attempt.verdict} disagrees with the event log (${attemptEvent.data.verdict}).`);
+    }
+  }
 
   // Run ID.
   if (!UUID.test(m.run_id || '')) problems.push('Run ID is missing or malformed.');
   const folder = path.basename(path.resolve(runDir));
   if (UUID.test(folder) && folder !== m.run_id) problems.push(`Run ID ${m.run_id} does not match its folder ${folder}.`);
-  if (events.length && !finished) problems.push('Event log has no run.finished record.');
   if (finished && finished.data.outcome !== m.outcome) problems.push(`Manifest outcome ${m.outcome} disagrees with the event log (${finished.data.outcome}).`);
 
   // Base commit.
@@ -68,7 +96,8 @@ function buildEvidence(runDir) {
     const bytes = fs.readFileSync(file);
     const digest = sha256(bytes);
     if (digest !== a.sha256 || path.basename(a.path).split('.')[0] !== a.sha256) problems.push(`Artifact ${name} bytes do not match its recorded digest.`);
-    if (events.length && stored.get(name) !== a.sha256) problems.push(`Artifact ${name} digest is not the one in the event log.`);
+    if (!stored.has(name)) problems.push(`Artifact ${name} has no artifact.stored record in the event log.`);
+    else if (stored.get(name) !== a.sha256) problems.push(`Artifact ${name} digest is not the one in the event log.`);
     return bytes;
   }
 
@@ -80,7 +109,6 @@ function buildEvidence(runDir) {
       patchBytes = artifact(attempt.artifacts.patch);
       if (m.artifacts[attempt.artifacts.patch] && m.artifacts[attempt.artifacts.patch].sha256 !== patchSha) problems.push('Patch artifact is not the patch the final attempt recorded.');
     }
-    if (attemptEvent && attemptEvent.data.patch_sha256 !== patchSha) problems.push('Patch digest in the manifest disagrees with the event log.');
   }
 
   let report = null;
@@ -139,6 +167,9 @@ function buildEvidence(runDir) {
 
   return {
     schema: SCHEMA,
+    // head_sha omitted: QB runs establish base + patch, not a head commit (ruling A, KAN-131 11175). The manifest
+    // records repo.base_sha, per-attempt base_tree/candidate_tree (tree objects) and the patch digest; nothing
+    // records a commit for the result, and a target PR's head alone is never used.
     binding: { status: bound ? 'bound' : 'unbound', run_id: m.run_id || null, base_sha: base || null, patch_sha256: patchSha || null, problems },
     qb_revision: m.qb_revision || null,
     agent: m.agent ? scrub(m.agent.version) : null,
