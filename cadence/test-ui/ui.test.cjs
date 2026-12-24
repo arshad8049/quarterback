@@ -1995,6 +1995,82 @@ test('KAN-153 one theme control: a single [data-theme-toggle] in the account men
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
 });
 
+test('KAN-153 returning developer: criterion C3 -> finding -> code line in the review -> back to the approved version', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/requests/${ids.request_id}`);
+  await page.locator('#req-C3 .line-ref').click();
+  await page.waitForURL(new RegExp(`/reviews/${ids.reviews.current}\\?c=C3`));
+  await page.waitForSelector('[data-ready="true"]');
+  const c3 = page.locator('#crit-C3');
+  await page.waitForFunction(() => document.querySelector('#crit-C3').classList.contains('is-current'));
+  assert.equal(await page.locator('.crit-nav-btn[data-cid="C3"]').getAttribute('aria-current'), 'true');
+  await c3.locator('[data-evidence="ai"]').getByText(/safety_units/).first().waitFor();
+  const line = page.locator('#L-stock_py-17');
+  await page.waitForFunction(() => { const el = document.getElementById('L-stock_py-17'); const r = el.getBoundingClientRect(); return el.classList.contains('is-target') && r.top >= 0 && r.bottom <= window.innerHeight; });
+  await line.getByText('def reorder_report').waitFor();
+  // The approved requirement is one click away, and the version link goes back to it.
+  const back = page.getByTestId('approved-version-link');
+  assert.equal(await back.getAttribute('href'), `/requests/${ids.request_id}?v=2`);
+  await back.click();
+  await page.waitForURL(new RegExp(`/requests/${ids.request_id}\\?v=2$`));
+  await page.waitForSelector('[data-ready="true"]');
+  await page.locator('#req-C3').getByText('The reorder report shows safety stock').waitFor();
+});
+
+test('KAN-153 review workspace: criterion navigation (J/K, chips), files list, four labelled evidence types, diff in its own pane', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('j');
+  await page.waitForFunction(() => document.querySelector('#crit-C1').classList.contains('is-current'));
+  await page.keyboard.press('j'); await page.keyboard.press('j');
+  await page.waitForFunction(() => document.querySelector('#crit-C3').classList.contains('is-current'));
+  await page.keyboard.press('k');
+  await page.waitForFunction(() => document.querySelector('#crit-C2').classList.contains('is-current'));
+  await page.locator('.crit-nav-btn[data-cid="C4"]').click();
+  await page.waitForFunction(() => document.querySelector('#crit-C4').classList.contains('is-current'));
+  const labels = await page.locator('#crit-C4 .ev-name').allInnerTexts();
+  assert.deepEqual(labels, ['Automated QB evidence', 'AI findings', 'Heuristic rules', 'Human decision']);
+  // Criteria are compact rows that expand: the head is a disclosure button.
+  const head = page.locator('#crit-C4 .crit-head');
+  assert.equal(await head.getAttribute('aria-expanded'), 'true');
+  await head.click();
+  assert.equal(await head.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#crit-C4 .crit-body').isVisible(), false);
+  // State is text + icon, never colour alone.
+  const st = page.locator('#crit-C3 .crit-state .status');
+  assert.equal((await st.innerText()).trim(), 'Open');
+  assert.equal(await st.locator('svg').count(), 1);
+  // Files list jumps to a file; the diff scrolls in its own pane, not the page.
+  await page.locator('.file-nav-item').filter({ hasText: 'tests/test_stock.py' }).click();
+  await page.waitForFunction(() => document.querySelector('.review-diff').scrollTop > 0);
+  assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0, 'the page itself does not scroll');
+  // The shortcut overlay documents the review keys.
+  await page.keyboard.press('Shift+?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await help.getByText('Next criterion').waitFor();
+  await help.getByText('Next changed file').waitFor();
+  await page.keyboard.press('Escape');
+});
+
+test('KAN-153 review: outstanding comparison findings come before resolved; resolved never reads as a pass; unavailable diff is explained', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const fc = page.getByTestId('finding-changes');
+  const first = fc.getByTestId('finding-change').first();
+  await first.getByText('Still present').waitFor();
+  assert.equal(await fc.getByTestId('finding-change').filter({ hasText: 'Resolved' }).first().isVisible(), false, 'resolved findings are folded');
+  await fc.getByText('A resolved finding is not a verified pass.').waitFor();
+  await page.route('**/api/reviews/*/diff', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"The stored diff could not be read."}}' }));
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.getByTestId('diff-unavailable').getByText('The diff could not be loaded.').waitFor();
+  assert.equal(await page.getByText('No diff available for this pull request.').count(), 0, 'a failed load is not shown as an empty diff');
+  page.problems.length = 0; // the forced 503 is logged by the browser
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
