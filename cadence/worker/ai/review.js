@@ -304,7 +304,7 @@ export const GATE_TEXT = Object.freeze({
   uncertain: 'The model reported a removed test, but Cadence could not tell from the diff whether coverage was lost (for example a test moved to another file). Check by hand.',
   'not-this-test': 'The model reported a removed or skipped test, but the test it names or cites was not removed or disabled in the diff. Check whether coverage was lost.',
   unaligned: 'The model reported a removed or skipped test, but its finding does not name or cite a test that Cadence found removed or disabled. Check by hand.',
-  ambiguous: 'The model reported a removed or skipped test by a name that more than one test in this diff has, and cited no line. Check which test it means.',
+  ambiguous: 'The model reported a removed or skipped test by a name that more than one test in this diff has, and cited no line inside a changed test. Check which test it means.',
   conflict: "The model's finding names a test in one file but cites another, so Cadence cannot tell which test it means. Check by hand.",
   other: 'Lost coverage elsewhere in this diff is listed separately.',
   evidence: 'Cadence found evidence of lost test coverage in the diff (removed test, added skip/only marker or removed assertion).',

@@ -361,9 +361,9 @@ deletion when the cited line is in no test. Only matching items go in `gate.evid
 coverage is lost elsewhere) and `not-this-test` (the named/cited test was not removed or disabled). When `other_evidence` is non-empty the
 message ends "Lost coverage elsewhere in this diff is listed separately." Senior 11216: test identity is (file, side, name, location), with
 rename/move pairs linked; citations scope the claim to the cited files (a name counts only for a test in a cited file), a name that exists
-only outside the cited files is reason `conflict`, and without citations a name shared by more than one test is reason `ambiguous` (both
+only outside the cited files is reason `conflict`, and with no citation inside a changed test (none, or only unchanged lines cited) a name shared by more than one test is reason `ambiguous` (both
 needs-human-review). Senior 11220: a precise citation (a line inside a changed test) selects that test span and its pair only, never
-other same-titled tests in the file; new-side evidence must lie inside a claimed new-side span; a name-only claim must resolve to one test.
+other same-titled tests in the file; new-side evidence must lie inside a claimed new-side span; a name-only claim must resolve to one test. The `ambiguous` gate message and hand-off status line say "no cited line inside a changed test" (11222 integration: a cited unchanged line is still a cited line).
 `gate.claim_tests` = `[{file, name}]`. Text export: `      also in this diff (not tied to this finding): <file>:<line> <text>`.
 The prompt (`prompt_version:"cadence-ai-review/2"`) adds rule 8 (renamed tests / updated expected values are not removals; cite the
 disabling line and name the test) and a `<test_change_analysis>` block: the analysis summary of the redacted diff, each line redacted with

@@ -96,7 +96,7 @@ const GATE_SHOWS = {
   uncertain: 'nothing conclusive: Cadence could not tell whether coverage was lost',
   'not-this-test': 'the test it names or cites was not removed or disabled',
   unaligned: 'no removed or disabled test that matches the finding',
-  ambiguous: 'a name shared by more than one test, and no cited line',
+  ambiguous: 'a name shared by more than one test, and no cited line inside a changed test',
   conflict: 'the named test is in a different file from the cited line',
 };
 const MODEL_STATUSES = new Set(['at-risk', 'cannot-tell', 'no-evidence-of-violation']);
