@@ -100,7 +100,7 @@
 
 .cbp-story.is-3d .cbp-ui { display: flex; flex-direction: column; max-width: none; margin: 0; border-radius: calc(16 * var(--u)); font-size: calc(13 * var(--u)); line-height: 1.5; }
 .cbp-story.is-3d .cbp-bar { flex: none; flex-wrap: nowrap; height: calc(52 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(14 * var(--u)); }
-.cbp-story.is-3d .cbp-sample { font-size: calc(12 * var(--u)); padding: 0 calc(8 * var(--u)); }
+.cbp-story.is-3d .cbp-sample { font-size: max(11px, calc(12 * var(--u))); padding: 0 calc(8 * var(--u)); }
 .cbp-story.is-3d .cbp-body { flex: 1; min-height: 0; grid-template-columns: 38% 62%; grid-template-rows: minmax(0, 1fr); }
 .cbp-story.is-3d .cbp-req, .cbp-story.is-3d .cbp-diff { min-height: 0; overflow: hidden; padding: calc(22 * var(--u)) calc(24 * var(--u)); }
 .cbp-story.is-3d .cbp-req { border-bottom: 0; border-right: 1px solid rgba(255, 255, 255, 0.1); }

@@ -28,7 +28,7 @@
   const wide = window.matchMedia('(min-width: 900px)');
   const tall = window.matchMedia('(min-height: 620px)');
   let mode = 'flow', raf = 0, near = true, attached = false;
-  let W = 960, H = 500, k = 1, C = { x: 0, y: 0 }, top = 0, trackH = 1, frameH = 0, last = [];
+  let W = 960, H = 500, k = 1, C = { x: 0, y: 0 }, top = 0, trackH = 1, frameH = 0, trackY = 0, last = [];
 
   /* ── Layout: measure the flat scene once, register the decorative shapes against the real UI ── */
   function layout() {
@@ -82,6 +82,7 @@
     C = { x: Sb.left - O.left + Sb.width / 2, y: Sb.top - O.top + Sb.height / 2 };
     top = header ? header.offsetHeight : 0;
     trackH = track.offsetHeight; frameH = frame.offsetHeight;
+    trackY = track.getBoundingClientRect().top + window.scrollY;   // document offset: per-frame progress reads only scrollY
   }
 
   function fits() {
@@ -146,9 +147,13 @@
   }
 
   /* ── Scroll: passive, one frame per dirty burst, nothing while off screen ── */
-  const progress = () => clamp((top - track.getBoundingClientRect().top) / Math.max(1, trackH - frameH));
+  // no layout read per frame: the track's document offset and size are measured in layout()
+  // scrollY is read in the scroll event (layout is clean there) and reused by the frame, so a frame never forces layout
+  let sy = window.scrollY;
+  const progress = () => clamp((top - (trackY - sy)) / Math.max(1, trackH - frameH));
+  const live = () => { sy = window.scrollY; return progress(); };   // outside a frame: layout, restore, the test API
   const frameNow = () => { raf = 0; if (mode === '3d') paint(progress()); };
-  const onScroll = () => { if (mode === '3d' && near && !raf) raf = requestAnimationFrame(frameNow); };
+  const onScroll = () => { sy = window.scrollY; if (mode === '3d' && near && !raf) raf = requestAnimationFrame(frameNow); };
   function attach(on) {
     if (on === attached) return;
     attached = on;
@@ -165,17 +170,48 @@
   }
   function decide() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    clear(); mode = 'flow';
     const allowed = wide.matches && tall.matches && !motionQ.matches && !html.classList.contains('qb-motion-off');
+    mode = 'flow';
     if (allowed) {
+      // keep the 320svh track while measuring again, so the page never shortens under the reader
       root.style.setProperty('--cbp-top', (header ? header.offsetHeight : 0) + 'px');
       root.classList.add('is-3d');
+      ui.classList.remove('is-noted');
       layout();
       if (fits()) mode = '3d'; else clear();
-    }
+    } else clear();
     attach(mode === '3d');
-    if (mode === '3d') paint(progress());
+    if (mode === '3d') { restore(); paint(live()); }
   }
+
+  /* ── Reload / Back halfway through: the browser restores the scroll offset before the 320svh track exists, so the
+     story would land on another frame. The progress is remembered when the page is hidden and, on a reload or history
+     visit, the same progress is put back once the final layout is known (until load has settled). ── */
+  const KEY = 'qb-cadence-story';
+  const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+  let pending = null, settled = false;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (saved && saved.path === location.pathname && (nav.type === 'reload' || nav.type === 'back_forward')) pending = saved.p;
+  } catch (e) { pending = null; }
+  function restore() {
+    if (pending == null || mode !== '3d') return;
+    const y = Math.round(trackY - top + pending * Math.max(1, trackH - frameH));
+    if (Math.abs(live() - pending) > 0.005) {
+      const se = document.scrollingElement || html, sb = html.style.scrollBehavior;
+      html.style.scrollBehavior = 'auto'; se.scrollTop = y; html.style.scrollBehavior = sb;
+    }
+    if (settled) pending = null;
+  }
+  function remember() {
+    try {
+      const p = mode === '3d' ? live() : 0;
+      if (p > 0.001 && p < 0.999) sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname, p: +p.toFixed(4) }));
+      else sessionStorage.removeItem(KEY);
+    } catch (e) { /* storage unavailable: the browser's own restoration stands */ }
+  }
+  window.addEventListener('pagehide', remember);
+  window.addEventListener('load', () => { requestAnimationFrame(() => requestAnimationFrame(() => { settled = true; restore(); pending = null; })); });
 
   if ('IntersectionObserver' in window) new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; onScroll(); }, { rootMargin: '20% 0px' }).observe(root);
   let rr = 0;
@@ -188,13 +224,15 @@
     let off = html.classList.contains('qb-motion-off');
     new MutationObserver(() => { const now = html.classList.contains('qb-motion-off'); if (now !== off) { off = now; redo(); } }).observe(html, { attributes: true, attributeFilter: ['class'] });
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) onScroll(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); else onScroll(); });
+  // content above the story can change height after load (images, fonts): measure again
+  if ('ResizeObserver' in window) new ResizeObserver(redo).observe(document.body);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(redo);
   decide();
 
   window.qbCadenceStory = {
     mode: () => mode,
-    progress: () => (mode === '3d' ? progress() : 1),
+    progress: () => (mode === '3d' ? live() : 1),
     paint, layout, decide,
     endpoints: () => last.map((e) => ({ x: e.x, y: e.y })),
     markers: () => MARK.map((m) => m.el),
