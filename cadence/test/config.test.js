@@ -1,11 +1,27 @@
 // KAN-131 launch prep: wrangler.toml guard. Reads the file with a tiny TOML-subset reader
-// (tables, arrays of tables, "key = value" with strings, numbers, booleans and string arrays).
+// (tables, arrays of tables, "key = value" with strings, numbers, booleans, arrays and inline tables).
 // No dependencies, no network, nothing is deployed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const TOML_PATH = new URL('../wrangler.toml', import.meta.url);
+
+// Splits on top-level commas (outside quotes, [] and {}).
+function splitTop(inner) {
+  const out = []; let depth = 0; let q = null; let cur = '';
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i];
+    if (q) { if (c === '\\' && q === '"') { cur += c + inner[++i]; continue; } if (c === q) q = null; }
+    else if (c === '"' || c === "'") q = c;
+    else if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') depth--;
+    else if (c === ',' && depth === 0) { out.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  if (cur.trim()) out.push(cur);
+  return out.map(x => x.trim()).filter(Boolean);
+}
 
 function parseValue(raw, lineNo) {
   const v = raw.trim();
@@ -16,7 +32,16 @@ function parseValue(raw, lineNo) {
   if (v.startsWith('[') && v.endsWith(']')) {
     const inner = v.slice(1, -1).trim();
     if (!inner) return [];
-    return inner.split(',').map(s => s.trim()).filter(Boolean).map(s => parseValue(s, lineNo));
+    return splitTop(inner).map(s => parseValue(s, lineNo));
+  }
+  if (v.startsWith('{') && v.endsWith('}')) {
+    const o = {};
+    for (const kv of splitTop(v.slice(1, -1))) {
+      const m = kv.match(/^([A-Za-z0-9_-]+)\s*=\s*(.+)$/);
+      if (!m) throw new Error(`wrangler.toml line ${lineNo}: bad inline table entry ${kv}`);
+      o[m[1]] = parseValue(m[2], lineNo);
+    }
+    return o;
   }
   throw new Error(`wrangler.toml line ${lineNo}: unsupported value ${v}`);
 }
@@ -71,6 +96,8 @@ const staging = cfg.env && cfg.env.staging;
 test('the subset reader understands tables, arrays of tables and comments', () => {
   const t = parseTomlSubset('a = "x" # c\n[b]\nk = 1\n[[b.list]]\nn = "p#q"\n[[b.list]]\nn = "r"\n[c.d]\ne = [ "1", "2" ]\nf = true\n');
   assert.deepEqual(t, { a: 'x', b: { k: 1, list: [{ n: 'p#q' }, { n: 'r' }] }, c: { d: { e: ['1', '2'], f: true } } });
+  assert.deepEqual(parseTomlSubset('r = [ { pattern = "a.b, c", custom_domain = true }, { pattern = "d" } ]\n'),
+    { r: [{ pattern: 'a.b, c', custom_domain: true }, { pattern: 'd' }] });
 });
 
 test('production env exists, is named "cadence" and differs from staging and dev', () => {
@@ -95,12 +122,20 @@ test('production has its own Durable Object binding for Workspace', () => {
   assert.ok(b.some(x => x.name === 'WORKSPACE' && x.class_name === 'Workspace'));
 });
 
-test('production has no routes or custom domain until launch day', () => {
-  assert.equal(prod.routes, undefined);
+// KAN-146 D11 (launch day, branch kan146-launch-routes): merged only after the owner's go. Production serves exactly
+// one custom domain; staging and dev never get a route.
+test('launch day: production serves cadence.quarterbackdev.com as a custom domain, and nothing else has a route', () => {
+  assert.deepEqual(prod.routes, [{ pattern: 'cadence.quarterbackdev.com', custom_domain: true }]);
   assert.equal(prod.route, undefined);
-  assert.equal(prod.workers_dev, undefined, 'leave workers_dev at its default; decide on launch day');
-  assert.doesNotMatch(text.split('\n').filter(l => !l.trim().startsWith('#')).join('\n'), /custom_domain\s*=\s*true/);
-  assert.match(text, /#.*cadence\.quarterbackdev\.com/, 'keep the commented launch-day custom domain line');
+  // Senior 11249: with routes set and workers_dev unset, wrangler deploys workers_dev = false, which would cut the Go 1
+  // workers.dev callback and webhook mid-cutover. Keep it on explicitly during the overlap; retiring it is a separate
+  // reviewed change.
+  assert.equal(prod.workers_dev, true, 'keep workers.dev on during the domain cutover (staged; retire separately)');
+  assert.equal(prod.preview_urls, false, 'preview URLs stay off');
+  for (const [where, e] of [['top', cfg], ['staging', staging]]) {
+    assert.equal(e.routes, undefined, `${where} must not have routes`);
+    assert.equal(e.route, undefined, `${where} must not have a route`);
+  }
 });
 
 test('no secrets in any [vars] block', () => {
