@@ -2037,7 +2037,7 @@ test('KAN-146 11249 production guest (mock, fixtures off): Overview, Inbox and S
   await go(page, '/settings');
   const access = page.getByTestId('github-access');
   assert.equal((await access.innerText()).trim(), 'Guest — not signed in');
-  await page.getByText(PROD_GUEST_LABEL).first().waitFor();
+  await page.locator('main').getByText(PROD_GUEST_LABEL).waitFor();
   await shot(page, 'prod-guest-settings');
 });
 
