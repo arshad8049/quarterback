@@ -5,6 +5,7 @@
 // Privacy: console output is ids + error codes only. Prompts, diffs, model text and keys are never logged.
 
 import { readAiConfig, CAPS_LABEL } from './config.js';
+import { safeCode } from '../log.js';
 import { PRICING, PRICING_SOURCE, PRICING_READ_AT, costUsd, maxCallCostUsd, round6 } from './pricing.js';
 import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, AI_FINDING_LABEL, PROMPT_VERSION, GATED_STATUS } from './review.js';
 import { compactAnalysis } from '../testpreserve.js';
@@ -208,7 +209,7 @@ async function runAi(state, deps, h, id) {
     r.ai = { status: 'ai_failed', run_id: runId, model: config.model, at: settleAt, attempts: result.attempts, reason: result.reason, message: FAIL_TEXT[result.reason] || FAIL_TEXT.provider_error, retryable: true, usage, advisory: true };
     r.ai_status = 'ai_failed';
     h.event(state, deps, 'review.ai_failed', r.id, 'AI review failed: ' + result.reason);
-    console.warn('cadence ai ' + (result.reason === 'provider_refused' ? 'refused' : 'failed'), r.id, runId, result.reason);
+    console.warn('cadence ai ' + (result.reason === 'provider_refused' ? 'refused' : 'failed'), r.id, runId, safeCode(result.reason));
     return { status: 502, json: { error: { code: 'ai_failed', message: r.ai.message + ' The review is still usable; you can retry.', reason: result.reason, retryable: true }, review: r }, persist: true };
   }
 

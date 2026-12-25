@@ -4,6 +4,7 @@
 // used as a session and vice versa. GitHub user tokens never reach the browser: the callback hands
 // them to the user's Durable Object and only a signed session cookie goes back.
 
+import { safeCode } from './log.js';
 export const REQUIRED_SECRETS = Object.freeze(['GITHUB_APP_ID', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_PRIVATE_KEY', 'GITHUB_WEBHOOK_SECRET', 'SESSION_SECRET']);
 export const SESSION_COOKIE = 'cad_session';
 export const OAUTH_COOKIE = 'cad_oauth';
@@ -283,7 +284,7 @@ export async function handleAuth(request, env, url, { deliverAuth }) {
     }
     await deliverAuth(env, user, tokens);
   } catch (e) {
-    console.error('cadence sign-in failed', e && e.code, e && e.detail);
+    console.error('cadence sign-in failed', safeCode(e && e.code)); // 11257: OAuth detail never logged
     return authFail(e && e.code === 'github_unreachable' ? 'github_unreachable' : 'sign_in_failed');
   }
   const session = await signToken(env.SESSION_SECRET, 'session', { uid: user.id, login: user.login, name: user.name, iat: now, exp: now + SESSION_TTL });
