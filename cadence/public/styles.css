@@ -455,6 +455,10 @@ a.row:hover { background: var(--hover); }
 .pr-meta .sha { font-size: var(--fs-small); }
 .pr-actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; justify-content: flex-end; min-width: 0; max-width: 100%; }
 .pr-note { font-size: var(--fs-small); color: var(--warn); }
+/* KAN-152: automatic re-review line on a PR card */
+.auto-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.auto-note .icon { width: 14px; height: 14px; flex: none; }
+.auto-note-warn { color: var(--warn); }
 .pr-empty { color: var(--text-3); font-size: var(--fs-meta); }
 .pr-earlier > summary { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-small); color: var(--text-3); padding: 2px 0; border-radius: 3px; }
 .pr-earlier > summary:hover { color: var(--text); }

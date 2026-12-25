@@ -143,6 +143,10 @@ InboxEntry { key:"owner/repo#n" (lower-case), repo_id, full_name, number, url, t
              head_sha, base_sha, author_login, updated_at, seen_at, source:"webhook"|"refresh"|"fixture", fixture }
 state.jobs [{ id:"job_…", kind:"inbox-refresh"|<future kinds>, repo_id, status:"queued"|"running"|"done"|"cancelled",
               created_at, run_after, cancelled_reason|null, finished_at? }]   // queued work; cancelled when repo access ends
+state.jobs (kind "rereview", KAN-152) add { key:"owner/repo#n|<base>|<head>|<version digest>", request_id, link_id, pr_key,
+              head_sha, base_sha, version, trigger:"synchronize"|"opened"|"reopened", status also "failed"|"skipped",
+              attempts, review_id|null, error:{code, message}|null }   // automatic re-review; see "Automatic re-review"
+Review.auto { at, head_sha, job_id, trigger } | null   // set on a review created by an automatic re-review
 ```
 Index Durable Object `idFromName("index")` (same class, header-selected): `inst:<installation id>` → [workspace names],
 `ws:<gh:id>` → [installation ids], `deliveries` → last 5000 delivery ids. Filled when a signed-in user's installations are listed.
@@ -196,6 +200,28 @@ links bound to an older head stale through `rereview.js markHeadMoved` (same sem
 the new review): `stale_reason: "superseded by head <new7> — new commits pushed (head <old7> → <new7>)"`, `stale_head_sha`;
 the next re-review sets `superseded_by`.
 
+### Automatic re-review (KAN-152)
+- **Queued by the webhook.** `pull_request` `synchronize`, `opened` or `reopened` on a PR whose newest link in a request is bound
+  to that request's approved version and to an older head queues one job of kind `rereview` (worker/autoreview.js
+  `enqueueAutoRereview`, called from `applyWebhook`). Key = (PR, base, head, approved version digest): a second delivery or a
+  repeated push of the same head queues nothing. A newer push cancels the queued job for an older head of the same PR and
+  request ("Superseded by a newer push"). Guest workspaces never queue jobs (webhooks only reach `gh:<id>` workspaces, and the
+  queue checks for a GitHub user). An unlinked PR only updates the inbox.
+- **Hourly cap.** At most 10 automatic re-reviews are queued per workspace per rolling hour; the next one is recorded as
+  `skipped` with "Automatic re-review limit reached (10 an hour). Press Re-review to review the new head."
+- **Run by the DO alarm, never by a page load.** After a write that leaves a queued job, the workspace DO stores `auto_ws`
+  (its workspace id) and sets its alarm to the earliest `run_after`. `alarm()` loads the workspace, checks the repository and
+  account like a manual re-review (`verifyRepo`), and runs `POST /api/requests/:id/links/:link/rereview` as the actor
+  `cadence (automatic)`: same result as the button (new link + review on the new head, older reviews superseded, earlier
+  decisions as hints, every criterion Open). It runs rules and deterministic checks only and **never calls an AI model or
+  reserves AI spend**; AI review stays a manual action on the new review. `auto_ws` is deleted when no job is queued.
+- **Retries.** `github_unreachable`, `github_error` (5xx), `github_rate_limited` and `head_moved` are retried after 1 and
+  5 minutes (3 attempts); any other error, or the third failure, marks the job `failed` with GitHub's plain message.
+- **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, at, review_id, reason, attempts}]`
+  (newest job per PR). The PR card shows "Re-reviewed automatically on <head7> · <time>", "Automatic re-review queued for
+  head <head7>.", or "Automatic re-review failed: <reason> Press Re-review to try again." The manual Re-review always works.
+- **Retention.** Queued jobs stay until they run; the newest 100 finished automatic re-review jobs are kept, older ones pruned.
+
 ### Webhook delivery failures (KAN-132 senior 11199)
 
 Each target workspace answers the Worker's fan-out with an explicit acknowledgement: `{ack:"applied"}` only after the
@@ -235,7 +261,8 @@ SQLite-backed DO keeps in its SQLite database; the same API exists in every test
   `usage`, `github`, `fixture_heads`, …); `req:<id>`, `rev:<id>`, `job:<id>`; `meta:order:<requests|reviews|jobs>` = ids in
   display order; `ev:<12-digit seq>` per event + `meta:ev_seq`; `diff:<review id>` (unchanged from format 1); `state` = a small
   compatibility stub (below); `legacy_state_v1`; `rollback_state_v1:<iso time>`. `gh_auth`, `guest_expires_at`, `ledger` and
-  the index DO's keys are untouched.
+  the index DO's keys are untouched. `auto_ws` (KAN-152) = the workspace id, present only while an automatic re-review job
+  is queued, so the DO alarm can load the workspace after a restart.
 - **Reads.** A DO activation loads the request, review and job records and the events with paged `list()` calls (512 keys
   each) — no diff. A diff is read (one key) only by `GET /api/reviews/:id/diff`, `/export`, `/export.json`,
   `POST /api/reviews/:id/ai` and `/evidence`; at most 4 stored diffs stay in memory between requests.

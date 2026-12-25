@@ -4,7 +4,8 @@
 import { route, newState, errorBody, sha256Hex, SCHEMA_VERSION } from './domain.js';
 // KAN-135/138: GitHub sign-in, App installations, webhooks and the PR inbox (off unless all secrets are set).
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
-import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
+import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId, runAutoJobs } from './github.js';
+import { nextAutoAt } from './autoreview.js'; // KAN-152 automatic re-review jobs
 import { makeAiDeps } from './ai/routes.js';
 import { GUEST_TTL_MS, GUEST_TTL_KEY } from './guest.js'; // ruling E: guest demo workspaces are disposable
 import { WorkspaceStore, StoreError, STORAGE_SCHEMA_VERSION, KEYS } from './store.js'; // ruling D: bounded records
@@ -14,6 +15,7 @@ const BODY_LIMIT = 512 * 1024;
 const COOKIE = 'cad_ws';
 const COOKIE_RE = /^[0-9a-f]{32}$/;
 const WS_RE = /^ws_[0-9a-f]{16}$/;
+const AUTO_WS_KEY = 'auto_ws'; // KAN-152: workspace id for alarm-driven automatic re-reviews
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
 const SECURITY_HEADERS = {
@@ -236,8 +238,44 @@ export class Workspace {
     await st.setAlarm(at);
   }
 
+  // KAN-152: the alarm also runs automatic re-review jobs. AUTO_WS_KEY holds the workspace id so a restarted
+  // object can load its state; it is removed when no job is queued.
+  async scheduleAuto(ws) {
+    const st = this.ctx.storage;
+    if (!this.state || typeof st.setAlarm !== 'function') return;
+    const at = nextAutoAt(this.state);
+    if (at == null) return;
+    await st.put(AUTO_WS_KEY, ws);
+    const cur = await st.getAlarm();
+    const when = Math.max(at, this.now());
+    if (cur == null || cur > when) await st.setAlarm(when);
+  }
+
+  async runAuto(ws) {
+    this.inflight++;
+    try {
+      await this.load(ws);
+      const state = this.state;
+      const u = state.github && state.github.user;
+      this.ghUser = u && /^[1-9]\d{0,15}$/.test(String(u.id)) ? String(u.id) : null;
+      if (!this.ghUser) { await this.ctx.storage.delete(AUTO_WS_KEY); return; } // guests never run jobs
+      if (await runAutoJobs(this)) await this.persist(state);
+      const at = nextAutoAt(state);
+      if (at != null) await this.ctx.storage.setAlarm(Math.max(at, this.now()));
+      else await this.ctx.storage.delete(AUTO_WS_KEY);
+    } catch (e) {
+      if (!(e instanceof StoreError)) throw e;
+      console.error('cadence storage error', e.code);
+    } finally {
+      this.inflight--;
+      this.finish(this.state);
+    }
+  }
+
   async alarm() {
     const st = this.ctx.storage;
+    const autoWs = await st.get(AUTO_WS_KEY);
+    if (typeof autoWs === 'string' && WS_RE.test(autoWs)) await this.runAuto(autoWs);
     const at = await st.get(GUEST_TTL_KEY);
     if (typeof at !== 'number') return; // signed-in (and index) workspaces never auto-delete
     const s = await st.get('state'); // format 1 blob (or the format 2 stub)
@@ -276,12 +314,14 @@ export class Workspace {
     const pre = await handleWorkspaceGithub(this, { method: request.method, path: url.pathname, query: url.searchParams, body });
     if (pre) {
       if (pre.persist || this.ghDirty) { await this.persist(state); this.ghDirty = false; }
+      await this.scheduleAuto(ws);
       return json(pre.status, pre.json);
     }
     await this.prepare(state, request.method, url.pathname);
     const out = await route(state, { method: request.method, path: url.pathname, body, query: url.searchParams }, this.deps());
     if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
     if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(state); this.ghDirty = false; } // persist: ai_failed state
+    if (request.method !== 'GET') await this.scheduleAuto(ws);
     if (out.text !== undefined) {
       return new Response(out.text, { status: out.status, headers: { 'Content-Type': out.contentType || 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }

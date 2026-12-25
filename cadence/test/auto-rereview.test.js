@@ -156,7 +156,10 @@ test('per-workspace hourly cap: the 11th automatic re-review in an hour is skipp
 });
 
 test('AI switched on: the automatic re-review never calls a model (AI stays a manual action)', async () => {
-  const switches = { ANTHROPIC_API_KEY: 'placeholder-not-a-key', AI_APPROVED: 'yes', AI_CAP_USER_DAILY_USD: '1', AI_CAP_USER_DAILY_REVIEWS: '5', AI_CAP_GLOBAL_DAILY_USD: '10', AI_CAP_GLOBAL_MONTHLY_USD: '25', USAGE: {} };
+  const switches = { ANTHROPIC_API_KEY: 'placeholder-not-a-key', AI_APPROVED: 'yes', AI_CAP_USER_DAILY_USD: '1', AI_CAP_USER_DAILY_REVIEWS: '5', AI_CAP_GLOBAL_DAILY_USD: '10', AI_CAP_GLOBAL_MONTHLY_USD: '25',
+    // A ledger namespace that records any use: the automatic path must never reserve AI spend.
+    USAGE: { idFromName: n => ({ name: n }), get: () => ({ fetch: async () => { ledgerCalls++; return new Response('{}', { status: 500 }); } }) } };
+  let ledgerCalls = 0;
   const t = await setup({ envOver: switches });
   try {
     const { a, q } = await aliceWithReview(t);
@@ -170,6 +173,7 @@ test('AI switched on: the automatic re-review never calls a model (AI stays a ma
     assert.ok(fresh);
     const full = (await a.json(`/api/reviews/${fresh.id}`)).json.review;
     assert.ok(!full.ai || !full.ai.run_id, 'no AI run on the automatic review');
+    assert.equal(ledgerCalls, 0, 'no AI spend reserved');
   } finally { t.restore(); }
 });
 

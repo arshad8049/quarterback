@@ -2,12 +2,12 @@
 
 Every UI test in `test-ui/ui.test.cjs` runs in all four mock scenarios. Since Login V2 (KAN-153) every test starts as a returning guest (localStorage `cadence.guest`), so the full-screen login does not cover the app; rows 118-126 opt out with `freshVisitor(page)`. None is skipped there: a test that checks guest-only behaviour keeps those assertions in guest runs and makes the matching signed-in assertions in signed-in runs (marked "paired" below); tests that need a specific state set it themselves (mock cookie / `POST /api/__mock/ai`, mock only).
 
-| Mode | How to run | Detected as | Result on bf971f9 (#82 after main 7d4c29e + integration) | Result on kan153-followups at 414578d (follow-ups + senior 11227, on main 81e24ff) | Result on kan146-beta-copy at 5411864 (#84: KAN-146 C1–C3, contains #83) | Result on kan146-guest-copy at dff151b (senior 11249, on main 51ddf80) | Result on kan153-login-v2 (Login Experience V2, on main 512ac64) |
-|---|---|---|---|---|---|---|---|
-| guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed |
-| guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed |
-| signed-in-ai-off | `MOCK_AUTH=signed_in node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-off` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed |
-| signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed |
+| Mode | How to run | Detected as | Result on bf971f9 (#82 after main 7d4c29e + integration) | Result on kan153-followups at 414578d (follow-ups + senior 11227, on main 81e24ff) | Result on kan146-beta-copy at 5411864 (#84: KAN-146 C1–C3, contains #83) | Result on kan146-guest-copy at dff151b (senior 11249, on main 51ddf80) | Result on kan153-login-v2 (Login Experience V2, on main 512ac64) | Result on kan152-auto-rereview (automatic re-review, on main 2f4f46a) |
+|---|---|---|---|---|---|---|---|---|
+| guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed | 128 passed, 0 failed |
+| guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed | 128 passed, 0 failed |
+| signed-in-ai-off | `MOCK_AUTH=signed_in node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-off` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed | 128 passed, 0 failed |
+| signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 103 passed, 0 failed | 111 passed, 0 failed | 115 passed, 0 failed | 117 passed, 0 failed | 126 passed, 0 failed | 128 passed, 0 failed |
 | beta (KAN-146 subset) | `MOCK_BETA_NO_AI=yes MOCK_AUTH=on ONLY=KAN-146 node cadence/test-ui/ui.test.cjs` | `# mode guest-on` with the production beta switch | — | — | 8 passed, 0 failed | 10 passed, 0 failed | 10 passed, 0 failed |
 
 KAN-146 senior 11249 (production guest copy, fixtures off): 2 new UI tests (rows 116-117). The mock now takes a `mock_fixtures=on|off` cookie and, like the Worker since #87, gives a production guest with fixtures off `demo:false`, the plain guest label and the name "Guest". On dff151b: Cadence node 388/388, QB-36 3/3, each UI mode 117 passed, 0 failed, beta subset 10 passed (rows 116-117 match "KAN-146").
@@ -23,6 +23,8 @@ The mock's `GET /api/ai` now has three states like the Worker: guest (`sign_in_r
 Integrated tree (kan153-c4-integration, KAN-131 senior 11213): the redesign plus #81 (KAN-143 C4 gate, needs-human-review) adds 8 UI tests (rows 27 and 97-103). They sign in first and turn AI on through the mock switch (`{gate:true}`, or `{gate:'dup', claim}` for the senior 11216 duplicate-name repro, which runs the Worker's real analyzeTestChanges + gateTestFindings), so they run with the same assertions in all four modes.
 
 The 15 signed-in failures reported earlier were guest assertions running in a signed-in workspace (12 of them also failed on the untouched integration branch) plus three onboarding tests that loaded demo data through the guest-only "Load sample demo" row. Each now makes the signed-in assertion instead: signed-in users are led to connect or open a repository, never to demo data (`KAN-153 11212 onboarding`); data for other checks is created through the API, not the UI.
+
+KAN-152 automatic re-review (`test/auto-rereview.test.js`, 8 node tests through the signed webhook → workspace DO → alarm → rereview path with fake GitHub and fake time) adds rows 127-128. Cadence node 396/396, QB-36 3/3, each UI mode 128 passed, 0 failed.
 
 | # | Test | Scenario handling | guest-off | guest-on | signed-in AI-off | signed-in AI-on |
 |---|---|---|---|---|---|---|
@@ -152,3 +154,5 @@ The 15 signed-in failures reported earlier were guest assertions running in a si
 | 124 | Login V2: every request stays on this origin (no fonts, analytics or animation services) | freshVisitor + mock sign-in on; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 125 | Login V2: at 390x844 the Continue with GitHub button is fully inside the first screen | freshVisitor + mock sign-in on; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 126 | Login V2: signed-in users never see the login, even at /login (redirected to /) | freshVisitor + mock signed_in; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 127 | KAN-152 auto re-review: the PR card says "Re-reviewed automatically on <head7>" with a time; the automatic review is the current one and opens from the card | seeds the fixture demo; the mock mirrors a webhook push + the DO alarm (`POST /api/__mock/auto-rereview`, outcome ok); mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 128 | KAN-152 auto re-review: a failed automatic re-review shows "Automatic re-review failed: <GitHub reason> Press Re-review to try again."; the card is "Head moved" and the manual Re-review opens a new review | as row 127 with outcome fail; mock only (skipped against a real Worker) | pass | pass | pass | pass |

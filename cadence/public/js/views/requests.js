@@ -223,6 +223,22 @@ export async function doRereview(ctx, requestId, linkId) {
   ctx.navigate(`/reviews/${res.review.id}`);
 }
 
+// KAN-152: one plain line about the newest automatic re-review of this PR.
+function autoNote(a, last) {
+  if (!a) return null;
+  const at = a.at ? time(a.at) : null;
+  if (a.status === 'done' && a.review_id && last && last.id === a.review_id) {
+    return h('p', { class: 'next-note auto-note', 'data-testid': 'auto-rereview' }, icon('refresh'), h('span', { text: `Re-reviewed automatically on ${shortSha(a.head_sha)}` }), at ? ' · ' : null, at);
+  }
+  if (a.status === 'queued') return h('p', { class: 'next-note auto-note', 'data-testid': 'auto-rereview' }, icon('clock'), h('span', { text: `Automatic re-review queued for head ${shortSha(a.head_sha)}.` }));
+  if (a.status === 'failed' || a.status === 'skipped') {
+    const lead = a.status === 'failed' ? 'Automatic re-review failed: ' : 'Automatic re-review skipped: ';
+    const tail = /Press Re-review/.test(a.reason || '') ? '' : ' Press Re-review to try again.';
+    return h('p', { class: 'next-note auto-note auto-note-warn', 'data-testid': 'auto-rereview' }, icon('alert'), h('span', { text: `${lead}${a.reason || 'it did not run.'}${tail}` }), at ? ' · ' : null, at);
+  }
+  return null;
+}
+
 const status = (kind, ic, text, attrs = {}) => h('span', { class: `status status-${kind}`, ...attrs }, icon(ic), h('span', { text }));
 const FINDING_KIND = (f) => (f.fixture || f.kind === 'fixture' ? 'Fixture example' : f.kind === 'ai' ? 'AI finding (advisory)' : f.label || 'Rule (heuristic)');
 export const findingHref = (f) => `/reviews/${f.review_id}?c=${encodeURIComponent(f.criterion_id || '')}${f.file ? `&line=${encodeURIComponent(`${f.file}:${f.line ?? ''}`)}` : ''}`;
@@ -264,6 +280,11 @@ function versionDocument(v, { annotate } = {}) {
 export async function requestDetailView(ctx) {
   const data = await api.request(ctx.params.id);
   const { request: r, reviews = [], history } = data;
+  // KAN-152: latest automatic re-review per PR ({pr_key, status, head_sha, at, reason}).
+  const autoOf = (l) => {
+    const k = l && l.pr ? `${l.pr.owner}/${l.pr.repo}#${l.pr.number}`.toLowerCase() : null;
+    return (data.auto_rereview || []).find((x) => x.pr_key === k) || null;
+  };
   const unresolved = Array.isArray(data.unresolved) ? data.unresolved : null; // missing ≠ zero findings
   ctx.setTitle(r.title);
   const versions = r.versions || [];
@@ -454,6 +475,7 @@ export async function requestDetailView(ctx) {
             pr.url && /^https:/.test(pr.url) ? h('a', { class: 'link-ext', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub', icon('external')) : null)),
         h('div', { class: 'pr-actions' }, primary, secondary, more || h('span', { class: 'pr-more-slot', 'aria-hidden': 'true' }))),
       note ? h('p', { class: noCrit ? 'pr-note' : 'next-note', text: note }) : null,
+      autoNote(autoOf(l), last),
       earlier.length ? h('details', { class: 'pr-earlier', 'data-testid': 'earlier-heads' },
         h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: `${allHeads ? 'Earlier heads' : 'Earlier links'} (${earlier.length})` })),
         h('ul', { class: 'earlier-list' }, earlier.map(earlierItem))) : null);
