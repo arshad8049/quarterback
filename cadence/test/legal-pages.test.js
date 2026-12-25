@@ -36,10 +36,12 @@ test('privacy: retention matches the code; backups via point-in-time recovery; l
 
 test('terms: liability clause written; only operator, contact and governing law remain for the owner', () => {
   assert.match(terms, /our total liability for any claim is limited to the amount you paid for it, which is nothing/);
-  assert.equal(placeholders(privacy), 2, 'privacy: operator legal name + privacy contact');
-  assert.equal(placeholders(terms), 3, 'terms: operator legal name + support contact + governing law');
-  for (const t of [privacy, terms]) assert.match(t, /\[OWNER: legal name of the operator\]/);
-  assert.match(privacy, /\[OWNER: privacy contact address\]/);
-  assert.match(terms, /\[OWNER: support contact address\]/);
-  assert.match(terms, /\[OWNER: governing law\]/);
+  // Owner facts (chat, 25 Dec): operator Arshad, contact beta@quarterbackdev.com, governing law Texas.
+  assert.equal(placeholders(privacy), 0, 'privacy: no placeholders left');
+  assert.equal(placeholders(terms), 0, 'terms: no placeholders left');
+  for (const t of [privacy, terms]) {
+    assert.match(t, /is (?:a hosted review dashboard )?operated by Arshad\b/);
+    assert.match(t, /<a href="mailto:beta@quarterbackdev\.com">beta@quarterbackdev\.com<\/a>/);
+  }
+  assert.match(terms, /Governing law: the laws of the State of Texas, United States/);
 });
