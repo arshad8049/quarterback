@@ -389,12 +389,14 @@ function showLogin(s) {
       screen.remove();
       els.shell.removeAttribute('inert');
       els.shell.removeAttribute('aria-hidden');
+      const skip = document.querySelector('.skip-link'); if (skip) skip.hidden = false;
       if (location.pathname === '/login') navigate('/', { replace: true });
       els.main.focus({ preventScroll: true });
     },
   });
   els.shell.setAttribute('inert', '');
   els.shell.setAttribute('aria-hidden', 'true');
+  const skip = document.querySelector('.skip-link'); if (skip) skip.hidden = true; // it targets the inert app
   document.getElementById('app').append(screen);
   document.title = `Sign in · ${APP}`;
   screen.querySelector('#login-title').focus({ preventScroll: true });

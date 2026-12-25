@@ -106,7 +106,7 @@ export function loginScreen(session, { onGuest }) {
     h('div', { class: 'stage-depth' }, panels),
     h('div', { class: 'stage-controls', role: 'group', 'aria-label': 'Animation controls' }, pauseBtn, h('div', { class: 'stage-dots' }, sceneBtns)),
     h('p', { class: 'sr-only', 'aria-live': 'polite', 'data-scene-live': '' }));
-  const root = h('div', { class: 'login', 'data-testid': 'login' }, stage, auth$);
+  const root = h('div', { class: 'login', 'data-testid': 'login' }, auth$, stage); // auth first in focus order; CSS grid areas place the stage
 
   // ---- scene engine
   const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
