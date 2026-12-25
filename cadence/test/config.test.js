@@ -171,3 +171,9 @@ test('KAN-146 D7: production never uses the staging GitHub App slug', () => {
   assert.ok(s, 'staging names its App slug');
   assert.notEqual((prod.vars || {}).GITHUB_APP_SLUG, s, 'production must have its own GitHub App (one webhook URL per App)');
 });
+
+// KAN-146 C4: production names its own GitHub App (owner-created "QB Cadence", github.com/apps/qb-cadence), so the
+// "Install on repositories" link exists in production. A plain var (public slug, not a secret).
+test('KAN-146 C4: production GITHUB_APP_SLUG is the production App qb-cadence', () => {
+  assert.equal((prod.vars || {}).GITHUB_APP_SLUG, 'qb-cadence');
+});
