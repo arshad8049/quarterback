@@ -188,10 +188,8 @@ The first production deploy creates the `cadence` Worker and applies **both** Du
 should list both; if `v2` is missing, `USAGE` is unusable — stop and roll back (B5). Never pass `--var FIXTURES:on`
 or `--var AI_APPROVED:...` to a production deploy.
 
-Until the custom-domain step, the Worker is reachable on its workers.dev address
-(`https://cadence.velorallc.workers.dev`). Decide on launch day whether to keep it; to turn it off
-set `workers_dev = false` under `[env.production]` and redeploy, or use the dashboard
-(Workers & Pages → cadence → Settings → Domains & Routes → workers.dev → Disable).
+The Worker is reachable on its workers.dev address (`https://cadence.velorallc.workers.dev`). It stays on through the
+domain cutover (`workers_dev = true`, B4) and is retired later in a separate reviewed change.
 
 Then the owner sets the secrets (B1) in their own terminal:
 ```
@@ -232,18 +230,35 @@ real GitHub data): sign in with GitHub through the production App → install it
 approve → link a real public PR → review.
 Any failure: go to B5 (rollback) before investigating.
 
-### B4. Custom domain (only after B3 passes)
+### B4. Custom domain — staged cutover (only after B3 passes and the owner's go 2; senior 11249)
 
-Dashboard path: **Workers & Pages → cadence → Settings → Domains & Routes → Add → Custom domain →
-`cadence.quarterbackdev.com` → Add domain.** Cloudflare creates the DNS record and certificate; wait
-until the domain shows Active, then repeat B3 against `https://cadence.quarterbackdev.com`.
+Both hosts stay restricted (`ALLOWED_GITHUB_LOGINS` unchanged) for the whole cutover. Open signup is a later, separate go.
 
-The `wrangler.toml` change that makes the config match what is live is **already prepared and reviewed on branch
-`kan146-launch-routes`** (it uncomments
-`routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]` under `[env.production]` and flips
-`test/config.test.js` to require it). That branch is **not merged**; it is merged on launch day only, after the
-owner's go, so that the next deploy keeps the domain attached. After the next deploy, confirm the domain is still
-attached and still Active.
+1. **Callback first.** In the production App (QB Cadence) → General → Callback URLs, make sure
+   `https://cadence.quarterbackdev.com/auth/github/callback` is listed **alongside**
+   `https://cadence.velorallc.workers.dev/auth/github/callback`. Keep both.
+2. **Merge the reviewed route PR** (`kan146-domain`). It sets
+   `routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]`, keeps `preview_urls = false`, and sets
+   `workers_dev = true` **explicitly**: with routes present and `workers_dev` unset, wrangler deploys
+   `workers_dev = false`, which would cut the workers.dev callback and webhook mid-cutover
+   (https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
+3. **Deploy from the merge SHA** (B2 command). Wrangler attaches the custom domain and creates its DNS record and
+   certificate. Check the domain is Active (Workers & Pages → cadence → Settings → Domains & Routes) and that
+   workers.dev is still listed as enabled.
+4. **Verify the domain before moving anything:** `curl -s https://cadence.quarterbackdev.com/api/health` (env
+   production, the new revision); `/api/session` shows `access: restricted`, `ai_beta_off: true`, `github: on`; sign in
+   on the domain (the redirect's `redirect_uri` must be the domain callback); workers.dev still serves and signs in.
+5. **Move the webhook.** App → General → Webhook URL → `https://cadence.quarterbackdev.com/api/github/webhook` → Save.
+   Open or update a PR on an installed repo; App → Advanced → Recent Deliveries shows a 200 to the domain; the PR
+   appears in Cadence on the domain. Then import a PR on the domain and open its review.
+6. **Post on KAN-146:** SHA, deployed version id, delivery id, times.
+
+**Rollback during the cutover:** move the webhook URL back to workers.dev (step 5 reversed), then remove the custom
+domain (Domains & Routes → the domain → Remove). workers.dev keeps serving throughout. If the deploy itself is bad, use
+B5 "Later releases" to roll back to the Go 1 version.
+
+**Retiring workers.dev and its callback** is a **separate reviewed change** after the domain has run cleanly:
+set `workers_dev = false`, drop the workers.dev callback URL from the App, update `test/config.test.js`, deploy.
 
 ### B5. Rollback
 
