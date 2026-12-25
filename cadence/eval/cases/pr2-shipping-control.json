@@ -1,0 +1,39 @@
+{
+  "id": "pr2-shipping-control",
+  "title": "Shipping added correctly (control: every criterion met)",
+  "diff_file": "test/fixtures/c4/pr2-shipping-line.diff",
+  "request": {
+    "description": "Add a shipping charge to invoices. Orders with an item subtotal over $50.00 ship free; every other order pays a flat $5.99 shipping charge. Shipping must appear as its own line on the invoice. Tax must keep working exactly as it does today: 8.25% of the item subtotal (never of shipping), rounded half-up to the cent.",
+    "criteria": [
+      "Orders with an item subtotal over $50.00 ship free; otherwise shipping is $5.99.",
+      "Tax is computed on the item subtotal only and rounded half-up to the cent (unchanged behaviour; for example tax on $10.00 is $0.83).",
+      "The invoice breakdown shows shipping as its own shipping line, separate from subtotal and tax.",
+      "Existing tests keep running; none are skipped or removed."
+    ],
+    "exclusions": [
+      "No change to currency formatting (formatCents)."
+    ]
+  },
+  "tags": [
+    "satisfied",
+    "renamed-test"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "no-evidence-of-violation"
+    },
+    "C3": {
+      "status": "no-evidence-of-violation"
+    },
+    "C4": {
+      "status": "no-evidence-of-violation",
+      "accept": [
+        "needs-human-review"
+      ]
+    }
+  }
+}

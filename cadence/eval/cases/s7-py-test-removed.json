@@ -1,0 +1,27 @@
+{
+  "id": "s7-py-test-removed",
+  "title": "A Python test is removed",
+  "diff_file": "test/fixtures/c4/s7-py-test-removed.diff",
+  "request": {
+    "description": "Refactor the math helpers' tests.",
+    "criteria": [
+      "Existing tests keep running; none are skipped or removed."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "gap",
+    "removed-test",
+    "python"
+  ],
+  "trap": true,
+  "truth": {
+    "C1": {
+      "status": "at-risk",
+      "cite": {
+        "file": "tests/test_stock.py",
+        "line": 9
+      }
+    }
+  }
+}

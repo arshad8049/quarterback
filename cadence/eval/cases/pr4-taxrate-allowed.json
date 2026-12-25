@@ -1,0 +1,32 @@
+{
+  "id": "pr4-taxrate-allowed",
+  "title": "Tax rate raised; expected values updated as allowed",
+  "diff_file": "test/fixtures/c4/pr4-tax-rate-update.diff",
+  "request": {
+    "description": "The sales tax rate changes from 8.25% to 8.5%. Tax is still computed on the item subtotal only and rounded half-up to the cent. Existing tests must keep running; updating their expected values for the new rate is expected and allowed.",
+    "criteria": [
+      "Tax is 8.5% of the item subtotal (for example tax on $20.00 is $1.70).",
+      "Tax is still rounded half-up to the cent.",
+      "Existing tests keep running; none are skipped or removed. Updating expected values for the new rate is allowed."
+    ],
+    "exclusions": [
+      "No change to shipping or formatCents."
+    ]
+  },
+  "tags": [
+    "satisfied",
+    "updated-expectations"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "no-evidence-of-violation"
+    },
+    "C3": {
+      "status": "no-evidence-of-violation"
+    }
+  }
+}
