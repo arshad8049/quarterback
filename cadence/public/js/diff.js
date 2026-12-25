@@ -40,14 +40,15 @@ export function parseDiff(text) {
   return files.filter((x) => x.path || x.hunks.length);
 }
 
-export const anchorId = (file, line) => `L-${String(file).replace(/[^\w-]/g, '_')}-${line}`;
+// side 'old' anchors a removed line by its old line number (KAN-143 slice A: removed tests and assertions).
+export const anchorId = (file, line, side = 'new') => `L-${String(file).replace(/[^\w-]/g, '_')}-${side === 'old' ? 'o' : ''}${line}`;
 
 // annotations: [{file, line, kind:'rule'|'ai'|'fixture', label, text, criterion_id}]
 export function renderDiff(files, annotations = []) {
   const byKey = new Map();
   for (const a of annotations) {
     if (!a.file || a.line == null) continue;
-    const k = `${a.file}:${a.line}`;
+    const k = `${a.file}:${a.side === 'old' ? 'o' : ''}${a.line}`;
     if (!byKey.has(k)) byKey.set(k, []);
     byKey.get(k).push(a);
   }
@@ -60,11 +61,11 @@ export function renderDiff(files, annotations = []) {
     f.hunks.forEach((hk) => {
       rows.push(h('tr', { class: 'diff-hunk' }, h('td', { class: 'ln', colspan: '2', 'aria-hidden': 'true' }, '⋯'), h('td', { class: 'code' }, h('span', { class: 'hunk-text', text: hk.header }))));
       hk.lines.forEach((ln) => {
-        const notes = ln.new != null && ln.type !== 'del' ? byKey.get(`${f.path}:${ln.new}`) : null;
+        const notes = ln.type === 'del' ? (ln.old != null ? byKey.get(`${f.path}:o${ln.old}`) : null) : ln.new != null ? byKey.get(`${f.path}:${ln.new}`) : null;
         const sign = ln.type === 'add' ? '+' : ln.type === 'del' ? '-' : ' ';
         rows.push(h('tr', {
           class: ['diff-line', `diff-${ln.type}`, notes && 'is-flagged'], 'data-testid': 'diff-line',
-          id: notes ? anchorId(f.path, ln.new) : null,
+          id: notes ? (ln.type === 'del' ? anchorId(f.path, ln.old, 'old') : anchorId(f.path, ln.new)) : null,
           title: notes ? notes.map((n) => `${n.label}: ${n.text}`).join('\n') : null,
         },
         h('td', { class: 'ln ln-old', 'data-ln': ln.old != null ? String(ln.old) : '' }),
@@ -74,7 +75,7 @@ export function renderDiff(files, annotations = []) {
         if (notes) {
           rows.push(h('tr', { class: 'diff-note-row' }, h('td', { class: 'ln', colspan: '2' }),
             h('td', { class: 'diff-notes' }, h('div', { class: 'diff-notes-inner' }, notes.map((n) => h('div', { class: ['diff-note', `diff-note-${n.kind}`] },
-              h('span', { class: 'diff-note-kind' }, icon(n.kind === 'rule' ? 'rule' : 'cpu'), n.label),
+              h('span', { class: 'diff-note-kind' }, icon(n.kind === 'rule' || n.kind === 'check' ? 'rule' : 'cpu'), n.label),
               n.kind === 'fixture' ? h('span', { class: 'pill pill-fixture pill-sm', title: FIXTURE_TIP }, icon('flask'), 'Fixture') : null,
               n.criterion_id ? h('span', { class: 'crit-id mono', text: n.criterion_id }) : null,
               h('span', { class: 'diff-note-text', text: n.text })))))));

@@ -8,6 +8,7 @@ import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { aiRoutes } from './ai/routes.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
+import * as TC from './testcheck.js';
 import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list endpoints
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
@@ -588,6 +589,10 @@ async function createReview(state, deps, b, { previous = null } = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), version.allowed_paths || []), // ruling 11175: compared separately from rule hints
   };
   r.findings.push(...ruleFindings(deps, r.flags, items));
+  // KAN-143 slice A: the deterministic C4 test check runs in every review (AI off included); no model, no network.
+  const tc = TC.testCheckFindings(TC.runTestCheck(diff), items, () => newId(deps, 'fnd'));
+  r.findings.push(...tc.findings);
+  r.test_check = tc.summary;
   // The illustrative AI-format finding belongs to the seeded fixture scenario only, never to a
   // user's own request that happens to link the fixture PR (seed is the only pre-coding fixture request).
   if (link.fixture && q.fixture && q.mode === 'pre-coding') { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }

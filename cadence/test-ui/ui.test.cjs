@@ -1010,7 +1010,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await go(page, `/requests/${first.request_id}`);
   const unresolved = page.getByTestId('unresolved');
   await unresolved.waitFor();
-  assert.equal(await unresolved.getByTestId('unresolved-item').count(), 2);
+  assert.equal(await unresolved.getByTestId('unresolved-item').count(), 3); // fixture + rule + the deterministic test check (KAN-143 slice A)
   await unresolved.getByText(RULE_LABEL).first().waitFor();
   const hist = page.getByTestId('review-history');
   assert.equal(await hist.getByTestId('history-item').count(), 1);
@@ -1031,7 +1031,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await page.locator('.review-meta').getByText(FIX_SHORT).waitFor();
   const changes = page.getByTestId('finding-changes');
   await changes.getByText(`Since head ${first.head_sha.slice(0, 7)}`).waitFor();
-  assert.equal(await changes.getByTestId('finding-change').filter({ hasText: 'Resolved' }).count(), 2);
+  assert.equal(await changes.getByTestId('finding-change').filter({ hasText: 'Resolved' }).count(), 3);
   assert.equal(await page.locator('[data-testid="diff-line"].is-flagged').count(), 0, 'no flagged lines on the fix head');
   await page.locator('[data-testid="diff-line"]').filter({ hasText: 'Math.round(discounted * taxPct / 100) + shippingCents' }).first().waitFor();
   const c2 = page.getByTestId('criterion-card').nth(1);
@@ -1048,7 +1048,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   const items = page.getByTestId('review-history').getByTestId('history-item');
   assert.equal(await items.count(), 2);
   await items.nth(0).getByText(FIX_SHORT).waitFor();
-  await items.nth(0).getByText(/2 resolved/).waitFor();
+  await items.nth(0).getByText(/3 resolved/).waitFor(); // fixture + rule + test check (KAN-143 slice A)
   await page.getByTestId('review-history').locator('summary').filter({ hasText: 'Earlier reviews (1)' }).click();
   await items.nth(1).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
   // Superseded heads fold under the live link: one card per PR, no primary Start review on the old head.
@@ -1095,7 +1095,7 @@ test('export: text and JSON links; the text footer digest verifies; tampering is
   const sha = (s) => require('node:crypto').createHash('sha256').update(s).digest('hex');
   assert.equal(sha(text.slice(0, m.index + 1)), m[1]);
   assert.notEqual(sha(text.slice(0, m.index + 1).replace('Human: open', 'Human: supported')), m[1]);
-  for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (2)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
+  for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (3)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
   const j = await page.evaluate((u) => fetch(u).then((r) => r.json()), jsonHref);
   assert.equal(j.schema, 'cadence-review-export/1');
   assert.match(j.export_sha256, /^sha256:[0-9a-f]{64}$/);
@@ -2788,7 +2788,9 @@ test('11213 review page: the compact criterion row and the AI row read "Needs hu
   assert.equal(await st.locator('svg').count(), 1, 'icon + text, not colour alone');
   assert.equal(await sum.getByText('AI: at risk').count(), 0);
   assert.equal(await sum.getByText(/no evidence of violation/).count(), 0, 'never shown as a pass-like "no evidence"');
-  assert.equal(await sum.locator('.status-danger').count(), 0);
+  // KAN-143 slice A: the fixture's test.skip is also a deterministic test check on C3 (its own label); the AI status is never danger.
+  assert.equal(await sum.locator('.status-danger').filter({ hasText: /^AI/ }).count(), 0);
+  await sum.getByText('1 test check').waitFor();
   // C2 (a real at-risk) keeps its own label, so the two stay distinguishable side by side.
   await page.getByTestId('criterion-card').nth(1).locator('.crit-summary').getByText('AI: at risk').waitFor();
   // AI evidence row.
@@ -2891,7 +2893,8 @@ test('11213 + 11212: "Next unresolved" counts an open criterion whose only outst
   // Isolate C3: no rule hint on it, C1/C2 decided, so the gated AI finding is the only thing that can make C3 unresolved.
   const shape = (variant) => async (route) => {
     const res = await route.fetch(); const j = await res.json();
-    j.review.findings = (j.review.findings || []).filter((f) => !(f.kind === 'rule' && f.criterion_id === 'C3') && !(f.kind === 'ai' && f.criterion_id !== 'C3'));
+    // KAN-143 slice A: the deterministic test check on C3 is removed too, so only the gated AI finding can make C3 unresolved.
+    j.review.findings = (j.review.findings || []).filter((f) => !(f.kind === 'rule' && f.criterion_id === 'C3') && !(f.kind === 'check') && !(f.kind === 'ai' && f.criterion_id !== 'C3'));
     if (variant === 'no-nhr') j.review.findings = j.review.findings.filter((f) => !(f.criterion_id === 'C3' && f.status === 'needs-human-review'));
     for (const it of j.review.items) {
       if (it.criterion_id !== 'C3') it.human = { ...(it.human || {}), state: 'supported', note: 'checked' };
@@ -3381,6 +3384,48 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.getByTestId('login').count(), 0);
   assert.equal(new URL(page.url()).pathname, '/');
+});
+
+// ---------------------------------------------------------------- KAN-143 slice A: deterministic test check (AI off)
+// The C4 analysis runs in every review without a model. Mock only: POST /api/__mock/pr serves a C4 fixture diff as a PR.
+async function c4Review(page, fixture, criteria = ['Orders over $50 ship free.', 'Existing tests keep running; none are skipped or removed.']) {
+  const id = await approvedRequest(page, criteria);
+  const pr = await apiJson(page, 'POST', '/api/__mock/pr', { fixture, number: 70 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: pr.pr_url })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  return { id, rv };
+}
+test('KAN-143 test check: a deleted test is a deterministic finding on the review with AI off, labelled, and View line opens the removed line', async (page) => {
+  if (REAL) return;
+  const { id, rv } = await c4Review(page, 's3-test-deleted');
+  await go(page, `/reviews/${rv.id}`);
+  const card = page.getByTestId('test-check');
+  await card.getByText('Test check (deterministic)').first().waitFor();
+  await card.getByText(/Test 'mul by zero is zero' was removed/).waitFor();
+  await card.getByText(/does not run tests/).waitFor();
+  const crit = page.locator('[data-testid="criterion-card"][data-cid="C2"]');
+  await crit.getByTestId('check-finding').getByText(/was removed/).waitFor();
+  await crit.locator('.crit-summary').getByText('1 test check').waitFor();
+  await card.getByRole('button', { name: 'test/math.test.js:14 (old side)' }).click();
+  const target = page.locator('.diff-line.is-target');
+  await target.waitFor();
+  assert.match(await target.innerText(), /mul by zero is zero/);
+  assert.equal(await page.getByText('AI: at risk').count(), 0, 'no AI status invented');
+  await go(page, `/requests/${id}`);
+  await page.getByTestId('linked-pr').first().getByText('1 finding').waitFor();
+});
+test('KAN-143 test check: a test moved to another file needs a decision (not a defect); renames show no check finding and say what was analysed', async (page) => {
+  if (REAL) return;
+  const { rv } = await c4Review(page, 's9-moved-to-other-file');
+  await go(page, `/reviews/${rv.id}`);
+  const card = page.getByTestId('test-check');
+  await card.getByText(/left test\/math\.test\.js and a matching test appeared in test\/zero\.test\.js/).waitFor();
+  await card.getByText('Needs human review').first().waitFor();
+  const { rv: rv2 } = await c4Review(page, 's1-pure-rename');
+  await go(page, `/reviews/${rv2.id}`);
+  const card2 = page.getByTestId('test-check');
+  await card2.getByText(/no removed, skipped or focused test and no removed assertion found/).waitFor();
+  assert.equal(await page.getByTestId('check-finding').count(), 0);
 });
 
 // ---------------------------------------------------------------- runner
