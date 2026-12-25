@@ -85,16 +85,19 @@ test('assertReviewModel accepts providers with complete() and rejects anything e
 test('createReviewModel defaults to the Anthropic provider; makeAiDeps sends byte-identical requests to before', async () => {
   const bodies = [];
   const spy = async (url, init) => { bodies.push({ url, headers: init.headers, body: init.body }); return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(VALID) }], usage: { input_tokens: 1, output_tokens: 1 }, stop_reason: 'end_turn' }), { status: 200 }); };
-  const deps = makeAiDeps(ENABLED_ENV, GH_USER, { fetch: spy });
+  const USAGE = { idFromName: n => ({ n }), get: () => ({ fetch: async () => Response.json({ ok: true }) }) }; // the gate also needs the ledger binding
+  const deps = makeAiDeps({ ...ENABLED_ENV, USAGE }, GH_USER, { fetch: spy });
+  assert.deepEqual(deps.reasons, []);
   const direct = anthropicProvider({ apiKey: FAKE_KEY, timeoutMs: deps.config.timeout_ms, fetch: spy });
-  const viaFactory = createReviewModel(ENABLED_ENV, deps.config, { fetch: spy });
+  const viaFactory = createReviewModel(ENABLED_ENV, deps.config, { fetch: spy, anthropic: anthropicProvider });
   for (const p of [deps.provider, direct, viaFactory]) { assertReviewModel(p); await p.complete(REQ); }
   assert.equal(bodies.length, 3);
   for (const b of bodies) { assert.equal(b.url, MESSAGES_URL); assert.equal(b.body, bodies[1].body); assert.deepEqual(b.headers, bodies[1].headers); }
 });
 
 test('createReviewModel builds no provider for kinds the Worker does not wire yet', () => {
-  assert.throws(() => createReviewModel({ ...ENABLED_ENV, CADENCE_REVIEW_MODEL: 'workers-ai' }, { timeout_ms: 1000 }), /not wired/);
+  assert.throws(() => createReviewModel({ ...ENABLED_ENV, CADENCE_REVIEW_MODEL: 'workers-ai' }, { timeout_ms: 1000 }, { anthropic: anthropicProvider }), /not wired/);
+  assert.throws(() => createReviewModel(ENABLED_ENV, { timeout_ms: 1000 }), /constructor/);
 });
 
 // ---------------------------------------------------------------- adapter stubs (fake binding / fake fetch only)
