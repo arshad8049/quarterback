@@ -42,6 +42,7 @@ export async function settingsView(ctx) {
   const auth = session.auth || { github: 'off', signed_in: false };
   const signedIn = !!(auth.signed_in && session.user);
   const demo = !!ws.demo || (!signedIn && ws.kind !== 'github');
+  const noSamples = session.fixtures_enabled === false; // KAN-146 11249: production has no sample data
 
   // Account
   let account;
@@ -94,9 +95,10 @@ export async function settingsView(ctx) {
       beta ? null : limitRow('Model', h('span', { class: 'mono small', text: (ai && ((ai.pricing && ai.pricing.model) || ai.model)) || 'Unknown' })),
       limitRow('Automated evidence', h('span', { class: 'pg-state', text: 'Upload only' }), 'QB evidence files you attach. Cadence never executes PR code.'),
       // KAN-153 11212: per mode. Guests make no GitHub calls; signed-in reads use the installation, never private repos.
-      limitRow('GitHub access', h('span', { class: 'pg-state', 'data-testid': 'github-access', text: signedIn ? `Signed in as ${session.user.login || session.user.name || 'GitHub user'}` : 'Guest demo — no GitHub access' }),
-        signedIn ? 'Reads connected public repos with your GitHub App installation; private repos not supported.' : 'Sample data only. Guest workspaces make no GitHub calls.'),
-      limitRow('Fixture data', session.fixtures_enabled === false ? statusEl('muted', 'flask', 'Off') : statusEl('muted', 'flask', 'On'), 'Labelled sample data for trying the flow.')),
+      limitRow('GitHub access', h('span', { class: 'pg-state', 'data-testid': 'github-access', text: signedIn ? `Signed in as ${session.user.login || session.user.name || 'GitHub user'}` : noSamples ? 'Guest — not signed in' : 'Guest demo — no GitHub access' }),
+        signedIn ? 'Reads connected public repos with your GitHub App installation; private repos not supported.' : noSamples ? 'Sign in with GitHub to connect your public repositories. Guest workspaces make no GitHub calls.' : 'Sample data only. Guest workspaces make no GitHub calls.'),
+      // KAN-146 11249: no fixture row where fixtures are off (production); staging/dev keep it.
+      noSamples ? null : limitRow('Fixture data', statusEl('muted', 'flask', 'On'), 'Labelled sample data for trying the flow.')),
     reasons.length ? h('div', { class: 'pg-reasons', 'data-testid': 'ai-off-reasons' }, h('p', { class: 'pg-subhead', text: 'Why AI review is off' }), h('ul', {}, reasons.map((t) => h('li', { text: t })))) : null,
     beta ? null : ai ? usageLimits(ai) : h('p', { class: 'pg-quiet', text: 'AI usage could not be loaded.' }),
     ai && !ai.enabled && !beta ? aiAdminDetails(ai) : null);

@@ -123,7 +123,11 @@ export async function inboxView(ctx) {
 
   let list;
   if (!sources.length) {
-    list = isGuest()
+    // KAN-146 11249: with fixtures off (production) there is no sample demo to load; point guests to sign-in.
+    const noSamples = !!state.session && state.session.fixtures_enabled === false;
+    list = isGuest() && noSamples
+      ? emptyState({ title: 'No repositories to watch', body: 'Sign in with GitHub and connect a repository; its open pull requests show up here.' })
+      : isGuest()
       ? emptyState({ title: 'No repositories to watch', body: 'Load the sample demo from Overview and its sample pull request shows up here. Real repositories need a GitHub sign-in.', actions: linkButton('Go to Overview', '/', { kind: 'secondary', size: 'sm' }) })
       : emptyState({ title: 'No repositories to watch', body: 'Connect or add a repository and its open pull requests show up here.', actions: linkButton('Go to Repositories', '/repositories', { kind: 'secondary', size: 'sm' }) });
   } else if (!entries.length) {

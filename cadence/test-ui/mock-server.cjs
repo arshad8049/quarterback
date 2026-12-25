@@ -28,6 +28,7 @@ const FIXTURE_BASE = 'b0278a8d2c4e6f8a0b1c3d5e7f9a2b4c6d8e0f13';
 const FIXTURE_FINDING_LABEL = 'Fixture — shows the AI finding format; no model was called';
 const SIGN_IN_REQUIRED_MESSAGE = 'Sign in with GitHub to review real repositories. Guest demos use sample data only.';
 const DEMO_LABEL = 'Demo workspace — sample data, deleted after 24 hours of inactivity';
+const PROD_GUEST_LABEL = 'Guest workspace — sign in with GitHub to review your repositories. Deleted after 24 hours of inactivity.';
 const GUEST_TTL_MS = 24 * 3600 * 1000;
 const signInRequired = () => new HttpError(401, 'sign_in_required', SIGN_IN_REQUIRED_MESSAGE);
 let RR = null;
@@ -640,7 +641,9 @@ async function api(req, res, url, ws, opts) {
     if (mode === 'signed_in') {
       return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
     }
-    return { ...access, workspace: { ...ws.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: mode === 'on' ? { github: 'on', signed_in: false, login_url: '/auth/github/login', install_url: null, logout_url: null } : { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
+    // KAN-146 (#87): like the Worker, a production guest with fixtures off is not a sample-data demo.
+    const prodGuest = prod && !opts.fixtures;
+    return { ...access, workspace: { ...ws.workspace, kind: 'guest', demo: !prodGuest, label: prodGuest ? PROD_GUEST_LABEL : DEMO_LABEL, retention_hours: 24 }, user: { id: 'guest', name: prodGuest ? 'Guest' : 'Guest (staging)' }, fixtures_enabled: opts.fixtures, auth: mode === 'on' ? { github: 'on', signed_in: false, login_url: '/auth/github/login', install_url: null, logout_url: null } : { github: 'off', signed_in: false, login_url: null, install_url: null, logout_url: null } };
   }
   if (p.startsWith('/api/github/')) {
     if (mode === 'off') throw new HttpError(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
@@ -970,6 +973,7 @@ function createServer(opts = {}) {
     const betaNoAi = betaCookie ? betaCookie[1] === 'yes' : process.env.MOCK_BETA_NO_AI === 'yes';
     const envCookie = /(?:^|;\s*)mock_env=(production|staging|dev)(?:;|$)/.exec(req.headers.cookie || '');
     const forceRestricted = /(?:^|;\s*)mock_access=restricted(?:;|$)/.test(req.headers.cookie || '');
+    const fixturesCookie = /(?:^|;\s*)mock_fixtures=(on|off)(?:;|$)/.exec(req.headers.cookie || ''); // per-test FIXTURES switch
     if (url.pathname.startsWith('/auth/')) return mockAuth(req, res, url, authMode);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
@@ -987,7 +991,7 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), authMode, betaNoAi, forceRestricted });
+      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted });
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
