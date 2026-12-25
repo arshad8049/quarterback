@@ -148,9 +148,12 @@
 
   /* ── Scroll: passive, one frame per dirty burst, nothing while off screen ── */
   // no layout read per frame: the track's document offset and size are measured in layout()
-  const progress = () => clamp((top - (trackY - window.scrollY)) / Math.max(1, trackH - frameH));
+  // scrollY is read in the scroll event (layout is clean there) and reused by the frame, so a frame never forces layout
+  let sy = window.scrollY;
+  const progress = () => clamp((top - (trackY - sy)) / Math.max(1, trackH - frameH));
+  const live = () => { sy = window.scrollY; return progress(); };   // outside a frame: layout, restore, the test API
   const frameNow = () => { raf = 0; if (mode === '3d') paint(progress()); };
-  const onScroll = () => { if (mode === '3d' && near && !raf) raf = requestAnimationFrame(frameNow); };
+  const onScroll = () => { sy = window.scrollY; if (mode === '3d' && near && !raf) raf = requestAnimationFrame(frameNow); };
   function attach(on) {
     if (on === attached) return;
     attached = on;
@@ -178,7 +181,7 @@
       if (fits()) mode = '3d'; else clear();
     } else clear();
     attach(mode === '3d');
-    if (mode === '3d') { restore(); paint(progress()); }
+    if (mode === '3d') { restore(); paint(live()); }
   }
 
   /* ── Reload / Back halfway through: the browser restores the scroll offset before the 320svh track exists, so the
@@ -194,7 +197,7 @@
   function restore() {
     if (pending == null || mode !== '3d') return;
     const y = Math.round(trackY - top + pending * Math.max(1, trackH - frameH));
-    if (Math.abs(progress() - pending) > 0.005) {
+    if (Math.abs(live() - pending) > 0.005) {
       const se = document.scrollingElement || html, sb = html.style.scrollBehavior;
       html.style.scrollBehavior = 'auto'; se.scrollTop = y; html.style.scrollBehavior = sb;
     }
@@ -202,7 +205,7 @@
   }
   function remember() {
     try {
-      const p = mode === '3d' ? progress() : 0;
+      const p = mode === '3d' ? live() : 0;
       if (p > 0.001 && p < 0.999) sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname, p: +p.toFixed(4) }));
       else sessionStorage.removeItem(KEY);
     } catch (e) { /* storage unavailable: the browser's own restoration stands */ }
@@ -229,7 +232,7 @@
 
   window.qbCadenceStory = {
     mode: () => mode,
-    progress: () => (mode === '3d' ? progress() : 1),
+    progress: () => (mode === '3d' ? live() : 1),
     paint, layout, decide,
     endpoints: () => last.map((e) => ({ x: e.x, y: e.y })),
     markers: () => MARK.map((m) => m.el),
