@@ -477,9 +477,19 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
 .qbh-cad-play pre { background: var(--ink); color: var(--on-ink-2); padding: 14px; border-radius: 8px; margin: 14px 0 0; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qbh-cad-play pre b { color: white; }
 @media (max-width: 800px) { .qbh-cad-layout { grid-template-columns: minmax(0,1fr); } }
-@media (prefers-reduced-motion: no-preference) {
-  .qbh-cad-play:is(:hover,:focus-within) .qbh-cad-route { animation: qbh-trace .65s ease-out both; }
-  .qbh-cad-play:is(:hover,:focus-within) .qbh-cad-row + .qbh-cad-row svg { animation: qbh-flag .42s .48s ease-out; }
-}
+.qbh-cad { --cad-lime: #D5F63D; } /* Login V2 lime: Cadence section interactive highlights only (owner direction 2026-12-25) */
+.qbh-cad { --cad-ease: cubic-bezier(.2, .8, .2, 1); --cad-stagger: 130ms; } /* Login V2 --ease-out and card stagger */
+.qbh-cad .qbh-btn:focus-visible, .qbh-cad-play summary:focus-visible { outline: 3px solid var(--cad-lime); outline-offset: 3px; }
+.qbh-cad-play summary:hover { text-decoration: underline; text-decoration-color: var(--cad-lime); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.qbh-cad-gap .qbh-cad-flag { transform-origin: 30% 90%; }
+/* cadence.js adds .is-armed (motion allowed) and then .is-in once the section scrolls into view; without JS the final state shows */
+.qbh-cad.is-armed:not(.is-in) .qbh-cad-route { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.qbh-cad.is-armed:not(.is-in) .qbh-cad-flag { opacity: 0; transform: translateY(-14px) rotate(-12deg); }
+.qbh-cad.is-in .qbh-cad-route { animation: qbh-trace .9s var(--cad-ease) both; }
+.qbh-cad.is-in .qbh-cad-flag { animation: qbh-flag-settle .7s var(--cad-ease) calc(.9s + var(--cad-stagger)) both; }
 @keyframes qbh-trace { from { stroke-dasharray: 100; stroke-dashoffset: 100; } to { stroke-dasharray: 100; stroke-dashoffset: 0; } }
-@keyframes qbh-flag { 50% { transform: translateY(-6px) rotate(-3deg); } }
+@keyframes qbh-flag-settle { from { opacity: 0; transform: translateY(-14px) rotate(-12deg); } 70% { opacity: 1; transform: translateY(2px) rotate(7deg); } to { opacity: 1; transform: rotate(5deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .qbh-cad .qbh-cad-route, .qbh-cad .qbh-cad-flag { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; }
+  .qbh-cad .qbh-cad-flag { transform: rotate(5deg) !important; }
+}
