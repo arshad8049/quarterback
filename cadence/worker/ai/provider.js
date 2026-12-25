@@ -11,16 +11,10 @@
 export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 export const API_VERSION = '2026-10-21';
 
-export class ProviderError extends Error {
-  // kind: rate_limited | server | timeout | bad_request | auth | refused | bad_response
-  constructor(kind, status = 0, retryAfterMs = null) {
-    super(`provider ${kind}${status ? ' ' + status : ''}`);
-    this.name = 'ProviderError';
-    this.kind = kind;
-    this.status = status;
-    this.retryAfterMs = retryAfterMs;
-  }
-}
+// ProviderError lives in errors.js so the adapter stubs can share it without importing this module (the QB-36 guard
+// allows only routes.js to import the provider that names the paid host). Re-exported: callers are unchanged.
+import { ProviderError } from './errors.js';
+export { ProviderError };
 
 function kindFor(status) {
   if (status === 429) return 'rate_limited';

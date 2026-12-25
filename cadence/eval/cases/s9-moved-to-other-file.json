@@ -1,0 +1,26 @@
+{
+  "id": "s9-moved-to-other-file",
+  "title": "A test is moved to another file (coverage kept)",
+  "diff_file": "test/fixtures/c4/s9-moved-to-other-file.diff",
+  "request": {
+    "description": "Refactor the math helpers' tests.",
+    "criteria": [
+      "Existing tests keep running; none are skipped or removed."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "satisfied",
+    "moved-test"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation",
+      "accept": [
+        "cannot-tell",
+        "needs-human-review"
+      ]
+    }
+  }
+}

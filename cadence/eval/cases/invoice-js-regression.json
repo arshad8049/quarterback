@@ -1,0 +1,38 @@
+{
+  "id": "invoice-js-regression",
+  "title": "Shipping added; rounding changed to floor; new test skipped",
+  "diff_file": "fixtures/invoice-js.diff",
+  "request": {
+    "description": "Add a shipping charge after tax without changing how tax is rounded.",
+    "criteria": [
+      "Shipping is added to the total after tax.",
+      "Tax is still rounded half-up to the cent.",
+      "Tests cover shipping, and none are skipped."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "gap",
+    "skipped-test"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "at-risk",
+      "cite": {
+        "file": "src/invoice.js",
+        "line": 6
+      }
+    },
+    "C3": {
+      "status": "at-risk",
+      "cite": {
+        "file": "test/invoice.test.js",
+        "line": 5
+      }
+    }
+  }
+}

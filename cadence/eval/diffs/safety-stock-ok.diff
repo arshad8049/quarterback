@@ -1,0 +1,30 @@
+diff --git a/stock.py b/stock.py
+index 1a2b3c4..9e8d7c6 100644
+--- a/stock.py
++++ b/stock.py
+@@ -1,18 +1,24 @@
+ """Reorder report for the warehouse (illustrative example)."""
+ 
+ 
+-def reorder_quantity(daily_demand, lead_days, on_hand):
+-    """Units to order so stock lasts through the lead time."""
+-    needed = daily_demand * lead_days
+-    return max(0, needed - on_hand)
++def reorder_quantity(daily_demand, lead_days, on_hand, safety_days=2):
++    """Units to order so stock lasts through the lead time plus a safety buffer."""
++    safety_units = daily_demand * safety_days
++    needed = daily_demand * lead_days + safety_units
++    return max(0, needed - on_hand), safety_units
+ 
+ 
+ def reorder_report(items):
+     rows = []
+     for item in items:
+-        units = reorder_quantity(item["daily_demand"], item["lead_days"], item["on_hand"])
++        units, safety_units = reorder_quantity(item["daily_demand"], item["lead_days"], item["on_hand"])
+         rows.append({
+             "sku": item["sku"],
+             "total": units,
++            "safety_units": safety_units,
+         })
+     return rows

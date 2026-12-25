@@ -1,0 +1,12 @@
+diff --git a/README.md b/README.md
+index 0a1b2c3..4d5e6f7 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,7 @@
+ # Warehouse tools
+ 
+ Scripts for the reorder report.
+ 
++## Running
++
+ Run `python report.py` to print the report.
