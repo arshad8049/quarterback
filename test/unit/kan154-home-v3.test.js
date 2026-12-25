@@ -241,7 +241,7 @@ describe('KAN-159 fallbacks', () => {
     let at = -1;
     for (const s of order) { const i = T.indexOf(s, at + 1); assert.ok(i > at, `${s} in order`); at = i; }
     const css = read('src/styles/cadence-blueprint.css');
-    assert.match(css, /\.cbp:not\(\.is-3d\) \.cbp-deco/, 'decorative planes only in 3D mode');
+    assert.match(css, /\.cbp-story:not\(\.is-3d\) \.cbp-deco[^{]*\{[^}]*display: none/, 'decorative planes only in 3D mode');
   });
   test('the caption list is not a live region', () => {
     assert.doesNotMatch(S, /aria-live|role="status"|role="alert"/);

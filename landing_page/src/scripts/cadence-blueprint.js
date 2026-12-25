@@ -48,7 +48,7 @@
     const note = box($('.cbp-note'));
     const gw = parseFloat(getComputedStyle($('.cbp-ln.is-hit'), '::before').width) || 0;
     setR('req', rq); setR('req-c3', row, gap * 0.4); setR('c3-row', row, gap * 0.4);
-    setR('gutter', { x: code.x + 2, y: code.y + 4, w: gw, h: code.h - 8 });
+    setR('gutter', { x: code.x + 2, y: blkB.y, w: gw, h: blkB.h });   // the gutter beside the return block only, clear of the request pane at full spread
     setR('hit', hit); setR('blk', blkB, gap * 0.4); setR('note', note, gap * 0.4);
     // dashed guides and request lines follow the measured boxes
     const lines = Array.from(req.querySelectorAll('.cbp-label, .cbp-title, .cbp-brief')).map(box);
@@ -56,12 +56,15 @@
     shape('c3-guide').setAttribute('d', `M0 ${u(row.y + row.h / 2)}H${u(row.x - gap)}`);
     shape('hit-guide').setAttribute('d', `M${u(hit.x + hit.w + gap)} ${u(hit.y + hit.h / 2)}H960`);
     shape('note-guide').setAttribute('d', `M${u(note.x + note.w + gap)} ${u(note.y + note.h / 2)}H960`);
-    // anchors: past the C3 row, in the gutter left of line 17, beside the reviewer note
-    const A = [
+    // Each marker sits on its own plane where, at full depth, it lands on the real interface: just past the C3 row, the
+    // empty right end of line 17 and the gap above the reviewer note. So the evidence path touches what it names.
+    W = R.width; H = R.height; k = Math.min(1, W / 960);
+    const T = [
       { x: row.x + row.w + gap, y: row.y + row.h / 2 },
-      { x: code.x - gap, y: hit.y + hit.h / 2 },
-      { x: note.x - gap, y: note.y + Math.min(note.h / 2, 22 * W / 960) },
+      { x: hit.x + hit.w - 2 * gap, y: hit.y + hit.h / 2 },
+      { x: note.x + note.w - 4 * gap, y: note.y - 0.6 * gap },
     ];
+    const A = T.map((t, i) => unproject(project(t, 0, PEAK, { x: 0, y: 0 }), MARK[i].z * k, PEAK));
     setC('c3-dot', A[0].x, A[0].y); setC('hit-dot', A[1].x, A[1].y); setC('note-dot', A[2].x, A[2].y);
     MARK.forEach((m, i) => { m.at = A[i]; m.el.style.left = (A[i].x / W * 100).toFixed(3) + '%'; m.el.style.top = (A[i].y / H * 100).toFixed(3) + '%'; });
     // screen-space overlay: CSS px, origin at its own top left
@@ -73,7 +76,7 @@
   }
 
   function fits() {
-    if (W / 960 < 0.82) return false;   // 12.5-unit code stays at 10px or more; never a shrunken desktop
+    if (W / 960 < 0.82) return false;   // 13.5-unit code stays at 11px or more; never a shrunken desktop
     for (const el of [req, diff]) if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) return false;
     if (Array.from(root.querySelectorAll('.cbp-bar p')).some((p) => p.scrollWidth > p.clientWidth + 1)) return false;
     const fr = frame.getBoundingClientRect(), st = stage.getBoundingClientRect();
@@ -82,13 +85,24 @@
     return frameH <= window.innerHeight - top + 2 && captions.scrollWidth <= captions.clientWidth + 2;
   }
 
-  /* ── Projection: the same chain the browser applies to a plane ── */
+  /* ── Projection: the same chain the browser applies to a plane (perspective · tilt · translateZ) ── */
   let tiltStr = '';
-  function project(pt, z) {
-    const m = new DOMMatrix(`${tiltStr} translateZ(${z}px)`);
+  const tiltOf = (t) => `rotateX(${(-5 * t).toFixed(3)}deg) rotateY(${(-29 * t).toFixed(3)}deg) scale(${(1 - (1 - .88) * t).toFixed(4)})`;
+  const PEAK = tiltOf(1);
+  function project(pt, z, tilt, origin) {
+    const o = origin || C;
+    const m = new DOMMatrix(`${tilt || tiltStr} translateZ(${z}px)`);
     const r = m.transformPoint(new DOMPoint(pt.x - W / 2, pt.y - H / 2, 0, 1));
     const f = D / (D - r.z);
-    return { x: C.x + r.x * f, y: C.y + r.y * f };
+    return { x: o.x + r.x * f, y: o.y + r.y * f };
+  }
+  // the plane point (stage px) that projects to screen offset s (relative to the stage centre) on the plane at depth z
+  function unproject(s, z, tilt) {
+    const m = new DOMMatrix(`${tilt} translateZ(${z}px)`);
+    const a1 = D * m.m11 + s.x * m.m13, b1 = D * m.m21 + s.x * m.m23, c1 = s.x * D - s.x * m.m43 - D * m.m41;
+    const a2 = D * m.m12 + s.y * m.m13, b2 = D * m.m22 + s.y * m.m23, c2 = s.y * D - s.y * m.m43 - D * m.m42;
+    const det = a1 * b2 - a2 * b1;
+    return { x: (c1 * b2 - c2 * b1) / det + W / 2, y: (a1 * c2 - a2 * c1) / det + H / 2 };
   }
 
   /* ── Paint one frame from p ── */
@@ -97,7 +111,7 @@
     const tilt = S(.15, .3) * (1 - S(.85, 1));
     const spread = S(.3, .5) * (1 - S(.85, 1));
     const dim = S(.7, .75) * (1 - S(.85, .9));
-    tiltStr = `rotateX(${(-5 * tilt).toFixed(3)}deg) rotateY(${(-29 * tilt).toFixed(3)}deg) scale(${(1 - (1 - .88) * tilt).toFixed(4)})`;
+    tiltStr = tiltOf(tilt);   // rotateX(-5deg) rotateY(-29deg) scale(.88) at the peak
     stack.style.transform = tiltStr;
     planes.forEach((pl) => {
       pl.el.style.transform = `translateZ(${(pl.z * k * spread).toFixed(2)}px)`;
@@ -111,8 +125,9 @@
     // the evidence path: C3 → line 17 → reviewer note, drawn by S(.5, .7), retracted as the planes collapse
     const drawn = S(.5, .7) * (1 - S(.85, .95));
     last = MARK.map((m) => project(m.at, m.z * k * spread));
-    const [a, b, c] = last, dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
-    trace.setAttribute('d', `M${a.x.toFixed(1)} ${a.y.toFixed(1)}C${(a.x + dx).toFixed(1)} ${a.y.toFixed(1)} ${(b.x - dx).toFixed(1)} ${b.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}C${(b.x - 36).toFixed(1)} ${(b.y + (c.y - b.y) * 0.4).toFixed(1)} ${(c.x - 36).toFixed(1)} ${(c.y - (c.y - b.y) * 0.3).toFixed(1)} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`);
+    // C3 → along the band under the code → up to line 17 → down to the note's top edge
+    const [a, b, c] = last, f = (v) => v.toFixed(1);
+    trace.setAttribute('d', `M${f(a.x)} ${f(a.y)}C${f(a.x + (b.x - a.x) * 0.6)} ${f(a.y)} ${f(b.x)} ${f(a.y + (b.y - a.y) * 0.25)} ${f(b.x)} ${f(b.y)}C${f(b.x)} ${f(b.y + (c.y - b.y) * 0.6)} ${f(c.x + (b.x - c.x) * 0.35)} ${f(c.y)} ${f(c.x)} ${f(c.y)}`);
     trace.style.strokeDashoffset = (1 - drawn).toFixed(4);
     trace.style.opacity = drawn > 0.001 ? '1' : '0';
     const shown = [drawn > 0.001, drawn > 0.55, drawn > 0.985];
