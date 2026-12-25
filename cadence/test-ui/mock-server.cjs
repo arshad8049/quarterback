@@ -33,6 +33,8 @@ const GUEST_TTL_MS = 24 * 3600 * 1000;
 const signInRequired = () => new HttpError(401, 'sign_in_required', SIGN_IN_REQUIRED_MESSAGE);
 let RR = null;
 const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
+let AR; // KAN-152: the Worker's automatic re-review state functions (pure)
+const loadAR = async () => (AR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'autoreview.js')).href));
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
 let EV = null; let SC = null;
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
@@ -153,7 +155,7 @@ function reviewSummary(ws, v) {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
     link_id: v.link_id, pr_url: link ? link.pr.url : null, pr_title: link ? link.pr.title : null, /* as the Worker's reviewSummary */ version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
-    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null,
+    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null, auto: v.auto || null,
   };
 }
 function findRequest(ws, id) {
@@ -736,7 +738,8 @@ async function api(req, res, url, ws, opts) {
     await loadRR();
     const mine = ws.reviews.filter((v) => v.request_id === r.id);
     const keyOf = (v) => { const l = r.links.find((x) => x.id === v.link_id); return l ? l.pr.url : v.link_id; };
-    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+    await loadAR();
+    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine), auto_rereview: AR.autoStatusFor({ jobs: ws.jobs || [] }, r.id) };
   }
   if ((mm = /^\/api\/requests\/(\w+)\/links\/(\w+)\/rereview$/.exec(p)) && m === 'POST') {
     const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2], who);
@@ -882,6 +885,32 @@ async function api(req, res, url, ws, opts) {
   if (m === 'POST' && p === '/api/__mock/seed-stock') { // KAN-153 screenshots/tests only, mock server only
     if (mode !== 'signed_in') throw new HttpError(403, 'mock_signed_in_only', 'seed-stock needs MOCK_AUTH=signed_in (a GitHub-connected workspace).');
     return seedStock(ws);
+  }
+  // KAN-152 mock only: a webhook push on the fixture PR plus the DO alarm's automatic re-review (outcome "ok"),
+  // or the same push whose automatic re-review failed after its retries (outcome "fail").
+  if (m === 'POST' && p === '/api/__mock/auto-rereview') {
+    const body = await readJson(req);
+    const r = findRequest(ws, body.request_id);
+    const link = r.links.find((l) => l.id === body.link_id);
+    if (!link) throw new HttpError(404, 'link_not_found', 'No such link on this request.');
+    const before = fixtureRev(ws);
+    if (before.n >= FIXTURE_REVISIONS.length) throw new HttpError(409, 'no_more_revisions', 'The fixture PR is already at its last revision.');
+    ws.fixture_heads['invoice-js#1'] = before.n + 1;
+    const after = fixtureRev(ws);
+    const job = { id: rid('job_'), kind: 'rereview', request_id: r.id, pr_key: `${link.pr.owner}/${link.pr.repo}#${link.pr.number}`.toLowerCase(), head_sha: after.head_sha, created_at: now(), status: 'queued', attempts: 0, trigger: 'synchronize' };
+    (ws.jobs ||= []).push(job);
+    if (body.outcome === 'ok') {
+      const { out } = await rereview(ws, r, link.id, 'cadence (automatic)');
+      out.review.auto = { at: now(), head_sha: after.head_sha, job_id: job.id, trigger: 'synchronize' };
+      Object.assign(job, { status: 'done', finished_at: now(), review_id: out.review.id, attempts: 1 });
+      return { ok: true, head_sha: after.head_sha, review_id: out.review.id };
+    }
+    ws.reviews.filter((v) => v.link_id === link.id && !v.stale).forEach((v) => {
+      v.stale = true; v.stale_head_sha = after.head_sha;
+      v.stale_reason = `superseded by head ${short(after.head_sha)} — new commits pushed (head ${short(before.head_sha)} → ${short(after.head_sha)})`;
+    });
+    Object.assign(job, { status: 'failed', finished_at: now(), attempts: 3, error: { code: 'github_error', message: 'GitHub returned 502 for the pull request.' } });
+    return { ok: true, head_sha: after.head_sha };
   }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);

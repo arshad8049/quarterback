@@ -10,6 +10,7 @@ import { betaNoAi } from './ai/config.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
+import { enqueueAutoRereview, dueAutoJobs, settleAutoJob, cancelAutoJob, AUTO_ACTOR } from './autoreview.js'; // KAN-152
 import { guestGate, signInRequiredError, DEMO_LABEL, PROD_GUEST_LABEL, GUEST_TTL_HOURS } from './guest.js';
 
 const API = 'https://api.github.com';
@@ -137,6 +138,7 @@ export function applyWebhook(state, deps, msg) {
       for (const q of state.requests) for (const l of q.links) if (linkKey(l) === e.key && l.pr.head_sha !== e.head_sha) links.set(l.id, l);
       for (const r of markHeadMoved(state.reviews, rv => links.has(rv.link_id), e.head_sha)) event(state, deps, 'review.stale', r.id, r.stale_reason);
     }
+    enqueueAutoRereview(state, deps, e, msg.action); // KAN-152: queued here, run by the workspace DO alarm
     event(state, deps, 'inbox.' + msg.action, e.key, `${e.full_name}#${e.number} ${msg.action} @ ${short(e.head_sha)}`);
   }
   return { ack: 'applied', applied: true, invalidate };
@@ -550,6 +552,37 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     if (e instanceof GhError) return { ...errOut(e), persist: !!dobj.ghDirty };
     throw e;
   }
+}
+
+// KAN-152: runs due automatic re-reviews (called from the workspace DO alarm, never from a page load). Each job
+// runs the same re-review as the button, as a synthetic actor, after the same repo/account check. It never runs
+// AI review. Returns true when state changed.
+export async function runAutoJobs(dobj) {
+  const s = dobj.state;
+  let changed = false;
+  for (const job of dueAutoJobs(s, dobj.now())) {
+    changed = true;
+    const base = dobj.deps();
+    const q = s.requests.find(x => x.id === job.request_id);
+    const cur = q && [...q.links].reverse().find(l => l.pr && linkKey(l) === job.pr_key);
+    if (!q || !cur) { cancelAutoJob(s, base, job, 'The request or its link no longer exists.'); continue; }
+    const repo = s.repos.find(r => r.id === job.repo_id);
+    let result;
+    try {
+      if (!repo || repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', 'The repository is no longer connected. Reconnect it from Repositories.');
+      await verifyRepo(dobj, repo);
+      const deps = { ...dobj.deps(), user: { id: AUTO_ACTOR, name: 'Cadence (automatic)' } };
+      const res = await route(s, { method: 'POST', path: `/api/requests/${q.id}/links/${cur.id}/rereview`, body: {}, query: new URLSearchParams() }, deps);
+      if (res.status === 201) result = { review: s.reviews.find(r => r.id === res.json.review.id) };
+      else if (res.status === 200) result = { unchanged: true, review_id: res.json.review ? res.json.review.id : null };
+      else result = { error: { status: res.status, code: res.json?.error?.code, message: res.json?.error?.message } };
+    } catch (e) {
+      if (e && Number.isInteger(e.status) && typeof e.code === 'string') result = { error: { status: e.status, code: e.code, message: e.message } };
+      else result = { error: { status: 500, code: 'internal', message: 'Unexpected error while re-reviewing.' } };
+    }
+    settleAutoJob(s, base, job, result, dobj.now());
+  }
+  return changed;
 }
 
 // /api/session additions (the domain answers the rest).
