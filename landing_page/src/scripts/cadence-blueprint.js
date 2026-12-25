@@ -12,7 +12,7 @@
   const html = document.documentElement;
   const track = $('.cbp-track'), frame = $('.cbp-frame'), stage = $('.cbp-stage'), stack = $('.cbp-stack'), ui = $('.cbp-ui');
   const overlay = $('.cbp-overlay'), trace = $('.cbp-trace'), ends = Array.from(overlay.querySelectorAll('.cbp-end'));
-  const req = $('.cbp-req'), diff = $('.cbp-diff'), captions = $('.cbp-captions');
+  const head = $('.cbp-head'), req = $('.cbp-req'), diff = $('.cbp-diff'), captions = $('.cbp-captions');
   const caps = Array.from(root.querySelectorAll('.cbp-cap'));
   const planes = Array.from(root.querySelectorAll('[data-cbp-plane]')).map((el) => ({ el, z: +el.dataset.cbpPlane, deco: el.classList.contains('cbp-deco') }));
   const MARK = [['c3', -110], ['l17', 110], ['note', 220]].map(([k, z]) => ({ el: $(`[data-cbp-mark="${k}"]`), z, at: { x: 0, y: 0 } }));
@@ -48,14 +48,23 @@
     const note = box($('.cbp-note'));
     const gw = parseFloat(getComputedStyle($('.cbp-ln.is-hit'), '::before').width) || 0;
     setR('req', rq); setR('req-c3', row, gap * 0.4); setR('c3-row', row, gap * 0.4);
-    setR('gutter', { x: code.x + 2, y: blkB.y, w: gw, h: blkB.h });   // the gutter beside the return block only, clear of the request pane at full spread
-    setR('hit', hit); setR('blk', blkB, gap * 0.4); setR('note', note, gap * 0.4);
+    // Front planes (+110, +220): outlines are drawn where, at full spread, they land on the code and the note they name, so
+    // they never cross the request pane. Parallel planes map onto each other as axis-aligned boxes under the projection.
+    const onPlane = (b, z, pad) => {
+      pad = pad || 0;
+      const a = unproject(project({ x: b.x - pad, y: b.y - pad }, 0, PEAK, { x: 0, y: 0 }), z * k, PEAK);
+      const c = unproject(project({ x: b.x + b.w + pad, y: b.y + b.h + pad }, 0, PEAK, { x: 0, y: 0 }), z * k, PEAK);
+      return { x: a.x, y: a.y, w: c.x - a.x, h: c.y - a.y };
+    };
+    setR('gutter', onPlane({ x: code.x + 2, y: blkB.y, w: gw, h: blkB.h }, 110));   // the gutter beside the return block
+    setR('hit', onPlane(hit, 110)); setR('blk', onPlane(blkB, 110, gap * 0.4)); setR('note', onPlane(note, 220, gap * 0.4));
     // dashed guides and request lines follow the measured boxes
     const lines = Array.from(req.querySelectorAll('.cbp-label, .cbp-title, .cbp-brief')).map(box);
     shape('req-lines').setAttribute('d', lines.map((b) => `M${u(b.x)} ${u(b.y + b.h / 2)}H${u(b.x + Math.min(b.w, rq.w * 0.7))}`).join(''));
     shape('c3-guide').setAttribute('d', `M0 ${u(row.y + row.h / 2)}H${u(row.x - gap)}`);
-    shape('hit-guide').setAttribute('d', `M${u(hit.x + hit.w + gap)} ${u(hit.y + hit.h / 2)}H960`);
-    shape('note-guide').setAttribute('d', `M${u(note.x + note.w + gap)} ${u(note.y + note.h / 2)}H960`);
+    const hg = onPlane({ x: hit.x + hit.w + gap, y: hit.y + hit.h / 2, w: 0, h: 0 }, 110), ng = onPlane({ x: note.x + note.w + gap, y: note.y + note.h / 2, w: 0, h: 0 }, 220);
+    shape('hit-guide').setAttribute('d', `M${u(hg.x)} ${u(hg.y)}H960`);
+    shape('note-guide').setAttribute('d', `M${u(ng.x)} ${u(ng.y)}H960`);
     // Each marker sits on its own plane where, at full depth, it lands on the real interface: just past the C3 row, the
     // empty right end of line 17 and the gap above the reviewer note. So the evidence path touches what it names.
     W = R.width; H = R.height; k = Math.min(1, W / 960);
@@ -79,9 +88,9 @@
     if (W / 960 < 0.82) return false;   // 13.5-unit code stays at 11px or more; never a shrunken desktop
     for (const el of [req, diff]) if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) return false;
     if (Array.from(root.querySelectorAll('.cbp-bar p')).some((p) => p.scrollWidth > p.clientWidth + 1)) return false;
-    const fr = frame.getBoundingClientRect(), st = stage.getBoundingClientRect();
+    const fr = frame.getBoundingClientRect(), st = stage.getBoundingClientRect(), hd = head.getBoundingClientRect();
     const capH = Math.max(...caps.map((c) => c.offsetHeight));
-    if (st.height + capH + 48 > fr.height) return false;
+    if (hd.height + st.height + capH + 56 > fr.height) return false;
     return frameH <= window.innerHeight - top + 2 && captions.scrollWidth <= captions.clientWidth + 2;
   }
 
