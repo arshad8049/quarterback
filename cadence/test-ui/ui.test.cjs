@@ -2018,6 +2018,31 @@ test('KAN-146 beta (mock): production restricted access says private beta, never
   await shot(page, 'beta-restricted');
 });
 
+// KAN-146 go 3 (open signup = the owner deletes ALLOWED_GITHUB_LOGINS in production): with access open, production says
+// "Beta" (the AI-off beta pill) and never "Private beta", "invited" or "staging" on the login, top bar or sidebar.
+test('KAN-146 go 3 (mock): production with open access shows Beta, never private beta or invited accounts', async (page) => {
+  if (REAL) return;
+  await page.context().addCookies([{ name: 'mock_env', value: 'production', url: BASE }, { name: 'mock_fixtures', value: 'off', url: BASE }]);
+  await mockBeta(page);
+  await mockAuth(page, 'on');
+  await freshVisitor(page);
+  await go(page, '/login');
+  await page.getByTestId('login-github').waitFor();
+  assert.equal(await page.getByTestId('login-access').count(), 0, 'no private-beta line when access is open');
+  const visibleMatches = (loc) => loc.evaluateAll((es) => es.filter((e) => e.offsetWidth || e.offsetHeight).map((e) => e.textContent));
+  // The hidden access pill keeps its default text in the DOM; only what a visitor can see or hear counts.
+  assert.deepEqual(await visibleMatches(page.getByText(/private beta|invited/i)), [], 'login never shows private beta or invited');
+  await page.getByText('Continue as guest →').click();
+  await page.locator('.topbar').getByTestId('ai-beta-pill').waitFor();
+  assert.match(await page.locator('.topbar').getByTestId('ai-beta-pill').innerText(), /Beta/);
+  assert.equal(await page.locator('.topbar').getByTestId('access-pill').isVisible(), false, 'no access pill when open');
+  assert.deepEqual(await visibleMatches(page.locator('.topbar, .sidebar').getByText(/private beta|invited|staging/i)), []);
+  const s = await (await page.request.get(BASE + '/api/session')).json();
+  assert.equal(s.access, 'open');
+  assert.equal(s.access_label, null);
+  await shot(page, 'go3-open');
+});
+
 // KAN-146 senior 11249: a production guest (GitHub sign-in on, fixtures off) has no sample data, so Overview, Inbox and
 // Settings must not mention samples, demos or staging, and must point to GitHub sign-in instead (mock: mock_env=production,
 // mock_access=restricted, mock_fixtures=off cookies; the Worker's decorateSession sends demo:false and the plain label).

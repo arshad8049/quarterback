@@ -260,6 +260,29 @@ B5 "Later releases" to roll back to the Go 1 version.
 **Retiring workers.dev and its callback** is a **separate reviewed change** after the domain has run cleanly:
 set `workers_dev = false`, drop the workers.dev callback URL from the App, update `test/config.test.js`, deploy.
 
+### GO3-CHECKLIST — open signup (only after the owner's explicit go 3)
+
+Open signup needs **no code change**: production access is open when `ALLOWED_GITHUB_LOGINS` is absent
+(`accessPolicy`; tested in `test/go3-open.test.js` and the UI test "KAN-146 go 3"). With access open the session sends
+`access: "open"` and `access_label: null`, so the login's "Private beta · Invited accounts only" line, the top-bar
+access pill and the sidebar note disappear; the "Beta — AI review off" pill stays while `CADENCE_BETA_NO_AI = "yes"`.
+
+1. **Before:** the domain cutover is complete (webhook on the domain, 200 delivery). Terms/Privacy no longer say the
+   service is limited to invited accounts (see "Copy to change" below), merged and deployed.
+2. **Open:** `npx wrangler secret delete ALLOWED_GITHUB_LOGINS --env production` (takes effect at once, no redeploy).
+3. **Verify:** `curl -s https://cadence.quarterbackdev.com/api/session` shows `"access":"open"` and `"access_label":null`;
+   the login shows no private-beta line.
+4. **Unlisted account:** a GitHub account that was never on the list signs in on the domain, installs the App on one
+   public repo and imports a PR. Post the time and result on KAN-146.
+5. **Homepage (landing_page, separate change):** remove the note "Invited accounts only." under the Cadence section and
+   make the public CTA **Try Cadence**.
+6. **Rollback:** `npx wrangler secret put ALLOWED_GITHUB_LOGINS --env production` with the owner's (and invited)
+   logins. Unlisted accounts are refused again on their next request; existing workspaces are kept.
+
+**Copy to change at go 3** (not in this branch):
+- Terms (PR #90): "The service is a **private beta** for invited GitHub accounts." → "The service is a **beta**."
+- Login (`public/js/views/login.js`): optional — show a plain "Beta" line when access is open (today it shows nothing).
+
 ### B5. Rollback
 
 **First launch (no previous version exists):** there is nothing to roll back to. Take the service off the internet
