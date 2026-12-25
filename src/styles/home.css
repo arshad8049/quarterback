@@ -35,11 +35,11 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh code, .qbh pre { font-family: var(--mono); }
 .qbh :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; border-radius: 6px; }
 .qbh-hero :focus-visible, .qbh-sec-ink :focus-visible, .qbh-panel :focus-visible { outline-color: var(--hi); }
-.qbh #run, .qbh #result, .qbh #progress, .qbh #progress-history, .qbh #beta, .qbh .qbh-step { scroll-margin-top: calc(var(--header) + 24px); }
+.qbh #run, .qbh #cadence, .qbh #cadence-workflow, .qbh #open-run, .qbh #inspect, .qbh #result, .qbh #progress, .qbh #progress-history, .qbh #beta, .qbh .qbh-step { scroll-margin-top: calc(var(--header) + 24px); }
 
 /* ── Type ── */
 .qbh-nowrap { white-space: nowrap; }
-.qbh-h1 { margin: 0; max-width: 16ch; text-wrap: balance; font-size: clamp(44px, 5.6vw, 80px); font-weight: 500; line-height: 1.04; letter-spacing: -0.035em; color: var(--on-ink); }
+.qbh-h1 { margin: 0; max-width: 16ch; text-wrap: balance; font-size: clamp(44px, 5.2vw, 80px); font-weight: 500; line-height: 1.04; letter-spacing: -0.035em; color: var(--on-ink); }
 .qbh-h2 { margin: 0; max-width: 20ch; font-size: clamp(32px, 3.7vw, 52px); font-weight: 500; line-height: 1.1; letter-spacing: -0.025em; }
 .qbh-h3 { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; }
 .qbh-eyebrow { margin: 0 0 16px; font-size: 14px; font-weight: 500; color: var(--muted); }
@@ -82,6 +82,12 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
 .qbh-hero-copy > * { animation: qbh-settle 350ms var(--ease) both; }
 @keyframes qbh-settle { from { transform: translateY(8px); } to { transform: none; } }
+/* KAN-155 (homepage V3): product label above the H1, the restricted-beta notice under the actions (never in the H1) */
+.qbh-kicker { margin: 0 0 24px; font-size: 15px; font-weight: 500; letter-spacing: -0.005em; color: var(--on-ink-2); }
+.qbh-beta-note { margin: 18px 0 0; font-size: 14px; color: var(--on-ink-muted); }
+.qbh .qbh-h1 { max-width: none; }
+/* Two faint dashed play paths behind the coil: decorative, no pointer input, off under 900px */
+.qbh-hero-plays { position: absolute; top: 0; right: 0; bottom: 0; width: 48%; height: 100%; z-index: 1; pointer-events: none; fill: none; stroke: rgba(247, 247, 247, 0.16); stroke-width: 1; stroke-dasharray: 3 7; stroke-linecap: round; }
 
 /* The art box keeps the still's 1600:896 ratio at the hero's full height, anchored right. On wide screens the
    whole still shows and the hero's own near-black fills the left; on narrower ones the hero clips its left side. */
@@ -362,7 +368,11 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
 .qbh-header { height: calc(var(--header) + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); }
 
 /* ── KAN-120 (ruling 10989): phones, below 768px. 768px and up keep the desktop and tablet layout. ── */
-.qbh-nav-cta { display: none; }
+.qbh-nav-cta { display: inline-flex; align-items: center; justify-content: center; order: 3; min-height: 44px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: var(--on-ink); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color 140ms ease; }
+.qbh-nav-cta:hover { background: #2a2a2a; color: var(--on-ink); }
+.qbh-links { order: 2; margin-left: auto; }
+.qbh-nav-toggle { order: 4; }
+@media (max-width: 899px) { .qbh-brand { margin-right: auto; } .qbh-nav-cta { order: 0; margin-right: 4px; } .qbh-nav-toggle { order: 0; } .qbh-hero-plays { display: none; } }
 @media (max-width: 767px) {
   .qbh { --header: 60px; }
   /* Header: brand, a direct link to the signup section, and the menu button */
@@ -379,7 +389,7 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
   .qbh-hero { margin-top: 4px; }
   .qbh-hero-copy { padding: 26px 20px 0; }
   .qbh-label { margin-bottom: 18px; font-size: 14px; }
-  .qbh-h1 { font-size: clamp(32px, 9.4vw, 40px); line-height: 1.06; }
+  .qbh-h1 { font-size: clamp(32px, 9.4vw, 40px); line-height: 1.04; }
   /* "AI-written" stays on one line while it fits and may wrap at its hyphen only when it alone is too wide (enlarged text) */
   .qbh-nowrap { display: inline-block; max-width: 100%; white-space: normal; }
   .qbh-lead { margin-top: 14px; }
@@ -450,4 +460,8 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
 @media (max-width: 359px) {
   /* 320px: the word mark stays, the arrow mark steps aside so the header link and menu still fit */
   .qbh-brand img { display: none; }
+  /* KAN-155: brand, Open Cadence and the menu button stay on one row at 320px */
+  .qbh-nav { flex-wrap: nowrap; gap: 0 6px; padding-left: 14px; padding-right: 8px; }
+  .qbh-brand { font-size: 15px; }
+  .qbh-nav-cta { padding: 0 10px; font-size: 13px; }
 }
