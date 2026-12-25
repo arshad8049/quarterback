@@ -11,6 +11,7 @@ import { reposView } from './js/views/repos.js';
 import { settingsView } from './js/views/settings.js';
 import { importView } from './js/views/import.js';
 import { inboxView, COMING_SOON } from './js/views/inbox.js';
+import { loginScreen } from './js/views/login.js';
 
 const APP = 'Quarterback Cadence';
 
@@ -26,6 +27,7 @@ const ROUTES = [
   { re: /^\/repositories$/, view: reposView, nav: 'repositories' },
   { re: /^\/settings$/, view: settingsView, nav: 'settings' },
   { re: /^\/import$/, view: importView, nav: 'requests' },
+  { re: /^\/login$/, view: overviewView, nav: 'overview' }, // KAN-153 Login V2: the login sits over Overview
 ];
 
 const NAV = [
@@ -368,6 +370,36 @@ function applySession(s) {
   }
 }
 
+// ---------------------------------------------------------------- KAN-153 Login Experience V2
+// Signed-out visitors see the full-screen login at /login, and at / until they choose "Continue as guest"
+// (remembered in this browser). Auth is unchanged: the button is the session's login_url.
+const GUEST_KEY = 'cadence.guest';
+const guestChosen = () => { try { return localStorage.getItem(GUEST_KEY) === '1'; } catch { return false; } };
+function wantsLogin(s) {
+  const auth = (s && s.auth) || {};
+  if (!s || auth.signed_in) return false;
+  if (location.pathname === '/login') return true;
+  return location.pathname === '/' && !guestChosen() && (auth.github === 'on' || auth.github === 'restricted');
+}
+function showLogin(s) {
+  const screen = loginScreen(s, {
+    onGuest: () => {
+      try { localStorage.setItem(GUEST_KEY, '1'); } catch {}
+      screen.destroy();
+      screen.remove();
+      els.shell.removeAttribute('inert');
+      els.shell.removeAttribute('aria-hidden');
+      if (location.pathname === '/login') navigate('/', { replace: true });
+      els.main.focus({ preventScroll: true });
+    },
+  });
+  els.shell.setAttribute('inert', '');
+  els.shell.setAttribute('aria-hidden', 'true');
+  document.getElementById('app').append(screen);
+  document.title = `Sign in · ${APP}`;
+  screen.querySelector('#login-title').focus({ preventScroll: true });
+}
+
 // ---------------------------------------------------------------- command palette
 function paletteItems() {
   const auth = authOf();
@@ -468,6 +500,8 @@ async function boot() {
     state.session = await api.session();
   } catch (e) { toastError(e); }
   applySession(state.session);
+  const login = wantsLogin(state.session);
+  if (!login && location.pathname === '/login') history.replaceState(null, '', '/'); // signed in (or no session): no login
   api.health().then((hl) => {
     state.health = hl;
     // KAN-146 D15: the badge names only what health reports; production and anything unknown show none.
@@ -483,6 +517,7 @@ async function boot() {
   });
   state.firstRender = true;
   await render();
+  if (login) showLogin(state.session);
 }
 
 boot();
