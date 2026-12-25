@@ -2015,6 +2015,44 @@ test('KAN-146 beta (mock): production restricted access says private beta, never
   await shot(page, 'beta-restricted');
 });
 
+// KAN-146 senior 11249: a production guest (GitHub sign-in on, fixtures off) has no sample data, so Overview, Inbox and
+// Settings must not mention samples, demos or staging, and must point to GitHub sign-in instead (mock: mock_env=production,
+// mock_access=restricted, mock_fixtures=off cookies; the Worker's decorateSession sends demo:false and the plain label).
+const PROD_GUEST_LABEL = 'Guest workspace — sign in with GitHub to review your repositories. Deleted after 24 hours of inactivity.';
+test('KAN-146 11249 production guest (mock, fixtures off): Overview, Inbox and Settings say nothing about samples, demos or staging; no Demo pill', async (page) => {
+  if (REAL) return;
+  await page.context().addCookies([{ name: 'mock_env', value: 'production', url: BASE }, { name: 'mock_access', value: 'restricted', url: BASE }, { name: 'mock_fixtures', value: 'off', url: BASE }]);
+  await mockAuth(page, 'on');
+  const banned = /sample|demo|staging|fixture example/i;
+  for (const p of ['/', '/inbox', '/settings']) {
+    await go(page, p);
+    const main = await page.locator('main').innerText();
+    assert.doesNotMatch(main, banned, `${p} mentions samples, demos or staging to a production guest`);
+    assert.equal(await page.getByTestId('demo-pill').isVisible(), false, `${p}: no Demo pill for a production guest`);
+    assert.equal(await page.getByRole('button', { name: 'Load sample demo' }).count(), 0, `${p}: no sample button`);
+  }
+  await go(page, '/inbox');
+  await page.getByTestId('inbox-signin').waitFor();
+  assert.match(await page.locator('main').innerText(), /Sign in with GitHub/);
+  await go(page, '/settings');
+  const access = page.getByTestId('github-access');
+  assert.equal((await access.innerText()).trim(), 'Guest — not signed in');
+  await page.getByText(PROD_GUEST_LABEL).first().waitFor();
+  await shot(page, 'prod-guest-settings');
+});
+
+test('KAN-146 11249 staging guest (mock, fixtures on): sample demo copy stays', async (page) => {
+  if (REAL) return;
+  await page.context().addCookies([{ name: 'mock_env', value: 'staging', url: BASE }, { name: 'mock_fixtures', value: 'on', url: BASE }]);
+  await mockAuth(page, 'on');
+  await go(page, '/settings');
+  assert.equal((await page.getByTestId('github-access').innerText()).trim(), 'Guest demo — no GitHub access');
+  await go(page, '/inbox');
+  if (!(await page.getByTestId('inbox-coming-soon').count())) await page.getByText(/Load the sample demo from Overview/).first().waitFor().catch(() => {});
+  await go(page, '/');
+  assert.equal(await page.getByTestId('demo-pill').isVisible(), true, 'staging guests keep the Demo pill');
+});
+
 // KAN-146 C3 (pending owner approval of Terms/Privacy): retention text matches the code (no 30-day pruning exists).
 const RETENTION = 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.';
 test('KAN-146 retention: Settings and the Privacy notice state the real retention, no 30-day promise', async (page) => {
