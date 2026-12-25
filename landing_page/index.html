@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f7f7">
-  <title>Quarterback: review AI-written code with evidence</title>
-  <meta name="description" content="Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.">
+  <title>Quarterback Cadence | Review GitHub pull requests against requirements</title>
+  <meta name="description" content="Write down what a change should do. Link a public GitHub pull request and compare its diff with your approved requirements in Cadence.">
   <link rel="canonical" href="https://quarterbackdev.com/">
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -15,28 +15,32 @@
   <meta property="og:type"         content="website">
   <meta property="og:site_name"    content="Quarterback">
   <meta property="og:url"          content="https://quarterbackdev.com/">
-  <meta property="og:title"        content="Quarterback: review AI-written code with evidence">
-  <meta property="og:description"  content="Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.">
-  <meta property="og:image"        content="https://quarterbackdev.com/og-image.png">
+  <meta property="og:title"        content="Quarterback Cadence | Review GitHub pull requests against requirements">
+  <meta property="og:description"  content="Write down what a change should do. Link a public GitHub pull request and compare its diff with your approved requirements in Cadence.">
+  <meta property="og:image"        content="https://quarterbackdev.com/og-cadence.png">
   <meta property="og:image:width"  content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt"    content="Quarterback: review AI-written code with evidence. Early beta.">
+  <meta property="og:image:alt"    content="Quarterback Cadence shows an approved requirement beside a pull request.">
   <meta name="twitter:card"        content="summary_large_image">
-  <meta name="twitter:title"       content="Quarterback: review AI-written code with evidence">
-  <meta name="twitter:description" content="Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.">
-  <meta name="twitter:image"       content="https://quarterbackdev.com/og-image.png">
+  <meta name="twitter:title"       content="Quarterback Cadence | Review GitHub pull requests against requirements">
+  <meta name="twitter:description" content="Write down what a change should do. Link a public GitHub pull request and compare its diff with your approved requirements in Cadence.">
+  <meta name="twitter:image"       content="https://quarterbackdev.com/og-cadence.png">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Quarterback",
-    "description": "Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.",
+    "@type": "WebApplication",
+    "name": "Quarterback Cadence",
+    "description": "Write down what a change should do. Link a public GitHub pull request and compare its diff with your approved requirements in Cadence.",
     "url": "https://quarterbackdev.com/",
     "applicationCategory": "DeveloperApplication",
-    "operatingSystem": "Ubuntu 24.04",
-    "author": { "@type": "Organization", "name": "Velora", "url": "https://velorallc.netlify.app/" }
+    "browserRequirements": "Requires a modern web browser",
+    "author": {
+      "@type": "Organization",
+      "name": "Velora",
+      "url": "https://velorallc.netlify.app/"
+    }
   }
   </script>
 
@@ -44,6 +48,8 @@
   <link rel="stylesheet" href="./src/styles/fonts.css">
   <link rel="stylesheet" href="./src/styles/main.css">
   <link rel="stylesheet" href="./src/styles/home.css">
+  <link rel="stylesheet" href="./src/styles/home-v3.css">
+  <link rel="stylesheet" href="./src/styles/cadence-blueprint.css">
   <link rel="stylesheet" href="./src/styles/results.css">
   <link rel="stylesheet" href="./src/styles/evidence.css">
   <link rel="stylesheet" href="./src/styles/blueprint.css">
@@ -57,19 +63,21 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-NAV → edit: src/home-nav.html -->
   <!-- ============================================================ -->
-  <!-- HOMEPAGE HEADER: warm-white shell, 72px. The toggle and links are wired in interactions.js. -->
+  <!-- HOMEPAGE HEADER: warm-white shell, 72px. The toggle and links are wired in interactions.js.
+       KAN-155 (homepage V3): Quarterback is the parent brand, Cadence the product. One high-emphasis action, "Open Cadence ↗",
+       sits outside the collapsible menu at every width (beside the hamburger on phones), so the expanded menu has no duplicate.
+       The demo form (#beta) is reached from the walkthrough and the final CTA. -->
   <header class="qbh-header">
     <nav class="qbh-nav" aria-label="Main">
       <a href="./" class="qbh-brand"><img src="./brand/mark-charcoal.svg" alt="" width="40" height="22"><span>Quarterback</span></a>
       <a href="https://cadence.quarterbackdev.com/login" class="qbh-nav-cta">Open Cadence ↗</a>
       <button class="qbh-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="qbh-links"><span></span><span></span></button>
       <div class="qbh-links" id="qbh-links">
-        <a href="#open-run" class="qbh-link">Product</a>
-        <a href="#progress" class="qbh-link">Progress</a>
+        <a href="#cadence" class="qbh-link">Cadence</a>
+        <a href="#open-run" class="qbh-link">Technology</a>
+        <a href="./research.html" class="qbh-link">Research</a>
         <a href="./developers" class="qbh-link">Developers</a>
         <a href="https://github.com/arshad8049/quarterback" target="_blank" rel="noopener noreferrer" class="qbh-link">GitHub</a>
-        <a href="#beta" class="qbh-link">Request demo</a>
-        <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-dark qbh-link">Open Cadence ↗</a>
       </div>
     </nav>
   </header>
@@ -79,23 +87,160 @@
   <!-- SECTION: HOME-HERO → edit: src/home-hero.html -->
   <!-- ============================================================ -->
   <main id="main" tabindex="-1">
-  <!-- HOMEPAGE HERO: dark inset stage. Copy at left; an original generative "coil" (canvas, drawn by interactions.js)
-       at right (desktop) or below the copy (under 900px). Owner decision 2026-11-10: no background, magnifies as
-       the page scrolls (--pop), on phones too (owner 2026-12-10: it always animates, no Play button). Static under reduced motion. Decoration only; carries no product claims. -->
+  <!-- HOMEPAGE HERO: dark inset stage. KAN-155 (homepage V3): Cadence leads. Copy at left; the original generative "coil"
+       (canvas, drawn by interactions.js) at right (desktop) or below the copy (under 900px), unchanged: it magnifies as the
+       page scrolls (--pop), animates on phones too, is static under reduced motion. Two faint dashed play paths sit behind
+       the coil: decorative, aria-hidden, no pointer input, hidden on small screens. The beta notice stays while sign-in is
+       invite-only. Decoration carries no product claims. -->
   <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
     <div class="qbh-hero-copy">
-      <h1 id="hero-h" class="qbh-h1">Review <span class="qbh-nowrap">AI-written</span> changes with evidence.</h1>
-      <p class="qbh-lead">Approve the requirements. Inspect the checks and patch. Decide what to apply.</p>
+      <p class="qbh-kicker">Quarterback Cadence</p>
+      <h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Call the play</span> <span class="qbh-nowrap">before you code.</span></h1>
+      <p class="qbh-lead">Define what the change needs to do. Connect a public GitHub repository and review the pull request against those requirements.</p>
       <div class="qbh-actions">
-        <a href="#beta" class="qbh-btn qbh-btn-light">Request a guided demo</a>
-        <a href="#open-run" class="qbh-btn qbh-btn-outline">See a real run</a>
+        <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>
+        <a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓</a>
       </div>
+      <p class="qbh-beta-note">Private beta · Invited GitHub accounts only</p>
     </div>
+    <svg class="qbh-hero-plays" viewBox="0 0 900 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><path d="M120 560C260 520 330 410 430 380S640 360 760 210"/><path d="M60 300C200 250 300 300 420 250S620 120 840 120"/></svg>
     <div class="qbh-coil-wrap" aria-hidden="true">
       <div class="qbh-coil-move" data-qbh-art-move>
         <div class="qbh-coil-pop" data-qbh-pin-pop>
           <canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>
         </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ============================================================ -->
+  <!-- SECTION: HOME-CADENCE-BLUEPRINT → edit: src/home-cadence-blueprint.html -->
+  <!-- ============================================================ -->
+  <!-- CADENCE STORY (KAN-156/157, homepage V3). One illustrative review: approved request v1 "Add safety stock", example PR #1
+       (stock.py, line 17 returns only the total) and a human reviewer's note that records C3 as a Gap. Synthetic fixture, no real
+       account, repository or user data. No model verdict, no automatic detection, no test outcome.
+       Without JavaScript, under 900x620, with reduced motion or when it would not fit, this is a normal-flow read: request,
+       diff, reviewer note, the proposed change (native details) and the Open Cadence link. cadence-blueprint.js adds .is-3d only
+       when every layer fits: a 320svh track with a sticky frame, six registered planes (one filled), a screen-space connector
+       and the six captions. Decorative planes and the overlay are aria-hidden with nothing focusable inside.
+       Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans). -->
+  <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
+    <div class="cbp-head">
+      <h2 id="cbp-h" class="cbp-h">How Cadence reviews a pull request</h2>
+      <a class="cbp-skip" href="#cadence-workflow">Skip example</a>
+    </div>
+    <div class="cbp-track">
+      <div class="cbp-frame">
+        <div class="cbp-stage">
+          <div class="cbp-stack">
+            <div class="cbp-plane cbp-deco" data-cbp-plane="-300" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="40" height="40" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M40 0H0V40"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="62%"><stop offset="0.55" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)" mask="url(#cbp-grid-mask)"/><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950"/></svg></div>
+            <div class="cbp-plane cbp-deco" data-cbp-plane="-220" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o" data-cbp-shape="req" x="0" y="52" width="365" height="448"/><path class="cbp-dash" data-cbp-shape="req-lines" d="M24 84H150M24 116H230M24 150H320M24 172H300M24 194H260"/><rect class="cbp-o cbp-faint" data-cbp-shape="req-c3" x="24" y="380" width="317" height="56" rx="6"/></svg></div>
+            <div class="cbp-plane cbp-deco" data-cbp-plane="-110" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-bright" data-cbp-shape="c3-row" x="24" y="380" width="317" height="56" rx="6"/><path class="cbp-dash" data-cbp-shape="c3-guide" d="M0 408H18"/><circle class="cbp-dot" data-cbp-shape="c3-dot" cx="351" cy="408" r="5"/></svg><i class="cbp-mark" data-cbp-mark="c3"></i></div>
+            <div class="cbp-plane cbp-ui" data-cbp-plane="0">
+              <div class="cbp-bar">
+                <p class="cbp-crumb"><b>Cadence</b> <span class="cbp-slash">/</span> Add safety stock</p>
+                <p class="cbp-pr">PR #1 · <span class="cbp-sample">Illustrative example</span></p>
+              </div>
+              <div class="cbp-body">
+                <div class="cbp-req">
+                  <p class="cbp-label">Approved request · v1</p>
+                  <p class="cbp-title">Add safety stock</p>
+                  <p class="cbp-brief">Keep two extra days of stock in reserve. Example: 10 units a day, 10 days lead time, 0 in stock. Base 100 + reserve 20 = 120 units.</p>
+                  <ol class="cbp-reqs">
+                    <li class="cbp-row"><span class="cbp-id">C1</span><span class="cbp-txt">Reserve two extra days of stock.</span><span class="cbp-state cbp-open">Open</span></li>
+                    <li class="cbp-row"><span class="cbp-id">C2</span><span class="cbp-txt">Add the reserve to the reorder total.</span><span class="cbp-state cbp-open">Open</span></li>
+                    <li class="cbp-row is-c3" data-cbp-anchor="c3"><span class="cbp-id">C3</span><span class="cbp-txt">Show safety stock as a separate line in the reorder report.</span><span class="cbp-state cbp-gap">Gap</span></li>
+                  </ol>
+                </div>
+                <div class="cbp-diff">
+                  <p class="cbp-file"><span class="cbp-fname">stock.py</span> <span class="cbp-dim">Reorder report · lines 11–19</span></p>
+  <pre class="cbp-code" data-py="before"><span class="cbp-ln" data-line="11">def reorder_report(daily_units, lead_days, on_hand):</span>
+  <span class="cbp-ln" data-line="12">    base_units = daily_units * lead_days</span>
+  <span class="cbp-ln" data-line="13">    safety_units = daily_units * SAFETY_DAYS</span>
+  <span class="cbp-ln" data-line="14">    reorder_units = base_units + safety_units - on_hand</span>
+  <span class="cbp-ln" data-line="15"></span>
+  <span class="cbp-ln" data-line="16">    # The reorder report</span>
+  <span class="cbp-ln is-hit" data-line="17">    return {</span>
+  <span class="cbp-ln is-blk" data-line="18">        "total": reorder_units,</span>
+  <span class="cbp-ln is-blk" data-line="19">    }</span></pre>
+                  <div class="cbp-note" data-cbp-anchor="note">
+                    <p class="cbp-label">Reviewer note · C3</p>
+                    <p class="cbp-quote">The total includes the extra 20 units. The report doesn’t show them separately.</p>
+                    <p class="cbp-by"><span class="cbp-state cbp-gap">Gap</span> C3 recorded by the reviewer</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="cbp-plane cbp-deco" data-cbp-plane="110" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-faint" data-cbp-shape="gutter" x="389" y="108" width="34" height="190" rx="4"/><rect class="cbp-o cbp-bright" data-cbp-shape="hit" x="389" y="236" width="547" height="20" rx="3"/><rect class="cbp-o" data-cbp-shape="blk" x="385" y="232" width="555" height="66" rx="6"/><path class="cbp-dash" data-cbp-shape="hit-guide" d="M940 246H960"/><circle class="cbp-dot" data-cbp-shape="hit-dot" cx="379" cy="246" r="5"/></svg><i class="cbp-mark" data-cbp-mark="l17"></i></div>
+            <div class="cbp-plane cbp-deco" data-cbp-plane="220" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-bright" data-cbp-shape="note" x="389" y="318" width="547" height="120" rx="10"/><path class="cbp-dash" data-cbp-shape="note-guide" d="M936 378H960"/><circle class="cbp-dot" data-cbp-shape="note-dot" cx="379" cy="336" r="5"/></svg><i class="cbp-mark" data-cbp-mark="note"></i></div>
+          </div>
+        </div>
+        <svg class="cbp-overlay" aria-hidden="true" focusable="false"><path class="cbp-trace" pathLength="1" d="M0 0"/><circle class="cbp-end" r="4.5"/><circle class="cbp-end" r="4.5"/><circle class="cbp-end" r="4.5"/></svg>
+        <ol class="cbp-captions">
+          <li class="cbp-cap is-on"><h3 class="cbp-cap-h">Start with the request.</h3><p>C3 asks for the 20 reserve units on their own line in the reorder report, not only inside the total.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h">What changed?</h3><p>Pull request #1, “Add safety stock”, edits one file: stock.py.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h">See how the pieces connect.</h3><p>The requirement, the line meant to satisfy it and the reviewer’s note belong to one review.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h">The total is right. A field is missing.</h3><p>Line 17 returns the 120-unit total. Nothing returns the 20 reserve units on their own.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h">The reviewer records the gap.</h3><p>The note stays attached to C3. The decision belongs to the person reviewing.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h">Review the change against the request.</h3><p>C3 stays marked Gap until the next commit is reviewed against the same request.</p></li>
+        </ol>
+      </div>
+    </div>
+    <div class="cbp-after">
+      <details class="cbp-fix">
+        <summary>See the proposed change</summary>
+        <div class="cbp-fix-body">
+          <p class="cbp-fix-meta"><span class="cbp-fname">stock.py</span> · suggested by the reviewer for C3 · <span class="cbp-state cbp-open">Re-review needed</span></p>
+  <pre class="cbp-code" data-py="after"><span class="cbp-dl" data-line="17">     return {</span>
+  <span class="cbp-dl" data-line="18">         "total": reorder_units,</span>
+  <span class="cbp-dl is-add" data-line="19">+        "safety_units": safety_units,</span>
+  <span class="cbp-dl" data-line="20">     }</span></pre>
+          <p class="cbp-fix-note">A suggestion, not part of PR #1. Review the next commit against the same request.</p>
+        </div>
+      </details>
+      <a class="cbp-cta" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+    </div>
+  </section>
+
+
+  <!-- ============================================================ -->
+  <!-- SECTION: HOME-CADENCE → edit: src/home-cadence.html -->
+  <!-- ============================================================ -->
+  <!-- CADENCE WALKTHROUGH (KAN-158, homepage V3): a short practical walkthrough after the blueprint story (#cadence).
+       One editorial line of four steps separated by hairlines, stacking on phones. The play and flag shapes are the login's
+       vectors, redrawn in monochrome. No review mockup here: the story above carries the example. -->
+  <section class="qbh-sec qbh-flow" id="cadence-workflow" aria-labelledby="flow-h">
+    <div class="qbh-wrap">
+      <div class="qbh-flow-head">
+        <h2 class="qbh-h2" id="flow-h">From the request to the next revision.</h2>
+        <svg class="qbh-flow-play" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="currentColor" stroke-width="4"/></svg>
+      </div>
+      <ol class="qbh-flow-steps">
+        <li class="qbh-flow-step">
+          <span class="qbh-flow-num" aria-hidden="true">01</span>
+          <h3 class="qbh-h3">Write the request</h3>
+          <p>Save what should change and what must stay the same.</p>
+        </li>
+        <li class="qbh-flow-step">
+          <span class="qbh-flow-num" aria-hidden="true">02</span>
+          <h3 class="qbh-h3">Link the PR</h3>
+          <p>Connect a public GitHub pull request to the approved version.</p>
+        </li>
+        <li class="qbh-flow-step">
+          <span class="qbh-flow-num" aria-hidden="true">03</span>
+          <h3 class="qbh-h3">Review the evidence</h3>
+          <p>Read the diff alongside each requirement. Record what you checked and what remains open.</p>
+        </li>
+        <li class="qbh-flow-step">
+          <span class="qbh-flow-num" aria-hidden="true">04 <svg class="qbh-flow-flag" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect x="26" y="18" width="5" height="62" rx="2.5" fill="currentColor"/><path d="M31 22h40l-6 12 6 12H31Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg></span>
+          <h3 class="qbh-h3">Check the fix</h3>
+          <p>Review the next commit against the same request.</p>
+        </li>
+      </ol>
+      <div class="qbh-flow-actions">
+        <a class="qbh-btn qbh-btn-dark" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+        <p class="qbh-flow-note">Private beta · Invited GitHub accounts only. Guest access is a choice on the Cadence login screen.</p>
       </div>
     </div>
   </section>
@@ -148,40 +293,16 @@
 
 
   <!-- ============================================================ -->
-  <!-- SECTION: HOME-CADENCE → edit: src/home-cadence.html -->
+  <!-- SECTION: HOME-UNDER-HOOD → edit: src/home-under-hood.html -->
   <!-- ============================================================ -->
-  <section class="qbh-sec qbh-cad" id="cadence" aria-labelledby="cad-title">
-    <div class="qbh-wrap qbh-cad-layout">
-      <div class="qbh-cad-copy">
-        <p class="qbh-cad-label">Quarterback Cadence <span>Private beta</span></p>
-        <h2 class="qbh-h2" id="cad-title">Does the pull request match the ask?</h2>
-        <p>Write down what the change needs to do. Link a public GitHub pull request and review the diff against each requirement.</p>
-        <a class="qbh-btn qbh-btn-dark" href="https://cadence.quarterbackdev.com/auth/github/login">
-          <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-          Continue with GitHub
-        </a>
-        <p class="qbh-cad-note">Invited accounts only. <a href="https://cadence.quarterbackdev.com/login">Explore as a guest</a></p>
-      </div>
-      <figure class="qbh-cad-play">
-        <figcaption>Example review <span>stock.py · Line 17</span></figcaption>
-        <div class="qbh-cad-row">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="20" fill="#141414"/><path class="qbh-cad-route" pathLength="100" d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#f7f7f7" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#dedede" stroke-width="5"/></svg>
-          <div><strong>01 &nbsp; The request</strong><p>Show safety stock as a separate field in the reorder report.</p></div>
-        </div>
-        <div class="qbh-cad-row qbh-cad-gap">
-          <svg class="qbh-cad-flag" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="20" fill="#dedede"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#141414"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#ffffff"/><text x="50" y="41" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="800" fill="#141414">17</text></svg>
-          <div><strong>02 &nbsp; The gap</strong><p>The calculation includes safety stock. The report only returns the total.</p></div>
-        </div>
-        <details>
-          <summary>See the change</summary>
-          <pre aria-label="Illustrative Python diff"><code>  return {
-        "total": reorder_units,
-  <b>+     "safety_units": safety_units,</b>
-    }</code></pre>
-        </details>
-      </figure>
+  <!-- UNDER THE HOOD (KAN-158, homepage V3): introduces the technical section that follows (#open-run onward). No id, so
+       nothing competes with #open-run. Separates the dated Quarterback CLI rehearsal from the illustrative Cadence example. -->
+  <div class="qbh-hood">
+    <div class="qbh-wrap">
+      <p class="qbh-eyebrow">Under the hood of Quarterback</p>
+      <p class="qbh-hood-text">Quarterback is the engineering foundation behind Cadence. What follows is a dated, recorded rehearsal of the original Quarterback CLI and its evidence, separate from the illustrative Cadence example above.</p>
     </div>
-  </section>
+  </div>
 
 
   <!-- ============================================================ -->
@@ -625,6 +746,23 @@
 
 
   <!-- ============================================================ -->
+  <!-- SECTION: HOME-FINAL → edit: src/home-final.html -->
+  <!-- ============================================================ -->
+  <!-- FINAL CADENCE CTA (KAN-158, homepage V3): one dark inset panel before the existing #beta guided-demo form. -->
+  <section class="qbh-sec qbh-final" aria-labelledby="final-h">
+    <div class="qbh-final-panel">
+      <h2 class="qbh-h2" id="final-h">Review your own pull request.</h2>
+      <p class="qbh-final-sub">Write the request, link a public GitHub pull request and record what the diff does and does not cover.</p>
+      <div class="qbh-final-actions">
+        <a class="qbh-btn qbh-btn-light" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+        <a class="qbh-btn qbh-btn-outline" href="#beta">Request a guided demo</a>
+      </div>
+      <p class="qbh-final-note">Private beta · Invited GitHub accounts only</p>
+    </div>
+  </section>
+
+
+  <!-- ============================================================ -->
   <!-- SECTION: BETA-CTA → edit: src/beta-cta.html -->
   <!-- ============================================================ -->
   <!-- TRY QUARTERBACK: the one CTA and the working signup form (ids used by interactions.js).
@@ -699,6 +837,6 @@
 <script src="./src/scripts/evidence.js" defer></script>
 <script src="./src/scripts/blueprint.js" defer></script>
 <script src="./src/scripts/top.js" defer></script>
-<script src="./src/scripts/cadence.js" defer></script>
+<script src="./src/scripts/cadence-blueprint.js" defer></script>
 </body>
 </html>

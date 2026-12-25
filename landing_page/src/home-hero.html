@@ -1,15 +1,20 @@
-<!-- HOMEPAGE HERO: dark inset stage. Copy at left; an original generative "coil" (canvas, drawn by interactions.js)
-     at right (desktop) or below the copy (under 900px). Owner decision 2026-11-10: no background, magnifies as
-     the page scrolls (--pop), on phones too (owner 2026-12-10: it always animates, no Play button). Static under reduced motion. Decoration only; carries no product claims. -->
+<!-- HOMEPAGE HERO: dark inset stage. KAN-155 (homepage V3): Cadence leads. Copy at left; the original generative "coil"
+     (canvas, drawn by interactions.js) at right (desktop) or below the copy (under 900px), unchanged: it magnifies as the
+     page scrolls (--pop), animates on phones too, is static under reduced motion. Two faint dashed play paths sit behind
+     the coil: decorative, aria-hidden, no pointer input, hidden on small screens. The beta notice stays while sign-in is
+     invite-only. Decoration carries no product claims. -->
 <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
   <div class="qbh-hero-copy">
-    <h1 id="hero-h" class="qbh-h1">Review <span class="qbh-nowrap">AI-written</span> changes with evidence.</h1>
-    <p class="qbh-lead">Approve the requirements. Inspect the checks and patch. Decide what to apply.</p>
+    <p class="qbh-kicker">Quarterback Cadence</p>
+    <h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Call the play</span> <span class="qbh-nowrap">before you code.</span></h1>
+    <p class="qbh-lead">Define what the change needs to do. Connect a public GitHub repository and review the pull request against those requirements.</p>
     <div class="qbh-actions">
-      <a href="#beta" class="qbh-btn qbh-btn-light">Request a guided demo</a>
-      <a href="#open-run" class="qbh-btn qbh-btn-outline">See a real run</a>
+      <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>
+      <a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓</a>
     </div>
+    <p class="qbh-beta-note">Private beta · Invited GitHub accounts only</p>
   </div>
+  <svg class="qbh-hero-plays" viewBox="0 0 900 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><path d="M120 560C260 520 330 410 430 380S640 360 760 210"/><path d="M60 300C200 250 300 300 420 250S620 120 840 120"/></svg>
   <div class="qbh-coil-wrap" aria-hidden="true">
     <div class="qbh-coil-move" data-qbh-art-move>
       <div class="qbh-coil-pop" data-qbh-pin-pop>

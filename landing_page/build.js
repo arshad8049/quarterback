@@ -14,16 +14,30 @@ const PAGES = [
   {
     file: 'index.html',
     path: '/',
-    title: 'Quarterback: review AI-written code with evidence',
-    description: 'Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.',
-    sections: ['home-nav', 'home-hero', 'home-logos', 'home-cadence', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'],
+    // KAN-154 homepage V3 (KAN-158): Cadence leads; the technical run follows under "Under the hood of Quarterback"
+    title: 'Quarterback Cadence | Review GitHub pull requests against requirements',
+    description: 'Write down what a change should do. Link a public GitHub pull request and compare its diff with your approved requirements in Cadence.',
+    sections: ['home-nav', 'home-hero', 'home-cadence-blueprint', 'home-cadence', 'home-logos', 'home-under-hood', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'home-final', 'beta-cta', 'footer'],
+    ogImage: 'og-cadence.png',
+    ogAlt: 'Quarterback Cadence shows an approved requirement beside a pull request.',
+    // Cadence is a web app: no CLI-only operating-system requirement in the homepage's structured data
+    jsonLd: (d, url) => ({
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'Quarterback Cadence',
+      description: d,
+      url,
+      applicationCategory: 'DeveloperApplication',
+      browserRequirements: 'Requires a modern web browser',
+      author: { '@type': 'Organization', name: 'Velora', url: 'https://velorallc.netlify.app/' },
+    }),
     // Homepage design (2026-11-09): warm-white shell, Inter, its own stylesheet
     shell: 'class="qbh"',
     themeColor: '#f7f7f7',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/results.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
+    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/home-v3.css', 'src/styles/cadence-blueprint.css', 'src/styles/results.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
     // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
-    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js', 'src/scripts/cadence.js'],
+    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js', 'src/scripts/cadence-blueprint.js'],
   },
   {
     file: 'developers.html',
@@ -56,6 +70,21 @@ function build(page) {
   });
   const url = SITE + page.path;
   const t = esc(page.title), d = esc(page.description);
+  const ogImage = `${SITE}/${page.ogImage || 'og-image.png'}`;
+  const ogAlt = esc(page.ogAlt || 'Quarterback: review AI-written code with evidence. Early beta.');
+  // Default structured data: the original block, byte for byte (developers.html stays unchanged)
+  const ld = page.jsonLd
+    ? JSON.stringify(page.jsonLd(page.description, url), null, 2).split('\n').join('\n  ')
+    : `{
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Quarterback",
+    "description": "${d}",
+    "url": "${url}",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Ubuntu 24.04",
+    "author": { "@type": "Organization", "name": "Velora", "url": "https://velorallc.netlify.app/" }
+  }`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -75,27 +104,18 @@ function build(page) {
   <meta property="og:url"          content="${url}">
   <meta property="og:title"        content="${t}">
   <meta property="og:description"  content="${d}">
-  <meta property="og:image"        content="${SITE}/og-image.png">
+  <meta property="og:image"        content="${ogImage}">
   <meta property="og:image:width"  content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt"    content="Quarterback: review AI-written code with evidence. Early beta.">
+  <meta property="og:image:alt"    content="${ogAlt}">
   <meta name="twitter:card"        content="summary_large_image">
   <meta name="twitter:title"       content="${t}">
   <meta name="twitter:description" content="${d}">
-  <meta name="twitter:image"       content="${SITE}/og-image.png">
+  <meta name="twitter:image"       content="${ogImage}">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Quarterback",
-    "description": "${d}",
-    "url": "${url}",
-    "applicationCategory": "DeveloperApplication",
-    "operatingSystem": "Ubuntu 24.04",
-    "author": { "@type": "Organization", "name": "Velora", "url": "https://velorallc.netlify.app/" }
-  }
+  ${ld}
   </script>
 
 ${page.preloads.map((f) => `  <link rel="preload" href="./${f}" as="font" type="font/woff2" crossorigin>`).join('\n')}
