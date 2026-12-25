@@ -352,7 +352,9 @@ test('eligibility, limitations and the next step (#beta form) stay outside <deta
   }
 });
 
-for (const file of ['src/home-nav.html', 'src/nav.html']) {
+// Owner direction 2026-12-25 (Launch Cadence): the homepage nav's primary CTA is "Open Cadence ↗"; its demo link moves into
+// the menu (test/unit/home-cadence.test.js). /developers keeps #beta outside its menu.
+for (const file of ['src/nav.html']) {
   test(`${file}: an anchor to #beta stays outside the collapsible menu`, () => {
     const tree = parseHtml(read(file));
     const nav = all(tree, (n) => n.tag === 'nav' || n.tag === 'header')[0];
