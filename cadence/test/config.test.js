@@ -127,7 +127,11 @@ test('production has its own Durable Object binding for Workspace', () => {
 test('launch day: production serves cadence.quarterbackdev.com as a custom domain, and nothing else has a route', () => {
   assert.deepEqual(prod.routes, [{ pattern: 'cadence.quarterbackdev.com', custom_domain: true }]);
   assert.equal(prod.route, undefined);
-  assert.equal(prod.workers_dev, undefined, 'leave workers_dev at its default; disable it on the dashboard if decided');
+  // Senior 11249: with routes set and workers_dev unset, wrangler deploys workers_dev = false, which would cut the Go 1
+  // workers.dev callback and webhook mid-cutover. Keep it on explicitly during the overlap; retiring it is a separate
+  // reviewed change.
+  assert.equal(prod.workers_dev, true, 'keep workers.dev on during the domain cutover (staged; retire separately)');
+  assert.equal(prod.preview_urls, false, 'preview URLs stay off');
   for (const [where, e] of [['top', cfg], ['staging', staging]]) {
     assert.equal(e.routes, undefined, `${where} must not have routes`);
     assert.equal(e.route, undefined, `${where} must not have a route`);
