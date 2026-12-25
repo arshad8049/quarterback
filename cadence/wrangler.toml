@@ -68,6 +68,7 @@ class_name = "UsageLedger"
 # the four AI_CAP_* values the same way as secrets (see docs/RUNBOOK.md "Environment variables").
 [env.production]
 name = "cadence"
+preview_urls = false   # KAN-146: no per-version preview URLs in production
 # Launch day (KAN-146): this line ships only by merging the reviewed branch kan146-launch-routes after the owner's go.
 routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]
 

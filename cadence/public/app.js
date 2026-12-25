@@ -326,7 +326,7 @@ function applySession(s) {
   const auth = (s && s.auth) || { github: 'off', signed_in: false };
   // Senior ruling E: a guest workspace is a disposable demo on sample data.
   const ws = (s && s.workspace) || {};
-  els.demoPill.hidden = !(ws.demo || (!auth.signed_in && ws.kind !== 'github'));
+  els.demoPill.hidden = ws.demo === false || !(ws.demo || (!auth.signed_in && ws.kind !== 'github')); // KAN-146: production guests are not a demo
   els.demoPill.title = ws.label || 'Demo workspace — sample data, deleted after 24 hours of inactivity';
   // KAN-132 senior 11176: only invited testers (ALLOWED_GITHUB_LOGINS) can sign in here.
   const restricted = !!(s && s.access === 'restricted');

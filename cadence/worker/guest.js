@@ -8,6 +8,8 @@ import { errorBody, parsePrUrl } from './domain.js';
 
 export const SIGN_IN_REQUIRED_MESSAGE = 'Sign in with GitHub to review real repositories. Guest demos use sample data only.';
 export const DEMO_LABEL = 'Demo workspace — sample data, deleted after 24 hours of inactivity';
+// KAN-146: production has no fixtures, so its guests are not a sample-data demo.
+export const PROD_GUEST_LABEL = 'Guest workspace — sign in with GitHub to review your repositories. Deleted after 24 hours of inactivity.';
 export const GUEST_TTL_HOURS = 24;
 export const GUEST_TTL_MS = GUEST_TTL_HOURS * 3600 * 1000;
 export const GUEST_TTL_KEY = 'guest_expires_at'; // DO storage: ms timestamp; present only in guest workspaces
