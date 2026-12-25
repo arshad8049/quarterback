@@ -193,7 +193,7 @@ test('GitHub re-review: still-present and new findings; Unresolved list and revi
   assert.equal(page.history[0].superseded_by, r2.id);
   assert.equal(page.history[0].stale, true);
   assert.deepEqual(page.history[0].coverage, { items: 2, supported: 0, gap: 1, open: 1, not_applicable: 0 });
-  assert.deepEqual(page.history[1].finding_changes, { new: 1, still_present: 1, resolved: 0 });
+  assert.deepEqual(page.history[1].finding_changes, { new: 1, still_present: 1, resolved: 0, needs_decision: 0, decided: 0 }); // + 11227 #2 categories
   assert.ok(page.history[1].created_at > page.history[0].created_at);
   assert.equal(page.history[1].base_sha, BASE);
 

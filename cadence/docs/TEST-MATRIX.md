@@ -2,12 +2,14 @@
 
 Every UI test in `test-ui/ui.test.cjs` runs in all four mock scenarios. None is skipped there: a test that checks guest-only behaviour keeps those assertions in guest runs and makes the matching signed-in assertions in signed-in runs (marked "paired" below); tests that need a specific state set it themselves (mock cookie / `POST /api/__mock/ai`, mock only).
 
-| Mode | How to run | Detected as | Result on bf971f9 (#82 after main 7d4c29e + integration) |
-|---|---|---|---|
-| guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 103 passed, 0 failed |
-| guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 103 passed, 0 failed |
-| signed-in-ai-off | `MOCK_AUTH=signed_in node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-off` | 103 passed, 0 failed |
-| signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 103 passed, 0 failed |
+| Mode | How to run | Detected as | Result on bf971f9 (#82 after main 7d4c29e + integration) | Result on kan153-followups at 414578d (follow-ups + senior 11227, on main 81e24ff) |
+|---|---|---|---|---|
+| guest-off | `node cadence/test-ui/ui.test.cjs` | `# mode guest-off` | 103 passed, 0 failed | 111 passed, 0 failed |
+| guest-on | `MOCK_AUTH=on node cadence/test-ui/ui.test.cjs` | `# mode guest-on` | 103 passed, 0 failed | 111 passed, 0 failed |
+| signed-in-ai-off | `MOCK_AUTH=signed_in node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-off` | 103 passed, 0 failed | 111 passed, 0 failed |
+| signed-in-ai-on | `MOCK_AUTH=signed_in MOCK_AI=on node cadence/test-ui/ui.test.cjs` | `# mode signed-in-ai-on` | 103 passed, 0 failed | 111 passed, 0 failed |
+
+KAN-153 follow-ups (redesign walk, 24 Dec): 5 new UI tests (rows 104-106, 110-111) and three extended ones (rows 19, 29, 57). Senior 11227 (counts and hand-off): 3 new UI tests (rows 107-109), row 104 now checks "N findings · M need a decision", and `test/senior-11227.test.js` (11 node tests, with a frozen pre-11227 export in `test/fixtures/exports/`). After merging main 81e24ff (#82): Cadence node 375/375, QB-36 legacy proxy 3/3, each UI mode 111 passed, 0 failed. The mock now records the signed-in login as the actor (the Worker already did; `test/auth.test.js` "attribution") and reports `caps_status:"configured"` while AI is on (as the Worker does).
 
 The mock's `GET /api/ai` now has three states like the Worker: guest (`sign_in_required` plus the server's reasons; the mock switch never enables AI for a guest), signed in with AI off (server reasons only), signed in with AI on (no reasons). `MOCK_AI=on` enables AI for every new signed-in workspace.
 
@@ -37,7 +39,7 @@ The 15 signed-in failures reported earlier were guest assertions running in a si
 | 16 | fixture review: C3 gets the test.skip rule finding; AI row says not enabled, then a separate fixture example | AI-off / AI-on assertions | pass | pass | pass | pass |
 | 17 | review page: lines wrap by default with a "Wrap lines" toggle; decision notes grow to fit | same assertions in every mode | pass | pass | pass | pass |
 | 18 | reviews list at 1440: columns align across rows; the outstanding text does not overlap the action | same assertions in every mode | pass | pass | pass | pass |
-| 19 | copy: singular criterion, Edit (creates v2), no toast carried onto the review page | same assertions in every mode | pass | pass | pass | pass |
+| 19 | copy: singular criterion, Edit (creates v2), no toast carried onto the review page, even when Start review is pressed right after "Linked #1 to v1."; "Review deleted" still shows on /reviews (follow-up 4) | same assertions in every mode | pass | pass | pass | pass |
 | 20 | security headers on HTML and static responses | same assertions in every mode | pass | pass | pass | pass |
 | 21 | sign-in: "Sign in with GitHub — coming soon" is shown disabled while sign-in is off (a live link when on); guest mode unchanged | guest assertions in guest runs, paired signed-in assertions in signed-in runs | pass | pass | pass | pass |
 | 22 | inbox: nav + empty state; fixture PR after Refresh shows head and link; throttled refresh; link and import from the inbox | same assertions in every mode | pass | pass | pass | pass |
@@ -47,7 +49,7 @@ The 15 signed-in failures reported earlier were guest assertions running in a si
 | 26 | AI enabled (mock): Run AI review, advisory label, citation chip scrolls the diff to the cited line | pins a signed-in workspace; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 27 | KAN-143 (mock): a gated test-removal finding reads "Needs human review" in text (not colour alone), with the reason and "Model said: at-risk" | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 28 | AI failure (mock): ai_failed shows the reason and a Retry AI review button | pins a signed-in workspace; mock only (skipped against a real Worker) | pass | pass | pass | pass |
-| 29 | settings: Usage & limits shows proposed caps, usage today/month and the free allowance placeholder | same assertions in every mode | pass | pass | pass | pass |
+| 29 | settings: Usage & limits shows proposed caps ("Caps (in force)" when AI is on with configured caps), usage today/month and the free allowance "proposed, not in force" (follow-up 5) | AI-off / AI-on assertions | pass | pass | pass | pass |
 | 30 | Delete this review: confirmation, then the review and its diff are gone | same assertions in every mode | pass | pass | pass | pass |
 | 31 | re-review: fixture fix push, new review on the new head, findings resolved, decisions as hints; Unresolved + history on the request | same assertions in every mode | pass | pass | pass | pass |
 | 32 | export: text and JSON links; the text footer digest verifies; tampering is detectable | same assertions in every mode | pass | pass | pass | pass |
@@ -75,7 +77,7 @@ The 15 signed-in failures reported earlier were guest assertions running in a si
 | 54 | reduced motion: animations and transitions are effectively off; normal motion is restrained | same assertions in every mode | pass | pass | pass | pass |
 | 55 | QA4 AI copy: guests see the sign-in notice; signed-in users with AI enabled get "Run AI review" and a caps summary | pins a signed-in workspace; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 56 | QA4 QB evidence card: the file outcome is not a bold lead; "Reported by the file: verified" sits muted under the badge | same assertions in every mode | pass | pass | pass | pass |
-| 57 | QA4 review header at 1440: a typical title fits on one line; Attach QB evidence lives in More | same assertions in every mode | pass | pass | pass | pass |
+| 57 | QA4 review header at 1440: a typical title fits on one line; Attach QB evidence and (current head) "Check the PR for new commits" live in More, no header Re-review (follow-up 6) | same assertions in every mode | pass | pass | pass | pass |
 | 58 | QA4 toasts on a wide review page stay clear of the criteria panel | same assertions in every mode | pass | pass | pass | pass |
 | 59 | QA4 versions: an older requirement version reads "Replaced by v2"; "Superseded" is kept for PR heads | same assertions in every mode | pass | pass | pass | pass |
 | 60 | 390px: the Demo workspace pill keeps a short "Demo" label | guest assertions in guest runs, paired signed-in assertions in signed-in runs | pass | pass | pass | pass |
@@ -122,3 +124,11 @@ The 15 signed-in failures reported earlier were guest assertions running in a si
 | 101 | 11216 dup (UI): invoice claim citing test/invoice.test.js:13 -> needs human review; the math skip shows only as separate other evidence on the review page, request page, hand-off (status line, no math) and both exports | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:'dup', claim} (runs the Worker's real gate on the duplicate-name diff); same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 102 | 11216 dup (UI): the same name citing test/math.test.js:14 -> at-risk with the math evidence (no other-evidence line, no needs-human-review anywhere, no hand-off status line); exports say kept at-risk | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:'dup', claim} (runs the Worker's real gate on the duplicate-name diff); same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
 | 103 | 11216 dup (UI): no citation -> needs human review (ambiguous name); math listed separately; hand-off names the ambiguity; exports keep it distinct | signs in first (AI runs only for signed-in users), AI on via the mock switch {gate:'dup', claim} (runs the Worker's real gate on the duplicate-name diff); same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 104 | follow-up 1 + 11227 #2: after an AI run the request page PR row reads "N findings · M need a decision" and its Review history "findings: N · M need a decision" from the same findings (was "findings: 0") | signs in first, AI on via the mock switch {enabled:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 105 | follow-up 2: no "Next unresolved" jump on a review whose head moved, a superseded review or a stale review; U does nothing there; the current review keeps it | pins a signed-in workspace; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 106 | follow-up 3: an uncited cannot-tell AI result is not handed off (plain note instead) and reads "AI: cannot tell" on the request page, never "New on this head" with a warning; at-risk keeps both | signs in first, AI on via the mock switch {enabled:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 107 | 11227 #1: a cited cannot-tell (verified citation) offers no hand-off on the AI row, the request list or by any key; its citation chip (View line) and the decision form stay | signs in first, AI on via the mock switch {enabled:true, citedCannotTell:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 108 | 11227 #2: cannot-tell counts as "needs a decision", not as a finding, on the PR row, list summary and history; it is the next unresolved criterion on the current review; deciding it removes it from the queue and the row reads "Decided: Supported"; no false all-clear | signs in first, AI on via the mock switch {enabled:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 109 | 11227 #3: an AI finding stored without a status is reported as null, labelled "AI status: unknown" and counted as a finding | signs in first, AI on via the mock switch {enabled:true, legacyStatus:true}; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 110 | follow-up 6: Re-review is the primary header action when the head moved; on a current head it is a secondary "Check the PR for new commits" in More (unchanged head says so) | pins a signed-in workspace; mock only (skipped against a real Worker) | pass | pass | pass | pass |
+| 111 | follow-up 7: a saved decision reads "by guest" in a guest workspace and "by <login>" when signed in (mock fix; the Worker already recorded the login) | pins a guest, then a signed-in workspace; same assertions in every mode; mock only (skipped against a real Worker) | pass | pass | pass | pass |

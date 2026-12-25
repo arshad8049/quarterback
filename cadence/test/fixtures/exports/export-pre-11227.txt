@@ -1,0 +1,49 @@
+Quarterback Cadence — review export (cadence-review-export/1)
+schema_version: 1
+exported_at: 2026-12-20T12:00:00.000Z
+
+Request: Old export [req_old]
+Mode: Pre-coding — written before the change
+Approved version: v1  sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc  approved by octo at 2026-12-19T10:00:00.000Z
+Pull request: https://github.com/o/r/pull/1  "PR"
+Head: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Base: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Source: github
+Diff sha256: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd  (2 files, +3 -1)
+
+Review: rev_old  created 2026-12-20T10:00:00.000Z  status in-progress
+Coverage: 0 supported · 1 gap · 0 n/a · 2 open of 3
+Stale: no
+QB evidence: none attached
+Scope: Scope not declared — unknown
+
+Criteria
+C1  one
+  Automated: no QB evidence attached (binding: none)
+  AI (advisory): disabled
+  Rule hint (advisory; no credit, coverage or verdict change): [Rule (heuristic)] test/invoice.test.js:5 A test was skipped.
+  Human: open
+C2  two
+  Automated: no QB evidence attached (binding: none)
+  AI (advisory): at-risk — Tax is floored.
+    - [AI (advisory) — never a pass] src/invoice.js:6 Tax is floored.
+  Rule: none tied to this criterion
+  Human: gap — floor (octo, 2026-12-20T11:00:00.000Z)
+C3  three
+  Automated: no QB evidence attached (binding: none)
+  AI (advisory): cannot-tell — The shown diff does not settle this criterion.
+    - [AI (advisory) — never a pass] - The shown diff does not settle this criterion.
+  Rule: none tied to this criterion
+  Human: open
+
+Diff-wide rule flags (path and text heuristics only; a clean list proves nothing)
+  none
+
+Unresolved findings (3)
+  - [AI (advisory) — never a pass] C2 src/invoice.js:6 Tax is floored. (new)
+  - [AI (advisory) — never a pass] C3 - The shown diff does not settle this criterion. (new)
+  - [Rule (heuristic)] C1 test/invoice.test.js:5 A test was skipped. (new)
+
+Review history
+  1. 2026-12-20T10:00:00.000Z  head aaaaaaa  v1  0 supported · 1 gap · 2 open of 3  current  <- this review
+export_sha256: sha256:04e71610bc36b6372c4e3bbefd4c50f24955f025a2353d72df690511da5914b2

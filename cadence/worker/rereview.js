@@ -1,6 +1,9 @@
-// Re-review and export helpers (KAN-140 / KAN-141). Pure, no I/O, no imports: shared by the Worker
+// Re-review and export helpers (KAN-140 / KAN-141). Pure, no I/O: shared by the Worker
 // (domain.js) and the local mock API (test-ui/mock-server.cjs loads it with import()), so the two
-// cannot drift. Uses only globalThis.crypto.subtle and TextEncoder (Workers and Node >= 20).
+// cannot drift. Uses only globalThis.crypto.subtle and TextEncoder (Workers and Node >= 20). The one import is the
+// pure finding-category module the browser uses too (senior 11227 #2).
+import { findingCategory, countCategories } from '../public/js/categories.js';
+export { findingCategory, countCategories };
 
 export const EXPORT_SCHEMA = 'cadence-review-export/1';
 export const MODE_LABELS = Object.freeze({
@@ -64,7 +67,29 @@ export function coverage(r) {
   const n = s => (r.items || []).filter(i => (i.human?.state || 'open') === s).length;
   return { items: (r.items || []).length, supported: n('supported'), gap: n('gap'), open: n('open'), not_applicable: n('not-applicable') };
 }
-const changesOf = r => r.finding_changes || { new: (r.findings || []).length, still_present: 0, resolved: 0 };
+// Counted from the review's current findings, so they agree with unresolvedFor (KAN-153 follow-up 1): an AI run adds
+// findings after the review was created (no `change` mark: new on this head), which the stored creation-time
+// `finding_changes` does not include. Senior 11227 #2: new / still_present count only defect findings; undecided cannot-tell
+// and needs-human-review are `needs_decision`, decided ones `decided` (no double counting: the four sum to the findings).
+const humanStates = r => new Map((r.items || []).map(i => [i.criterion_id, i.human?.state || 'open']));
+const categoryIn = (r, states = humanStates(r)) => f => findingCategory(f, f.criterion_id ? states.get(f.criterion_id) : undefined);
+const changesOf = r => {
+  const fs = r.findings || [];
+  const cat = categoryIn(r);
+  const defects = fs.filter(f => cat(f) === 'finding');
+  return {
+    new: defects.filter(f => !f.change || f.change === 'new').length,
+    still_present: defects.filter(f => f.change === 'still-present').length,
+    resolved: (r.resolved_findings || []).length,
+    needs_decision: fs.filter(f => cat(f) === 'needs-decision').length,
+    decided: fs.filter(f => cat(f) === 'decided').length,
+  };
+};
+// An unresolved entry: the slim finding, its category and the criterion's human decision (null when no criterion).
+function tagged(f, states) {
+  const human_state = f.criterion_id ? (states.get(f.criterion_id) ?? null) : null;
+  return { ...slimFinding(f), change: f.change || 'new', category: findingCategory(f, human_state ?? undefined), human_state };
+}
 
 // Review history of one request, oldest first. `reviews` is the workspace list (newest first).
 export function requestHistory(reviews) {
@@ -85,9 +110,10 @@ export function unresolvedFor(reviews, keyOf) {
     const k = keyOf(r);
     if (seen.has(k) || r.superseded_by) continue;
     seen.add(k);
+    const states = humanStates(r);
     for (const f of r.findings || []) {
       if (f.change && f.change !== 'new' && f.change !== 'still-present') continue;
-      out.push({ ...slimFinding(f), change: f.change || 'new', review_id: r.id, head_sha: r.head_sha, review_stale: !!r.stale });
+      out.push({ ...tagged(f, states), review_id: r.id, head_sha: r.head_sha, review_stale: !!r.stale });
     }
   }
   return out;
@@ -99,6 +125,8 @@ function slimFinding(f) {
     fingerprint: f.fingerprint ?? null, kind: f.kind, label: f.label ?? null, criterion_id: f.criterion_id ?? null,
     file: f.file ?? null, line: f.line ?? null, text: f.text ?? '', fixture: !!f.fixture, change: f.change ?? null,
     ...(f.kind === 'rule' ? { advisory: true, hint: true } : {}),
+    // KAN-153 follow-up 3: an AI finding keeps its status, so a cannot-tell result is never shown as a new problem.
+    ...(f.kind === 'ai' ? { status: f.status ?? null } : {}),
     // KAN-143 (senior 11205): a gated AI finding keeps what the model said next to Cadence's gate decision.
     ...(f.gate ? { status: f.status ?? null, model_status: f.model_status ?? null, gate: f.gate } : {}),
   };
@@ -135,6 +163,8 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
   const findings = r.findings || [];
   const pr = link?.pr || {};
   const qb = r.qb_evidence;
+  const states = humanStates(r);
+  const unresolved = findings.filter(f => !f.change || f.change === 'new' || f.change === 'still-present').map(f => tagged(f, states));
   return {
     schema: EXPORT_SCHEMA,
     schema_version: schemaVersion,
@@ -183,7 +213,8 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
     })),
     scope: scopeOf(r),
     diff_flags: (r.flags || []).map(f => ({ kind: f.kind, file: f.file ?? null, line: f.line ?? null, text: f.text })),
-    unresolved: findings.filter(f => !f.change || f.change === 'new' || f.change === 'still-present').map(f => ({ ...slimFinding(f), change: f.change || 'new' })),
+    unresolved,
+    unresolved_counts: countCategories(unresolved),
     resolved: (r.resolved_findings || []).map(slimFinding),
     history: history || [],
   };
@@ -210,7 +241,10 @@ export async function verifyExportText(text) {
 }
 
 const gateTag = f => (f.gate && f.status === 'needs-human-review' ? ` [needs human review — model said ${f.model_status}]` : '');
-const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}`;
+// Senior 11227 #3: an AI finding's `status` is optional (older records and exports have none): missing or null is unknown.
+const statusTag = f => (f.kind === 'ai' && f.subkind !== 'unrequested' && f.status == null ? ' [AI status: unknown]' : '');
+const catTag = f => (f.category === 'needs-decision' ? ' [needs a decision]' : f.category === 'decided' ? ` [decided: ${f.human_state || 'unknown'}]` : '');
+const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${statusTag(f)}`;
 const changeText = c => (c === 'still-present' ? ' (still present)' : c === 'new' ? ' (new)' : c === 'resolved' ? ' (resolved)' : '');
 const who = x => (x.at ? ` (${x.by || 'unknown'}, ${x.at})` : '');
 
@@ -284,8 +318,12 @@ export async function exportText(x) {
   if (!x.diff_flags.length) L.push('  none');
   for (const f of x.diff_flags) L.push(`  - [${f.kind}] ${f.text}${f.line ? ' (line ' + f.line + ')' : ''}`);
   L.push('', `Unresolved findings (${x.unresolved.length})`);
+  if (x.unresolved_counts && x.unresolved.length) { // senior 11227 #2 (absent from older exports)
+    const k = x.unresolved_counts;
+    L.push(`  Counts: ${k.findings} ${k.findings === 1 ? 'finding' : 'findings'} · ${k.needs_decision} ${k.needs_decision === 1 ? 'needs' : 'need'} a decision · ${k.decided} decided (kept as evidence, not active work)`);
+  }
   if (!x.unresolved.length) L.push('  none');
-  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${changeText(f.change)}`);
+  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${statusTag(f)}${catTag(f)}${changeText(f.change)}`);
   if (r.previous_review_id) {
     L.push('', `Resolved since the previous review (${x.resolved.length})`);
     if (!x.resolved.length) L.push('  none');
