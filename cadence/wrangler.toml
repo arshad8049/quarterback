@@ -69,8 +69,9 @@ class_name = "UsageLedger"
 [env.production]
 name = "cadence"
 preview_urls = false   # KAN-146: no per-version preview URLs in production
-# Launch day only, after the owner's go (domain must be in the account):
-# routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]
+workers_dev = true     # KAN-146 senior 11249: keep workers.dev on during the domain cutover (routes alone would turn it off); retire it in a separate reviewed change
+# Launch day (KAN-146): this line ships only by merging the reviewed branch kan146-launch-routes after the owner's go.
+routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]
 
 [env.production.vars]
 CADENCE_ENV = "production"
