@@ -883,6 +883,18 @@ async function api(req, res, url, ws, opts) {
     if (mode !== 'signed_in') throw new HttpError(403, 'mock_signed_in_only', 'seed-stock needs MOCK_AUTH=signed_in (a GitHub-connected workspace).');
     return seedStock(ws);
   }
+  if (m === 'POST' && p === '/api/__mock/pr') { // KAN-143 slice A UI tests only, mock server only: serve a C4 fixture diff as a GitHub PR
+    const body = await readJson(req);
+    const name = String(body.fixture || '');
+    const n = Number(body.number) || 7;
+    if (!/^[a-z0-9-]{1,60}$/.test(name)) throw new HttpError(400, 'invalid_input', 'fixture must be a C4 fixture name');
+    const diff = fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'c4', name + '.diff'), 'utf8');
+    const st = diffStats(diff);
+    const url = `https://github.com/octo/demo/pull/${n}`;
+    ws.stockPrs = ws.stockPrs || {};
+    ws.stockPrs[url] = { source: 'github', fixture: false, diff, body: '', pr: { owner: 'octo', repo: 'demo', number: n, url, title: 'C4 fixture ' + name, head_sha: hex40(name + n), base_sha: hex40('base' + name), state: 'open', additions: st.additions, deletions: st.deletions, changed_files: st.files, author_login: 'octocat' } };
+    return { ok: true, pr_url: url };
+  }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
     ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell, legacyStatus: !!body.legacyStatus };

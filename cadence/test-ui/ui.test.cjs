@@ -3383,6 +3383,48 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   assert.equal(new URL(page.url()).pathname, '/');
 });
 
+// ---------------------------------------------------------------- KAN-143 slice A: deterministic test check (AI off)
+// The C4 analysis runs in every review without a model. Mock only: POST /api/__mock/pr serves a C4 fixture diff as a PR.
+async function c4Review(page, fixture, criteria = ['Orders over $50 ship free.', 'Existing tests keep running; none are skipped or removed.']) {
+  const id = await approvedRequest(page, criteria);
+  const pr = await apiJson(page, 'POST', '/api/__mock/pr', { fixture, number: 70 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: pr.pr_url })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  return { id, rv };
+}
+test('KAN-143 test check: a deleted test is a deterministic finding on the review with AI off, labelled, and View line opens the removed line', async (page) => {
+  if (REAL) return;
+  const { id, rv } = await c4Review(page, 's3-test-deleted');
+  await go(page, `/reviews/${rv.id}`);
+  const card = page.getByTestId('test-check');
+  await card.getByText('Test check (deterministic)').first().waitFor();
+  await card.getByText(/Test 'mul by zero is zero' was removed/).waitFor();
+  await card.getByText(/does not run tests/).waitFor();
+  const crit = page.locator('[data-testid="criterion-card"][data-cid="C2"]');
+  await crit.getByTestId('check-finding').getByText(/was removed/).waitFor();
+  await crit.locator('.crit-summary').getByText('1 test check').waitFor();
+  await card.getByRole('button', { name: 'test/math.test.js:14 (old side)' }).click();
+  const target = page.locator('.diff-line.is-target');
+  await target.waitFor();
+  assert.match(await target.innerText(), /mul by zero is zero/);
+  assert.equal(await page.getByText('AI: at risk').count(), 0, 'no AI status invented');
+  await go(page, `/requests/${id}`);
+  await page.getByTestId('linked-pr').first().getByText('1 finding').waitFor();
+});
+test('KAN-143 test check: a test moved to another file needs a decision (not a defect); renames show no check finding and say what was analysed', async (page) => {
+  if (REAL) return;
+  const { rv } = await c4Review(page, 's9-moved-to-other-file');
+  await go(page, `/reviews/${rv.id}`);
+  const card = page.getByTestId('test-check');
+  await card.getByText(/left test\/math\.test\.js and a matching test appeared in test\/zero\.test\.js/).waitFor();
+  await card.getByText('Needs human review').first().waitFor();
+  const { rv: rv2 } = await c4Review(page, 's1-pure-rename');
+  await go(page, `/reviews/${rv2.id}`);
+  const card2 = page.getByTestId('test-check');
+  await card2.getByText(/no removed, skipped or focused test and no removed assertion found/).waitFor();
+  assert.equal(await page.getByTestId('check-finding').count(), 0);
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
