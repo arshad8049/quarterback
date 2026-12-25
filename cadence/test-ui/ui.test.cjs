@@ -3383,6 +3383,57 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   assert.equal(new URL(page.url()).pathname, '/');
 });
 
+// ---------------------------------------------------------------- KAN-153 Login: Quarterback design language (senior direction §4)
+test('Login QB: Inter type (self-hosted, same origin), restrained 1px button, and a discreet ← Quarterback link', async (page) => {
+  if (REAL) return;
+  const fonts = [];
+  page.on('response', (r) => { if (/\.woff2(\?|$)/.test(r.url())) fonts.push([r.url(), r.status()]); });
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const login = page.getByTestId('login');
+  await page.evaluate(() => document.fonts.ready);
+  const fam = await login.getByRole('heading', { level: 1, name: LOGIN_H1 }).evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.match(fam, /^"?Inter"?,/, `Quarterback's Inter-first stack, got ${fam}`);
+  assert.ok(await page.evaluate(() => document.fonts.check('500 16px Inter')), 'the Inter face is loaded');
+  assert.ok(fonts.some(([u, st]) => u.startsWith(BASE + '/assets/fonts/inter/') && st === 200), `Inter served from this origin: ${JSON.stringify(fonts)}`);
+  const lic = await page.request.get(BASE + '/assets/fonts/inter/OFL.txt');
+  assert.equal(lic.status(), 200, 'the font licence ships with the font');
+  const gh = login.getByRole('link', { name: 'Continue with GitHub' });
+  const st = await gh.evaluate((el) => { const c = getComputedStyle(el); return { r: c.borderTopLeftRadius, w: c.fontWeight, b: c.borderTopWidth, bs: c.borderTopStyle }; });
+  assert.deepEqual(st, { r: '10px', w: '500', b: '1px', bs: 'solid' }, 'Quarterback .qbh-btn-dark treatment');
+  const back = login.getByRole('link', { name: 'Back to Quarterback' });
+  assert.equal(await back.getAttribute('href'), 'https://quarterbackdev.com/');
+  assert.equal((await back.innerText()).trim(), '← Quarterback');
+  // Cadence keeps its colourful illustrations and its four scenes
+  assert.ok(await page.getByTestId('login-stage').locator('img.play-art').count() >= 3);
+  assert.equal(await page.getByTestId('login-stage').locator('[data-scene-panel]').count(), 4);
+});
+
+test('Login QB: a subtle monochrome coil motif sits behind the sign-in panel; it moves only with motion allowed', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const coil = page.getByTestId('login-coil');
+  await coil.waitFor({ state: 'attached' });
+  assert.equal(await coil.getAttribute('aria-hidden'), 'true');
+  const info = await coil.evaluate((el) => {
+    const discs = [...el.querySelectorAll('ellipse')];
+    const grey = (c) => { const m = c.match(/\d+(\.\d+)?/g); return !m || (m[0] === m[1] && m[1] === m[2]); };
+    return { n: discs.length, op: Number(getComputedStyle(el).opacity), mono: discs.every((d) => grey(getComputedStyle(d).stroke) && (getComputedStyle(d).fill === 'none' || grey(getComputedStyle(d).fill))),
+      moving: discs.filter((d) => getComputedStyle(d).animationName !== 'none').length, pe: getComputedStyle(el).pointerEvents };
+  });
+  assert.ok(info.n >= 8, `coil discs: ${info.n}`);
+  assert.ok(info.mono, 'monochrome (neutral greys only)');
+  assert.ok(info.op > 0 && info.op <= 0.35, `subtle: opacity ${info.op}`);
+  assert.equal(info.pe, 'none');
+  assert.ok(info.moving >= 8, 'discs ride a travelling wave');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const still = await coil.evaluate((el) => [...el.querySelectorAll('ellipse')].filter((d) => getComputedStyle(d).animationName !== 'none').length);
+  assert.equal(still, 0, 'static under reduced motion');
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
