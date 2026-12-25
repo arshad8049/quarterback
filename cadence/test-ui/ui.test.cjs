@@ -1994,6 +1994,95 @@ test('restricted staging (KAN-132): guests see the restricted notice in the top 
   }
 });
 
+// KAN-146 C2: production wording for the invited-accounts test (mock: mock_env=production + mock_access=restricted cookies).
+const PROD_RESTRICTED = 'Private beta — invited accounts only';
+const PROD_NOT_ALLOWED = 'Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right now.';
+test('KAN-146 beta (mock): production restricted access says private beta, never staging or testers', async (page) => {
+  if (REAL) return;
+  await page.context().addCookies([{ name: 'mock_env', value: 'production', url: BASE }, { name: 'mock_access', value: 'restricted', url: BASE }]);
+  await mockAuth(page, 'on');
+  await go(page, '/');
+  const pill = page.locator('.topbar').getByTestId('access-pill');
+  await pill.waitFor();
+  assert.equal(await pill.getAttribute('title'), PROD_RESTRICTED);
+  assert.equal(await pill.getAttribute('aria-label'), PROD_RESTRICTED);
+  assert.doesNotMatch(await pill.innerText(), /staging/i);
+  assert.match(await page.getByTestId('topbar-signin').getAttribute('title'), new RegExp(PROD_RESTRICTED));
+  await page.locator('.sidebar').getByTestId('access-note').filter({ hasText: PROD_RESTRICTED }).waitFor();
+  await go(page, '/?auth_error=not_allowed');
+  await page.getByText(PROD_NOT_ALLOWED).waitFor();
+  assert.equal(await page.getByText(/staging environment|invited testers/i).count(), 0);
+  await shot(page, 'beta-restricted');
+});
+
+// KAN-146 C3 (pending owner approval of Terms/Privacy): retention text matches the code (no 30-day pruning exists).
+const RETENTION = 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.';
+test('KAN-146 retention: Settings and the Privacy notice state the real retention, no 30-day promise', async (page) => {
+  await go(page, '/settings');
+  const privacy = page.getByTestId('settings-privacy');
+  await privacy.getByText(RETENTION).waitFor();
+  assert.doesNotMatch(await privacy.innerText(), /30 days/);
+  const legal = await (await page.request.get(BASE + '/legal/privacy.html')).text();
+  assert.ok(legal.includes(RETENTION));
+  assert.ok(!/30 days/.test(legal));
+});
+
+// KAN-146 C1: the AI-off-for-beta state (Worker CADENCE_BETA_NO_AI = "yes"; mock: the mock_beta_no_ai cookie or MOCK_BETA_NO_AI=yes).
+const BETA_NOTICE = 'AI review is off for this beta. No code or diff is sent to an AI model.';
+const BETA_PILL = 'Beta — AI review off';
+const BETA_SIGNIN_NOTE = 'Connect public repositories and review pull requests against approved criteria.';
+const BETA_SETTINGS = 'AI review: off for the beta';
+const BETA_SETTINGS_NOTE = 'No AI model is called. No code or diff leaves Cadence for an AI provider.';
+async function mockBeta(page, on = true) { await page.context().addCookies([{ name: 'mock_beta_no_ai', value: on ? 'yes' : 'no', url: BASE }]); }
+test('KAN-146 beta (mock): flag off keeps the current copy; no beta pill', async (page) => {
+  if (REAL || process.env.MOCK_BETA_NO_AI === 'yes') return;
+  if (!SIGNED_IN) await mockAuth(page, 'on');
+  await go(page, '/');
+  assert.equal(await page.getByTestId('ai-beta-pill').isVisible(), false, 'no beta pill while the flag is off');
+  if (!SIGNED_IN) await page.locator('.sidebar').getByText('Connect real repositories and run AI review.').waitFor();
+  assert.equal(await page.getByText(BETA_NOTICE).count(), 0);
+});
+test('KAN-146 beta (mock): AI off for the beta — plain notice, pill on home and review, sign-in note, Settings hides reasons, caps and Model', async (page) => {
+  if (REAL) return;
+  await mockBeta(page);
+  if (!SIGNED_IN) await mockAuth(page, 'on');
+  await go(page, '/');
+  const pill = page.locator('.topbar').getByTestId('ai-beta-pill');
+  await pill.waitFor();
+  assert.match(await pill.innerText(), /Beta — AI review off|Beta/);
+  assert.equal(await pill.getAttribute('title'), BETA_PILL);
+  if (!SIGNED_IN) {
+    await page.locator('.sidebar').getByText(BETA_SIGNIN_NOTE).waitFor();
+    assert.equal(await page.getByText('Connect real repositories and run AI review.').count(), 0);
+  }
+  await shot(page, 'beta-home');
+  await openSeededReview(page);
+  if (SIGNED_IN) { await mockAi(page, { enabled: true }); await page.reload(); await page.waitForSelector('[data-ready="true"]'); } // the beta flag wins over AI on
+  const notice = page.getByTestId('ai-notice');
+  await notice.getByText(BETA_NOTICE).waitFor();
+  const ntxt = await notice.innerText();
+  assert.doesNotMatch(ntxt, /Sign in with GitHub|usage limits are approved/);
+  await page.locator('.topbar').getByTestId('ai-beta-pill').waitFor();
+  assert.equal(await page.getByRole('button', { name: /Run AI review/ }).count(), 0, 'no Run AI review button in the beta');
+  await shot(page, 'beta-review');
+  await go(page, '/settings');
+  const usage = page.getByTestId('settings-usage');
+  await usage.getByText(BETA_SETTINGS, { exact: true }).waitFor();
+  await usage.getByText(BETA_SETTINGS_NOTE).waitFor();
+  assert.equal(await page.getByTestId('ai-off-reasons').count(), 0, 'no "Why AI review is off" reasons');
+  assert.equal(await page.getByTestId('usage-limits').count(), 0, 'no caps');
+  assert.equal(await page.getByTestId('ai-admin-details').count(), 0);
+  const utxt = await usage.innerText();
+  assert.doesNotMatch(utxt, /awaiting|pending owner|proposed/i);
+  assert.doesNotMatch(utxt, /claude-|\bModel\b/);
+  assert.doesNotMatch(utxt, ENV_NAMES);
+  await shot(page, 'beta-settings');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/');
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `overflow at 390 with the beta pill: ${sw} > ${cw}`);
+});
+
 // ---------------------------------------------------------------- KAN-153 redesign
 // Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
 async function seedStock(page) {

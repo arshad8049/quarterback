@@ -4,7 +4,7 @@ import { h, icon, fullDate } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { pageHeader, button, kv, toast, toastError, confirmModal, emptyState } from '../ui.js';
-import { aiAdminDetails, plainAiReason } from './ai.js';
+import { aiAdminDetails, plainAiReason, isBetaOff } from './ai.js';
 import { statusEl } from './overview.js';
 
 const group = (id, title, sub, ...body) => h('section', { class: 'settings-group', 'aria-labelledby': id, 'data-testid': `settings-${id}` },
@@ -82,21 +82,24 @@ export async function settingsView(ctx) {
 
   // AI usage and limits
   const aiOn = !!(ai && ai.enabled);
-  const reasons = aiOn ? [] : offReasons(ai);
+  // KAN-146 C1: in the beta (AI off for everyone) the approval reasons, caps and Model row do not apply and are hidden.
+  const beta = !aiOn && isBetaOff(ai);
+  const reasons = aiOn || beta ? [] : offReasons(ai);
   const usage = group('usage', 'AI usage and limits', 'What this workspace can spend or run.',
     h('ul', { class: 'limits' },
       aiOn
         ? limitRow('AI review: enabled (advisory only)', statusEl('ok', 'check', 'On'), 'Each run is checked against your caps and the service-wide caps before any model call.')
-        : limitRow('AI review: off — awaiting approved usage limits', statusEl('muted', 'lock', 'Off'), 'No model is called. Fixture findings only illustrate the format.'),
-      limitRow('Model', h('span', { class: 'mono small', text: (ai && ((ai.pricing && ai.pricing.model) || ai.model)) || 'Unknown' })),
+        : beta ? limitRow('AI review: off for the beta', statusEl('muted', 'lock', 'Off'), 'No AI model is called. No code or diff leaves Cadence for an AI provider.')
+          : limitRow('AI review: off — awaiting approved usage limits', statusEl('muted', 'lock', 'Off'), 'No model is called. Fixture findings only illustrate the format.'),
+      beta ? null : limitRow('Model', h('span', { class: 'mono small', text: (ai && ((ai.pricing && ai.pricing.model) || ai.model)) || 'Unknown' })),
       limitRow('Automated evidence', h('span', { class: 'pg-state', text: 'Upload only' }), 'QB evidence files you attach. Cadence never executes PR code.'),
       // KAN-153 11212: per mode. Guests make no GitHub calls; signed-in reads use the installation, never private repos.
       limitRow('GitHub access', h('span', { class: 'pg-state', 'data-testid': 'github-access', text: signedIn ? `Signed in as ${session.user.login || session.user.name || 'GitHub user'}` : 'Guest demo — no GitHub access' }),
         signedIn ? 'Reads connected public repos with your GitHub App installation; private repos not supported.' : 'Sample data only. Guest workspaces make no GitHub calls.'),
       limitRow('Fixture data', session.fixtures_enabled === false ? statusEl('muted', 'flask', 'Off') : statusEl('muted', 'flask', 'On'), 'Labelled sample data for trying the flow.')),
     reasons.length ? h('div', { class: 'pg-reasons', 'data-testid': 'ai-off-reasons' }, h('p', { class: 'pg-subhead', text: 'Why AI review is off' }), h('ul', {}, reasons.map((t) => h('li', { text: t })))) : null,
-    ai ? usageLimits(ai) : h('p', { class: 'pg-quiet', text: 'AI usage could not be loaded.' }),
-    ai && !ai.enabled ? aiAdminDetails(ai) : null);
+    beta ? null : ai ? usageLimits(ai) : h('p', { class: 'pg-quiet', text: 'AI usage could not be loaded.' }),
+    ai && !ai.enabled && !beta ? aiAdminDetails(ai) : null);
 
   // Appearance (the control itself is in the account menu)
   const appearance = group('appearance', 'Appearance', null,
@@ -106,7 +109,7 @@ export async function settingsView(ctx) {
   const privacy = group('privacy', 'Data and privacy', 'Retention periods below are proposed, not commitments.',
     kv([
       demo ? ['This workspace', ws.retention_hours ? `Deleted after ${ws.retention_hours} hours without a change.` : 'Deleted after a period without a change.'] : null,
-      ['Diffs and findings', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept for 30 days after the review.')],
+      ['Diffs and findings', 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.'], // KAN-146 C3: what the code does (no 30-day pruning); pending owner approval
       ['Requests and decisions', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept while the workspace is active.')],
       ['AI usage records', 'Numbers only (cost, tokens, counts); no diffs or prompts. Kept after a workspace reset.'],
     ]),

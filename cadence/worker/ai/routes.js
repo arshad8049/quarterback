@@ -79,7 +79,7 @@ async function status(state, deps) {
     status: 200,
     json: {
       ai: {
-        enabled, reasons, model: config.model, advisory: true,
+        enabled, beta_off: !!config.beta_off, reasons, model: config.model, advisory: true,
         pricing: { model: config.model, ...PRICING[config.model], source: PRICING_SOURCE, read_at: PRICING_READ_AT },
         caps: config.caps, caps_status: config.caps_status,
         caps_label: config.caps_status === 'proposed' ? CAPS_LABEL : 'configured by the owner',

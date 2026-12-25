@@ -74,6 +74,9 @@ name = "cadence"
 [env.production.vars]
 CADENCE_ENV = "production"
 FIXTURES    = "off"
+# KAN-146 C1: the public beta runs with AI review off for everyone, whatever AI_APPROVED / the key / the caps say. The UI says
+# "AI review is off for this beta. No code or diff is sent to an AI model." Remove this line (and redeploy) to leave the beta mode.
+CADENCE_BETA_NO_AI = "yes"
 
 [[env.production.durable_objects.bindings]]
 name       = "WORKSPACE"

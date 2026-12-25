@@ -6,7 +6,8 @@
 // Tokens: user tokens live in DO storage key "gh_auth" (never in `state`, never in a response);
 // installation tokens live in memory only.
 
-import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, RESTRICTED_LABEL } from './auth.js';
+import { betaNoAi } from './ai/config.js';
+import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
 import { guestGate, signInRequiredError, DEMO_LABEL, GUEST_TTL_HOURS } from './guest.js';
@@ -565,7 +566,10 @@ export function decorateSession(dobj, json) {
     logout_url: signedIn ? '/auth/logout' : null,
   };
   json.access = access.restricted ? 'restricted' : 'open';
-  json.access_label = access.restricted ? RESTRICTED_LABEL : null;
+  const copy = accessCopy(dobj.env); // KAN-146 C2: production says "private beta", staging keeps its text
+  json.access_label = access.restricted ? copy.label : null;
+  json.access_message = copy.message; // the not_allowed bounce text for this environment
+  json.ai_beta_off = betaNoAi(dobj.env); // KAN-146 C1: the UI shows "Beta — AI review off" from the first paint
   const u = dobj.state.github?.user;
   if (signedIn && u) {
     json.user = { id: 'gh:' + u.id, login: u.login, name: u.name, kind: 'github' };

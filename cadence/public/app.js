@@ -271,9 +271,13 @@ const AUTH_ERRORS = {
   sign_in_failed: 'GitHub sign-in failed. Try again.',
   github_unreachable: 'Could not reach GitHub. Try again shortly.',
   github_error: 'GitHub reported an error during sign-in. Try again.',
-  not_allowed: 'This staging environment is restricted to invited testers.', // KAN-132 senior 11176
+  not_allowed: 'This staging environment is restricted to invited testers.', // KAN-132 senior 11176; production: session.access_message (KAN-146 C2)
 };
 const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
+// KAN-146 C1: production beta with AI review off (the Worker's CADENCE_BETA_NO_AI, reported as session.ai_beta_off).
+const AI_BETA_LABEL = 'Beta — AI review off';
+const SIGN_IN_NOTE = 'Connect real repositories and run AI review.';
+const SIGN_IN_NOTE_BETA = 'Connect public repositories and review pull requests against approved criteria.';
 const authOf = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
 // KAN-146 D6: the install link is this environment's auth.install_url only; without it there is no install item.
 const installUrl = (auth) => (auth && auth.install_url) || null;
@@ -329,6 +333,11 @@ function applySession(s) {
   const restrictedText = (s && s.access_label) || RESTRICTED_LABEL;
   els.accessPill.hidden = !(restricted && !auth.signed_in);
   els.accessPill.title = restrictedText;
+  els.accessPill.setAttribute('aria-label', restrictedText);
+  els.accessPill.querySelector('.access-long').textContent = restrictedText;
+  els.accessPill.querySelector('.access-short').textContent = restrictedText === RESTRICTED_LABEL ? 'Restricted staging' : 'Private beta';
+  const betaOff = !!(s && s.ai_beta_off);
+  els.aiBetaPill.hidden = !betaOff;
   const signinTip = restricted ? `Sign in with GitHub — ${restrictedText}` : 'Sign in with GitHub';
   mount(els.account, accountMenu(s, auth));
   const slot = els.authSlot;
@@ -338,7 +347,7 @@ function applySession(s) {
   } else if (auth.github === 'on' && auth.login_url) {
     mount(slot,
       githubBtn('btn btn-primary btn-block btn-github', 'Sign in with GitHub', auth.login_url, { 'data-testid': 'signin', title: signinTip }),
-      h('p', { class: 'auth-note', text: 'Connect real repositories and run AI review.' }),
+      h('p', { class: 'auth-note', text: betaOff ? SIGN_IN_NOTE_BETA : SIGN_IN_NOTE }),
       restricted ? h('p', { class: 'auth-note access-note', 'data-testid': 'access-note', text: restrictedText }) : null);
     mount(els.topAuth, githubBtn('btn btn-secondary btn-sm btn-github topbar-signin', 'Sign in', auth.login_url, { 'data-testid': 'topbar-signin', 'aria-label': 'Sign in with GitHub', title: signinTip }));
   } else if (auth.github === 'restricted') {
@@ -352,8 +361,8 @@ function applySession(s) {
   }
   const q = new URLSearchParams(location.search);
   const err = q.get('auth_error');
-  if (err) {
-    toastError(new Error(AUTH_ERRORS[err] || AUTH_ERRORS.sign_in_failed));
+  if (err && s !== null) { // KAN-146 C2: wait for the session (buildShell's first call passes null) so not_allowed uses its env text
+    toastError(new Error((err === 'not_allowed' && s && s.access_message) || AUTH_ERRORS[err] || AUTH_ERRORS.sign_in_failed));
     q.delete('auth_error');
     history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : ''));
   }
@@ -412,6 +421,7 @@ function buildShell() {
   const envBadge = h('span', { class: 'env-badge', 'data-testid': 'env-badge', hidden: true });
   const demoPill = h('span', { class: 'demo-pill', 'data-testid': 'demo-pill', hidden: true }, h('span', { class: 'demo-long', text: 'Demo workspace' }), h('span', { class: 'demo-short', text: 'Demo' }));
   const accessPill = h('span', { class: 'access-pill', 'data-testid': 'access-pill', role: 'note', 'aria-label': RESTRICTED_LABEL, hidden: true }, icon('lock'), h('span', { class: 'access-long', text: RESTRICTED_LABEL }), h('span', { class: 'access-short', text: 'Restricted staging' }));
+  const aiBetaPill = h('span', { class: 'beta-pill', 'data-testid': 'ai-beta-pill', role: 'note', 'aria-label': AI_BETA_LABEL, title: AI_BETA_LABEL, hidden: true }, h('span', { class: 'beta-long', text: AI_BETA_LABEL }), h('span', { class: 'beta-short', text: 'Beta' }));
   const topAuth = h('span', { class: 'topbar-auth', 'data-auth-top': '' });
   const paletteBtn = h('button', { class: 'icon-btn topbar-palette', type: 'button', 'aria-label': 'Open command palette', title: `Search and commands (${paletteKeys()})`, onclick: () => openCommandPalette() }, icon('search'));
   // KAN-153: creation lives in one compact Create menu (shortcuts C and I still work).
@@ -425,7 +435,7 @@ function buildShell() {
       brandMark(24, 'wordmark-logo'),
       h('span', { class: 'wordmark-text' }, h('span', { class: 'wm-qb', text: 'Quarterback' }), ' ', h('span', { class: 'wm-cad', text: 'Cadence' }))),
     create,
-    h('span', { class: 'markers' }, envBadge, demoPill, accessPill),
+    h('span', { class: 'markers' }, envBadge, demoPill, accessPill, aiBetaPill),
     h('span', { class: 'spacer', 'aria-hidden': 'true' }),
     paletteBtn,
     topAuth);
@@ -443,7 +453,7 @@ function buildShell() {
   mount(app, shell);
   app.classList.remove('boot');
   app.removeAttribute('aria-busy');
-  els = { shell, sidebar, panel, main, navLinks, menuBtn, envBadge, demoPill, accessPill, topAuth, account, authSlot: panel.querySelector('[data-auth-slot]') };
+  els = { shell, sidebar, panel, main, navLinks, menuBtn, envBadge, demoPill, accessPill, aiBetaPill, topAuth, account, authSlot: panel.querySelector('[data-auth-slot]') };
   applySession(null);
 }
 
