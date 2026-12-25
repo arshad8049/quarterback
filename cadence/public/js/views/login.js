@@ -71,6 +71,22 @@ const SCENES = [
 const githubIcon = () => icon('github', 'login-gh-icon');
 
 // session: GET /api/session. onGuest(): leave the login for the guest workspace.
+// Senior direction §4: Quarterback's coil (homepage hero), drawn in ink as outlined discs. Decorative only.
+const QB_HOME = 'https://quarterbackdev.com/';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function coilMotif() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'login-coil'); svg.setAttribute('viewBox', '0 0 240 360'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false'); svg.setAttribute('data-testid', 'login-coil');
+  for (let i = 0; i < 12; i++) {
+    const e = document.createElementNS(SVG_NS, 'ellipse');
+    e.setAttribute('class', `k${i + 1}`); e.setAttribute('cx', '120'); e.setAttribute('cy', String(70 + i * 20));
+    e.setAttribute('rx', String(104 - i * 1.5)); e.setAttribute('ry', String(40 - i * 0.6));
+    svg.appendChild(e);
+  }
+  return svg;
+}
+
 export function loginScreen(session, { onGuest }) {
   const auth = (session && session.auth) || { github: 'off' };
   const restricted = !!(session && session.access === 'restricted');
@@ -86,8 +102,11 @@ export function loginScreen(session, { onGuest }) {
   }
 
   const auth$ = h('section', { class: 'login-auth', 'aria-labelledby': 'login-title' },
-    h('a', { class: 'login-wordmark', href: '/', 'aria-label': 'Quarterback Cadence' },
-      h('img', { src: A + 'football.svg', alt: '', width: 36, height: 24 }), h('span', { text: 'Quarterback Cadence' })),
+    coilMotif(),
+    h('div', { class: 'login-top' },
+      h('a', { class: 'login-wordmark', href: '/', 'aria-label': 'Quarterback Cadence' },
+        h('img', { src: A + 'football.svg', alt: '', width: 36, height: 24 }), h('span', { text: 'Quarterback Cadence' })),
+      h('a', { class: 'login-back', href: QB_HOME, 'aria-label': 'Back to Quarterback', 'data-testid': 'login-back', text: '← Quarterback' })),
     h('div', { class: 'login-main' },
       h('h1', { class: 'login-title', id: 'login-title', tabindex: '-1', text: LOGIN_COPY.title }),
       h('p', { class: 'login-sub', text: LOGIN_COPY.sub }),

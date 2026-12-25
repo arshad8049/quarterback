@@ -1,10 +1,19 @@
 /* KAN-153 Login Experience V2 — identity from Cadence_Intro.mp4 (palette sampled from the video frames).
    Animations use transform and opacity only. Reduced motion: no animation, no transition. */
+/* Senior direction §4: Quarterback's design language in Cadence. Inter 5.3 variable, latin subset, self-hosted
+   (copied from landing_page/src/fonts/inter; SIL Open Font License 1.1: /assets/fonts/inter/OFL.txt). */
+@font-face {
+  font-family: "Inter";
+  src: url("/assets/fonts/inter/inter-latin-wght.woff2") format("woff2-variations"), url("/assets/fonts/inter/inter-latin-wght.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 .login {
   --l-deep: #091F1D; --l-ivory: #F0F3E8; --l-card: #F0F4EA; --l-lime: #D5F63D; --l-lavender: #B5A0FF;
   --l-mint: #88E4CF; --l-peach: #FFC5B2; --l-orange: #F54B25; --l-ink: #131E1E; --l-ink-2: #3E4B49;
   --l-teal: #1C3033; --l-aubergine: #312B38;
-  --l-font: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --l-font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; /* Quarterback's --sans */
+  --l-line: #dcdfd3; --qb-ease: cubic-bezier(.22, 1, .36, 1);
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   position: fixed; inset: 0; z-index: 180; overflow: auto;
   display: grid; grid-template-columns: 45fr 55fr; grid-template-areas: "auth stage";
@@ -15,34 +24,47 @@
 
 /* ---------------------------------------------------------------- left: authentication */
 .login-auth {
-  grid-area: auth; min-height: 100%; display: flex; flex-direction: column;
+  grid-area: auth; min-height: 100%; display: flex; flex-direction: column; position: relative; isolation: isolate; overflow: hidden;
   padding: clamp(24px, 4vw, 56px) clamp(24px, 5.5vw, 88px);
 }
-.login-wordmark { display: inline-flex; align-items: center; gap: 10px; color: var(--l-ink); text-decoration: none; font-weight: 800; font-size: 17px; letter-spacing: -.02em; align-self: flex-start; }
+.login-auth > :not(.login-coil) { position: relative; z-index: 1; }
+/* Quarterback's top bar: wordmark left, a quiet way back right, a 1px rule like the homepage header */
+.login-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--l-line); }
+.login-back { display: inline-flex; align-items: center; min-height: 36px; padding: 0 2px; font-size: 14px; font-weight: 500; color: var(--l-ink-2); text-decoration: none; letter-spacing: -.005em; transition: color 140ms ease; }
+.login-back:hover { color: var(--l-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.login-back:focus-visible { outline: 2px solid var(--l-ink); outline-offset: 3px; border-radius: 4px; }
+/* The Quarterback coil, in ink: a stack of outlined discs riding a slow travelling wave (homepage hero motif) */
+.login-coil { position: absolute; z-index: 0; right: clamp(-110px, -5vw, -40px); bottom: clamp(-150px, -13vh, -70px); width: clamp(200px, 19vw, 300px); height: auto; opacity: .13; pointer-events: none; }
+.login-coil ellipse { fill: none; stroke: rgb(19, 19, 19); stroke-width: 1.4; transform-box: view-box; animation: l-coil 7.2s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes l-coil { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-34px); } }
+.login-coil .k1 { animation-delay: -0s; } .login-coil .k2 { animation-delay: -.36s; } .login-coil .k3 { animation-delay: -.72s; }
+.login-coil .k4 { animation-delay: -1.08s; } .login-coil .k5 { animation-delay: -1.44s; } .login-coil .k6 { animation-delay: -1.8s; }
+.login-coil .k7 { animation-delay: -2.16s; } .login-coil .k8 { animation-delay: -2.52s; } .login-coil .k9 { animation-delay: -2.88s; }
+.login-coil .k10 { animation-delay: -3.24s; } .login-coil .k11 { animation-delay: -3.6s; } .login-coil .k12 { animation-delay: -3.96s; }
+.login-wordmark { display: inline-flex; align-items: center; gap: 10px; color: var(--l-ink); text-decoration: none; font-weight: 600; font-size: 17px; letter-spacing: -.015em; }
 .login-wordmark img { width: 36px; height: 24px; }
 .login-main { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 440px; padding: clamp(32px, 7vh, 96px) 0; }
-.login-title { margin: 0 0 18px; font-size: clamp(40px, 4.4vw, 66px); line-height: .98; font-weight: 800; letter-spacing: -.045em; color: var(--l-ink); outline: none; }
-.login-sub { margin: 0 0 36px; font-size: clamp(17px, 1.35vw, 20px); line-height: 1.45; color: var(--l-ink-2); max-width: 30ch; letter-spacing: -.01em; }
+.login-title { margin: 0 0 20px; font-size: clamp(40px, 4.4vw, 64px); line-height: 1.02; font-weight: 600; letter-spacing: -.035em; color: var(--l-ink); outline: none; }
+.login-sub { margin: 0 0 40px; font-size: clamp(17px, 1.3vw, 19px); line-height: 1.6; color: var(--l-ink-2); max-width: 32ch; letter-spacing: -.005em; }
 .login-gh {
-  display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 380px; height: 56px;
-  border: 0; border-radius: 14px; background: var(--l-ink); color: var(--l-ivory); font: 650 17px/1 var(--l-font); letter-spacing: -.01em;
-  text-decoration: none; cursor: pointer; box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 10px 24px -12px rgba(9, 31, 29, .55);
-  transition: background-color .15s ease, box-shadow .15s ease;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 380px; height: 52px;
+  border: 1px solid var(--l-ink); border-radius: 10px; background: var(--l-ink); color: var(--l-ivory); font: 500 16px/1 var(--l-font); letter-spacing: -.005em;
+  text-decoration: none; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
-.login-gh:hover { background: #0B1716; box-shadow: 0 0 0 3px var(--l-lime), 0 10px 24px -12px rgba(9, 31, 29, .55); }
-.login-gh:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--l-ivory), 0 0 0 6px var(--l-ink); }
+.login-gh:hover { background: #2a2a2a; border-color: #2a2a2a; transform: translateY(-1px); }
+.login-gh:focus-visible { outline: 2px solid var(--l-ink); outline-offset: 3px; }
 .login-gh[disabled] { opacity: .55; cursor: not-allowed; box-shadow: none; }
 .login-gh .login-gh-icon { width: 20px; height: 20px; }
 .login-access { display: inline-flex; align-items: center; gap: 8px; margin: 16px 0 0; font-size: 14px; color: var(--l-ink-2); }
 .login-access .icon { width: 14px; height: 14px; }
 .login-guest {
   align-self: flex-start; margin-top: 28px; padding: 6px 0; border: 0; background: none; cursor: pointer;
-  font: 650 16px/1.3 var(--l-font); color: #1D4B44; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px;
+  font: 500 15px/1.3 var(--l-font); color: var(--l-ink); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px;
   transition: text-decoration-color .15s ease;
 }
 .login-guest:hover { text-decoration-color: currentColor; }
 .login-guest:focus-visible { outline: 3px solid var(--l-ink); outline-offset: 4px; border-radius: 4px; }
-.login-foot { display: flex; gap: 10px; font-size: 13px; color: var(--l-ink-2); }
+.login-foot { display: flex; gap: 10px; padding-top: 18px; border-top: 1px solid var(--l-line); font-size: 13px; color: var(--l-ink-2); }
 .login-foot a { color: var(--l-ink-2); text-decoration: none; }
 .login-foot a:hover { color: var(--l-ink); text-decoration: underline; }
 .login-foot a:focus-visible, .login-wordmark:focus-visible { outline: 3px solid var(--l-ink); outline-offset: 3px; border-radius: 4px; }
@@ -177,6 +199,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .login *, .login *::before, .login *::after { animation: none !important; transition: none !important; }
+  .login-coil ellipse { animation: none; transform: none; }
   .stage-depth { transform: none; }
 }
 
@@ -202,6 +225,8 @@
   .login-stage { height: 232px; }
   .login-auth { padding: 20px 24px 24px; }
   .login-wordmark { font-size: 15px; }
+  .login-top { padding-bottom: 12px; }
+  .login-coil { display: none; }
   .login-main { padding: 18px 0 20px; }
   .login-title { font-size: 34px; margin-bottom: 10px; }
   .login-sub { font-size: 16px; margin-bottom: 20px; }
