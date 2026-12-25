@@ -45,6 +45,9 @@ async function newPage(viewport = { width: 1440, height: 900 }) {
   page.on('console', (m) => { if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) problems.push(`console ${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   page.on('dialog', async (d) => { problems.push(`native dialog used: ${d.type()} ${d.message()}`); await d.dismiss(); });
+  // KAN-153 Login V2: the full-screen login shows to signed-out visitors until they choose "Continue as guest".
+  // Every existing test starts as a returning guest; the Login V2 tests opt out with freshVisitor(page).
+  await page.addInitScript(() => { try { localStorage.setItem('cadence.guest', '1'); } catch {} });
   await page.addInitScript(() => {
     window.__csp = [];
     document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
@@ -3242,6 +3245,142 @@ test('KAN-153 follow-up 7: a saved decision names who saved it: the GitHub login
   const said = await decide();
   assert.match(said, new RegExp(`^Saved .+ by ${login}$`));
   assert.doesNotMatch(said, /guest/);
+});
+
+// ---------------------------------------------------------------- KAN-153 Login Experience V2 (senior brief, Cadence_Intro.mp4)
+const LOGIN_H1 = 'Welcome to Cadence.';
+const LOGIN_SUB = 'Start with what you want to build. Review what actually changed.';
+const BETA_LINE = 'Private beta · Invited accounts only';
+const SCENES = ['Call the play before you code.', 'Does the code match the request?', 'Flag it. Fix it. Run it again.', 'Quarterback Cadence'];
+async function freshVisitor(page) { await page.addInitScript(() => { try { localStorage.removeItem('cadence.guest'); } catch {} }); }
+async function openLogin(page, p = '/') { await page.goto(BASE + p); await page.getByTestId('login').waitFor(); }
+
+test('Login V2: a signed-out visitor sees the login with the exact copy; Continue with GitHub is the session login_url', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const login = page.getByTestId('login');
+  await login.getByRole('heading', { level: 1, name: LOGIN_H1 }).waitFor();
+  await login.getByText(LOGIN_SUB, { exact: true }).waitFor();
+  const gh = login.getByRole('link', { name: 'Continue with GitHub' });
+  const want = (await (await page.request.get(BASE + '/api/session')).json()).auth.login_url;
+  assert.ok(want, 'the session offers a login_url');
+  assert.equal(await gh.getAttribute('href'), want);
+  assert.ok(await gh.locator('svg').count(), 'GitHub icon in the button');
+  await login.getByRole('button', { name: 'Continue as guest →' }).waitFor();
+  assert.equal(await login.getByRole('link', { name: 'Privacy' }).getAttribute('href'), '/legal/privacy.html');
+  assert.equal(await login.getByRole('link', { name: 'Terms' }).getAttribute('href'), '/legal/terms.html');
+  assert.equal(await page.locator('.shell').getAttribute('inert'), '', 'the app behind the login is inert');
+  // The mock's GitHub login answers like the Worker (302 to GitHub's authorize URL, never followed here).
+  const r = await page.request.get(BASE + want, { maxRedirects: 0 });
+  assert.equal(r.status(), 302);
+});
+
+test('Login V2: Continue as guest opens the app and is remembered', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  await page.getByRole('button', { name: 'Continue as guest →' }).click();
+  await page.getByTestId('login').waitFor({ state: 'detached' });
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.locator('.shell').getAttribute('inert'), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem('cadence.guest')), '1');
+  await page.getByTestId('signin').waitFor(); // the sidebar keeps its own Sign in with GitHub
+});
+
+test('Login V2: the private-beta line follows the session: production restricted shows it, open access hides it', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await page.context().addCookies([{ name: 'mock_env', value: 'production', url: BASE }, { name: 'mock_access', value: 'restricted', url: BASE }]);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  await page.getByTestId('login-access').getByText(BETA_LINE, { exact: true }).waitFor();
+  await page.context().addCookies([{ name: 'mock_access', value: 'open', url: BASE }]);
+  await openLogin(page);
+  assert.equal(await page.getByTestId('login-access').count(), 0, 'no private-beta line when access is open');
+});
+
+test('Login V2: a GitHub sign-in error still shows as a toast on the login', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page, '/?auth_error=access_denied');
+  await page.locator('.toast').filter({ hasText: 'GitHub sign-in was cancelled.' }).waitFor();
+  assert.equal(new URL(page.url()).search, '', 'auth_error is removed from the address bar');
+});
+
+test('Login V2: scenes play with pause and scene selection; headlines match the brief; labelled illustrative example', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const stage = page.getByTestId('login-stage');
+  const pause = page.getByRole('button', { name: 'Pause animation' });
+  await pause.click();
+  await page.getByRole('button', { name: 'Play animation' }).waitFor();
+  assert.equal(await stage.getAttribute('data-playing'), 'false');
+  for (let i = 0; i < 4; i++) {
+    const b = page.getByRole('button', { name: `Scene ${i + 1}` });
+    await b.click();
+    assert.equal(await b.getAttribute('aria-current'), 'true');
+    assert.equal(await stage.getAttribute('data-scene'), String(i + 1));
+    await stage.locator(`[data-scene-panel="${i + 1}"]`).getByText(SCENES[i], { exact: true }).first().waitFor();
+  }
+  await page.getByRole('button', { name: 'Scene 2' }).click();
+  await stage.locator('[data-scene-panel="2"]').getByText('Illustrative example', { exact: true }).waitFor();
+  await stage.locator('[data-scene-panel="2"]').getByText('Add safety stock').waitFor();
+  for (const t of ['Write the ask', 'Agree the rules', 'Approve it']) await stage.locator('[data-scene-panel="1"]').getByText(t, { exact: true }).waitFor({ state: 'attached' });
+  for (const t of ['See the gap', 'Hand off the fix', 'Review again']) await stage.locator('[data-scene-panel="3"]').getByText(t, { exact: true }).waitFor({ state: 'attached' });
+  // Auth stays usable while the animation runs.
+  await page.getByRole('button', { name: 'Play animation' }).click();
+  await page.getByRole('link', { name: 'Continue with GitHub' }).focus();
+});
+
+test('Login V2: reduced motion shows a still scene with controls and no running animation', async (page) => {
+  if (REAL) return;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const stage = page.getByTestId('login-stage');
+  assert.equal(await stage.getAttribute('data-playing'), 'false');
+  await page.getByRole('button', { name: 'Play animation' }).waitFor();
+  await page.waitForTimeout(400);
+  const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('[data-testid="login"]')).length);
+  assert.equal(running, 0);
+});
+
+test('Login V2: every request stays on this origin (no fonts, analytics or animation services)', async (page) => {
+  if (REAL) return;
+  const off = [];
+  page.on('request', (r) => { if (!r.url().startsWith(BASE) && !r.url().startsWith('data:')) off.push(r.url()); });
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  await page.waitForTimeout(800);
+  assert.deepEqual(off, []);
+});
+
+test('Login V2: on a 390x844 phone the GitHub button is visible without scrolling', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const box = await page.getByRole('link', { name: 'Continue with GitHub' }).boundingBox();
+  assert.ok(box && box.y >= 0 && box.y + box.height <= 844, `button at ${box && box.y}..${box && box.y + box.height}`);
+  await page.getByTestId('login-stage').waitFor();
+}, { width: 390, height: 844 });
+
+test('Login V2: signed-in users never see the login, even at /login', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'signed_in');
+  await page.goto(BASE + '/login');
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('login').count(), 0);
+  assert.equal(new URL(page.url()).pathname, '/');
 });
 
 // ---------------------------------------------------------------- runner
