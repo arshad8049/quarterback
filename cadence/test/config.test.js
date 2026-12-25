@@ -177,3 +177,9 @@ test('KAN-146 D7: production never uses the staging GitHub App slug', () => {
 test('KAN-146 C4: production GITHUB_APP_SLUG is the production App qb-cadence', () => {
   assert.equal((prod.vars || {}).GITHUB_APP_SLUG, 'qb-cadence');
 });
+
+// KAN-146 go 1 follow-up: wrangler defaulted preview_urls on for production (per-version preview URLs). Production
+// serves only its workers.dev / custom-domain route; previews stay off.
+test('KAN-146: production disables preview URLs', () => {
+  assert.equal(prod.preview_urls, false);
+});

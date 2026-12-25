@@ -10,7 +10,7 @@ import { betaNoAi } from './ai/config.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
-import { guestGate, signInRequiredError, DEMO_LABEL, GUEST_TTL_HOURS } from './guest.js';
+import { guestGate, signInRequiredError, DEMO_LABEL, PROD_GUEST_LABEL, GUEST_TTL_HOURS } from './guest.js';
 
 const API = 'https://api.github.com';
 export const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
@@ -574,6 +574,9 @@ export function decorateSession(dobj, json) {
   if (signedIn && u) {
     json.user = { id: 'gh:' + u.id, login: u.login, name: u.name, kind: 'github' };
     json.workspace = { ...json.workspace, name: `${u.login} (GitHub)`, kind: 'github' };
+  } else if (dobj.env.CADENCE_ENV === 'production' && dobj.env.FIXTURES !== 'on') { // KAN-146: no sample data in production
+    json.user = { ...json.user, name: 'Guest' };
+    json.workspace = { ...json.workspace, kind: 'guest', demo: false, label: PROD_GUEST_LABEL, retention_hours: GUEST_TTL_HOURS };
   } else json.workspace = { ...json.workspace, kind: 'guest', demo: true, label: DEMO_LABEL, retention_hours: GUEST_TTL_HOURS }; // ruling E
   return json;
 }
