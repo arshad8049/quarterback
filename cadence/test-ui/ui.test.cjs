@@ -1298,6 +1298,39 @@ test('11175 C: keyword rule links are labelled advisory hints; the diff-wide fla
   await page.locator('.review-meta').getByText('0 supported · 0 gap · 3 open').waitFor();
 });
 
+// KAN-152 automatic re-review (mock mirrors the Worker: a webhook push queues a job, the DO alarm runs rereview()).
+test('KAN-152 auto re-review (mock): the PR card says "Re-reviewed automatically on <head>" with a time; the new review is open', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  const ok = await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'ok' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  const note = card.getByTestId('auto-rereview');
+  await note.getByText(`Re-reviewed automatically on ${ok.head_sha.slice(0, 7)}`).waitFor();
+  assert.ok(await note.locator('time').count() >= 1, 'shows when it ran');
+  assert.equal(await card.getAttribute('data-state'), 'current', 'the automatic review is the current one');
+  await card.getByRole('link', { name: 'Open review' }).click();
+  await page.waitForURL(new RegExp(`/reviews/${ok.review_id}$`));
+  await shot(page, 'auto-rereview-review');
+});
+
+test('KAN-152 auto re-review (mock): a failed automatic re-review shows the plain reason and the manual Re-review still works', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'fail' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  await card.getByTestId('auto-rereview').getByText('Automatic re-review failed: GitHub returned 502 for the pull request. Press Re-review to try again.').waitFor();
+  assert.equal(await card.getAttribute('data-state'), 'changed');
+  await shot(page, 'auto-rereview-failed');
+  await card.getByRole('button', { name: 'Re-review', exact: true }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+});
+
 test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
   await importSample(page);
   const id = page.url().split('/').pop();
