@@ -57,7 +57,9 @@ test('text export: every required section, and the footer digest matches the bod
   const c3 = t.slice(t.indexOf('\nC3 '));
   assert.match(c3, /Rule hint \(advisory; no credit, coverage or verdict change\): \[Rule \(heuristic\) — matched by keywords\] test\/invoice\.test\.js:5/);
   assert.match(c3, /Human: open/);
-  assert.match(t, /\nUnresolved findings \(2\)\n/);
+  // KAN-143 slice A: the fixture PR's test.skip is also a deterministic test-check finding (3 = fixture + rule + check).
+  assert.match(t, /\nUnresolved findings \(3\)\n/);
+  assert.match(c3, /Test check \(deterministic; reads the diff, does not run tests\): \[Test check \(deterministic\)\] test\/invoice\.test\.js:5 A skip marker was added to test 'adds shipping after tax'/);
   assert.match(t, /\nStale: no\n/);
   assert.match(t, /\nReview history\n/);
   assert.ok(t.includes(`${link.pr.head_sha.slice(0, 7)}`));
@@ -109,7 +111,8 @@ test('JSON export: schema cadence-review-export/1, complete fields, export_sha25
   assert.equal(c2.human.by, 'guest');
   assert.ok(c2.human.at);
   assert.equal(x.criteria.find(c => c.id === 'C3').rule[0].file, 'test/invoice.test.js');
-  assert.equal(x.unresolved.length, 2);
+  assert.equal(x.unresolved.length, 3); // + the deterministic test check (KAN-143 slice A)
+  assert.equal(x.unresolved.filter(f => f.kind === 'check').length, 1);
   assert.equal(x.history.length, 1);
   const { claimed, actual } = recomputeJson(x);
   assert.equal(claimed, actual);
@@ -159,12 +162,12 @@ test('export after re-review: old review shows STALE superseded; new one lists r
   assert.equal(recomputeText(oldT).claimed, recomputeText(oldT).actual);
   const t = (await h.call('GET', `/api/reviews/${nv.id}/export`)).text;
   assert.match(t, /\nUnresolved findings \(0\)\n  none\n/);
-  assert.match(t, /\nResolved since the previous review \(2\)\n/);
+  assert.match(t, /\nResolved since the previous review \(3\)\n/); // fixture + rule + test check
   assert.match(t, /Previous decision \(on [0-9a-f]{7}\): gap — Math\.floor breaks half-up rounding\./);
   assert.match(t, /Review history\n(.*\n)*.*superseded.*\n(.*\n)*.*3f9a1c2/);
   const x = (await h.call('GET', `/api/reviews/${nv.id}/export.json`)).json;
   assert.equal(x.review.previous_review_id, rid);
-  assert.equal(x.resolved.length, 2);
+  assert.equal(x.resolved.length, 3);
   assert.equal(x.history.length, 2);
   assert.equal(x.criteria.find(c => c.id === 'C2').previous_decision.state, 'gap');
   assert.equal((await verifyExportJson(x)).ok, true);

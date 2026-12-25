@@ -224,7 +224,7 @@ export async function doRereview(ctx, requestId, linkId) {
 }
 
 const status = (kind, ic, text, attrs = {}) => h('span', { class: `status status-${kind}`, ...attrs }, icon(ic), h('span', { text }));
-const FINDING_KIND = (f) => (f.fixture || f.kind === 'fixture' ? 'Fixture example' : f.kind === 'ai' ? 'AI finding (advisory)' : f.label || 'Rule (heuristic)');
+const FINDING_KIND = (f) => (f.fixture || f.kind === 'fixture' ? 'Fixture example' : f.kind === 'ai' ? 'AI finding (advisory)' : f.kind === 'check' ? 'Test check (deterministic)' : f.label || 'Rule (heuristic)');
 export const findingHref = (f) => `/reviews/${f.review_id}?c=${encodeURIComponent(f.criterion_id || '')}${f.file ? `&line=${encodeURIComponent(`${f.file}:${f.line ?? ''}`)}` : ''}`;
 const copyButton = (value, label) => {
   const b = h('button', { class: 'icon-btn icon-btn-sm', type: 'button', 'aria-label': label, title: label }, icon('copy'));

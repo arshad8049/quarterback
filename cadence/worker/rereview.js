@@ -3,6 +3,7 @@
 // cannot drift. Uses only globalThis.crypto.subtle and TextEncoder (Workers and Node >= 20). The one import is the
 // pure finding-category module the browser uses too (senior 11227 #2).
 import { findingCategory, countCategories } from '../public/js/categories.js';
+import { testCheckLine } from '../public/js/testcheck-text.js';
 export { findingCategory, countCategories };
 
 export const EXPORT_SCHEMA = 'cadence-review-export/1';
@@ -127,6 +128,8 @@ function slimFinding(f) {
     ...(f.kind === 'rule' ? { advisory: true, hint: true } : {}),
     // KAN-153 follow-up 3: an AI finding keeps its status, so a cannot-tell result is never shown as a new problem.
     ...(f.kind === 'ai' ? { status: f.status ?? null } : {}),
+    // KAN-143 slice A: a deterministic test-check finding keeps its status, what it found and which side of the diff it cites.
+    ...(f.kind === 'check' ? { status: f.status ?? null, check_kind: f.check_kind ?? null, side: f.side ?? 'new', confidence: f.confidence ?? null } : {}),
     // KAN-143 (senior 11205): a gated AI finding keeps what the model said next to Cadence's gate decision.
     ...(f.gate ? { status: f.status ?? null, model_status: f.model_status ?? null, gate: f.gate } : {}),
   };
@@ -208,11 +211,14 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
         findings: findings.filter(f => f.criterion_id === i.criterion_id && (f.kind === 'ai' || f.kind === 'fixture')).map(slimFinding),
       },
       rule: findings.filter(f => f.criterion_id === i.criterion_id && f.kind === 'rule').map(slimFinding),
+      check: findings.filter(f => f.criterion_id === i.criterion_id && f.kind === 'check').map(slimFinding),
       human: { state: i.human?.state || 'open', note: i.human?.note || '', by: i.human?.by ?? null, at: i.human?.at ?? null },
       previous_decision: i.previous ?? null,
     })),
     scope: scopeOf(r),
     diff_flags: (r.flags || []).map(f => ({ kind: f.kind, file: f.file ?? null, line: f.line ?? null, text: f.text })),
+    // KAN-143 slice A (absent from older exports): what the deterministic test check analysed, and its diff-wide findings.
+    ...(r.test_check ? { test_check: r.test_check, diff_checks: findings.filter(f => f.kind === 'check' && !f.criterion_id).map(slimFinding) } : {}),
     unresolved,
     unresolved_counts: countCategories(unresolved),
     resolved: (r.resolved_findings || []).map(slimFinding),
@@ -244,7 +250,9 @@ const gateTag = f => (f.gate && f.status === 'needs-human-review' ? ` [needs hum
 // Senior 11227 #3: an AI finding's `status` is optional (older records and exports have none): missing or null is unknown.
 const statusTag = f => (f.kind === 'ai' && f.subkind !== 'unrequested' && f.status == null ? ' [AI status: unknown]' : '');
 const catTag = f => (f.category === 'needs-decision' ? ' [needs a decision]' : f.category === 'decided' ? ` [decided: ${f.human_state || 'unknown'}]` : '');
-const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${statusTag(f)}`;
+const sideTag = f => (f.side === 'old' ? ' (old side)' : '');
+const checkTag = f => (f.kind === 'check' && f.status === 'needs-human-review' ? ' [test check: needs human review]' : f.kind === 'check' ? ' [test check: at risk]' : '');
+const fLine = f => `[${f.label || f.kind}] ${f.file || '-'}${f.line != null ? ':' + f.line : ''}${sideTag(f)} ${f.text}${gateTag(f)}${statusTag(f)}${checkTag(f)}`;
 const changeText = c => (c === 'still-present' ? ' (still present)' : c === 'new' ? ' (new)' : c === 'resolved' ? ' (resolved)' : '');
 const who = x => (x.at ? ` (${x.by || 'unknown'}, ${x.at})` : '');
 
@@ -308,11 +316,16 @@ export async function exportText(x) {
     for (const f of k.ai.findings) L.push('    - ' + fLine(f) + changeText(f.change));
     if (!k.rule.length) L.push('  Rule: none tied to this criterion');
     for (const f of k.rule) L.push('  Rule hint (advisory; no credit, coverage or verdict change): ' + fLine(f) + changeText(f.change));
+    for (const f of k.check || []) L.push('  Test check (deterministic; reads the diff, does not run tests): ' + fLine(f) + changeText(f.change));
     L.push(`  Human: ${k.human.state}${k.human.note ? ' — ' + k.human.note : ''}${who(k.human)}`);
     if (k.previous_decision) {
       const d = k.previous_decision;
       L.push(`  Previous decision (on ${short(d.head_sha)}): ${d.state}${d.note ? ' — ' + d.note : ''}${who(d)} — hint only; re-confirm on this head`);
     }
+  }
+  if (x.test_check) {
+    L.push('', testCheckLine(x.test_check));
+    for (const f of x.diff_checks || []) L.push('  - ' + fLine(f) + changeText(f.change));
   }
   L.push('', 'Diff-wide rule flags (path and text heuristics only; a clean list proves nothing)');
   if (!x.diff_flags.length) L.push('  none');
@@ -323,7 +336,7 @@ export async function exportText(x) {
     L.push(`  Counts: ${k.findings} ${k.findings === 1 ? 'finding' : 'findings'} · ${k.needs_decision} ${k.needs_decision === 1 ? 'needs' : 'need'} a decision · ${k.decided} decided (kept as evidence, not active work)`);
   }
   if (!x.unresolved.length) L.push('  none');
-  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''} ${f.text}${gateTag(f)}${statusTag(f)}${catTag(f)}${changeText(f.change)}`);
+  for (const f of x.unresolved) L.push(`  - [${f.label || f.kind}] ${f.criterion_id ?? '-'} ${f.file || '-'}${f.line != null ? ':' + f.line : ''}${sideTag(f)} ${f.text}${gateTag(f)}${statusTag(f)}${checkTag(f)}${catTag(f)}${changeText(f.change)}`);
   if (r.previous_review_id) {
     L.push('', `Resolved since the previous review (${x.resolved.length})`);
     if (!x.resolved.length) L.push('  none');

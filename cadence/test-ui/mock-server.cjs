@@ -34,9 +34,9 @@ const signInRequired = () => new HttpError(401, 'sign_in_required', SIGN_IN_REQU
 let RR = null;
 const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
-let EV = null; let SC = null;
+let EV = null; let SC = null; let TC = null; // TC: worker/testcheck.js (KAN-143 slice A), the same code as the Worker
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
-const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); };
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -251,6 +251,7 @@ async function createReview(ws, r, link, opts = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), ver.allowed_paths || []),
   };
   v.findings.push(...ruleFindings(v.flags, v.items));
+  { const tc = TC.testCheckFindings(TC.runTestCheck(diff), v.items, () => rid('fnd_')); v.findings.push(...tc.findings); v.test_check = tc.summary; } // as in the Worker
   // As in the Worker: the AI-format example only on the seeded fixture request, and only while the diff has the cited line.
   const hasFloor = link.fixture && r.fixture && r.mode === 'pre-coding' && diff.split('\n').some((l) => l.startsWith('+') && /Math\.floor/.test(l));
   if (hasFloor) {

@@ -656,7 +656,7 @@ details[open] > summary .details-chev { transform: rotate(90deg); }
 .req-ref-body p { white-space: pre-wrap; max-width: var(--measure); }
 .ev-dot { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; color: var(--text-3); }
 .ev-dot .icon { width: 14px; height: 14px; }
-.ev-automated { color: var(--ok); } .ev-ai { color: var(--fixture); } .ev-rule { color: var(--warn); } .ev-human { color: var(--info); }
+.ev-automated { color: var(--ok); } .ev-ai { color: var(--fixture); } .ev-rule { color: var(--warn); } .ev-check { color: var(--danger); } .ev-human { color: var(--info); }
 .line-ref { font: 12px var(--mono); color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; overflow-wrap: anywhere; text-align: left; border-radius: 3px; }
 .line-ref:hover { text-decoration-color: currentColor; }
 .crit-card { border-bottom: 1px solid var(--line); scroll-margin-top: var(--s2); }

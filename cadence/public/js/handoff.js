@@ -75,6 +75,8 @@ export function handoffApplies(f) {
   if (!f) return false;
   if (f.kind === 'ai' && f.status === 'no-evidence-of-violation') return false;
   if (isCannotTell(f)) return false;
+  // KAN-143 slice A: a deterministic test check that could not tell (needs-human-review) is for a person, never a fix instruction.
+  if (f.kind === 'check' && f.status !== 'at-risk') return false;
   return true;
 }
 
@@ -99,6 +101,7 @@ export function citedLine(diffText, file, line) {
 
 const KIND = (f) => (f.fixture || f.kind === 'fixture' ? 'Fixture example (shows the finding format; no model was called)'
   : f.kind === 'rule' ? 'Rule (heuristic) — matched by keywords, advisory'
+    : f.kind === 'check' ? 'Test check (deterministic) — read from the diff; no model was called, no tests were run'
     : f.subkind === 'unrequested' ? 'AI (advisory) — unrequested change' : 'AI (advisory) — never a pass');
 
 // KAN-131 senior 11213: a KAN-143 gated finding (status needs-human-review) keeps that status in the brief. The reason
