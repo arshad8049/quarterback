@@ -47,6 +47,7 @@
 
 .cbp-captions { max-width: 1020px; margin: 32px auto 0; padding: 0; list-style: none; }
 .cbp-cap { padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.cbp-tile { display: inline-block; width: 26px; height: 26px; margin-right: 10px; vertical-align: -3px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); transform: rotate(-3deg); }
 .cbp-cap-h { margin: 0 0 4px; font-size: 18px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; color: #f2f2f2; }
 .cbp-cap p { font-size: 15px; color: #c8c8c8; }
 
@@ -143,6 +144,7 @@
 .cbp-story.is-3d .cbp-captions { position: relative; z-index: 2; display: grid; max-width: min(880px, 92%); margin: 0; padding: 10px 28px 4px; border-radius: 12px; background: #030303; text-align: center; }   /* sits over plane edges that reach this low on short screens */
 .cbp-story.is-3d .cbp-cap { grid-area: 1 / 1; padding: 0; border: 0; opacity: 0; }
 .cbp-story.is-3d .cbp-cap.is-on { opacity: 1; }
+.cbp-story.is-3d .cbp-tile { width: 0.82em; height: 0.82em; margin-right: 0.3em; vertical-align: -0.08em; border-radius: 0.2em; }
 .cbp-story.is-3d .cbp-cap-h { margin: 0; font-size: clamp(24px, 2.2vw, 38px); line-height: 1.12; letter-spacing: -0.03em; }
 .cbp-story.is-3d .cbp-cap p { margin: 8px auto 0; max-width: 56ch; font-size: 16px; }
 
