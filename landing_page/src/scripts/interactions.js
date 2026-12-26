@@ -460,9 +460,13 @@
     let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
-    // owner 2026-12-09: coil stays as is. The coil's colours (these five and the rgba(236,255,240) highlight below)
-    // are the one hue left on the site; test/unit/kan67-mono.test.js allowlists exactly these lines.
-    const MINT = [226, 250, 236], SKY = [70, 170, 255], BLUE = [64, 72, 255], VIOLET = [72, 18, 230], DEEP = [40, 12, 150];
+    // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint), the
+    // base to Cadence lavender (--l-lavender), and Cadence lime (--l-lime) is only the small tracer on the orbit. Every coil colour
+    // is on the next line; test/unit/kan67-mono.test.js allowlists exactly that line (the rest use rgb()/rgba() helpers).
+    const MINT = [178, 238, 218], SKY = [84, 184, 236], BLUE = [64, 72, 255], VIOLET = [96, 60, 236], DEEP = [40, 12, 150], LAV = [181, 160, 255], LIME = [213, 246, 61];
+    const rgba = (c, a) => 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
+    const TRACER = { r: 3.2, a: 0.9 };
+    let glow = null;
     const build = () => {
       const r = coil.getBoundingClientRect();
       if (!r.width) return false;
@@ -473,7 +477,7 @@
       sw = Math.round(cw * 0.92); sh = Math.round(sw * 0.6);
       const cell = Math.max(3, Math.round(3.4 * dpr));
       const pc = document.createElement('canvas'); pc.width = pc.height = cell;
-      const pg = pc.getContext('2d'); pg.fillStyle = '#000'; pg.beginPath(); pg.arc(cell / 2, cell / 2, cell * 0.34, 0, Math.PI * 2); pg.fill();
+      const pg = pc.getContext('2d'); pg.fillStyle = rgba(DEEP, 1); pg.beginPath(); pg.arc(cell / 2, cell / 2, cell * 0.34, 0, Math.PI * 2); pg.fill();
       sprites = [];
       for (let i = 0; i < N; i++) {
         const k = i / (N - 1); // 0 = back layer, 1 = front layer
@@ -486,29 +490,67 @@
         lg.addColorStop(1, rgb(DEEP, VIOLET, k));
         g.fillStyle = lg; g.beginPath(); g.ellipse(sw / 2, sh / 2, sw / 2 - 2, sh / 2 - 2, 0, 0, Math.PI * 2); g.fill();
         const hl = g.createRadialGradient(sw / 2, sh * 0.16, 0, sw / 2, sh * 0.16, sw * 0.5);
-        hl.addColorStop(0, 'rgba(236,255,240,' + (0.25 + k * 0.5).toFixed(2) + ')'); hl.addColorStop(1, 'rgba(236,255,240,0)');
+        hl.addColorStop(0, rgba(MINT, 0.25 + k * 0.5)); hl.addColorStop(1, rgba(MINT, 0));
         g.fillStyle = hl; g.fill();
         g.globalCompositeOperation = 'destination-in'; g.fillStyle = g.createPattern(pc, 'repeat'); g.fillRect(0, 0, sw, sh);
-        // Solid rim on top of the dots: bright along the upper edge, violet along the lower, so every disc reads
+        // Solid rim on top of the dots: mint along the upper edge, lavender-violet along the lower, so every disc reads
         g.globalCompositeOperation = 'source-over';
         const rim = g.createLinearGradient(0, 0, 0, sh);
-        rim.addColorStop(0, rgb(SKY, MINT, 0.4 + k * 0.6)); rim.addColorStop(0.5, rgb(BLUE, SKY, k)); rim.addColorStop(1, rgb(DEEP, VIOLET, 0.5 + k * 0.5));
+        rim.addColorStop(0, rgb(SKY, MINT, 0.4 + k * 0.6)); rim.addColorStop(0.5, rgb(BLUE, SKY, k)); rim.addColorStop(1, rgb(VIOLET, LAV, 0.25 + k * 0.35));
         g.strokeStyle = rim; g.lineWidth = Math.max(1.5, 1.6 * dpr);
         g.beginPath(); g.ellipse(sw / 2, sh / 2, sw / 2 - 2, sh / 2 - 2, 0, 0, Math.PI * 2); g.stroke();
+        // inner ring: a thin concentric line at 62% that gives each disc a machined face
+        g.strokeStyle = rgba(MINT, 0.12 + k * 0.22); g.lineWidth = Math.max(1, 0.8 * dpr);
+        g.beginPath(); g.ellipse(sw / 2, sh / 2, sw * 0.31, sh * 0.31, 0, 0, Math.PI * 2); g.stroke();
         sprites.push(c);
       }
+      // the tracer's soft halo, pre-rendered once
+      const gs = Math.round(TRACER.r * 6 * dpr);
+      glow = document.createElement('canvas'); glow.width = glow.height = gs;
+      const gg = glow.getContext('2d'), rg = gg.createRadialGradient(gs / 2, gs / 2, 0, gs / 2, gs / 2, gs / 2);
+      rg.addColorStop(0, rgba(LIME, 0.45)); rg.addColorStop(1, rgba(LIME, 0));
+      gg.fillStyle = rg; gg.fillRect(0, 0, gs, gs);
       return true;
     };
     const draw = (t) => {
       ctx.clearRect(0, 0, cw, ch);
-      const travel = ch - sh;
+      const travel = ch - sh, cx = cw / 2;
+      const ys = [];
+      for (let i = 0; i < N; i++) ys.push(travel * (0.5 - 0.5 * Math.cos(t * 0.00055 - i * 0.2)));
+      // floor: a soft lavender glow under the stack
+      const fy = ch - sh * 0.32, floor = ctx.createRadialGradient(cx, fy, 0, cx, fy, sw * 0.5);
+      floor.addColorStop(0, rgba(LAV, 0.16)); floor.addColorStop(1, rgba(LAV, 0));
+      ctx.save(); ctx.translate(cx, fy); ctx.scale(1, 0.28); ctx.translate(-cx, -fy); ctx.fillStyle = floor; ctx.fillRect(0, fy - sw * 0.5, cw, sw); ctx.restore();
+      // spine: a dashed axis through the disc centres
+      const spine = () => {
+        ctx.save(); ctx.strokeStyle = rgba(MINT, 0.22); ctx.lineWidth = Math.max(1, dpr * 0.8); ctx.setLineDash([2 * dpr, 5 * dpr]);
+        ctx.beginPath(); ctx.moveTo(cx, sh * 0.2); ctx.lineTo(cx, ch - sh * 0.2); ctx.stroke(); ctx.restore();
+      };
+      // orbit: one tilted ring around the middle of the stack, back half behind the discs, front half over them
+      const orx = cw * 0.49, ory = orx * 0.34, oy = ch * 0.52, tilt = -0.14, ang = t * 0.0006;
+      const orbit = (front) => {
+        ctx.save(); ctx.strokeStyle = rgba(LAV, front ? 0.6 : 0.26); ctx.lineWidth = Math.max(1, dpr * 1.1); ctx.setLineDash([2 * dpr, 4 * dpr]);
+        ctx.beginPath(); ctx.ellipse(cx, oy, orx - 2, ory, tilt, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); ctx.stroke(); ctx.restore();
+        const inFront = Math.sin(ang) > 0;
+        if (inFront !== front) return;
+        const ex = (orx - 2) * Math.cos(ang), ey = ory * Math.sin(ang);
+        const x = cx + ex * Math.cos(tilt) - ey * Math.sin(tilt), y = oy + ex * Math.sin(tilt) + ey * Math.cos(tilt);
+        const a = front ? 1 : 0.45, gs = glow.width;
+        ctx.globalAlpha = a; ctx.drawImage(glow, x - gs / 2, y - gs / 2); ctx.globalAlpha = 1;
+        ctx.fillStyle = rgba(LIME, TRACER.a * a); ctx.beginPath(); ctx.arc(x, y, TRACER.r * dpr * 0.6, 0, Math.PI * 2); ctx.fill();
+      };
+      spine();
+      orbit(false);
       for (let i = 0; i < N; i++) {
-        const ph = t * 0.00055 - i * 0.2;
-        const y = travel * (0.5 - 0.5 * Math.cos(ph));      // eases at both ends, so the discs bunch there
-        const s = 0.9 + 0.1 * Math.sin(ph);
+        const s = 0.9 + 0.1 * Math.sin(t * 0.00055 - i * 0.2);
         const w = sw * s, h = sh * s;
-        ctx.drawImage(sprites[i], (cw - w) / 2, y + (sh - h) / 2, w, h);
+        ctx.drawImage(sprites[i], (cw - w) / 2, ys[i] + (sh - h) / 2, w, h);
       }
+      // centre ticks: a short mark where each disc's centre crosses the spine
+      ctx.strokeStyle = rgba(MINT, 0.3); ctx.lineWidth = Math.max(1, dpr * 0.8); ctx.beginPath();
+      for (let i = 0; i < N; i += 2) { const y = ys[i] + sh / 2; ctx.moveTo(cx - 4 * dpr, y); ctx.lineTo(cx + 4 * dpr, y); }
+      ctx.stroke();
+      orbit(true);
     };
     const loop = (t) => { raf2 = 0; if (!t0) t0 = t; draw(t - t0 + 2600); if (running()) raf2 = requestAnimationFrame(loop); };
     const running = () => onScreen && !document.hidden && !reduced();
