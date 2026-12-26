@@ -44,8 +44,10 @@ for (const { file, url } of PAGES) {
     const t = metaTags(read(file));
     assert.equal(t.canonical, url);
     assert.equal(t.ogUrl, url);
-    assert.equal(t.ogImage, `${DOMAIN}/og-image.png`);
-    assert.equal(t.twitterImage, `${DOMAIN}/og-image.png`);
+    // KAN-158: the homepage has its own Cadence share image; /developers keeps og-image.png. Both on the domain.
+    const img = file === 'index.html' ? 'og-cadence.png' : 'og-image.png';
+    assert.equal(t.ogImage, `${DOMAIN}/${img}`);
+    assert.equal(t.twitterImage, `${DOMAIN}/${img}`);
     assert.equal(t.jsonLdUrl, url);
     for (const [k, v] of Object.entries(t)) assert.doesNotMatch(v, /velorallc\.workers\.dev/, k);
   });
