@@ -144,3 +144,83 @@ test('no-tests: silent on docs/config-only PRs; still flagged when source code c
   assert.ok(f, 'source changed, no test additions: flagged');
   assert.match(f.text, /source/i);
 });
+
+// KAN-152 senior 11283: attribution. A check finding attaches to a criterion only when that requirement unambiguously covers
+// this test or all tests. A keyword such as "Skip" in an unrelated requirement must never attract it.
+import { testCheckFindings, runTestCheck } from '../worker/testcheck.js';
+const MATH_SKIP = [
+  'diff --git a/test/math.test.js b/test/math.test.js',
+  '--- a/test/math.test.js',
+  '+++ b/test/math.test.js',
+  '@@ -1,5 +1,5 @@',
+  " import { add } from '../src/math.js';",
+  '-test(\'math\', () => {',
+  '+test.skip(\'math\', () => {',
+  '   expect(add(2, 2)).toBe(4);',
+  ' });',
+  '',
+].join('\n');
+let n = 0;
+const attr = (diff, texts) => {
+  const a = runTestCheck(diff);
+  assert.ok(a && a.evidence.length >= 1, 'the skip is detected');
+  return testCheckFindings(a, texts.map((text, i) => ({ criterion_id: `C${i + 1}`, text })), () => `fnd_${++n}`).findings;
+};
+const SKIP_WEEKENDS = 'Skip weekends when calculating delivery dates.';
+const ALL_TESTS = 'Keep all existing tests running.';
+
+test('11283 repro: a math test.skip with C1 "Skip weekends…" and C4 "Keep all existing tests running." attaches to C4, never C1', () => {
+  const f = attr(MATH_SKIP, [SKIP_WEEKENDS, 'Unused.', 'Unused too.', ALL_TESTS]);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].status, 'at-risk');
+  assert.equal(f[0].check_kind, 'disabled');
+  assert.equal(f[0].file, 'test/math.test.js');
+  assert.equal(f[0].criterion_id, 'C4');
+});
+
+test('11283: reversed order gives the same attribution (the all-tests requirement, not the first keyword match)', () => {
+  assert.equal(attr(MATH_SKIP, [ALL_TESTS, SKIP_WEEKENDS])[0].criterion_id, 'C1');
+});
+
+test('11283: only "Skip weekends…" (no requirement about tests): diff-wide, criterion_id null, check and citation kept', () => {
+  const f = attr(MATH_SKIP, [SKIP_WEEKENDS, 'Assert the delivery date in the confirmation email.']);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].criterion_id, null);
+  assert.equal(f[0].status, 'at-risk');
+  assert.equal(f[0].line != null, true);
+});
+
+test('11283: an invoice-only test requirement does not cover an unrelated math skip (diff-wide); it does cover an invoice test', () => {
+  assert.equal(attr(MATH_SKIP, ['Keep the invoice tests passing.'])[0].criterion_id, null);
+  const inv = MATH_SKIP.replace(/math\.test\.js/g, 'invoice.test.js').replace(/'math'/g, "'invoice totals'");
+  assert.equal(attr(inv, ['Keep the invoice tests passing.'])[0].criterion_id, 'C1');
+});
+
+test('11283: two requirements that both cover all tests are ambiguous: diff-wide, never a confident pick', () => {
+  const f = attr(MATH_SKIP, ['Existing tests keep running.', 'No test may be removed or skipped from the suite; keep all tests.']);
+  assert.equal(f[0].criterion_id, null);
+});
+
+test('11283: "Add tests for weekend skipping" asks for new tests about weekends; it does not cover a math skip', () => {
+  assert.equal(attr(MATH_SKIP, ['Add tests for weekend skipping.'])[0].criterion_id, null);
+});
+
+test('11283 end to end: export, per-criterion checks and counts carry no wrong association', async () => {
+  const body = { ...REQ, criteria: [SKIP_WEEKENDS, 'Orders over $50 ship free; otherwise shipping is $5.99.'] };
+  const { h, review } = await reviewOf(MATH_SKIP, body);
+  const c = checks(review);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].criterion_id, null);
+  const json = (await h.call('GET', `/api/reviews/${review.id}/export.json`)).json;
+  assert.equal((await verifyExportJson(json)).ok, true);
+  for (const k of json.criteria) assert.equal((k.check || []).length, 0, `${k.id} carries no check`);
+  assert.equal(json.diff_checks.length, 1);
+  const counts = countCategories(review.findings.map((f) => ({ ...f, criterionStatus: 'open' })));
+  assert.ok(counts && typeof counts === 'object');
+});
+
+test('11283 duplicate ruling: the deterministic record keeps its own source label (no dedupe with AI findings in this slice)', () => {
+  const f = attr(MATH_SKIP, [ALL_TESTS]);
+  assert.equal(f[0].kind, 'check');
+  assert.equal(f[0].label, LABEL);
+});
