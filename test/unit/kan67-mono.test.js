@@ -6,7 +6,8 @@
  *     the brand marks and favicon, build.js (theme-color and the /developers shell), the built pages and the pages that
  *     share main.css (privacy, research, engineering);
  *   - the only exceptions are listed in ALLOW below, each with the reason:
- *       the hero coil (owner 2026-12-09: "the coil stays as is"),
+ *       the hero coil's one palette line (owner 2026-12-09 "the coil stays as is", recoloured 2026-12-26 to the Cadence
+ *       landing colours, subtly),
  *       the logo strip, university names and third-party logos (owner: "keep the strip as it is, it is golden"),
  *       the orbit section, which branch kan67-orbit2 is redoing in neutral glass (home-inspect, evidence.js,
  *       evidence.css, media/orbit);
@@ -103,8 +104,8 @@ const SCANNED = [
 
 // Each exception names its file (or folder), optionally its exact lines, and why.
 const ALLOW = [
-  { file: 'src/scripts/interactions.js', lines: [/^\s*const MINT = \[226, 250, 236\], SKY = \[70, 170, 255\]/, /^\s*hl\.addColorStop\(0, 'rgba\(236,255,240,'/],
-    why: 'owner 2026-12-09: coil stays as is (the hero coil canvas colours)' },
+  { file: 'src/scripts/interactions.js', lines: [/^\s*const MINT = \[178, 238, 218\], SKY = \[84, 184, 236\]/],
+    why: 'owner 2026-12-26: Cadence landing colours, subtle (the hero coil canvas palette, one line)' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
@@ -167,11 +168,11 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
 
   test('the allowlist is exact: the coil lines it names still exist and carry the owner note', () => {
     const js = read('src/scripts/interactions.js');
-    assert.match(js, /owner 2026-12-09: coil stays as is/);
+    assert.match(js, /owner 2026-12-26: Cadence landing colours, subtle/);
     const coil = ALLOW.find((a) => a.file === 'src/scripts/interactions.js');
     for (const re of coil.lines) assert.ok(js.split('\n').some((l) => re.test(l)), `coil line ${re} not found`);
-    // the coil's colours are unchanged
-    assert.match(js, /const MINT = \[226, 250, 236\], SKY = \[70, 170, 255\], BLUE = \[64, 72, 255\], VIOLET = \[72, 18, 230\], DEEP = \[40, 12, 150\];/);
+    // the coil's palette is the owner's 2026-12-26 one (blue body kept; Cadence mint, lavender and lime)
+    assert.match(js, /const MINT = \[178, 238, 218\], SKY = \[84, 184, 236\], BLUE = \[64, 72, 255\], VIOLET = \[96, 60, 236\], DEEP = \[40, 12, 150\], LAV = \[181, 160, 255\], LIME = \[213, 246, 61\];/);
   });
 
   test('the built homepage cuts exactly the strip, nothing else (the orbit is scanned too)', () => {

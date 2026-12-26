@@ -179,10 +179,10 @@ describe('KAN-157 scroll depth: scoped, reversible, native scroll', () => {
     assert.deepEqual(z, [-300, -220, -110, 0, 110, 220]);
     assert.equal((S.match(/class="cbp-plane cbp-ui"/g) || []).length, 1, 'one filled plane');
   });
-  test('perspective 1400px, preserve-3d groups, 320svh track, sticky frame', () => {
+  test('perspective 1400px, preserve-3d groups, 500svh track (owner 2026-12-26: more scroll time), sticky frame', () => {
     assert.match(CSS, /perspective: 1400px/);
     assert.match(CSS, /transform-style: preserve-3d/);
-    assert.match(CSS, /height: 320svh/);
+    assert.match(CSS, /height: 500svh/);
     assert.match(CSS, /position: sticky/);
   });
   test('progress, smoothstep and the storyboard windows', () => {
@@ -361,7 +361,7 @@ describe('KAN-160 truth and scope', () => {
       'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
       'src/footer.html': 'fecb09771f0f2834c08339919f76fb9a09ccf2b655253aa96fae530c6ba838c5',
       'src/orbit.svg.html': '08aff588d507dee7e8430f6609debd6bc64c6d5c75a6026f8f0ef7eff52b68ae',
-      'src/scripts/interactions.js': '2d94693d3745fe7138aa21afb50bf5df0ef9dc69c29adbf7ad337ef5c76a86d5',
+      'src/scripts/interactions.js': '7d1d4368556ef81bcdfb29a8b119de9adca5a68ebb6438192ca23624239317a4',
       'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
       'src/scripts/evidence.js': '7f89e9cd5c8119ac2814e9e17e1827c9eca8adcdab44ba4a04756cc25482a5c7',
       'src/styles/signup.css': '2f1ae8c56585ffc5c76114f065a7f295a31d6b6078c69fba6327857f26232514',
@@ -383,5 +383,38 @@ describe('KAN-154 review-request defects (11274 "Remaining defects")', () => {
     assert.match(H, /<svg class="qbh-flow-flag" viewBox="22 14 54 70"/);
     const m = C.match(/\.qbh-flow-flag \{[^}]*height: (\d+)px/);
     assert.ok(m && +m[1] >= 20, 'flag height >= 20px');
+  });
+});
+
+describe('owner 2026-12-26: more blueprint in the Cadence story, more scroll time', () => {
+  const S = read('src/home-cadence-blueprint.html'), CSS = read('src/styles/cadence-blueprint.css'), J = read('src/scripts/cadence-blueprint.js');
+  const plane = (z) => S.match(new RegExp(`data-cbp-plane="${z}"[\\s\\S]*?</svg>`))[0];
+  test('the track is 500svh (was 320svh): each storyboard window gets about 1.56x the scroll', () => {
+    assert.match(CSS, /\.cbp-story\.is-3d \.cbp-track \{ height: 500vh; height: 500svh; \}/);
+    assert.doesNotMatch(CSS + S + J, /320svh/);
+  });
+  test('the front sheet carries registration crosses, minor ticks, grid references and a title block', () => {
+    const b = plane(220);
+    assert.match(b, /class="cbp-cross"/);
+    assert.match(b, /class="cbp-tick cbp-minor"/);
+    const refs = [...b.matchAll(/<text class="cbp-ref"[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]);
+    assert.ok(refs.length >= 10, `grid references: ${refs.length}`);
+    assert.match(b, /<g class="cbp-titleblock"><rect /);
+    // its labels are HTML on the same plane: Chrome skips small SVG text on these tilted layers
+    assert.match(S, /data-cbp-plane="220"[\s\S]*?<\/svg><p class="cbp-tb">(<span>[^<]+<\/span>){4}<\/p>/);
+  });
+  test('a dimension bracket on the return block, and callouts in the screen-space overlay beside the markers', () => {
+    assert.match(plane(110), /data-cbp-shape="dim-blk"/);
+    assert.match(J, /shape\('dim-blk'\)\.setAttribute\('d'/);
+    const ov = S.match(/<svg class="cbp-overlay"[\s\S]*?<\/svg>/)[0];
+    for (const t of ['c3', 'l17']) assert.match(ov, new RegExp(`<text class="cbp-tag" data-cbp-tag="${t}">`), t);
+    assert.match(J, /tags\.forEach\(\(t, n\) => \{ t\.setAttribute\('x'/);
+  });
+  test('blueprint text is drawn, not stroked, in neutral grey', () => {
+    assert.match(CSS, /\.cbp-story\.is-3d \.cbp-svg text \{[^}]*fill: rgba\(240, 240, 240, [.\d]+\);[^}]*stroke: none;/);
+  });
+  test('the added labels make no product claims', () => {
+    const labels = [...S.matchAll(/<(?:text|span)[^>]*>([^<]+)<\/(?:text|span)>/g)].map((m) => m[1]).join(' ');
+    assert.doesNotMatch(labels, /\b(passed|verdict|score|confidence|AI|detected|found)\b/i);
   });
 });

@@ -45,9 +45,10 @@ function hexRgb(hex) {
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 }
 const isBlueViolet = (hex) => isBlueRgb(...hexRgb(hex));
-// owner 2026-12-09: coil stays as is. The hero coil's canvas palette (src/scripts/interactions.js) is the only allowed blue.
+// owner 2026-12-09: coil stays as is; 2026-12-26: Cadence landing colours, subtle. The hero coil's canvas palette
+// (src/scripts/interactions.js) is the only allowed blue.
 const COIL_FILE = 'src/scripts/interactions.js';
-const COIL = ['[70, 170, 255]', '[64, 72, 255]', '[72, 18, 230]', '[40, 12, 150]'];
+const COIL = ['[84, 184, 236]', '[64, 72, 255]', '[96, 60, 236]', '[40, 12, 150]', '[181, 160, 255]'];
 function blueIn(src, file = '') {
   const out = [];
   for (const m of src.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi)) {
@@ -63,7 +64,7 @@ function blueIn(src, file = '') {
   }
   if (/\.js$/.test(file)) {
     for (const m of src.matchAll(/\[\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\]/g)) {
-      if (file === COIL_FILE && COIL.includes(m[0])) continue; // owner 2026-12-09: coil stays as is
+      if (file === COIL_FILE && COIL.includes(m[0])) continue; // owner: the coil palette
       if (isBlueRgb(+m[1], +m[2], +m[3])) out.push(m[0]);
     }
   }
