@@ -418,3 +418,34 @@ describe('owner 2026-12-26: more blueprint in the Cadence story, more scroll tim
     assert.doesNotMatch(labels, /\b(passed|verdict|score|confidence|AI|detected|found)\b/i);
   });
 });
+
+describe('owner 2026-12-26: Cadence card art in the walkthrough, subtle', () => {
+  const H = read('src/home-cadence.html'), C = read('src/styles/home-v3.css');
+  const steps = [...H.matchAll(/<li class="qbh-flow-step">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+  test('each step has a tab in a Cadence tone and one small decorative tile from the login vectors', () => {
+    assert.equal(steps.length, 4);
+    const tones = steps.map((s) => (s.match(/<span class="qbh-flow-tab" data-tone="(\w+)"/) || [])[1]);
+    assert.deepEqual(tones, ['lime', 'lavender', 'mint', 'peach']);
+    for (const s of steps) {
+      const t = s.match(/<svg class="qbh-flow-tile"[^>]*>/);
+      assert.ok(t, 'tile');
+      assert.match(t[0], /aria-hidden="true"/); assert.match(t[0], /focusable="false"/); assert.match(t[0], /viewBox="0 0 96 96"/);
+    }
+    assert.match(steps[0], /M26 58c6-14 16-12 24-16s10-12 18-18/, 'play diagram');
+    assert.match(steps[1], /M50 22h8c6 0 10 4 10 10v24/, 'pull request');
+    assert.match(steps[2], />3<\/tspan>[\s\S]*>4<\/tspan>/, '3/4 criteria');
+    assert.match(steps[3], /M39 48l6 6 12-13/, 'goalpost check');
+  });
+  test('the Cadence colours are tokens on the walkthrough only, and the tabs are softened, not full strength', () => {
+    const tok = C.match(/\.qbh-flow \{ (--qbh-c-[^}]*)\}/);
+    assert.ok(tok, 'token rule');
+    for (const [k, v] of [['lime', '#d5f63d'], ['lavender', '#b5a0ff'], ['mint', '#88e4cf'], ['peach', '#ffc5b2']]) assert.match(tok[1].toLowerCase(), new RegExp(`--qbh-c-${k}: ${v};`));
+    assert.match(C, /\.qbh-flow-tab \{[^}]*background: color-mix\(in srgb, var\(--tone\) (\d+)%, var\(--paper\)\)/);
+    const pct = +C.match(/color-mix\(in srgb, var\(--tone\) (\d+)%, var\(--paper\)\)/)[1];
+    assert.ok(pct <= 60, `tab tint ${pct}% <= 60%`);
+    assert.match(C, /\.qbh-flow-tile \{[^}]*width: (4\d|5\d|6[0-4])px/, 'tile 40-64px');
+  });
+  test('the tiles do not animate under reduced motion', () => {
+    assert.match(C, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.qbh-flow-tile[^}]*\{[^}]*transition: none/);
+  });
+});
