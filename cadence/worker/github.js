@@ -566,6 +566,9 @@ export async function runAutoJobs(dobj) {
     const q = s.requests.find(x => x.id === job.request_id);
     const cur = q && [...q.links].reverse().find(l => l.pr && linkKey(l) === job.pr_key);
     if (!q || !cur) { cancelAutoJob(s, base, job, 'The request or its link no longer exists.'); continue; }
+    // 11283: recheck the approved version and the link before running; a change since queueing cancels the job.
+    if (q.approved_version !== job.version) { cancelAutoJob(s, base, job, `v${q.approved_version} is approved now (queued against v${job.version}). Link the PR again to review it against v${q.approved_version}.`); continue; }
+    if (cur.version !== job.version) { cancelAutoJob(s, base, job, `The PR is now linked to v${cur.version} (queued against v${job.version}).`); continue; }
     const repo = s.repos.find(r => r.id === job.repo_id);
     let result;
     try {
@@ -573,8 +576,8 @@ export async function runAutoJobs(dobj) {
       await verifyRepo(dobj, repo);
       const deps = { ...dobj.deps(), user: { id: AUTO_ACTOR, name: 'Cadence (automatic)' } };
       const res = await route(s, { method: 'POST', path: `/api/requests/${q.id}/links/${cur.id}/rereview`, body: {}, query: new URLSearchParams() }, deps);
-      if (res.status === 201) result = { review: s.reviews.find(r => r.id === res.json.review.id) };
-      else if (res.status === 200) result = { unchanged: true, review_id: res.json.review ? res.json.review.id : null };
+      if (res.status === 201) result = { review: s.reviews.find(r => r.id === res.json.review.id), head_sha: res.json.head_sha };
+      else if (res.status === 200) result = { unchanged: true, review_id: res.json.review ? res.json.review.id : null, head_sha: res.json.head_sha };
       else result = { error: { status: res.status, code: res.json?.error?.code, message: res.json?.error?.message } };
     } catch (e) {
       if (e && Number.isInteger(e.status) && typeof e.code === 'string') result = { error: { status: e.status, code: e.code, message: e.message } };

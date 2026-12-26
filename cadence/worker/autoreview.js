@@ -47,14 +47,20 @@ export function enqueueAutoRereview(state, deps, entry, action) {
     if (!cur || cur.version !== q.approved_version || cur.pr.head_sha === entry.head_sha) continue;
     const digest = q.versions[cur.version - 1]?.digest || '';
     const key = `${entry.key}|${entry.base_sha}|${entry.head_sha}|${digest}`;
-    if (state.jobs.some(j => j.kind === AUTO_KIND && j.key === key && j.request_id === q.id && j.status !== 'cancelled')) continue;
+    // 11283: dedupe against the current transition only — the newest non-cancelled job for this request and PR.
+    // A duplicate delivery of that transition is a no-op; a return to an earlier head after another job (A → B → C → B)
+    // queues again. A stale redelivery is harmless: the runner reviews whatever head GitHub reports (see runAutoJobs).
+    const latestJob = state.jobs.filter(j => j.kind === AUTO_KIND && j.request_id === q.id && j.pr_key === entry.key && j.status !== 'cancelled')
+      .reduce((m, j) => (!m || String(j.created_at) >= String(m.created_at) ? j : m), null);
+    if (latestJob && latestJob.key === key) continue;
     // A newer push supersedes a queued job for an older head of the same PR and request.
     for (const j of state.jobs) {
       if (j.kind === AUTO_KIND && j.status === 'queued' && j.request_id === q.id && j.pr_key === entry.key) {
         j.status = 'cancelled'; j.cancelled_reason = `Superseded by a newer push (head ${short(entry.head_sha)}).`; j.finished_at = nowIso;
       }
     }
-    const recent = state.jobs.filter(j => j.kind === AUTO_KIND && Date.parse(j.created_at) > nowMs - HOUR).length;
+    // 11283: the rolling cap counts admissions only; skipped jobs never extend it.
+    const recent = state.jobs.filter(j => j.kind === AUTO_KIND && j.status !== 'skipped' && Date.parse(j.created_at) > nowMs - HOUR).length;
     const job = {
       id: 'job_' + deps.randomId(), kind: AUTO_KIND, key, request_id: q.id, link_id: cur.id, repo_id: entry.repo_id ?? null,
       pr_key: entry.key, head_sha: entry.head_sha, base_sha: entry.base_sha, version: cur.version, trigger: action,
@@ -92,14 +98,19 @@ export function nextAutoAt(state) {
 export function settleAutoJob(state, deps, job, result, nowMs) {
   const nowIso = new Date(nowMs).toISOString();
   job.attempts = (job.attempts || 0) + 1;
+  // 11283: evidence is bound to the head actually reviewed (GitHub's current head at run time), which can be newer
+  // than the head that queued the job; the queued head is kept separately as the trigger.
   if (result.review) {
-    job.status = 'done'; job.finished_at = nowIso; job.review_id = result.review.id; job.error = null;
-    result.review.auto = { at: nowIso, head_sha: job.head_sha, job_id: job.id, trigger: job.trigger };
-    addEvent(state, deps, 'review.auto_rereview', result.review.id, `${job.pr_key} re-reviewed automatically at ${short(job.head_sha)}`);
+    const reviewed = result.head_sha || result.review.head_sha || job.head_sha;
+    job.status = 'done'; job.finished_at = nowIso; job.review_id = result.review.id; job.error = null; job.reviewed_head_sha = reviewed;
+    result.review.auto = { at: nowIso, head_sha: reviewed, trigger_head_sha: job.head_sha, job_id: job.id, trigger: job.trigger };
+    const via = reviewed === job.head_sha ? '' : ` (queued for ${short(job.head_sha)})`;
+    addEvent(state, deps, 'review.auto_rereview', result.review.id, `${job.pr_key} re-reviewed automatically at ${short(reviewed)}${via}`);
     return job;
   }
   if (result.unchanged) {
     job.status = 'done'; job.finished_at = nowIso; job.review_id = result.review_id || null; job.error = null; job.note = 'already_current';
+    job.reviewed_head_sha = result.head_sha || null;
     return job;
   }
   const e = result.error || { code: 'internal', message: 'Unexpected error.' };
@@ -136,7 +147,7 @@ export function autoStatusFor(state, requestId) {
     const prev = out[j.pr_key];
     if (prev && String(prev._created) > String(j.created_at)) continue;
     out[j.pr_key] = {
-      _created: j.created_at, pr_key: j.pr_key, status: j.status, head_sha: j.head_sha,
+      _created: j.created_at, pr_key: j.pr_key, status: j.status, head_sha: j.reviewed_head_sha || j.head_sha, trigger_head_sha: j.head_sha,
       at: j.finished_at || j.created_at, review_id: j.review_id || null,
       reason: j.status === 'failed' || j.status === 'skipped' ? (j.error && j.error.message) || 'Automatic re-review did not run.' : null,
       attempts: j.attempts || 0,

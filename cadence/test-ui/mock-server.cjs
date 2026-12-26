@@ -901,8 +901,8 @@ async function api(req, res, url, ws, opts) {
     (ws.jobs ||= []).push(job);
     if (body.outcome === 'ok') {
       const { out } = await rereview(ws, r, link.id, 'cadence (automatic)');
-      out.review.auto = { at: now(), head_sha: after.head_sha, job_id: job.id, trigger: 'synchronize' };
-      Object.assign(job, { status: 'done', finished_at: now(), review_id: out.review.id, attempts: 1 });
+      out.review.auto = { at: now(), head_sha: after.head_sha, trigger_head_sha: job.head_sha, job_id: job.id, trigger: 'synchronize' };
+      Object.assign(job, { status: 'done', finished_at: now(), review_id: out.review.id, reviewed_head_sha: after.head_sha, attempts: 1 });
       return { ok: true, head_sha: after.head_sha, review_id: out.review.id };
     }
     ws.reviews.filter((v) => v.link_id === link.id && !v.stale).forEach((v) => {

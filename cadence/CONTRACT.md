@@ -145,8 +145,10 @@ state.jobs [{ id:"job_…", kind:"inbox-refresh"|<future kinds>, repo_id, status
               created_at, run_after, cancelled_reason|null, finished_at? }]   // queued work; cancelled when repo access ends
 state.jobs (kind "rereview", KAN-152) add { key:"owner/repo#n|<base>|<head>|<version digest>", request_id, link_id, pr_key,
               head_sha, base_sha, version, trigger:"synchronize"|"opened"|"reopened", status also "failed"|"skipped",
-              attempts, review_id|null, error:{code, message}|null }   // automatic re-review; see "Automatic re-review"
-Review.auto { at, head_sha, job_id, trigger } | null   // set on a review created by an automatic re-review
+              attempts, review_id|null, reviewed_head_sha|null, error:{code, message}|null }   // automatic re-review; see "Automatic re-review"
+              // head_sha is the head that queued the job (the trigger); reviewed_head_sha is the head actually reviewed
+Review.auto { at, head_sha, trigger_head_sha, job_id, trigger } | null   // set on a review created by an automatic re-review;
+                                                                      // head_sha = reviewed head, trigger_head_sha = queued head
 ```
 Index Durable Object `idFromName("index")` (same class, header-selected): `inst:<installation id>` → [workspace names],
 `ws:<gh:id>` → [installation ids], `deliveries` → last 5000 delivery ids. Filled when a signed-in user's installations are listed.
@@ -207,8 +209,16 @@ the next re-review sets `superseded_by`.
   repeated push of the same head queues nothing. A newer push cancels the queued job for an older head of the same PR and
   request ("Superseded by a newer push"). Guest workspaces never queue jobs (webhooks only reach `gh:<id>` workspaces, and the
   queue checks for a GitHub user). An unlinked PR only updates the inbox.
-- **Hourly cap.** At most 10 automatic re-reviews are queued per workspace per rolling hour; the next one is recorded as
-  `skipped` with "Automatic re-review limit reached (10 an hour). Press Re-review to review the new head."
+- **Hourly cap.** At most 10 automatic re-reviews are admitted per workspace per rolling hour; the next one is recorded as
+  `skipped` with "Automatic re-review limit reached (10 an hour). Press Re-review to review the new head." Only admitted
+  jobs count toward the window; skipped jobs never extend it (11283).
+- **Deduplication (11283).** A delivery is a no-op only when it repeats the current transition: the newest non-cancelled
+  job for that request and PR has the same key. Returning to an earlier head (A → B → C → B) queues again.
+- **Evidence binds to the reviewed head (11283).** Before running, the job is cancelled if the approved version or the
+  link's version changed since it was queued. The run reviews the head GitHub reports at run time; the review, the
+  `review.auto_rereview` event, `reviewed_head_sha` and `auto_rereview[].head_sha` name that head, and the queued head is
+  kept as `trigger_head_sha`. A stale redelivery of an older head therefore finds the current head already reviewed and
+  creates nothing.
 - **Run by the DO alarm, never by a page load.** After a write that leaves a queued job, the workspace DO stores `auto_ws`
   (its workspace id) and sets its alarm to the earliest `run_after`. `alarm()` loads the workspace, checks the repository and
   account like a manual re-review (`verifyRepo`), and runs `POST /api/requests/:id/links/:link/rereview` as the actor
@@ -217,7 +227,7 @@ the next re-review sets `superseded_by`.
   reserves AI spend**; AI review stays a manual action on the new review. `auto_ws` is deleted when no job is queued.
 - **Retries.** `github_unreachable`, `github_error` (5xx), `github_rate_limited` and `head_moved` are retried after 1 and
   5 minutes (3 attempts); any other error, or the third failure, marks the job `failed` with GitHub's plain message.
-- **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, at, review_id, reason, attempts}]`
+- **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, trigger_head_sha, at, review_id, reason, attempts}]`
   (newest job per PR). The PR card shows "Re-reviewed automatically on <head7> · <time>", "Automatic re-review queued for
   head <head7>.", or "Automatic re-review failed: <reason> Press Re-review to try again." The manual Re-review always works.
 - **Retention.** Queued jobs stay until they run; the newest 100 finished automatic re-review jobs are kept, older ones pruned.
