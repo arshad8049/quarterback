@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import worker from '../worker/index.js';
 import { setup, ORIGIN } from './ghfakes.js';
+import { safeCode } from '../worker/log.js';
 
 const MARKERS = ['SECRET_MARKER_12345', 'DIFF_MARKER', 'ghu_FAKEtoken0000000000', 'MarkerErrorName'];
 
@@ -67,4 +68,25 @@ test('no console call in worker/ logs .stack, .message, .detail or a raw excepti
       assert.doesNotMatch(line, /\.stack|\.message|\.detail|\|\| e\)/, `${f.pathname.split('/worker/')[1]}: ${line.trim()}`);
     }
   }
+});
+
+// KAN-146 senior 11262: safeCode checked shape, not membership, so any lowercase marker (e.g. a private note slug)
+// was logged unchanged. It must pass only a closed set of known internal codes.
+test('11262: safeCode drops lowercase values that are not known internal codes', () => {
+  for (const v of ['sample_private_note', 'my_secret_repo', 'acme_payroll', 'x', 'storage_failed_extra']) assert.equal(safeCode(v), null, v);
+  for (const v of [undefined, null, 42, {}, 'Storage_Failed', 'storage-failed']) assert.equal(safeCode(v), null, String(v));
+});
+
+test('11262: safeCode keeps the known internal codes the worker logs', () => {
+  for (const v of ['storage_failed', 'storage_unsupported', 'internal', 'github_unreachable', 'github_rate_limited', 'oauth_exchange_failed',
+    'sign_in_failed', 'github_user_failed', 'provider_error', 'provider_refused', 'provider_timeout', 'malformed_output']) assert.equal(safeCode(v), v, v);
+});
+
+test('11262: every code literal the worker throws or returns is in the closed set (no silent drop of a new code)', () => {
+  const dir = new URL('../worker/', import.meta.url);
+  const files = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.js')).map((f) => readFileSync(new URL(String(f), dir), 'utf8')).join('\n');
+  const codes = new Set();
+  for (const re of [/new (?:StoreError|GhError|HttpError)\(\d{3}, ?'([a-z_]+)'/g, /\bfail\(\d{3}, ?'([a-z_]+)'/g, /\bcode: ?'([a-z_]+)'/g, /\breason: ?'([a-z_]+)'/g, /: '(provider_[a-z_]+)'/g]) for (const m of files.matchAll(re)) codes.add(m[1]);
+  assert.ok(codes.size > 40, `found ${codes.size} codes`);
+  for (const c of codes) assert.equal(safeCode(c), c, `${c} missing from the closed set`);
 });
