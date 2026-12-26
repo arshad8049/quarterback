@@ -457,7 +457,7 @@ describe('owner 2026-12-26: card tiles on the story captions and a faint hint be
     const caps = [...S.matchAll(/<li class="cbp-cap[^"]*">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
     assert.equal(caps.length, 6);
     for (const c of caps) {
-      const t = c.match(/^<h3 class="cbp-cap-h"><svg class="cbp-tile" viewBox="0 0 96 96" aria-hidden="true" focusable="false">([\s\S]*?)<\/svg>/);
+      const t = c.match(/^<h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false">([\s\S]*?)<\/svg>/);
       assert.ok(t, 'tile first in the heading');
       assert.doesNotMatch(t[1], /<text/, 'no text in the tile (headings read the same)');
     }
@@ -466,9 +466,19 @@ describe('owner 2026-12-26: card tiles on the story captions and a faint hint be
   test('the coil gets a faint hint: two small tiles, decorative, hidden on small screens, outside the coil markup', () => {
     const h = HE.match(/<div class="qbh-coil-hints" aria-hidden="true">([\s\S]*?)<\/div>/);
     assert.ok(h);
-    assert.equal((h[1].match(/<svg class="qbh-hint-tile" viewBox="0 0 96 96" focusable="false">/g) || []).length, 2);
+    assert.equal((h[1].match(/<svg class="qbh-hint-tile" width="34" height="34" viewBox="0 0 96 96" focusable="false">/g) || []).length, 2);
     const op = +(HC.match(/\.qbh-coil-hints \{[^}]*opacity: ([.\d]+)/) || [])[1];
     assert.ok(op > 0 && op <= 0.6, `hint opacity ${op} <= 0.6`);
     assert.match(HC, /@media \(max-width: 899px\) \{[^}]*\.qbh-coil-hints \{ display: none; \}/);
+  });
+});
+
+describe('tiles carry their own size (a stale or missing stylesheet must not blow them up: preview incident 26 Dec)', () => {
+  test('every tile SVG has width and height attributes', () => {
+    for (const f of ['src/home-hero.html', 'src/home-cadence-blueprint.html', 'src/home-cadence.html', 'index.html']) {
+      const tiles = [...read(f).matchAll(/<svg class="(?:qbh-hint-tile|cbp-tile|qbh-flow-tile)"[^>]*>/g)].map((m) => m[0]);
+      assert.ok(tiles.length > 0, f);
+      for (const t of tiles) assert.match(t, /\swidth="\d+" height="\d+"/, `${f}: ${t.slice(0, 60)}`);
+    }
   });
 });
