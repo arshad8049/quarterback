@@ -1,6 +1,6 @@
 /* KAN-156/157 Cadence story (homepage only, see build.js). Every selector is scoped to .cbp-*.
    Default = the normal-flow read (no JavaScript, under 900x620, reduced motion, qb-motion-off, or when it would not fit).
-   .is-3d (added by cadence-blueprint.js) = 320svh track, sticky frame, six registered planes in one 960x500 space.
+   .is-3d (added by cadence-blueprint.js) = 500svh track, sticky frame, six registered planes in one 960x500 space.
    Monochrome: near-black stage, neutral greys only, one brighter evidence path. */
 
 /* ── Normal flow ── */
@@ -80,7 +80,7 @@
 /* ── 3D view ── */
 /* The head row lives inside the sticky frame, so when the section reaches the header the first screen holds head, scene and caption */
 .cbp-story.is-3d { --cbp-w: min(max(62vw, 820px), 1020px, calc((100svh - var(--cbp-top, 72px) - 236px) * 1.92)); padding-top: 0; padding-bottom: clamp(40px, 5vw, 72px); }
-.cbp-story.is-3d .cbp-track { height: 320vh; height: 320svh; }
+.cbp-story.is-3d .cbp-track { height: 500vh; height: 500svh; }   /* owner 2026-12-26: more scroll time per step */
 .cbp-story.is-3d .cbp-frame { position: sticky; top: var(--cbp-top, 72px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; height: calc(100vh - var(--cbp-top, 72px)); height: calc(100svh - var(--cbp-top, 72px)); margin: 0 calc(-1 * var(--cbp-pad)); padding: 12px 0 24px; box-sizing: border-box; overflow: clip; }
 .cbp-story.is-3d .cbp-head { justify-self: stretch; max-width: none; margin: 0; padding: 0 var(--cbp-pad); }
 .cbp-story.is-3d .cbp-stage { position: relative; width: var(--cbp-w); aspect-ratio: 960 / 500; perspective: 1400px; perspective-origin: 50% 50%; container-type: inline-size; }
@@ -96,6 +96,16 @@
 .cbp-story.is-3d .cbp-gridline { stroke: rgba(240, 240, 240, 0.16); }
 .cbp-story.is-3d .cbp-gridfill { stroke: none; }
 .cbp-story.is-3d .cbp-tick { stroke: rgba(240, 240, 240, 0.4); }
+/* owner 2026-12-26 "more blueprint": registration crosses, minor ticks, grid references, a title block, dimensions, tags */
+.cbp-story.is-3d .cbp-minor { stroke: rgba(240, 240, 240, 0.24); }
+.cbp-story.is-3d .cbp-cross { stroke: rgba(240, 240, 240, 0.5); }
+.cbp-story.is-3d .cbp-dim { stroke: rgba(240, 240, 240, 0.45); }
+.cbp-story.is-3d .cbp-titleblock rect, .cbp-story.is-3d .cbp-titleblock path { stroke: rgba(240, 240, 240, 0.4); }
+/* title block labels are HTML (Chrome skips small SVG text on these tilted layers); the cells match the SVG rules above */
+.cbp-story.is-3d .cbp-tb { position: absolute; left: calc(40 / 960 * 100%); top: calc(430 / 500 * 100%); width: calc(262 / 960 * 100%); height: calc(54 / 500 * 100%); display: grid; grid-template-columns: 86fr 176fr; grid-template-rows: 1fr 1fr; align-items: center; margin: 0; font: 500 max(10px, calc(10.5 * var(--u))) / 1 var(--mono, ui-monospace, monospace); letter-spacing: 0.06em; color: rgba(240, 240, 240, 0.6); white-space: nowrap; }
+.cbp-story.is-3d .cbp-tb span { padding-left: calc(8 * var(--u)); }
+.cbp-story.is-3d .cbp-svg text { fill: rgba(240, 240, 240, 0.55); stroke: none; font: 500 9px var(--mono, ui-monospace, monospace); letter-spacing: 0.08em; }
+.cbp-story.is-3d .cbp-svg text.cbp-ref { fill: rgba(240, 240, 240, 0.4); }
 .cbp-story.is-3d .cbp-mark { position: absolute; width: 2px; height: 2px; margin: -1px 0 0 -1px; pointer-events: none; }
 
 .cbp-story.is-3d .cbp-ui { display: flex; flex-direction: column; max-width: none; margin: 0; border-radius: calc(16 * var(--u)); font-size: calc(13 * var(--u)); line-height: 1.5; }
@@ -127,6 +137,7 @@
 
 .cbp-story.is-3d .cbp-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .cbp-story.is-3d .cbp-trace { fill: none; stroke: #f7f7f7; stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.cbp-story.is-3d .cbp-tag { fill: rgba(240, 240, 240, 0.72); stroke: none; font: 500 10px var(--mono, ui-monospace, monospace); letter-spacing: 0.1em; opacity: 0; }
 .cbp-story.is-3d .cbp-end { fill: #030303; stroke: #f7f7f7; stroke-width: 1.25; opacity: 0; }
 
 .cbp-story.is-3d .cbp-captions { position: relative; z-index: 2; display: grid; max-width: min(880px, 92%); margin: 0; padding: 10px 28px 4px; border-radius: 12px; background: #030303; text-align: center; }   /* sits over plane edges that reach this low on short screens */

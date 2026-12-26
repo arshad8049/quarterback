@@ -12,6 +12,7 @@
   const html = document.documentElement;
   const track = $('.cbp-track'), frame = $('.cbp-frame'), stage = $('.cbp-stage'), stack = $('.cbp-stack'), ui = $('.cbp-ui');
   const overlay = $('.cbp-overlay'), trace = $('.cbp-trace'), ends = Array.from(overlay.querySelectorAll('.cbp-end'));
+  const tags = ['c3', 'l17'].map((t) => overlay.querySelector(`[data-cbp-tag="${t}"]`));   // blueprint callouts, screen space
   const head = $('.cbp-head'), req = $('.cbp-req'), diff = $('.cbp-diff'), captions = $('.cbp-captions');
   const caps = Array.from(root.querySelectorAll('.cbp-cap'));
   const planes = Array.from(root.querySelectorAll('[data-cbp-plane]')).map((el) => ({ el, z: +el.dataset.cbpPlane, deco: el.classList.contains('cbp-deco') }));
@@ -78,6 +79,9 @@
     // line on that plane stays straight under the projection, so the trace can run along it without touching either.
     const band = (code.y + code.h + note.y) / 2;
     WAY = [{ x: code.x + gap, y: band }, { x: Math.min(T[1].x, T[2].x) - 6 * gap, y: band }];
+    // blueprint dimension (owner 2026-12-26): a bracket beside the return block, on its plane where it lands at full spread
+        const bk = onPlane({ x: code.x + code.w + gap * 0.9, y: blkB.y, w: 0, h: blkB.h }, 110);
+    shape('dim-blk').setAttribute('d', `M${u(bk.x)} ${u(bk.y)}V${u(bk.y + bk.h)}M${u(bk.x - gap * 0.5)} ${u(bk.y)}H${u(bk.x + gap * 0.5)}M${u(bk.x - gap * 0.5)} ${u(bk.y + bk.h)}H${u(bk.x + gap * 0.5)}`);
     setC('c3-dot', A[0].x, A[0].y); setC('hit-dot', A[1].x, A[1].y); setC('note-dot', A[2].x, A[2].y);
     MARK.forEach((m, i) => { m.at = A[i]; m.el.style.left = (A[i].x / W * 100).toFixed(3) + '%'; m.el.style.top = (A[i].y / H * 100).toFixed(3) + '%'; });
     // screen-space overlay: CSS px, origin at its own top left
@@ -146,6 +150,9 @@
     trace.style.opacity = drawn > 0.001 ? '1' : '0';
     const shown = [drawn > 0.001, drawn > 0.55, drawn > 0.985];
     ends.forEach((e, i) => { e.setAttribute('cx', last[i].x.toFixed(1)); e.setAttribute('cy', last[i].y.toFixed(1)); e.style.opacity = shown[i] ? '1' : '0'; });
+    // callouts beside the markers they name: under C3 and above line 17's marker; shown with the planes
+    const at = [[a.x - 4, a.y + 22, 'end'], [b.x + 12, b.y - 12, 'end']];
+    tags.forEach((t, n) => { t.setAttribute('x', f(at[n][0])); t.setAttribute('y', f(at[n][1])); t.setAttribute('text-anchor', at[n][2]); t.style.opacity = (spread * 0.9).toFixed(3); });
     const i = p < .15 ? 0 : p < .3 ? 1 : p < .5 ? 2 : p < .7 ? 3 : p < .85 ? 4 : 5;
     caps.forEach((cap, n) => cap.classList.toggle('is-on', n === i));
   }
@@ -177,7 +184,7 @@
     const allowed = wide.matches && tall.matches && !motionQ.matches && !html.classList.contains('qb-motion-off');
     mode = 'flow';
     if (allowed) {
-      // keep the 320svh track while measuring again, so the page never shortens under the reader
+      // keep the 500svh track while measuring again, so the page never shortens under the reader
       root.style.setProperty('--cbp-top', (header ? header.offsetHeight : 0) + 'px');
       root.classList.add('is-3d');
       ui.classList.remove('is-noted');
@@ -188,7 +195,7 @@
     if (mode === '3d') { restore(); paint(live()); }
   }
 
-  /* ── Reload / Back halfway through: the browser restores the scroll offset before the 320svh track exists, so the
+  /* ── Reload / Back halfway through: the browser restores the scroll offset before the 500svh track exists, so the
      story would land on another frame. The progress is remembered when the page is hidden and, on a reload or history
      visit, the same progress is put back once the final layout is known (until load has settled). ── */
   const KEY = 'qb-cadence-story';
