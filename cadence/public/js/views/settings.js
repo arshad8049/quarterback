@@ -108,14 +108,14 @@ export async function settingsView(ctx) {
     kv([['Theme', h('span', { 'data-testid': 'theme-state' }, state.currentTheme() === 'dark' ? 'Dark' : 'Light', h('span', { class: 'muted', text: '. Change it from the account menu, or press T.' }))]]));
 
   // Data and privacy
-  const privacy = group('privacy', 'Data and privacy', 'Retention periods below are proposed, not commitments.',
+  const privacy = group('privacy', 'Data and privacy', 'How long Cadence keeps your data.',
     kv([
       demo ? ['This workspace', ws.retention_hours ? `Deleted after ${ws.retention_hours} hours without a change.` : 'Deleted after a period without a change.'] : null,
-      ['Diffs and findings', 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.'], // KAN-146 C3: what the code does (no 30-day pruning); pending owner approval
-      ['Requests and decisions', h('span', {}, h('em', { text: 'Proposed: ' }), 'kept while the workspace is active.')],
+      ['Diffs and findings', 'Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.'], // KAN-146 C3: what the code does (no 30-day pruning); owner-approved (legal v1.0)
+      ['Requests and decisions', 'Kept in a signed-in workspace until you reset it.'],
       ['AI usage records', 'Numbers only (cost, tokens, counts); no diffs or prompts. Kept after a workspace reset.'],
     ]),
-    h('p', { class: 'pg-links' }, h('a', { href: '/legal/privacy.html' }, 'Privacy notice (draft)'), h('a', { href: '/legal/terms.html' }, 'Terms (draft)')));
+    h('p', { class: 'pg-links' }, h('a', { href: '/legal/privacy.html' }, 'Privacy notice'), h('a', { href: '/legal/terms.html' }, 'Terms')));
 
   return h('div', { class: 'page page-narrow pg-settings' }, header, account, workspace, usage, appearance, privacy);
 }

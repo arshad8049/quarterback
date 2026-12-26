@@ -73,6 +73,15 @@ workers_dev = true     # KAN-146 senior 11249: keep workers.dev on during the do
 # Launch day (KAN-146): this line ships only by merging the reviewed branch kan146-launch-routes after the owner's go.
 routes = [ { pattern = "cadence.quarterbackdev.com", custom_domain = true } ]
 
+# KAN-146 senior 11257: the Privacy notice says Cadence does not store its logs. Workers Logs is turned off explicitly
+# (new Workers can default to on; wrangler.toml wins on every deploy). Live `wrangler tail` still works. No logpush.
+[env.production.observability]
+enabled = false
+
+[env.production.observability.logs]
+enabled         = false
+invocation_logs = false
+
 [env.production.vars]
 CADENCE_ENV = "production"
 FIXTURES    = "off"

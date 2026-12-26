@@ -4,6 +4,7 @@
 // fetchGitHub(url, accept), fixtures:boolean, env}. No secrets, no PR code execution.
 
 import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
+import { safeName } from './log.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { aiRoutes } from './ai/routes.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
@@ -847,7 +848,7 @@ export async function route(state, { method, path, body: b, query }, deps) {
   } catch (e) {
     if (e instanceof HttpError) return { status: e.status, json: errorBody(e.code, e.message) };
     if (e instanceof URIError) return { status: 400, json: errorBody('invalid_input', 'Malformed path.') };
-    console.error('cadence internal error', (e && e.name) || 'Error'); // KAN-142: no messages/stacks (they can carry content)
+    console.error('cadence internal error', safeName(e)); // KAN-142: no messages/stacks (they can carry content)
     return { status: 500, json: errorBody('internal', 'Unexpected server error.') };
   }
 }
