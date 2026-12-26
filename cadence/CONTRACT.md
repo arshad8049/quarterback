@@ -349,8 +349,13 @@ the diff in **every** `createReview`, AI off included (production beta). No mode
   no removed test), **every** check finding is `needs-human-review` instead, and a moved test is always `needs-human-review`: low
   confidence routes to a person (the same rule as the AI gate's `uncertain`). Renames and updated expectations are not removals:
   nothing is reported. Test files in languages Cadence does not parse produce no claim; the stored analysis notes say so.
-- `criterion_id`: the first criterion whose text is about tests (`tests?|specs?|test suites?|coverage|skip…|assert…`); otherwise
-  `null` (diff-wide). Categories (`public/js/categories.js`): an at-risk check is a `finding`; a needs-human-review check is
+- `criterion_id` (senior 11283): only a criterion that unambiguously covers the test. A criterion is *scoped* when it names which
+  tests ("Keep the invoice tests passing", "tests for checkout"; it covers a finding whose file or test name contains that word), *all
+  tests* when it is about the existing tests as a whole ("Keep all existing tests running", "No test may be skipped"), otherwise it
+  covers nothing (a keyword such as "Skip weekends…" or a request for new tests). One scoped match wins, else exactly one all-tests
+  criterion; none or two candidates → `null` (diff-wide). Attribution never changes the status. With AI on, a deterministic check and a
+  gated AI finding about the same test are both kept with their own labels (no deduplication; two reports are not two confirmed
+  defects). Categories (`public/js/categories.js`): an at-risk check is a `finding`; a needs-human-review check is
   `needs-decision` while its criterion is Open (and while diff-wide), `decided` once decided.
 - `review.test_check = {version:"cadence-test-check/1", analysis: compactAnalysis(...)}` (bounded lists) or `{analysis:null, error}`.
   The review page and the text export print `testCheckLine()` (`public/js/testcheck-text.js`), which always says what was analysed

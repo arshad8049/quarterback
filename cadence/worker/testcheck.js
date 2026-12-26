@@ -18,8 +18,41 @@ export { CHECK_LABEL, testCheckLine };
 export const CHECK_KIND = 'check';
 export const CHECK_VERSION = 'cadence-test-check/1';
 const MAX_FINDINGS = 20;
-// A criterion "about tests" receives the check findings (first match); otherwise they are diff-wide (criterion_id null).
-const TEST_CRITERION = /\b(tests?|specs?|test suites?|coverage|skip\w*|assert\w*)\b/i;
+// Attribution (senior 11283): a finding attaches to a criterion only when that requirement unambiguously covers this test or
+// all tests. A keyword alone ("Skip weekends…", "Assert the date…") never attracts it. Each criterion is read as one of:
+// - scoped: it names which tests ("Keep the invoice tests passing", "tests for checkout") -> covers a finding whose file or
+//   test name contains that word;
+// - all tests: it is about the existing tests as a whole ("Keep all existing tests running", "No test may be skipped");
+// - neither (including requests for NEW tests, "Add tests for weekend skipping") -> covers nothing.
+// One scoped match wins; otherwise exactly one all-tests criterion; anything else (none, or two candidates) is diff-wide
+// (criterion_id null). The status never changes with attribution: ambiguity about WHICH requirement is not low confidence.
+const TEST_WORD = /\b(tests?|specs?|test suites?|coverage)\b/i;
+const NEW_TESTS = /\b(add|adds|adding|write|writes|writing|create|creates|include|includes|new)\b[^.;]*\b(tests?|specs?)\b/i;
+const GENERIC = new Set(['all', 'every', 'existing', 'the', 'our', 'current', 'any', 'unit', 'integration', 'automated', 'other', 'these',
+  'those', 'its', 'their', 'no', 'keep', 'keeps', 'run', 'running', 'that', 'this', 'a', 'an', 'and', 'or', 'of', 'none', 'each', 'old',
+  'previous', 'prior', 'regression', 'passing', 'failing', 'may', 'must', 'should', 'will', 'are', 'is', 'be', 'remain', 'stay', 'still']);
+const ALL_TESTS = [/\b(all|every|existing|any|none|no)\b/i, /\b(test suites?|coverage)\b/i,
+  /\b(tests?|specs?)\b[^.;]{0,30}\b(keep|keeps|stay|stays|remain|remains|pass|passes|passing|run|runs|running|green|skipped|removed|disabled)\b/i];
+const stem = (w) => w.toLowerCase().replace(/(?:es|s)$/, '');
+function readCriterion(text) {
+  const t = String(text || '');
+  if (!TEST_WORD.test(t) || NEW_TESTS.test(t)) return null;
+  const scope = new Set();
+  for (const m of t.matchAll(/\b([A-Za-z][\w-]*)\s+(?:tests?|specs?)\b/gi)) if (!GENERIC.has(m[1].toLowerCase())) scope.add(stem(m[1]));
+  for (const m of t.matchAll(/\b(?:tests?|specs?)\s+(?:for|of|covering|around|on)\s+(?:the\s+)?([A-Za-z][\w-]*)/gi)) if (!GENERIC.has(m[1].toLowerCase())) scope.add(stem(m[1]));
+  const words = [...scope].filter((w) => w.length >= 3);
+  if (words.length) return { scope: words };
+  return ALL_TESTS.some((re) => re.test(t)) ? { all: true } : null;
+}
+export function criterionFor(where, items) {
+  const hay = String(where || '').toLowerCase();
+  const read = (items || []).map((i) => ({ id: i.criterion_id, r: readCriterion(i.text) })).filter((x) => x.r);
+  const scoped = read.filter((x) => x.r.scope && x.r.scope.some((w) => hay.includes(w)));
+  if (scoped.length === 1) return scoped[0].id;
+  if (scoped.length > 1) return null;
+  const all = read.filter((x) => x.r.all);
+  return all.length === 1 ? all[0].id : null;
+}
 const clip = (s, n = 120) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
 export function runTestCheck(diff) {
@@ -39,20 +72,18 @@ function textOf(e) {
 export function testCheckFindings(analysis, items, newId) {
   const summary = analysis ? { version: CHECK_VERSION, analysis: compactAnalysis(analysis) } : { version: CHECK_VERSION, analysis: null, error: 'The diff could not be analysed for test changes.' };
   if (!analysis) return { findings: [], summary };
-  const target = (items || []).find((i) => TEST_CRITERION.test(i.text || ''));
-  const criterion_id = target ? target.criterion_id : null;
   const low = analysis.confidence === 'low';
   const status = low ? 'needs-human-review' : 'at-risk';
   const findings = [];
   for (const e of analysis.evidence) {
     findings.push({
-      id: newId(), kind: CHECK_KIND, label: CHECK_LABEL, criterion_id, status, check_kind: e.kind, confidence: analysis.confidence,
+      id: newId(), kind: CHECK_KIND, label: CHECK_LABEL, criterion_id: criterionFor(`${e.file} ${e.test ?? ''}`, items), status, check_kind: e.kind, confidence: analysis.confidence,
       file: e.file, line: e.line ?? null, side: e.side === 'old' ? 'old' : 'new', test: e.test ?? null, text: textOf(e), fixture: false,
     });
   }
   for (const m of analysis.moved) {
     findings.push({
-      id: newId(), kind: CHECK_KIND, label: CHECK_LABEL, criterion_id, status: 'needs-human-review', check_kind: 'moved', confidence: 'low',
+      id: newId(), kind: CHECK_KIND, label: CHECK_LABEL, criterion_id: criterionFor(`${m.to_file} ${m.from_file} ${m.to ?? ''} ${m.from ?? ''}`, items), status: 'needs-human-review', check_kind: 'moved', confidence: 'low',
       file: m.to_file, line: m.to_line ?? null, side: 'new', test: m.to ?? null, fixture: false,
       text: `Test '${clip(m.from, 100)}' left ${m.from_file} and a matching test appeared in ${m.to_file}. Cadence cannot tell from the diff whether it still runs; check it.`,
     });
