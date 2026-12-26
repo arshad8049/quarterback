@@ -369,3 +369,19 @@ describe('KAN-160 truth and scope', () => {
     for (const [f, h] of Object.entries(SHA)) assert.equal(sha(read(f)), h, `${f} changed`);
   });
 });
+
+describe('KAN-154 review-request defects (11274 "Remaining defects")', () => {
+  test('the trace runs through the band between the code panel and the reviewer note, not across the note label', () => {
+    const J = read('src/scripts/cadence-blueprint.js');
+    // the band is measured on the flat interface: halfway between the bottom of the code panel and the top of the note
+    assert.match(J, /const band = \(code\.y \+ code\.h \+ note\.y\) \/ 2;/);
+    // C3 → into the band (curve) → along the band (straight) → up to line 17 → down to the note
+    assert.match(J, /trace\.setAttribute\('d', `M[^`]*C[^`]*L[^`]*C[^`]*C[^`]*`\)/);
+  });
+  test('the step-04 flag icon is drawn at a readable size: viewBox cropped to the glyph, 20px or larger', () => {
+    const H = read('src/home-cadence.html'), C = read('src/styles/home-v3.css');
+    assert.match(H, /<svg class="qbh-flow-flag" viewBox="22 14 54 70"/);
+    const m = C.match(/\.qbh-flow-flag \{[^}]*height: (\d+)px/);
+    assert.ok(m && +m[1] >= 20, 'flag height >= 20px');
+  });
+});
