@@ -11,7 +11,7 @@
 .qbh-flow-step:last-child { padding-right: 0; }
 .qbh-flow-num { font-family: var(--mono); font-size: 13px; color: var(--muted); }
 .qbh-flow-num { display: inline-flex; align-items: center; gap: 8px; }
-.qbh-flow-flag { width: 16px; height: 16px; color: var(--text); }
+.qbh-flow-flag { width: 16px; height: 21px; color: var(--text); vertical-align: -4px; }
 .qbh-flow-step .qbh-h3 { font-size: 20px; }
 .qbh-flow-step p { margin: 0; font-size: 16px; line-height: 1.55; color: var(--text-2); }
 .qbh-flow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 40px; }
