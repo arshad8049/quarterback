@@ -28,7 +28,7 @@
   const wide = window.matchMedia('(min-width: 900px)');
   const tall = window.matchMedia('(min-height: 620px)');
   let mode = 'flow', raf = 0, near = true, attached = false;
-  let W = 960, H = 500, k = 1, C = { x: 0, y: 0 }, top = 0, trackH = 1, frameH = 0, trackY = 0, last = [];
+  let W = 960, H = 500, k = 1, C = { x: 0, y: 0 }, top = 0, trackH = 1, frameH = 0, trackY = 0, last = [], WAY = [];
 
   /* ── Layout: measure the flat scene once, register the decorative shapes against the real UI ── */
   function layout() {
@@ -74,6 +74,10 @@
       { x: note.x + note.w - 4 * gap, y: note.y - 0.6 * gap },
     ];
     const A = T.map((t, i) => unproject(project(t, 0, PEAK, { x: 0, y: 0 }), MARK[i].z * k, PEAK));
+    // the band: the empty strip between the code panel and the reviewer note, on the flat interface (z = 0). A straight
+    // line on that plane stays straight under the projection, so the trace can run along it without touching either.
+    const band = (code.y + code.h + note.y) / 2;
+    WAY = [{ x: code.x + gap, y: band }, { x: Math.min(T[1].x, T[2].x) - 6 * gap, y: band }];
     setC('c3-dot', A[0].x, A[0].y); setC('hit-dot', A[1].x, A[1].y); setC('note-dot', A[2].x, A[2].y);
     MARK.forEach((m, i) => { m.at = A[i]; m.el.style.left = (A[i].x / W * 100).toFixed(3) + '%'; m.el.style.top = (A[i].y / H * 100).toFixed(3) + '%'; });
     // screen-space overlay: CSS px, origin at its own top left
@@ -135,9 +139,9 @@
     // the evidence path: C3 → line 17 → reviewer note, drawn by S(.5, .7), retracted as the planes collapse
     const drawn = S(.5, .7) * (1 - S(.85, .95));
     last = MARK.map((m) => project(m.at, m.z * k * spread));
-    // C3 → along the band under the code → up to line 17 → down to the note's top edge
-    const [a, b, c] = last, f = (v) => v.toFixed(1);
-    trace.setAttribute('d', `M${f(a.x)} ${f(a.y)}C${f(a.x + (b.x - a.x) * 0.6)} ${f(a.y)} ${f(b.x)} ${f(a.y + (b.y - a.y) * 0.25)} ${f(b.x)} ${f(b.y)}C${f(b.x)} ${f(b.y + (c.y - b.y) * 0.6)} ${f(c.x + (b.x - c.x) * 0.35)} ${f(c.y)} ${f(c.x)} ${f(c.y)}`);
+    // C3 → up into the band under the code → along it → up to line 17 → down to the note's top edge
+    const [a, b, c] = last, [w1, w2] = WAY.map((w) => project(w, 0)), f = (v) => v.toFixed(1);
+    trace.setAttribute('d', `M${f(a.x)} ${f(a.y)}C${f(a.x + (w1.x - a.x) * 0.5)} ${f(a.y)} ${f(w1.x - (w1.x - a.x) * 0.5)} ${f(w1.y)} ${f(w1.x)} ${f(w1.y)}L${f(w2.x)} ${f(w2.y)}C${f(w2.x + (b.x - w2.x) * 0.6)} ${f(w2.y)} ${f(b.x)} ${f(w2.y + (b.y - w2.y) * 0.5)} ${f(b.x)} ${f(b.y)}C${f(b.x)} ${f(b.y + (c.y - b.y) * 0.6)} ${f(c.x + (b.x - c.x) * 0.35)} ${f(c.y)} ${f(c.x)} ${f(c.y)}`);
     trace.style.strokeDashoffset = (1 - drawn).toFixed(4);
     trace.style.opacity = drawn > 0.001 ? '1' : '0';
     const shown = [drawn > 0.001, drawn > 0.55, drawn > 0.985];
