@@ -210,7 +210,7 @@
   <!-- ============================================================ -->
   <!-- CADENCE WALKTHROUGH (KAN-158, homepage V3): a short practical walkthrough after the blueprint story (#cadence).
        One editorial line of four steps separated by hairlines, stacking on phones. The play and flag shapes are the login's
-       vectors, redrawn in monochrome. No review mockup here: the story above carries the example. -->
+       vectors. Owner 2026-12-26: each step carries the login's card art (a softened tone tab and one small tile), kept quiet. No review mockup here: the story above carries the example. -->
   <section class="qbh-sec qbh-flow" id="cadence-workflow" aria-labelledby="flow-h">
     <div class="qbh-wrap">
       <div class="qbh-flow-head">
@@ -219,22 +219,26 @@
       </div>
       <ol class="qbh-flow-steps">
         <li class="qbh-flow-step">
-          <span class="qbh-flow-num" aria-hidden="true">01</span>
+          <span class="qbh-flow-tab" data-tone="lime" aria-hidden="true"><span class="qbh-flow-num">01</span><span class="qbh-flow-marks">++++</span></span>
+          <svg class="qbh-flow-tile" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg>
           <h3 class="qbh-h3">Write the request</h3>
           <p>Save what should change and what must stay the same.</p>
         </li>
         <li class="qbh-flow-step">
-          <span class="qbh-flow-num" aria-hidden="true">02</span>
+          <span class="qbh-flow-tab" data-tone="lavender" aria-hidden="true"><span class="qbh-flow-num">02</span><span class="qbh-flow-marks">++++</span></span>
+          <svg class="qbh-flow-tile" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg>
           <h3 class="qbh-h3">Link the PR</h3>
           <p>Connect a public GitHub pull request to the approved version.</p>
         </li>
         <li class="qbh-flow-step">
-          <span class="qbh-flow-num" aria-hidden="true">03</span>
+          <span class="qbh-flow-tab" data-tone="mint" aria-hidden="true"><span class="qbh-flow-num">03</span><span class="qbh-flow-marks">++++</span></span>
+          <svg class="qbh-flow-tile" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="30" y="20" width="8" height="5" rx="2"/><rect x="42" y="20" width="8" height="5" rx="2"/><rect x="54" y="20" width="8" height="5" rx="2"/></g><rect x="66" y="20" width="8" height="5" rx="2" fill="#3C5652"/><text x="48" y="66" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="34" font-weight="800" letter-spacing="-1"><tspan fill="#D5F63D">3</tspan><tspan fill="#88E4CF">/</tspan><tspan fill="#5E7C77">4</tspan></text></svg>
           <h3 class="qbh-h3">Review the evidence</h3>
           <p>Read the diff alongside each requirement. Record what you checked and what remains open.</p>
         </li>
         <li class="qbh-flow-step">
-          <span class="qbh-flow-num" aria-hidden="true">04 <svg class="qbh-flow-flag" viewBox="22 14 54 70" aria-hidden="true" focusable="false"><rect x="26" y="18" width="5" height="62" rx="2.5" fill="currentColor"/><path d="M31 22h40l-6 12 6 12H31Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg></span>
+          <span class="qbh-flow-tab" data-tone="peach" aria-hidden="true"><span class="qbh-flow-num">04 <svg class="qbh-flow-flag" viewBox="22 14 54 70" aria-hidden="true" focusable="false"><rect x="26" y="18" width="5" height="62" rx="2.5" fill="currentColor"/><path d="M31 22h40l-6 12 6 12H31Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg></span><span class="qbh-flow-marks">++++</span></span>
+          <svg class="qbh-flow-tile" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <h3 class="qbh-h3">Check the fix</h3>
           <p>Review the next commit against the same request.</p>
         </li>

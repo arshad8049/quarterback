@@ -9,7 +9,19 @@
 .qbh-flow-step { display: flex; flex-direction: column; gap: 10px; padding: 28px 28px 32px; border-left: 1px solid var(--line); }
 .qbh-flow-step:first-child { border-left: 0; padding-left: 0; }
 .qbh-flow-step:last-child { padding-right: 0; }
+.qbh-flow { --qbh-c-lime: #D5F63D; --qbh-c-lavender: #B5A0FF; --qbh-c-mint: #88E4CF; --qbh-c-peach: #FFC5B2; }
 .qbh-flow-num { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+/* owner 2026-12-26: the Cadence login's card art, kept quiet: a softened tone tab and one small tile per step */
+.qbh-flow-tab { --tone: var(--qbh-c-lime); display: flex; align-items: center; justify-content: space-between; align-self: stretch; padding: 5px 12px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 32%, var(--paper)); }
+.qbh-flow-tab[data-tone="lavender"] { --tone: var(--qbh-c-lavender); }
+.qbh-flow-tab[data-tone="mint"] { --tone: var(--qbh-c-mint); }
+.qbh-flow-tab[data-tone="peach"] { --tone: var(--qbh-c-peach); }
+.qbh-flow-tab .qbh-flow-num { color: var(--text); font-weight: 600; }
+.qbh-flow-marks { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; color: var(--text-2); }
+.qbh-flow-tile { display: block; width: 56px; height: 56px; margin: 6px 0 4px; border-radius: 13px; transform: rotate(-2deg); transition: transform 0.3s ease; }
+.qbh-flow-step:nth-child(even) .qbh-flow-tile { transform: rotate(2deg); }
+.qbh-flow-step:hover .qbh-flow-tile { transform: rotate(0deg) translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .qbh-flow-tile, .qbh-flow-step:hover .qbh-flow-tile { transition: none; transform: none; } }
 .qbh-flow-num { display: inline-flex; align-items: center; gap: 8px; }
 .qbh-flow-flag { width: 16px; height: 21px; color: var(--text); vertical-align: -4px; }
 .qbh-flow-step .qbh-h3 { font-size: 20px; }
