@@ -90,8 +90,8 @@ describe('no blue, indigo or violet', () => {
     for (const f of ['src/scripts/interactions.js', 'src/styles/home.css', 'src/home-progress.html', 'brand/mark-charcoal.svg']) assert.ok(files.includes(f), f);
   });
   // owner 2026-12-26: the walkthrough's Cadence card tiles (lavender strokes) are the one exception besides the coil
-  const CADENCE_ART = /<svg class="qbh-flow-tile" |^\.qbh-flow \{ --qbh-c-lime: /;
-  const scanned = (f) => read(f).split('\n').filter((l) => !(['src/home-cadence.html', 'index.html', 'src/styles/home-v3.css'].includes(f) && CADENCE_ART.test(l))).join('\n');
+  const CADENCE_ART = /<svg class="qbh-flow-tile" |<svg class="cbp-tile" |<div class="qbh-coil-hints" |^\.qbh-flow \{ --qbh-c-lime: /;
+  const scanned = (f) => read(f).split('\n').filter((l) => !(['src/home-cadence.html', 'src/home-cadence-blueprint.html', 'src/home-hero.html', 'index.html', 'src/styles/home-v3.css'].includes(f) && CADENCE_ART.test(l))).join('\n');
   for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(scanned(f), f), []));
   test('the colour check itself catches the slice 1 accent and its family', () => {
     assert.deepEqual(blueIn('a{color:#4636d8;background:#4338CA;border-color:#5753C9} b{color:#6366F1;fill:#7C3AED;box-shadow:0 0 0 3px rgba(70, 54, 216, 0.28)}').length, 6);

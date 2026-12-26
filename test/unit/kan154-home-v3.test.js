@@ -449,3 +449,26 @@ describe('owner 2026-12-26: Cadence card art in the walkthrough, subtle', () => 
     assert.match(C, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.qbh-flow-tile[^}]*\{[^}]*transition: none/);
   });
 });
+
+describe('owner 2026-12-26: card tiles on the story captions and a faint hint beside the coil', () => {
+  const S = read('src/home-cadence-blueprint.html'), CB = read('src/styles/cadence-blueprint.css');
+  const HE = read('src/home-hero.html'), HC = read('src/styles/home.css');
+  test('each of the six captions opens with one small decorative tile, no text inside it', () => {
+    const caps = [...S.matchAll(/<li class="cbp-cap[^"]*">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+    assert.equal(caps.length, 6);
+    for (const c of caps) {
+      const t = c.match(/^<h3 class="cbp-cap-h"><svg class="cbp-tile" viewBox="0 0 96 96" aria-hidden="true" focusable="false">([\s\S]*?)<\/svg>/);
+      assert.ok(t, 'tile first in the heading');
+      assert.doesNotMatch(t[1], /<text/, 'no text in the tile (headings read the same)');
+    }
+    assert.match(CB, /\.cbp-tile \{[^}]*width: (2\d|3\d)px/, 'tile 20-39px');
+  });
+  test('the coil gets a faint hint: two small tiles, decorative, hidden on small screens, outside the coil markup', () => {
+    const h = HE.match(/<div class="qbh-coil-hints" aria-hidden="true">([\s\S]*?)<\/div>/);
+    assert.ok(h);
+    assert.equal((h[1].match(/<svg class="qbh-hint-tile" viewBox="0 0 96 96" focusable="false">/g) || []).length, 2);
+    const op = +(HC.match(/\.qbh-coil-hints \{[^}]*opacity: ([.\d]+)/) || [])[1];
+    assert.ok(op > 0 && op <= 0.6, `hint opacity ${op} <= 0.6`);
+    assert.match(HC, /@media \(max-width: 899px\) \{[^}]*\.qbh-coil-hints \{ display: none; \}/);
+  });
+});

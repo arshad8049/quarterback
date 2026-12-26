@@ -108,7 +108,9 @@ const ALLOW = [
     why: 'owner 2026-12-26: Cadence landing colours, subtle (the hero coil canvas palette, one line)' },
   // owner 2026-12-26: the walkthrough carries the Cadence login's card art, kept quiet (tiles and the four tone tokens only)
   { file: 'src/home-cadence.html', lines: [/<svg class="qbh-flow-tile" /], why: 'owner 2026-12-26: Cadence login card tiles in the walkthrough' },
-  { file: 'index.html', lines: [/<svg class="qbh-flow-tile" /], why: 'owner 2026-12-26: the same tiles in the built homepage' },
+  { file: 'src/home-cadence-blueprint.html', lines: [/<svg class="cbp-tile" /], why: 'owner 2026-12-26: card tiles on the story captions' },
+  { file: 'src/home-hero.html', lines: [/<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: two faint card tiles beside the coil' },
+  { file: 'index.html', lines: [/<svg class="qbh-flow-tile" /, /<svg class="cbp-tile" /, /<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the same tiles in the built homepage' },
   { file: 'src/styles/home-v3.css', lines: [/^\.qbh-flow \{ --qbh-c-lime: #D5F63D; --qbh-c-lavender: #B5A0FF; --qbh-c-mint: #88E4CF; --qbh-c-peach: #FFC5B2; \}$/], why: 'owner 2026-12-26: the four Cadence tone tokens, walkthrough only' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
