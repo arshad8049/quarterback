@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, sendWebhook, pull, HEAD, HEAD2, BASE } from './ghfakes.js';
 import { applyWebhook } from '../worker/github.js';
+import { enqueueAutoRereview, AUTO_HOURLY_CAP } from '../worker/autoreview.js';
 
 const WS = 'gh:101';
 const sha = c => c.repeat(40);
@@ -208,4 +209,133 @@ test('guest workspaces never get automatic re-review jobs', () => {
   const s2 = baseState({ id: '101', login: 'alice', name: 'Alice' });
   applyWebhook(s2, deps, msg('g-2'));
   assert.equal(s2.jobs.filter(j => j.kind === 'rereview').length, 1);
+});
+
+// ---------- KAN-152 senior 11283: queue and evidence ----------
+// Every case below records outbound requests and asserts only GitHub was called: zero model calls throughout.
+function onlyGitHub(t) {
+  const seen = [], real = t.world.fetch;
+  globalThis.fetch = async (input, init) => { seen.push(String(input instanceof Request ? input.url : input)); return real(input, init); };
+  return () => assert.deepEqual(seen.filter(u => !/^https:\/\/(api\.)?github\.com\//.test(u)), [], 'only GitHub was called');
+}
+
+test('11283.1: after A → B → C, a push back to the exact B head queues and re-reviews B again', async () => {
+  const t = await setup();
+  try {
+    const { a, q } = await aliceWithReview(t); // A = HEAD
+    const check = onlyGitHub(t);
+    const B = HEAD2, C = sha('d');
+    await push(t, B); await runAlarm(t);
+    await push(t, C); await runAlarm(t);
+    await push(t, B); // force-push back to B
+    const queued = autoJobs(t).filter(j => j.status === 'queued');
+    assert.equal(queued.length, 1, 'returning to B queues a job');
+    assert.equal(queued[0].head_sha, B);
+    await runAlarm(t);
+    const got = (await a.json(`/api/requests/${q.id}`)).json;
+    const newest = got.request.links[got.request.links.length - 1];
+    assert.equal(newest.pr.head_sha, B, 'the newest link is on B again');
+    assert.equal(got.reviews.filter(v => v.head_sha === B).length, 2, 'B reviewed again after C');
+    check();
+  } finally { t.restore(); }
+});
+
+test('11283.1: a duplicate delivery of the current transition stays idempotent; a stale B delivery after C never reviews B', async () => {
+  const t = await setup();
+  try {
+    const { a, q } = await aliceWithReview(t);
+    const check = onlyGitHub(t);
+    const B = HEAD2, C = sha('d');
+    await push(t, B, { delivery: 'b-1' });
+    await push(t, B, { delivery: 'b-2' }); // a second delivery for the same transition, before it runs
+    assert.equal(autoJobs(t).filter(j => j.status === 'queued').length, 1, 'one job for the transition');
+    await runAlarm(t);
+    await push(t, C, { delivery: 'c-1' }); await runAlarm(t);
+    // GitHub redelivers the old B event late; the PR is still at C.
+    await sendWebhook(t, 'pull_request', prPayload('synchronize', B), { delivery: 'b-late' });
+    await runAlarm(t);
+    const got = (await a.json(`/api/requests/${q.id}`)).json;
+    assert.equal(got.reviews.filter(v => v.head_sha === B).length, 1, 'B is not reviewed again from a stale delivery');
+    assert.equal(got.request.links[got.request.links.length - 1].pr.head_sha, C, 'the newest link stays on C');
+    assert.ok(!autoJobs(t).some(j => j.status === 'queued'), 'nothing left queued');
+    check();
+  } finally { t.restore(); }
+});
+
+// The rolling cap counts admissions only. Pure state with a controlled clock.
+function capState() {
+  const s = baseState({ id: '101', login: 'alice', name: 'Alice' });
+  s.jobs = [];
+  return s;
+}
+const at = min => ({ now: () => new Date(Date.UTC(2026, 11, 26, 12, 0) + min * 60_000).toISOString(), randomId: () => Math.random().toString(16).slice(2, 10) });
+const entry = h => ({ key: 'alice/app#7', repo_id: 11, head_sha: h, base_sha: BASE });
+
+test('11283.2: skipped jobs never extend the rolling cap; only admitted jobs count', () => {
+  const s = capState();
+  for (let i = 0; i < AUTO_HOURLY_CAP; i++) {
+    const [j] = enqueueAutoRereview(s, at(0), entry(sha(String(i))), 'synchronize');
+    assert.equal(j.status, 'queued');
+    j.status = 'done'; j.finished_at = at(0).now(); // completed
+  }
+  for (let i = 0; i < 10; i++) {
+    const [j] = enqueueAutoRereview(s, at(30), entry(sha('e') + String(i)), 'synchronize');
+    assert.equal(j.status, 'skipped', 'over the cap at minute 30');
+  }
+  const [late] = enqueueAutoRereview(s, at(61), entry(sha('f')), 'synchronize');
+  assert.equal(late.status, 'queued', 'at minute 61 the ten admissions from minute 0 have left the window');
+});
+
+test('11283.2: a skipped job keeps the plain manual-fallback reason', () => {
+  const s = capState();
+  for (let i = 0; i < AUTO_HOURLY_CAP; i++) enqueueAutoRereview(s, at(0), entry(sha(String(i))), 'synchronize');
+  const [j] = enqueueAutoRereview(s, at(1), entry(sha('f')), 'synchronize');
+  assert.equal(j.status, 'skipped');
+  assert.match(j.error.message, /Press Re-review/);
+});
+
+test('11283.3: queued B with GitHub already at C — the review, link, job and event are bound to C; B is kept as the trigger', async () => {
+  const t = await setup();
+  try {
+    const { a, q } = await aliceWithReview(t);
+    const check = onlyGitHub(t);
+    const B = HEAD2, C = sha('d');
+    await push(t, B);
+    t.world.pulls['alice/app'][0].head.sha = C; // C lands on GitHub; its webhook has not arrived yet
+    await runAlarm(t);
+    const job = autoJobs(t)[0];
+    assert.equal(job.status, 'done');
+    assert.equal(job.head_sha, B, 'the queued trigger head is kept');
+    assert.equal(job.reviewed_head_sha, C, 'the job records the head it actually reviewed');
+    const got = (await a.json(`/api/requests/${q.id}`)).json;
+    const fresh = got.reviews.find(v => v.id === job.review_id);
+    assert.equal(fresh.head_sha, C, 'the review is of C');
+    const full = (await a.json(`/api/reviews/${fresh.id}`)).json.review;
+    assert.equal(full.auto.head_sha, C, 'auto evidence names the reviewed head');
+    assert.equal(full.auto.trigger_head_sha, B, 'the original trigger is kept separately');
+    const ev = ws(t).state.events.find(e => e.type === 'review.auto_rereview');
+    assert.match(ev.detail, new RegExp(C.slice(0, 7)));
+    assert.doesNotMatch(ev.detail, new RegExp(`at ${B.slice(0, 7)}`));
+    const st = got.auto_rereview.find(x => x.pr_key === 'alice/app#7');
+    assert.equal(st.head_sha, C, 'the request page shows the reviewed head');
+    check();
+  } finally { t.restore(); }
+});
+
+test('11283.3: the approved version is rechecked before running — a newly approved version cancels the queued job', async () => {
+  const t = await setup();
+  try {
+    const { a, q } = await aliceWithReview(t);
+    const check = onlyGitHub(t);
+    await push(t, HEAD2);
+    await a.json(`/api/requests/${q.id}/versions`, { method: 'POST', body: { description: 'changed', criteria: ['works', 'has tests', 'docs'], exclusions: [] } });
+    await a.json(`/api/requests/${q.id}/approve`, { method: 'POST', body: { version: 2 } });
+    await runAlarm(t);
+    const job = autoJobs(t)[0];
+    assert.equal(job.status, 'cancelled');
+    assert.match(job.cancelled_reason, /v2/);
+    const got = (await a.json(`/api/requests/${q.id}`)).json;
+    assert.ok(!got.reviews.some(v => v.head_sha === HEAD2), 'no review against the old version');
+    check();
+  } finally { t.restore(); }
 });
