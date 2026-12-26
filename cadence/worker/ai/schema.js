@@ -17,6 +17,10 @@ const typeOk = (t, v) => (t === 'object' ? v !== null && typeof v === 'object' &
   : t === 'boolean' ? typeof v === 'boolean'
   : t === 'string' ? typeof v === 'string' : false);
 
+// KAN-152 senior 11283: declared and required fields are looked up as own properties only, so an inherited name
+// (constructor, toString, __proto__ from JSON.parse) is an undeclared key and additionalProperties:false rejects it.
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
 const MAX_ERRORS = 20;
 
 export function validateSchema(value, schema, path = '$', errors = []) {
@@ -27,10 +31,10 @@ export function validateSchema(value, schema, path = '$', errors = []) {
   }
   if (schema.enum && !schema.enum.includes(value)) errors.push(`${path}: must be one of ${schema.enum.join(', ')}`);
   if (schema.type === 'object') {
-    for (const k of schema.required || []) if (value[k] === undefined) errors.push(`${path}.${k}: required`);
+    for (const k of schema.required || []) if (!own(value, k) || value[k] === undefined) errors.push(`${path}.${k}: required`);
     for (const [k, v] of Object.entries(value)) {
       if (v === undefined) continue;
-      const sub = schema.properties && schema.properties[k];
+      const sub = schema.properties && own(schema.properties, k) ? schema.properties[k] : null;   // 11283: never inherited
       if (!sub) { if (schema.additionalProperties === false) errors.push(`${path}.${k}: not allowed`); continue; }
       validateSchema(v, sub, `${path}.${k}`, errors);
     }
