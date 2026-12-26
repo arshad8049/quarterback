@@ -36,6 +36,48 @@ test('validateSchema accepts the documented output and rejects every structural 
   }
 });
 
+// KAN-152 senior 11283: lookups must be own-property only. An inherited name (constructor, toString, __proto__) is not a
+// declared property, so with additionalProperties:false it is rejected at the root and in every nested object.
+const PROTO_KEYS = ['constructor', 'toString', '__proto__'];
+const VJ = JSON.stringify(VALID);
+const withKey = (json, at, k) => {   // JSON text with "k": "extra" added at the root, in criteria[0] or in its first citation
+  const o = JSON.parse(json);
+  const target = at === 'root' ? o : at === 'criterion' ? o.criteria[0] : o.criteria[0].citations[0];
+  const txt = JSON.stringify(target);
+  const injected = txt.slice(0, -1) + `,${JSON.stringify(k)}:"extra"}`;
+  return json.replace(txt, injected);
+};
+test('11283: validateSchema rejects inherited-name keys (constructor, toString, __proto__) at root and nested, from JSON.parse', () => {
+  assert.equal(validateSchema(JSON.parse('{"criteria":[],"unrequested_changes":[],"prior_findings":[],"constructor":"extra"}'), OUTPUT_SCHEMA).ok, false);
+  for (const at of ['root', 'criterion', 'citation']) for (const k of PROTO_KEYS) {
+    const text = withKey(VJ, at, k);
+    const parsed = JSON.parse(text);
+    const r = validateSchema(parsed, OUTPUT_SCHEMA);
+    assert.equal(r.ok, false, `${at} ${k} accepted`);
+    assert.ok(r.errors.some(e => e.endsWith(`.${k}: not allowed`)), `${at} ${k}: ${r.errors.join('; ')}`);
+    assert.equal(checkReviewOutput(text).ok, false, `checkReviewOutput ${at} ${k}`);
+  }
+});
+test('11283: required fields must be own properties (an inherited value does not satisfy required)', () => {
+  const inherited = Object.create({ criteria: [], unrequested_changes: [], prior_findings: [] });
+  const r = validateSchema(inherited, OUTPUT_SCHEMA);
+  assert.equal(r.ok, false);
+  for (const k of ['criteria', 'unrequested_changes', 'prior_findings']) assert.ok(r.errors.includes(`$.${k}: required`), k);
+  const crit = Object.assign(Object.create({ citations: [] }), { criterion_id: 'C1', status: 'at-risk', finding: 'x', confidence: 'high' });
+  assert.equal(validateSchema({ criteria: [crit], unrequested_changes: [], prior_findings: [] }, OUTPUT_SCHEMA).ok, false);
+});
+test('11283: a constructor/__proto__ answer gets exactly one repair; a repeated invalid answer fails with no third call', async () => {
+  const badRoot = withKey(VJ, 'root', 'constructor'), badNested = withKey(VJ, 'criterion', '__proto__');
+  const fixed = scripted([badRoot, VJ]);
+  const r1 = await completeWithRepair(fixed, REQ);
+  assert.equal(fixed.calls.length, 2); assert.equal(r1.attempts, 2); assert.equal(r1.valid_first, false); assert.equal(r1.valid, true);
+  assert.ok(fixed.calls[1].user.includes('$.constructor: not allowed'));
+  const twice = scripted([badRoot, badNested, VJ]);
+  const r2 = await completeWithRepair(twice, REQ);
+  assert.equal(twice.calls.length, 2); assert.equal(r2.attempts, 2); assert.equal(r2.valid, false); assert.equal(r2.output, null);
+  assert.ok(r2.errors.some(e => e.endsWith('.__proto__: not allowed')), r2.errors.join('; '));
+});
+
 test('checkReviewOutput: parses (fenced JSON allowed), then enforces the schema; prose is invalid', () => {
   assert.equal(checkReviewOutput(JSON.stringify(VALID)).ok, true);
   assert.equal(checkReviewOutput('```json\n' + JSON.stringify(VALID) + '\n```').ok, true);
