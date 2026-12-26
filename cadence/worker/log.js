@@ -2,4 +2,22 @@
 // never exception messages, stacks, OAuth details, tokens, logins or request content.
 const NAMES = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'GhError', 'AbortError', 'TimeoutError']);
 export const safeName = e => (e && typeof e.name === 'string' && NAMES.has(e.name) ? e.name : 'Error');
-export const safeCode = c => (typeof c === 'string' && /^[a-z_]{1,40}$/.test(c) ? c : null);
+// KAN-146 senior 11262: membership, not shape. Only these known internal codes are logged; anything else (a lowercase
+// note slug, a repo name) becomes null. test/log-hygiene.test.js fails if the worker throws or returns a code missing here.
+const CODES = new Set([
+  'ai_failed', 'auth_disabled', 'bad_internal', 'bad_json', 'bad_origin', 'bad_pr_url', 'bad_webhook',
+  'bad_workspace', 'beta_off', 'binary', 'body_too_large', 'budget', 'cap_missing', 'conflict',
+  'criterion_not_found', 'diff_too_large', 'empty_diff', 'fixture_not_found', 'fixtures_disabled', 'generated',
+  'github_error', 'github_forbidden', 'github_not_found', 'github_rate_limited', 'github_reauth_required',
+  'github_too_large', 'github_unprocessable', 'github_unreachable', 'github_user_failed', 'head_changed',
+  'head_moved', 'install_unavailable', 'installation_not_found', 'internal', 'invalid_cursor', 'invalid_input',
+  'ledger_unbound', 'limit_reached', 'link_missing', 'link_not_found', 'lockfile', 'malformed_output',
+  'method_not_allowed', 'no_api_key', 'no_change', 'no_criteria', 'no_more_revisions', 'no_provider', 'not_approved',
+  'not_found', 'not_latest', 'not_retrospective', 'not_signed_in', 'note_required', 'oauth_exchange_failed',
+  'partial', 'private_repo_unsupported', 'provider_auth', 'provider_bad_request', 'provider_error',
+  'provider_rate_limited', 'provider_refused', 'provider_timeout', 'provider_unavailable', 'record_too_large',
+  'repo_access_revoked', 'repo_mismatch', 'repo_not_found', 'repo_not_in_installation', 'review_stale',
+  'sign_in_failed', 'sign_in_required', 'storage_failed', 'storage_unsupported', 'unsupported_media_type',
+  'version_not_found', 'version_superseded',
+]);
+export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);
