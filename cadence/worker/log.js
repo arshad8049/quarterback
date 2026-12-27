@@ -5,7 +5,7 @@ export const safeName = e => (e && typeof e.name === 'string' && NAMES.has(e.nam
 // KAN-146 senior 11262: membership, not shape. Only these known internal codes are logged; anything else (a lowercase
 // note slug, a repo name) becomes null. test/log-hygiene.test.js fails if the worker throws or returns a code missing here.
 const CODES = new Set([
-  'ai_failed', 'auth_disabled', 'bad_internal', 'bad_json', 'bad_origin', 'bad_pr_url', 'bad_webhook',
+  'ai_failed', 'auth_disabled', 'auto_rereview_capped', 'bad_internal', 'bad_json', 'bad_origin', 'bad_pr_url', 'bad_webhook',
   'bad_workspace', 'beta_off', 'binary', 'body_too_large', 'budget', 'cap_missing', 'conflict',
   'criterion_not_found', 'diff_too_large', 'empty_diff', 'fixture_not_found', 'fixtures_disabled', 'generated',
   'github_error', 'github_forbidden', 'github_not_found', 'github_rate_limited', 'github_reauth_required',
