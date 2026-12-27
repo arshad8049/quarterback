@@ -148,11 +148,16 @@ export function emptyState({ title, body, actions, note, attrs = {} }) {
     actions ? h('div', { class: 'empty-actions' }, actions) : null,
     note ? h('p', { class: 'empty-note' }, note) : null);
 }
+// The skeleton itself is aria-hidden; one visually hidden polite status announces the wait (KAN-153 11315).
+// Both are replaced when the view renders, so the status goes away with them.
 export function skeleton(kind = 'page') {
   const line = (w) => h('div', { class: `sk sk-line sk-w${w}` });
-  if (kind === 'rows') return h('div', { class: 'sk-rows', 'aria-hidden': 'true' }, h('div', { class: 'sk sk-title' }), [1, 2, 3, 4, 5].map(() => h('div', { class: 'sk-row' }, line(60), line(20))));
-  return h('div', { class: 'sk-page', 'aria-hidden': 'true' },
-    line(20), h('div', { class: 'sk sk-title' }), line(40), line(80), line(60), h('div', { class: 'sk sk-block' }));
+  const status = h('span', { class: 'sr-only', role: 'status', 'aria-live': 'polite', text: 'Loading…' });
+  const frag = document.createDocumentFragment();
+  if (kind === 'rows') frag.append(status, h('div', { class: 'sk-rows', 'aria-hidden': 'true' }, h('div', { class: 'sk sk-title' }), [1, 2, 3, 4, 5].map(() => h('div', { class: 'sk-row' }, line(60), line(20)))));
+  else frag.append(status, h('div', { class: 'sk-page', 'aria-hidden': 'true' },
+    line(20), h('div', { class: 'sk sk-title' }), line(40), line(80), line(60), h('div', { class: 'sk sk-block' })));
+  return frag;
 }
 export function errorState(e, retry, notFoundTitle = 'Not found') {
   const nf = e && e.status === 404;

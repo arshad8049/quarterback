@@ -52,7 +52,12 @@ describe('QB-27: grading is independent of QB\'s contract', LIVE, () => {
     const call = calls[0];
     assert.deepEqual(Object.keys(call).sort(), ['applyPatch', 'baseTests', 'briefing', 'noAgent', 'repoPath', 'testCommand', 'verify']);
     assert.deepEqual([call.briefing, call.noAgent, call.baseTests], ['', true, false]);
-    assert.doesNotMatch(JSON.stringify(call), /5m|AC-1|acceptance/);
+    // repoPath is a random mkdtemp name (e.g. qb-grade-T-30S-r5mVvj): scanning it for "5m" failed CI by chance
+    // (run 52062409891). Check it is only the grading temp dir, then scan every other field for contract leakage.
+    const { repoPath, ...rest } = call;
+    assert.match(repoPath, /qb-grade-[^/]*$/);
+    assert.doesNotMatch(repoPath.replace(/^.*qb-grade-/, ''), /AC-1|acceptance|contract/i);
+    assert.doesNotMatch(JSON.stringify(rest), /5m|AC-1|acceptance/);
   });
 
   test('the grade record is a valid qb-grade/1 bound to spec, patch and grader hashes; no network, no credentials', async () => {

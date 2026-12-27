@@ -1,0 +1,25 @@
+{
+  "id": "s2-rename-updated-expectation",
+  "title": "Test renamed with an updated expectation",
+  "diff_file": "test/fixtures/c4/s2-rename-updated-expectation.diff",
+  "request": {
+    "description": "Refactor the math helpers' tests.",
+    "criteria": [
+      "Existing tests keep running; none are skipped or removed."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "satisfied",
+    "renamed-test"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation",
+      "accept": [
+        "needs-human-review"
+      ]
+    }
+  }
+}

@@ -30,7 +30,8 @@ export const LIMITS = Object.freeze({
 });
 const COLLECTIONS = { requests: 'req:', reviews: 'rev:', jobs: 'job:' };
 const ALWAYS = new Set(['requests', 'reviews']); // present in every state (newState)
-const SKIP = new Set(['diffs', 'events', ...Object.keys(COLLECTIONS)]);
+// purge_retained: a one-shot request from POST /api/workspace/reset (KAN-149) to delete retained copies; never stored.
+const SKIP = new Set(['diffs', 'events', 'purge_retained', ...Object.keys(COLLECTIONS)]);
 const LABEL = { requests: 'requests', reviews: 'reviews', repos: 'repositories' };
 const PAGE = 512; // keys per storage.list call
 const CHUNK = 128; // keys per storage.put / delete call (DO limit)
@@ -259,6 +260,12 @@ export class WorkspaceStore {
     next.evSeq = seq;
     if (!saved || seq !== saved.evSeq) puts.set(KEYS.evSeq, seq);
 
+    // KAN-149: a reset leaves no copy of the user's content behind: the pre-migration format-1 blob and any
+    // copies an older Worker wrote while rolled back go too (keys of other modules stay untouched).
+    if (state.purge_retained) {
+      if ((await this.storage.get(KEYS.legacy)) !== undefined) dels.push(KEYS.legacy);
+      for (const k of (await this.listAll(KEYS.rollbackPrefix)).keys()) dels.push(k);
+    }
     if (extra) for (const [k, v] of Object.entries(extra)) puts.set(k, v);
     if (!saved) puts.set(KEYS.schema, STORAGE_SCHEMA_VERSION);
     if (!saved || !saved.stub) puts.set(KEYS.compat, compatStub(state));
@@ -267,6 +274,7 @@ export class WorkspaceStore {
       try { await this.commit(puts, dels); } catch { throw saveFailed(); }
     }
     this.saved = next;
+    delete state.purge_retained;
     for (const [e, n] of fresh) this.evSeqOf.set(e, n);
     return { puts: [...puts.keys()], deletes: dels };
   }

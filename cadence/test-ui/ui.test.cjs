@@ -2159,6 +2159,81 @@ test('KAN-146 beta (mock): AI off for the beta — plain notice, pill on home an
 
 // ---------------------------------------------------------------- KAN-153 redesign
 // Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
+// KAN-152 M3: "Draft criteria from a sentence" (flag CADENCE_DRAFT_MODEL, off everywhere; mock_draft=on stands for it).
+// The draft fills the editor, labelled; nothing is saved until Save; the saved v1 is unapproved and marked drafted.
+test('KAN-152 M3 draft: hidden when the flag is off; with it on, a sentence fills editable rows, nothing saves until Save, never auto-approved', async (page) => {
+  if (REAL) return;
+  await go(page, '/requests/new');
+  assert.equal(await page.getByRole('button', { name: 'Draft criteria' }).count(), 0, 'flag off: no draft action');
+  await page.context().addCookies([{ name: 'mock_draft', value: 'on', url: BASE }]);
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  await apiJson(page, 'POST', '/api/__mock/ai', { enabled: true });
+  const before = (await apiJson(page, 'GET', '/api/requests')).requests.length;
+  await go(page, '/requests/new');
+  const sentence = 'Add a shipping charge to invoices without changing tax rounding.';
+  await page.getByLabel('Describe the change in one sentence').fill(sentence);
+  await page.getByRole('button', { name: 'Draft criteria' }).click();
+  await page.getByText('Draft — edit before approving').waitFor();
+  const c1 = page.getByLabel('Criterion C1', { exact: true });
+  assert.match(await c1.inputValue(), /\S/, 'C1 filled from the draft');
+  assert.ok(await page.getByLabel('Criterion C2', { exact: true }).count(), 'several rows');
+  assert.equal(await page.getByLabel('Description', { exact: true }).inputValue(), sentence, 'the sentence is the description, verbatim');
+  assert.equal((await apiJson(page, 'GET', '/api/requests')).requests.length, before, 'drafting saved nothing');
+  await c1.fill('Orders over $50 ship free (edited by the reviewer).');
+  await page.getByLabel('Title', { exact: true }).fill('Drafted shipping request');
+  await page.getByRole('button', { name: 'Save version 1' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.getByText('Drafted from a sentence').first().waitFor();
+  await page.getByRole('button', { name: 'Review and approve v1' }).or(page.getByRole('button', { name: 'Approve v1' })).first().waitFor();
+  const id = page.url().split('/requests/')[1];
+  const q = (await apiJson(page, 'GET', `/api/requests/${id}`)).request;
+  assert.equal(q.approved_version, null, 'never auto-approved');
+  assert.equal(q.versions[0].source, 'drafted');
+  assert.equal(q.versions[0].criteria[0].text, 'Orders over $50 ship free (edited by the reviewer).', 'the edit is what was saved');
+});
+
+// KAN-153 acceptance friction (11315): returning from a review to the approved version took 40 Tabs; A does it.
+test('KAN-153 review: A opens the approved request version; ignored while typing; listed in the ? overlay', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const href = await page.getByTestId('approved-version-link').getAttribute('href');
+  assert.match(href, /^\/requests\/[^?]+\?v=\d+$/);
+  // Typing an "a" in a text field (the decision note) must not navigate.
+  const note = page.locator('#crit-C3 textarea, #crit-C3 input[type="text"]').first();
+  if (await note.count()) {
+    await note.focus();
+    await page.keyboard.type('a');
+    assert.ok(page.url().includes('/reviews/'), 'still on the review while typing');
+    await page.evaluate(() => document.activeElement.blur());
+  }
+  await page.keyboard.press('a');
+  await page.waitForURL((u) => u.pathname + u.search === href);
+  await page.waitForSelector('[data-ready="true"]');
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.keyboard.press('?');
+  const dlg = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await dlg.getByText('Open the approved request version').waitFor();
+  assert.equal(await dlg.locator('kbd', { hasText: /^A$/ }).count(), 1);
+});
+
+// KAN-153 acceptance friction (11315): loading skeletons are aria-hidden with no text; announce one status instead.
+test('KAN-153 loading: a polite status says "Loading" while a list loads, and is gone once it renders', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await page.route('**/api/inbox**', async (r) => { await new Promise((res) => setTimeout(res, 900)); await r.continue(); });
+  await page.goto(BASE + '/inbox');
+  await page.locator('main .sk-rows').waitFor({ timeout: 2000 });
+  const status = page.locator('main [role="status"]', { hasText: /Loading/ });
+  assert.equal(await status.count(), 1, 'one status region while loading');
+  assert.equal(await status.getAttribute('aria-live'), 'polite');
+  assert.equal(await page.locator('main .sk-rows').getAttribute('aria-hidden'), 'true', 'skeleton stays hidden from assistive tech');
+  assert.ok((await status.boundingBox()).width <= 1, 'visually hidden');
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.locator('main [role="status"]', { hasText: /Loading/ }).count(), 0, 'status removed once content renders');
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
@@ -3415,6 +3490,57 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.getByTestId('login').count(), 0);
   assert.equal(new URL(page.url()).pathname, '/');
+});
+
+// ---------------------------------------------------------------- KAN-153 Login: Quarterback design language (senior direction §4)
+test('Login QB: Inter type (self-hosted, same origin), restrained 1px button, and a discreet ← Quarterback link', async (page) => {
+  if (REAL) return;
+  const fonts = [];
+  page.on('response', (r) => { if (/\.woff2(\?|$)/.test(r.url())) fonts.push([r.url(), r.status()]); });
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const login = page.getByTestId('login');
+  await page.evaluate(() => document.fonts.ready);
+  const fam = await login.getByRole('heading', { level: 1, name: LOGIN_H1 }).evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.match(fam, /^"?Inter"?,/, `Quarterback's Inter-first stack, got ${fam}`);
+  assert.ok(await page.evaluate(() => document.fonts.check('500 16px Inter')), 'the Inter face is loaded');
+  assert.ok(fonts.some(([u, st]) => u.startsWith(BASE + '/assets/fonts/inter/') && st === 200), `Inter served from this origin: ${JSON.stringify(fonts)}`);
+  const lic = await page.request.get(BASE + '/assets/fonts/inter/OFL.txt');
+  assert.equal(lic.status(), 200, 'the font licence ships with the font');
+  const gh = login.getByRole('link', { name: 'Continue with GitHub' });
+  const st = await gh.evaluate((el) => { const c = getComputedStyle(el); return { r: c.borderTopLeftRadius, w: c.fontWeight, b: c.borderTopWidth, bs: c.borderTopStyle }; });
+  assert.deepEqual(st, { r: '10px', w: '500', b: '1px', bs: 'solid' }, 'Quarterback .qbh-btn-dark treatment');
+  const back = login.getByRole('link', { name: 'Back to Quarterback' });
+  assert.equal(await back.getAttribute('href'), 'https://quarterbackdev.com/');
+  assert.equal((await back.innerText()).trim(), '← Quarterback');
+  // Cadence keeps its colourful illustrations and its four scenes
+  assert.ok(await page.getByTestId('login-stage').locator('img.play-art').count() >= 3);
+  assert.equal(await page.getByTestId('login-stage').locator('[data-scene-panel]').count(), 4);
+});
+
+test('Login QB: a subtle monochrome coil motif sits behind the sign-in panel; it moves only with motion allowed', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const coil = page.getByTestId('login-coil');
+  await coil.waitFor({ state: 'attached' });
+  assert.equal(await coil.getAttribute('aria-hidden'), 'true');
+  const info = await coil.evaluate((el) => {
+    const discs = [...el.querySelectorAll('ellipse')];
+    const grey = (c) => { const m = c.match(/\d+(\.\d+)?/g); return !m || (m[0] === m[1] && m[1] === m[2]); };
+    return { n: discs.length, op: Number(getComputedStyle(el).opacity), mono: discs.every((d) => grey(getComputedStyle(d).stroke) && (getComputedStyle(d).fill === 'none' || grey(getComputedStyle(d).fill))),
+      moving: discs.filter((d) => getComputedStyle(d).animationName !== 'none').length, pe: getComputedStyle(el).pointerEvents };
+  });
+  assert.ok(info.n >= 8, `coil discs: ${info.n}`);
+  assert.ok(info.mono, 'monochrome (neutral greys only)');
+  assert.ok(info.op > 0 && info.op <= 0.35, `subtle: opacity ${info.op}`);
+  assert.equal(info.pe, 'none');
+  assert.ok(info.moving >= 8, 'discs ride a travelling wave');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const still = await coil.evaluate((el) => [...el.querySelectorAll('ellipse')].filter((d) => getComputedStyle(d).animationName !== 'none').length);
+  assert.equal(still, 0, 'static under reduced motion');
 });
 
 // ---------------------------------------------------------------- runner

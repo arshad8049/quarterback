@@ -7,7 +7,7 @@ export const safeName = e => (e && typeof e.name === 'string' && NAMES.has(e.nam
 const CODES = new Set([
   'ai_failed', 'auth_disabled', 'auto_rereview_capped', 'bad_internal', 'bad_json', 'bad_origin', 'bad_pr_url', 'bad_webhook',
   'bad_workspace', 'beta_off', 'binary', 'body_too_large', 'budget', 'cap_missing', 'conflict',
-  'criterion_not_found', 'diff_too_large', 'empty_diff', 'fixture_not_found', 'fixtures_disabled', 'generated',
+  'criterion_not_found', 'diff_too_large', 'draft_disabled', 'draft_failed', 'empty_diff', 'fixture_not_found', 'fixtures_disabled', 'generated',
   'github_error', 'github_forbidden', 'github_not_found', 'github_rate_limited', 'github_reauth_required',
   'github_too_large', 'github_unprocessable', 'github_unreachable', 'github_user_failed', 'head_changed',
   'head_moved', 'install_unavailable', 'installation_not_found', 'internal', 'invalid_cursor', 'invalid_input',

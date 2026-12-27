@@ -317,10 +317,12 @@ async function createRequest(state, deps, b, { fixture = false } = {}) {
   const criteria = normCriteria(b.criteria, null);
   const exclusions = normExclusions(b.exclusions);
   const allowed = normAllowed(b.allowed_paths);
+  // KAN-152 M3: "drafted" marks a v1 the user saved from a model draft (metadata only, not in the digest).
+  if (b.source !== undefined && b.source !== 'drafted') fail(400, 'invalid_input', 'source may only be "drafted".');
   const q = {
     id: newId(deps, 'req'), title, repo_id, mode: 'pre-coding', origin: 'pre-coding', label: null, fixture,
     created_at: deps.now(), created_by: actor(deps),
-    versions: [await makeVersion(deps, 1, description, criteria, exclusions, allowed)],
+    versions: [b.source === 'drafted' ? { ...(await makeVersion(deps, 1, description, criteria, exclusions, allowed)), source: 'drafted' } : await makeVersion(deps, 1, description, criteria, exclusions, allowed)],
     approved_version: null, links: [], archived: false,
   };
   state.requests.unshift(q);
@@ -772,7 +774,7 @@ async function seed(state, deps) {
 
 // ---------- router ----------
 const ROUTES = [
-  ['GET', /^\/api\/session$/, (s, d) => ok({ workspace: s.workspace, user: USER, fixtures_enabled: !!d.fixtures })],
+  ['GET', /^\/api\/session$/, (s, d) => ok({ workspace: s.workspace, user: USER, fixtures_enabled: !!d.fixtures, draft_enabled: !!d.draft })],
   ['GET', /^\/api\/overview$/, s => {
     const active = s.requests.filter(q => !q.archived);
     return ok({
@@ -831,7 +833,7 @@ const ROUTES = [
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
   ['POST', /^\/api\/fixtures\/push$/, (s, d, b) => ok(fixturePush(s, d, b))],
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
-    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; // s.usage (numbers only) is kept so caps cannot be reset away
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
     resetAutoWork(s); if (s.github) resetInbox(s.github); // KAN-152 11324: job history, pending work and inbox content go too
     return ok({ ok: true });

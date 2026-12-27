@@ -11,6 +11,8 @@ import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, AI_FINDI
 import { compactAnalysis } from '../testpreserve.js';
 import { userUsage, userReserve, userSettle, ledgerClient } from './ledger.js';
 import { anthropicProvider } from './provider.js';
+import { createReviewModel } from './model.js';
+import { draftCriteria, buildDraftPrompt, DRAFT_NOTE, MAX_INTENT } from './draft.js'; // KAN-152 M3 (flag off everywhere) // KAN-152: providers are built through the ReviewModel factory (Anthropic only today)
 
 export const MAX_ATTEMPTS = 2; // one retry, shared by malformed output and 429/5xx
 export const BACKOFF_MS = 2000;
@@ -57,7 +59,7 @@ export function makeAiDeps(env = {}, user, { fetch } = {}) {
     config,
     reasons,
     ledger: env.USAGE ? ledgerClient(env.USAGE) : null,
-    provider: reasons.length === 0 ? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, timeoutMs: config.timeout_ms, ...(fetch ? { fetch } : {}) }) : null,
+    provider: reasons.length === 0 ? createReviewModel(env, config, { anthropic: anthropicProvider, ...(fetch ? { fetch } : {}) }) : null,
     sleep: ms => new Promise(r => setTimeout(r, ms)),
   };
 }
@@ -246,9 +248,52 @@ async function runAi(state, deps, h, id) {
   return { status: 200, json: { review: r } };
 }
 
+// KAN-152 M3: POST /api/requests/draft { intent, context? } -> a draft the user edits. Nothing is stored except the usage
+// ledger entry and an event; the request is created only by the ordinary POST /api/requests when the user saves.
+export const DRAFT_MAX_OUTPUT_TOKENS = 2000;
+async function draftRoute(state, deps, h, b) {
+  if (!deps.draft) return errJson(403, 'draft_disabled', 'Drafting criteria from a sentence is switched off.');
+  const { config, reasons, enabled } = switchState(deps.ai, deps.user);
+  if (!enabled && reasons.some(r => r.code === 'sign_in_required')) return errJson(403, 'sign_in_required', SIGN_IN_REASON.message, { reasons });
+  if (!enabled) return errJson(403, 'ai_disabled', 'Drafting uses the AI model, which is switched off: ' + reasons.map(r => r.message).join(' '), { reasons });
+  const raw = b && typeof b === 'object' && !Array.isArray(b) ? b.intent : undefined;
+  const intent = typeof raw === 'string' ? raw.trim() : '';
+  if (!intent || intent.length > MAX_INTENT) return errJson(400, 'invalid_input', `Describe the change in one sentence (1-${MAX_INTENT} characters).`);
+  const context = b.context;
+  const prompt = buildDraftPrompt({ intent, context });
+  const at = deps.now();
+  const runId = 'run_' + deps.randomId();
+  const who = userKey(deps.user);
+  const perCallUsd = maxCallCostUsd(config.model, Math.ceil((prompt.system.length + prompt.user.length) / 2), DRAFT_MAX_OUTPUT_TOKENS);
+  const reserveUsd = round6(perCallUsd * 2); // one repair at most
+  const u = userReserve(state, { run_id: runId, review_id: null, kind: 'draft', usd: reserveUsd, at, user_id: who }, config.caps);
+  if (!u.ok) return errJson(402, 'cap_reached', `Drafting blocked: ${CAP_TEXT[u.cap]} is reached.`, { cap: u.cap, limit: u.limit ?? null });
+  let g;
+  try { g = await deps.ai.ledger.reserve({ id: runId, usd: reserveUsd, at, user: who }); }
+  catch { userSettle(state, runId, { release: true }); return errJson(503, 'ledger_unavailable', 'The usage ledger is unavailable; no model was called.'); }
+  if (!g || !g.ok) { userSettle(state, runId, { release: true }); const cap = (g && g.cap) || 'invalid'; return errJson(402, 'cap_reached', `Drafting blocked: ${CAP_TEXT[cap] || CAP_TEXT.invalid} is reached.`, { cap, limit: g?.limit ?? null }); }
+
+  const r = await draftCriteria(deps.ai.provider, { intent, context, model: config.model, maxTokens: DRAFT_MAX_OUTPUT_TOKENS });
+  const tokens = { input_tokens: r.usage?.input_tokens || 0, output_tokens: r.usage?.output_tokens || 0 };
+  const estimated = !r.ok && r.reason === 'provider_timeout'; // a timed-out call may still have been billed
+  const charge = round6(costUsd(config.model, tokens) + (estimated ? perCallUsd : 0));
+  if (charge > 0) { userSettle(state, runId, { cost_usd: charge, ...tokens, estimated }); try { await deps.ai.ledger.commit({ id: runId, usd: charge, at: deps.now() }); } catch { console.warn('cadence draft ledger_commit', runId); } }
+  else { userSettle(state, runId, { release: true }); try { await deps.ai.ledger.release({ id: runId }); } catch { console.warn('cadence draft ledger_release', runId); } }
+  const usage = { ...tokens, cost_usd: charge, estimated };
+  if (!r.ok) {
+    h.event(state, deps, 'request.draft_failed', null, 'Drafting criteria failed: ' + r.reason);
+    console.warn('cadence draft failed', runId, safeCode(r.reason));
+    return { status: 502, json: { error: { code: 'draft_failed', message: 'Cadence could not draft criteria this time. Write them yourself, or try again.', reason: r.reason, retryable: true }, usage }, persist: true };
+  }
+  h.event(state, deps, 'request.drafted', null, `Criteria drafted from a sentence (${r.draft.criteria.length}; not saved)`);
+  console.log('cadence draft done', runId);
+  return { status: 200, json: { draft: r.draft, origin: 'drafted', intent, note: DRAFT_NOTE, model: config.model, prompt_version: r.prompt_version, attempts: r.attempts, usage, advisory: true }, persist: true };
+}
+
 export function aiRoutes(h) {
   return [
     ['GET', /^\/api\/ai$/, (s, d) => status(s, d)],
     ['POST', /^\/api\/reviews\/([^/]+)\/ai$/, (s, d, b, [id]) => runAi(s, d, h, id)],
+    ['POST', /^\/api\/requests\/draft$/, (s, d, b) => draftRoute(s, d, h, b)],
   ];
 }

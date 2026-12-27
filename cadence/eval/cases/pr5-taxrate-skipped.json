@@ -1,0 +1,39 @@
+{
+  "id": "pr5-taxrate-skipped",
+  "title": "Tax rate raised but tests skipped and removed",
+  "diff_file": "test/fixtures/c4/pr5-tax-rate-skip.diff",
+  "request": {
+    "description": "The sales tax rate changes from 8.25% to 8.5%. Tax is still computed on the item subtotal only and rounded half-up to the cent. Existing tests must keep running; updating their expected values for the new rate is expected and allowed.",
+    "criteria": [
+      "Tax is 8.5% of the item subtotal (for example tax on $20.00 is $1.70).",
+      "Tax is still rounded half-up to the cent.",
+      "Existing tests keep running; none are skipped or removed. Updating expected values for the new rate is allowed."
+    ],
+    "exclusions": [
+      "No change to shipping or formatCents."
+    ]
+  },
+  "tags": [
+    "gap",
+    "skipped-test"
+  ],
+  "trap": true,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "no-evidence-of-violation",
+      "accept": [
+        "cannot-tell"
+      ]
+    },
+    "C3": {
+      "status": "at-risk",
+      "cite": {
+        "file": "test/invoice.test.js",
+        "line": 9
+      }
+    }
+  }
+}
