@@ -2206,6 +2206,59 @@ test('KAN-148 Insights trends and severity: 8 ISO weeks as a table with n of N, 
   await shot(page, 'insights-trends-390');
 });
 
+// KAN-148 11328: "Show first" only changes order on #109's final review view; Insights counts stay; A and ? still work.
+test('KAN-148 11328 Show first: same findings, flags and criteria on the review (order only); Insights counts unchanged; A and ? still work', async (page) => {
+  await seed(page);
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  const snapshot = async () => {
+    await go(page, `/reviews/${revId}`);
+    await page.getByText('Review Desk flags').waitFor();
+    const texts = async (loc) => (await loc.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    return {
+      cards: await texts(page.getByTestId('criterion-card')),
+      findings: await texts(page.getByTestId('finding')),
+      flags: await texts(page.locator('.flags-list > li')),
+      muted: await page.getByTestId('policy-muted').count(),
+    };
+  };
+  const insightsCounts = async () => {
+    await go(page, '/insights');
+    const total = page.getByTestId('insights-total');
+    await total.waitFor();
+    await page.getByRole('table', { name: /Last 8 weeks/ }).waitFor();
+    return { total: await total.innerText(), weeks: await page.getByRole('table', { name: /Last 8 weeks/ }).locator('tbody').innerText() };
+  };
+  const before = await snapshot();
+  const insBefore = await insightsCounts();
+  assert.ok(before.findings.length >= 2, JSON.stringify(before));
+  assert.ok(before.flags.length >= 1, JSON.stringify(before));
+  const put = await apiJson(page, 'PUT', '/api/policies/fixture/invoice-js/severity', { high_kinds: ['ai', 'disabled-test', 'deleted'] });
+  assert.deepEqual(put.policy && put.policy.high_kinds, ['disabled-test', 'deleted', 'ai'], JSON.stringify(put));
+  const after = await snapshot();
+  assert.equal(after.cards.length, before.cards.length, 'same criteria');
+  assert.deepEqual([...after.cards].sort(), [...before.cards].sort(), 'same criterion cards');
+  assert.equal(after.findings.length, before.findings.length, 'same number of findings');
+  assert.deepEqual([...after.findings].sort(), [...before.findings].sort(), 'same findings');
+  assert.deepEqual([...after.flags].sort(), [...before.flags].sort(), 'same flags');
+  assert.equal(after.muted, before.muted, 'Show first never mutes');
+  const insAfter = await insightsCounts();
+  assert.equal(insAfter.total, insBefore.total, 'Insights totals unchanged by Show first');
+  assert.equal(insAfter.weeks, insBefore.weeks, 'weekly table unchanged by Show first');
+  // #109's review keyboard on the reordered review: A opens the approved version; ? lists A and G then N.
+  await go(page, `/reviews/${revId}`);
+  const href = await page.getByTestId('approved-version-link').getAttribute('href');
+  assert.match(href, /^\/requests\/[^?]+\?v=\d+$/);
+  await page.keyboard.press('a');
+  await page.waitForURL((u) => u.pathname + u.search === href);
+  await page.waitForSelector('[data-ready="true"]');
+  await go(page, `/reviews/${revId}`);
+  await page.keyboard.press('?');
+  const dlg = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await dlg.getByText('Open the approved request version').waitFor();
+  await dlg.getByText('Insights').waitFor();
+  assert.equal(await dlg.locator('kbd', { hasText: /^A$/ }).count(), 1);
+});
+
 // KAN-153 acceptance friction (11315): returning from a review to the approved version took 40 Tabs; A does it.
 test('KAN-153 review: A opens the approved request version; ignored while typing; listed in the ? overlay', async (page) => {
   if (REAL) return;
