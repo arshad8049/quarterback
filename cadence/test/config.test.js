@@ -127,10 +127,9 @@ test('production has its own Durable Object binding for Workspace', () => {
 test('launch day: production serves cadence.quarterbackdev.com as a custom domain, and nothing else has a route', () => {
   assert.deepEqual(prod.routes, [{ pattern: 'cadence.quarterbackdev.com', custom_domain: true }]);
   assert.equal(prod.route, undefined);
-  // Senior 11249: with routes set and workers_dev unset, wrangler deploys workers_dev = false, which would cut the Go 1
-  // workers.dev callback and webhook mid-cutover. Keep it on explicitly during the overlap; retiring it is a separate
-  // reviewed change.
-  assert.equal(prod.workers_dev, true, 'keep workers.dev on during the domain cutover (staged; retire separately)');
+  // Senior 11249: the workers.dev host was kept during the domain overlap; after the cutover it is retired in this
+  // separate reviewed change. Production serves only cadence.quarterbackdev.com.
+  assert.equal(prod.workers_dev, false, 'workers.dev is retired after the domain cutover');
   assert.equal(prod.preview_urls, false, 'preview URLs stay off');
   for (const [where, e] of [['top', cfg], ['staging', staging]]) {
     assert.equal(e.routes, undefined, `${where} must not have routes`);
@@ -217,4 +216,20 @@ test('KAN-146 C4: production GITHUB_APP_SLUG is the production App qb-cadence', 
 // serves only its workers.dev / custom-domain route; previews stay off.
 test('KAN-146: production disables preview URLs', () => {
   assert.equal(prod.preview_urls, false);
+});
+
+// KAN-146 senior 11257: the Privacy notice says Cadence does not store its logs. Newly created Workers can have Workers
+// Logs on by default, so production turns observability off explicitly (wrangler.toml wins on every deploy) and
+// exports logs nowhere.
+test('KAN-146 11257: production stores no logs (observability off, no logpush, no tail consumers)', () => {
+  const o = prod.observability;
+  assert.ok(o, '[env.production.observability] must be explicit');
+  assert.equal(o.enabled, false);
+  assert.ok(o.logs, '[env.production.observability.logs] must be explicit');
+  assert.equal(o.logs.enabled, false);
+  assert.equal(o.logs.invocation_logs, false);
+  assert.notEqual(prod.logpush, true);
+  assert.equal(prod.tail_consumers, undefined);
+  assert.notEqual(cfg.logpush, true);
+  assert.equal(cfg.tail_consumers, undefined);
 });
