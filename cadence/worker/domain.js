@@ -10,6 +10,7 @@ import { aiRoutes } from './ai/routes.js';
 import * as INS from './insights.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
+import * as TC from './testcheck.js';
 import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list endpoints
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
@@ -314,10 +315,12 @@ async function createRequest(state, deps, b, { fixture = false } = {}) {
   const criteria = normCriteria(b.criteria, null);
   const exclusions = normExclusions(b.exclusions);
   const allowed = normAllowed(b.allowed_paths);
+  // KAN-152 M3: "drafted" marks a v1 the user saved from a model draft (metadata only, not in the digest).
+  if (b.source !== undefined && b.source !== 'drafted') fail(400, 'invalid_input', 'source may only be "drafted".');
   const q = {
     id: newId(deps, 'req'), title, repo_id, mode: 'pre-coding', origin: 'pre-coding', label: null, fixture,
     created_at: deps.now(), created_by: actor(deps),
-    versions: [await makeVersion(deps, 1, description, criteria, exclusions, allowed)],
+    versions: [b.source === 'drafted' ? { ...(await makeVersion(deps, 1, description, criteria, exclusions, allowed)), source: 'drafted' } : await makeVersion(deps, 1, description, criteria, exclusions, allowed)],
     approved_version: null, links: [], archived: false,
   };
   state.requests.unshift(q);
@@ -590,6 +593,10 @@ async function createReview(state, deps, b, { previous = null } = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), version.allowed_paths || []), // ruling 11175: compared separately from rule hints
   };
   r.findings.push(...ruleFindings(deps, r.flags, items));
+  // KAN-143 slice A: the deterministic C4 test check runs in every review (AI off included); no model, no network.
+  const tc = TC.testCheckFindings(TC.runTestCheck(diff), items, () => newId(deps, 'fnd'));
+  r.findings.push(...tc.findings);
+  r.test_check = tc.summary;
   // The illustrative AI-format finding belongs to the seeded fixture scenario only, never to a
   // user's own request that happens to link the fixture PR (seed is the only pre-coding fixture request).
   if (link.fixture && q.fixture && q.mode === 'pre-coding') { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }
@@ -769,7 +776,7 @@ async function seed(state, deps) {
 
 // ---------- router ----------
 const ROUTES = [
-  ['GET', /^\/api\/session$/, (s, d) => ok({ workspace: s.workspace, user: USER, fixtures_enabled: !!d.fixtures })],
+  ['GET', /^\/api\/session$/, (s, d) => ok({ workspace: s.workspace, user: USER, fixtures_enabled: !!d.fixtures, draft_enabled: !!d.draft })],
   ['GET', /^\/api\/overview$/, s => {
     const active = s.requests.filter(q => !q.archived);
     return ok({

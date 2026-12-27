@@ -65,20 +65,23 @@ export const MAX_REPAIRS = 1;
 // provider that answered prose or broke the schema gets exactly one chance to correct it. Provider errors (429/5xx/
 // timeouts) propagate untouched: transport retries and their cost accounting stay the caller's policy (routes.js).
 // `meta` is passed through as the second complete() argument; real providers ignore it, the eval fakes read it.
-export async function completeWithRepair(provider, req, { meta, now = () => Date.now() } = {}) {
+// `check` (KAN-152 M3) adds task limits the schema subset cannot express (counts, lengths); its errors trigger the same
+// single repair. Review calls pass none, so their behaviour is unchanged.
+export async function completeWithRepair(provider, req, { meta, now = () => Date.now(), check: extra = null } = {}) {
   const usage = { input_tokens: 0, output_tokens: 0 };
   const add = u => { for (const k of Object.keys(usage)) usage[k] += Number(u?.[k]) > 0 ? Number(u[k]) : 0; };
   const t0 = now();
   let res = await provider.complete(req, meta);
   add(res?.usage);
-  let check = checkReviewOutput(res?.text, req.schema);
+  const checkAll = text => { const c = checkReviewOutput(text, req.schema); if (!c.ok || !extra) return c; const x = extra(c.output); return x.ok ? c : { ok: false, output: null, errors: x.errors }; };
+  let check = checkAll(res?.text);
   const first = check;
   let attempts = 1;
   if (!check.ok && attempts <= MAX_REPAIRS) {
     attempts++;
     res = await provider.complete({ ...req, user: `${req.user}\n\n${REPAIR_NOTE}\n${first.errors.slice(0, 10).map(e => `- ${e}`).join('\n')}` }, meta);
     add(res?.usage);
-    check = checkReviewOutput(res?.text, req.schema);
+    check = checkAll(res?.text);
   }
   return { attempts, valid_first: first.ok, valid: check.ok, output: check.ok ? check.output : null, errors: check.errors, first_errors: first.errors, usage, stop_reason: res?.stop_reason ?? null, latency_ms: now() - t0 };
 }

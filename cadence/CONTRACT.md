@@ -338,6 +338,43 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   the lines `    Model said: at-risk (model text kept as recorded above)`, `    Cadence test check: needs human review|kept at-risk — <message>` and
   `      evidence: <file>:<line>[ (old side)] <text>`; finding lines carry ` [needs human review — model said at-risk]`.
 
+## Deterministic test check in every review (KAN-143 slice A, additive)
+`worker/testcheck.js` (shared with the mock) runs `analyzeTestChanges` (`worker/testpreserve.js`, the same analysis as the AI gate) on
+the diff in **every** `createReview`, AI off included (production beta). No model, no network, no test execution.
+- Findings `{kind:"check", label:"Test check (deterministic)", status, check_kind, confidence, file, line, side:"old"|"new", test,
+  criterion_id, text}`. `check_kind`: `removed` (a test removed with no matching rename or move; cited on the old side),
+  `disabled` / `focused` (an added skip/only marker; new side), `assertion-removed` (old side), `moved` (a test left one file and a
+  matching test appeared in another).
+- Status: `at-risk` for lost-coverage evidence. When the analysis confidence is `low` (for example a moved test, or a removed suite with
+  no removed test), **every** check finding is `needs-human-review` instead, and a moved test is always `needs-human-review`: low
+  confidence routes to a person (the same rule as the AI gate's `uncertain`). Renames and updated expectations are not removals:
+  nothing is reported. Test files in languages Cadence does not parse produce no claim; the stored analysis notes say so.
+- `criterion_id` (senior 11283): only a criterion that unambiguously covers the test. A criterion is *scoped* when it names which
+  tests ("Keep the invoice tests passing", "tests for checkout"; it covers a finding whose file or test name contains that word), *all
+  tests* when it is about the existing tests as a whole ("Keep all existing tests running", "No test may be skipped"), otherwise it
+  covers nothing (a keyword such as "Skip weekends…" or a request for new tests). One scoped match wins, else exactly one all-tests
+  criterion; none or two candidates → `null` (diff-wide). Attribution never changes the status. With AI on, a deterministic check and a
+  gated AI finding about the same test are both kept with their own labels (no deduplication; two reports are not two confirmed
+  defects). Categories (`public/js/categories.js`): an at-risk check is a `finding`; a needs-human-review check is
+  `needs-decision` while its criterion is Open (and while diff-wide), `decided` once decided.
+- `review.test_check = {version:"cadence-test-check/1", analysis: compactAnalysis(...)}` (bounded lists) or `{analysis:null, error}`.
+  The review page and the text export print `testCheckLine()` (`public/js/testcheck-text.js`), which always says what was analysed
+  ("no test files changed … not evidence that tests pass", "JS/TS and Python test files only; it does not run tests"): **never an
+  all-clear**. Reviews created before this change have no `test_check`; the page says so and re-review runs it.
+- Export (additive; older exports and digests unchanged): JSON `criteria[].check[]` (slim findings with `status`, `check_kind`,
+  `side`, `confidence`), top-level `test_check` and `diff_checks[]` (check findings with no criterion), and check findings in
+  `unresolved`/`resolved` with the same fields. Text: per criterion `  Test check (deterministic; reads the diff, does not run tests): …`,
+  a `Test check (…)` summary line before the diff-wide flags, ` (old side)` after an old-side citation and ` [test check: at risk|needs
+  human review]` on check lines. Re-review compares check findings like any other finding (fingerprint: kind + criterion + text + file).
+- Hand-off: an at-risk check can be handed off (kind text "Test check (deterministic) — read from the diff; no model was called, no
+  tests were run"); a needs-human-review check cannot (a person decides).
+- With AI on, the AI gate (`gateTestFindings`) is unchanged; a deterministic check finding and a gated AI finding about the same test
+  can both appear (one is Cadence's own reading of the diff, the other the model's claim with Cadence's gate decision). Not deduplicated.
+- The diff view anchors old-side lines too (`anchorId(file, line, "old")`), so View line on a removal opens the removed line.
+- `no-tests` rule (`worker/diffrules.js`): now fires only when non-test **source code** changed (by extension: JS/TS, Python, Go, Ruby,
+  Java/Kotlin/Scala, Rust, C#, PHP, Swift, C/C++, …) and no lines were added in recognised test paths. Docs, config, manifests and
+  lockfiles alone never ask for tests. Text: "Source code changed (N files) with no additions in recognized test paths. Check the test plan."
+
 ## AI review (KAN-139) and usage limits (KAN-142) — additive
 Paid inference is **not approved**. The engine is **off** unless ALL hold: the request comes from a **signed-in GitHub user** (KAN-135 session;
 guest workspaces get `403 sign_in_required` and the reason `sign_in_required` is listed first; no provider object is ever built for a guest), `ANTHROPIC_API_KEY` is set (secret),
@@ -444,6 +481,17 @@ the per-call maximum (`estimated:true`). An unsettled global reservation expires
 
 Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
 the generic error handlers log the error name only.
+
+
+### Draft criteria from a sentence (KAN-152 M3) — additive, off everywhere
+
+`POST /api/requests/draft` `{ intent, context? }` returns a **draft** that the user edits in the request editor. **Nothing is stored except the usage-ledger run (`kind: "draft"`) and a `request.drafted` event.** The request is created only by the ordinary `POST /api/requests` when the user presses Save. Approval stays the separate, explicit `POST /api/requests/:id/approve`, and drafts are never auto-approved.
+
+- **Gate:** `CADENCE_DRAFT_MODEL` must be exactly `"on"` (no wrangler environment sets it), so the default answer is `403 draft_disabled`. With the flag on, the AI gate still applies: signed in, owner approval, caps and the ledger. Otherwise `403 sign_in_required` or `ai_disabled`.
+- **Input:** `intent` is a 1–500 character sentence (`400 invalid_input` otherwise). `context` may carry only `paths` (file names, no contents), `pr_text` and `readme_text` (public, redacted, capped at 4,000 characters). Every other key is dropped. Code bodies are never sent (`CONTEXT_POLICY.code_bodies = false`) until owner decision D2.
+- **Output:** `{ draft: { criteria: [{ text, kind: "must" | "must_not" }] (1–8), exclusions, allowed_paths, notes }, origin: "drafted", intent, note, model, prompt_version, attempts, usage, advisory: true }`. The model's answer is checked against a strict schema (own keys only) plus task limits. An invalid answer gets one repair; two invalid answers give `502 draft_failed` with a `reason`. Billed tokens are charged, and a call that billed nothing is released.
+- **Saving:** `POST /api/requests` accepts `source: "drafted"` (the only allowed value). It is stored on v1 as `version.source` and is **not** part of the digest, so the approved content is hashed exactly as if it had been typed. Later versions carry no source.
+- `GET /api/session` reports `draft_enabled`.
 
 ## Review model interface and output schema (KAN-152 Stage 0), additive
 
