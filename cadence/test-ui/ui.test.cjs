@@ -2181,7 +2181,7 @@ test('KAN-148 Insights trends and severity: 8 ISO weeks as a table with n of N, 
   assert.ok((await tbl.locator('tbody tr', { hasText: 'No reviews' }).count()) >= 1, 'empty weeks say No reviews');
   const cur = rows.last();
   assert.match(await cur.innerText(), /\b1\b/, 'the sample review is in the current week');
-  await cur.getByText('0 of 2').first().waitFor(); // gap recorded 0 of 2 new findings
+  await cur.getByText('0 of 3').first().waitFor(); // gap recorded 0 of 3 new findings (rule, test check, sample; #98)
   assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
   for (const bar of await tbl.locator('.ins-bar').all()) assert.equal(await bar.getAttribute('aria-hidden'), 'true', 'bars are decorative');
   const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });

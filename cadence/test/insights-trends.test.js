@@ -44,7 +44,7 @@ test('KAN-148 trends: the seeded review counts in its week with n of N; decision
   assert.equal(w.week, '2026-W52');
   assert.equal(w.empty, false);
   assert.equal(w.reviews, 1);
-  assert.deepEqual(w.findings, { new: 2, gap_recorded: 1, corrected: 0 }, 'two new findings; the C2 one is upheld as a gap');
+  assert.deepEqual(w.findings, { new: 3, gap_recorded: 1, corrected: 0 }, 'three new findings (rule, test check, sample; #98); the C2 one is upheld as a gap');
   assert.deepEqual(w.decisions, { total: 2, supported: 1, gap: 1, not_applicable: 0 });
   assert.ok(trends.weeks.slice(0, 7).every(x => x.empty), 'the other weeks are empty');
 });
@@ -57,7 +57,7 @@ test('KAN-148 trends: a finding fixed by a later revision counts once, as correc
   assert.equal(rr.status, 201, JSON.stringify(rr.json));
   const w = (await get(h, '/api/insights')).trends.weeks.at(-1);
   assert.equal(w.reviews, 2);
-  assert.deepEqual(w.findings, { new: 2, gap_recorded: 0, corrected: 2 }, 'not double counted across revisions');
+  assert.deepEqual(w.findings, { new: 3, gap_recorded: 0, corrected: 3 }, 'not double counted across revisions (three distinct records with #98)');
 });
 
 test('KAN-148 trends: reviews older than 8 weeks fall outside the window; a review in an earlier week lands in that week', async () => {
@@ -72,7 +72,7 @@ test('KAN-148 trends: reviews older than 8 weeks fall outside the window; a revi
   t = (await get(h, '/api/insights')).trends;
   const w51 = t.weeks.find(w => w.week === '2026-W51');
   assert.equal(w51.reviews, 1);
-  assert.equal(w51.findings.new, 2);
+  assert.equal(w51.findings.new, 3); // rule + test check + sample (#98)
   assert.equal(t.outside_window.reviews, 0);
 });
 
