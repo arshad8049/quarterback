@@ -1298,6 +1298,39 @@ test('11175 C: keyword rule links are labelled advisory hints; the diff-wide fla
   await page.locator('.review-meta').getByText('0 supported · 0 gap · 3 open').waitFor();
 });
 
+// KAN-152 automatic re-review (mock mirrors the Worker: a webhook push queues a job, the DO alarm runs rereview()).
+test('KAN-152 auto re-review (mock): the PR card says "Re-reviewed automatically on <head>" with a time; the new review is open', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  const ok = await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'ok' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  const note = card.getByTestId('auto-rereview');
+  await note.getByText(`Re-reviewed automatically on ${ok.head_sha.slice(0, 7)}`).waitFor();
+  assert.ok(await note.locator('time').count() >= 1, 'shows when it ran');
+  assert.equal(await card.getAttribute('data-state'), 'current', 'the automatic review is the current one');
+  await card.getByRole('link', { name: 'Open review' }).click();
+  await page.waitForURL(new RegExp(`/reviews/${ok.review_id}$`));
+  await shot(page, 'auto-rereview-review');
+});
+
+test('KAN-152 auto re-review (mock): a failed automatic re-review shows the plain reason and the manual Re-review still works', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'fail' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  await card.getByTestId('auto-rereview').getByText('Automatic re-review failed: GitHub returned 502 for the pull request. Press Re-review to try again.').waitFor();
+  assert.equal(await card.getAttribute('data-state'), 'changed');
+  await shot(page, 'auto-rereview-failed');
+  await card.getByRole('button', { name: 'Re-review', exact: true }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+});
+
 test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
   await importSample(page);
   const id = page.url().split('/').pop();
@@ -2186,6 +2219,43 @@ test('KAN-150 11323 Publish to GitHub: a decision changed after the preview need
   assert.notEqual(await dlg2.getByTestId('publish-title').innerText(), before, 'the fresh preview shows the new decision');
   await dlg2.getByRole('button', { name: 'Publish check' }).click();
   await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
+});
+
+// KAN-138 "Filter by repo and status": with pull requests from two or more repositories the inbox offers a
+// repository filter next to the status filter; each keeps the other in its links.
+test('KAN-138 inbox: filter by repository (with counts) and by status together; the selection survives a reload', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await apiJson(page, 'POST', '/api/fixtures/seed');
+  await go(page, '/inbox');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByTestId('inbox-row').filter({ hasText: 'fixture/invoice-js#1' }).waitFor();
+  const rows = page.getByTestId('inbox-row');
+  const total = await rows.count();
+  const stockRows = await rows.filter({ hasText: 'arshad8049/cadence-demo-stock#' }).count();
+  assert.ok(stockRows >= 1 && total === stockRows + 1, `stock ${stockRows} + 1 fixture = ${total}`);
+  const nav = page.getByRole('navigation', { name: 'Filter by repository' });
+  await nav.waitFor();
+  assert.equal(await nav.getByRole('link', { name: /All repositories/ }).getAttribute('aria-current'), 'page');
+  const fx = nav.getByRole('link', { name: /fixture\/invoice-js/ });
+  assert.match(await fx.innerText(), /1\s*$/, 'count per repository');
+  await fx.click();
+  await page.waitForURL(/\/inbox\?repo=/);
+  await page.getByTestId('inbox-row').first().waitFor();
+  assert.equal(await rows.count(), 1, 'only the selected repository');
+  assert.equal(await rows.filter({ hasText: 'fixture/invoice-js#1' }).count(), 1);
+  assert.equal(await fx.getAttribute('aria-current'), 'page');
+  // The status filter keeps the repository selection, and its counts are for that repository.
+  const status = page.getByRole('navigation', { name: 'Filter pull requests' });
+  assert.match(await status.getByRole('link', { name: /^All/ }).innerText(), /1\s*$/);
+  await status.getByRole('link', { name: /Not linked/ }).click();
+  await page.waitForURL(/repo=.*filter=unlinked|filter=unlinked.*repo=/);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Filter by repository' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /fixture\/invoice-js/ }).getAttribute('aria-current'), 'page');
+  // Back to all repositories keeps the status filter.
+  await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /All repositories/ }).click();
+  await page.waitForURL((u) => !u.search.includes('repo=') && u.search.includes('filter=unlinked'));
 });
 
 // KAN-152 M3: "Draft criteria from a sentence" (flag CADENCE_DRAFT_MODEL, off everywhere; mock_draft=on stands for it).
