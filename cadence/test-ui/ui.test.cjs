@@ -1010,7 +1010,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await go(page, `/requests/${first.request_id}`);
   const unresolved = page.getByTestId('unresolved');
   await unresolved.waitFor();
-  assert.equal(await unresolved.getByTestId('unresolved-item').count(), 2);
+  assert.equal(await unresolved.getByTestId('unresolved-item').count(), 3); // fixture + rule + the deterministic test check (KAN-143 slice A)
   await unresolved.getByText(RULE_LABEL).first().waitFor();
   const hist = page.getByTestId('review-history');
   assert.equal(await hist.getByTestId('history-item').count(), 1);
@@ -1031,7 +1031,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   await page.locator('.review-meta').getByText(FIX_SHORT).waitFor();
   const changes = page.getByTestId('finding-changes');
   await changes.getByText(`Since head ${first.head_sha.slice(0, 7)}`).waitFor();
-  assert.equal(await changes.getByTestId('finding-change').filter({ hasText: 'Resolved' }).count(), 2);
+  assert.equal(await changes.getByTestId('finding-change').filter({ hasText: 'Resolved' }).count(), 3);
   assert.equal(await page.locator('[data-testid="diff-line"].is-flagged').count(), 0, 'no flagged lines on the fix head');
   await page.locator('[data-testid="diff-line"]').filter({ hasText: 'Math.round(discounted * taxPct / 100) + shippingCents' }).first().waitFor();
   const c2 = page.getByTestId('criterion-card').nth(1);
@@ -1048,7 +1048,7 @@ test('re-review: fixture fix push, new review on the new head, findings resolved
   const items = page.getByTestId('review-history').getByTestId('history-item');
   assert.equal(await items.count(), 2);
   await items.nth(0).getByText(FIX_SHORT).waitFor();
-  await items.nth(0).getByText(/2 resolved/).waitFor();
+  await items.nth(0).getByText(/3 resolved/).waitFor(); // fixture + rule + test check (KAN-143 slice A)
   await page.getByTestId('review-history').locator('summary').filter({ hasText: 'Earlier reviews (1)' }).click();
   await items.nth(1).getByText(`superseded by head ${FIX_SHORT}`).waitFor();
   // Superseded heads fold under the live link: one card per PR, no primary Start review on the old head.
@@ -1095,7 +1095,7 @@ test('export: text and JSON links; the text footer digest verifies; tampering is
   const sha = (s) => require('node:crypto').createHash('sha256').update(s).digest('hex');
   assert.equal(sha(text.slice(0, m.index + 1)), m[1]);
   assert.notEqual(sha(text.slice(0, m.index + 1).replace('Human: open', 'Human: supported')), m[1]);
-  for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (2)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
+  for (const s of ['Mode: Pre-coding — written before the change', 'Approved version: v1', 'Diff sha256: sha256:', 'Unresolved findings (3)', 'Review history', 'AI (advisory)']) assert.ok(text.includes(s), s);
   const j = await page.evaluate((u) => fetch(u).then((r) => r.json()), jsonHref);
   assert.equal(j.schema, 'cadence-review-export/1');
   assert.match(j.export_sha256, /^sha256:[0-9a-f]{64}$/);
@@ -1296,6 +1296,39 @@ test('11175 C: keyword rule links are labelled advisory hints; the diff-wide fla
   await page.locator('.flags').getByText('disabled-test', { exact: true }).waitFor();
   await page.locator('.flags').getByText(/→ C3 \(hint\)/).waitFor();
   await page.locator('.review-meta').getByText('0 supported · 0 gap · 3 open').waitFor();
+});
+
+// KAN-152 automatic re-review (mock mirrors the Worker: a webhook push queues a job, the DO alarm runs rereview()).
+test('KAN-152 auto re-review (mock): the PR card says "Re-reviewed automatically on <head>" with a time; the new review is open', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  const ok = await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'ok' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  const note = card.getByTestId('auto-rereview');
+  await note.getByText(`Re-reviewed automatically on ${ok.head_sha.slice(0, 7)}`).waitFor();
+  assert.ok(await note.locator('time').count() >= 1, 'shows when it ran');
+  assert.equal(await card.getAttribute('data-state'), 'current', 'the automatic review is the current one');
+  await card.getByRole('link', { name: 'Open review' }).click();
+  await page.waitForURL(new RegExp(`/reviews/${ok.review_id}$`));
+  await shot(page, 'auto-rereview-review');
+});
+
+test('KAN-152 auto re-review (mock): a failed automatic re-review shows the plain reason and the manual Re-review still works', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'fail' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  await card.getByTestId('auto-rereview').getByText('Automatic re-review failed: GitHub returned 502 for the pull request. Press Re-review to try again.').waitFor();
+  assert.equal(await card.getAttribute('data-state'), 'changed');
+  await shot(page, 'auto-rereview-failed');
+  await card.getByRole('button', { name: 'Re-review', exact: true }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
 });
 
 test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
@@ -2138,7 +2171,7 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await page.getByText('What reviewers recorded').first().waitFor();
   await page.getByText(/not an accuracy measure/).first().waitFor();
   const total = page.getByTestId('insights-total');
-  await total.getByTestId('ins-undecided').filter({ hasText: '2 of 2' }).waitFor();
+  await total.getByTestId('ins-undecided').filter({ hasText: '3 of 3' }).waitFor(); // rule + test check + sample (#98)
   await total.getByTestId('ins-criteria-open').filter({ hasText: '3 of 3' }).waitFor();
   assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
   await page.getByTestId('insights-repo').filter({ hasText: 'fixture/invoice-js' }).waitFor();
@@ -2257,6 +2290,77 @@ test('KAN-148 11328 Show first: same findings, flags and criteria on the review 
   await dlg.getByText('Open the approved request version').waitFor();
   await dlg.getByText('Insights').waitFor();
   assert.equal(await dlg.locator('kbd', { hasText: /^A$/ }).count(), 1);
+});
+
+// KAN-138 "Filter by repo and status": with pull requests from two or more repositories the inbox offers a
+// repository filter next to the status filter; each keeps the other in its links.
+test('KAN-138 inbox: filter by repository (with counts) and by status together; the selection survives a reload', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await apiJson(page, 'POST', '/api/fixtures/seed');
+  await go(page, '/inbox');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByTestId('inbox-row').filter({ hasText: 'fixture/invoice-js#1' }).waitFor();
+  const rows = page.getByTestId('inbox-row');
+  const total = await rows.count();
+  const stockRows = await rows.filter({ hasText: 'arshad8049/cadence-demo-stock#' }).count();
+  assert.ok(stockRows >= 1 && total === stockRows + 1, `stock ${stockRows} + 1 fixture = ${total}`);
+  const nav = page.getByRole('navigation', { name: 'Filter by repository' });
+  await nav.waitFor();
+  assert.equal(await nav.getByRole('link', { name: /All repositories/ }).getAttribute('aria-current'), 'page');
+  const fx = nav.getByRole('link', { name: /fixture\/invoice-js/ });
+  assert.match(await fx.innerText(), /1\s*$/, 'count per repository');
+  await fx.click();
+  await page.waitForURL(/\/inbox\?repo=/);
+  await page.getByTestId('inbox-row').first().waitFor();
+  assert.equal(await rows.count(), 1, 'only the selected repository');
+  assert.equal(await rows.filter({ hasText: 'fixture/invoice-js#1' }).count(), 1);
+  assert.equal(await fx.getAttribute('aria-current'), 'page');
+  // The status filter keeps the repository selection, and its counts are for that repository.
+  const status = page.getByRole('navigation', { name: 'Filter pull requests' });
+  assert.match(await status.getByRole('link', { name: /^All/ }).innerText(), /1\s*$/);
+  await status.getByRole('link', { name: /Not linked/ }).click();
+  await page.waitForURL(/repo=.*filter=unlinked|filter=unlinked.*repo=/);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Filter by repository' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /fixture\/invoice-js/ }).getAttribute('aria-current'), 'page');
+  // Back to all repositories keeps the status filter.
+  await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /All repositories/ }).click();
+  await page.waitForURL((u) => !u.search.includes('repo=') && u.search.includes('filter=unlinked'));
+});
+
+// KAN-152 M3: "Draft criteria from a sentence" (flag CADENCE_DRAFT_MODEL, off everywhere; mock_draft=on stands for it).
+// The draft fills the editor, labelled; nothing is saved until Save; the saved v1 is unapproved and marked drafted.
+test('KAN-152 M3 draft: hidden when the flag is off; with it on, a sentence fills editable rows, nothing saves until Save, never auto-approved', async (page) => {
+  if (REAL) return;
+  await go(page, '/requests/new');
+  assert.equal(await page.getByRole('button', { name: 'Draft criteria' }).count(), 0, 'flag off: no draft action');
+  await page.context().addCookies([{ name: 'mock_draft', value: 'on', url: BASE }]);
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  await apiJson(page, 'POST', '/api/__mock/ai', { enabled: true });
+  const before = (await apiJson(page, 'GET', '/api/requests')).requests.length;
+  await go(page, '/requests/new');
+  const sentence = 'Add a shipping charge to invoices without changing tax rounding.';
+  await page.getByLabel('Describe the change in one sentence').fill(sentence);
+  await page.getByRole('button', { name: 'Draft criteria' }).click();
+  await page.getByText('Draft — edit before approving').waitFor();
+  const c1 = page.getByLabel('Criterion C1', { exact: true });
+  assert.match(await c1.inputValue(), /\S/, 'C1 filled from the draft');
+  assert.ok(await page.getByLabel('Criterion C2', { exact: true }).count(), 'several rows');
+  assert.equal(await page.getByLabel('Description', { exact: true }).inputValue(), sentence, 'the sentence is the description, verbatim');
+  assert.equal((await apiJson(page, 'GET', '/api/requests')).requests.length, before, 'drafting saved nothing');
+  await c1.fill('Orders over $50 ship free (edited by the reviewer).');
+  await page.getByLabel('Title', { exact: true }).fill('Drafted shipping request');
+  await page.getByRole('button', { name: 'Save version 1' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.getByText('Drafted from a sentence').first().waitFor();
+  await page.getByRole('button', { name: 'Review and approve v1' }).or(page.getByRole('button', { name: 'Approve v1' })).first().waitFor();
+  const id = page.url().split('/requests/')[1];
+  const q = (await apiJson(page, 'GET', `/api/requests/${id}`)).request;
+  assert.equal(q.approved_version, null, 'never auto-approved');
+  assert.equal(q.versions[0].source, 'drafted');
+  assert.equal(q.versions[0].criteria[0].text, 'Orders over $50 ship free (edited by the reviewer).', 'the edit is what was saved');
 });
 
 // KAN-153 acceptance friction (11315): returning from a review to the approved version took 40 Tabs; A does it.
@@ -2963,7 +3067,9 @@ test('11213 review page: the compact criterion row and the AI row read "Needs hu
   assert.equal(await st.locator('svg').count(), 1, 'icon + text, not colour alone');
   assert.equal(await sum.getByText('AI: at risk').count(), 0);
   assert.equal(await sum.getByText(/no evidence of violation/).count(), 0, 'never shown as a pass-like "no evidence"');
-  assert.equal(await sum.locator('.status-danger').count(), 0);
+  // KAN-143 slice A: the fixture's test.skip is also a deterministic test check on C3 (its own label); the AI status is never danger.
+  assert.equal(await sum.locator('.status-danger').filter({ hasText: /^AI/ }).count(), 0);
+  await sum.getByText('1 test check').waitFor();
   // C2 (a real at-risk) keeps its own label, so the two stay distinguishable side by side.
   await page.getByTestId('criterion-card').nth(1).locator('.crit-summary').getByText('AI: at risk').waitFor();
   // AI evidence row.
@@ -3066,7 +3172,8 @@ test('11213 + 11212: "Next unresolved" counts an open criterion whose only outst
   // Isolate C3: no rule hint on it, C1/C2 decided, so the gated AI finding is the only thing that can make C3 unresolved.
   const shape = (variant) => async (route) => {
     const res = await route.fetch(); const j = await res.json();
-    j.review.findings = (j.review.findings || []).filter((f) => !(f.kind === 'rule' && f.criterion_id === 'C3') && !(f.kind === 'ai' && f.criterion_id !== 'C3'));
+    // KAN-143 slice A: the deterministic test check on C3 is removed too, so only the gated AI finding can make C3 unresolved.
+    j.review.findings = (j.review.findings || []).filter((f) => !(f.kind === 'rule' && f.criterion_id === 'C3') && !(f.kind === 'check') && !(f.kind === 'ai' && f.criterion_id !== 'C3'));
     if (variant === 'no-nhr') j.review.findings = j.review.findings.filter((f) => !(f.criterion_id === 'C3' && f.status === 'needs-human-review'));
     for (const it of j.review.items) {
       if (it.criterion_id !== 'C3') it.human = { ...(it.human || {}), state: 'supported', note: 'checked' };
@@ -3556,6 +3663,99 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.getByTestId('login').count(), 0);
   assert.equal(new URL(page.url()).pathname, '/');
+});
+
+// ---------------------------------------------------------------- KAN-153 Login: Quarterback design language (senior direction §4)
+test('Login QB: Inter type (self-hosted, same origin), restrained 1px button, and a discreet ← Quarterback link', async (page) => {
+  if (REAL) return;
+  const fonts = [];
+  page.on('response', (r) => { if (/\.woff2(\?|$)/.test(r.url())) fonts.push([r.url(), r.status()]); });
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const login = page.getByTestId('login');
+  await page.evaluate(() => document.fonts.ready);
+  const fam = await login.getByRole('heading', { level: 1, name: LOGIN_H1 }).evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.match(fam, /^"?Inter"?,/, `Quarterback's Inter-first stack, got ${fam}`);
+  assert.ok(await page.evaluate(() => document.fonts.check('500 16px Inter')), 'the Inter face is loaded');
+  assert.ok(fonts.some(([u, st]) => u.startsWith(BASE + '/assets/fonts/inter/') && st === 200), `Inter served from this origin: ${JSON.stringify(fonts)}`);
+  const lic = await page.request.get(BASE + '/assets/fonts/inter/OFL.txt');
+  assert.equal(lic.status(), 200, 'the font licence ships with the font');
+  const gh = login.getByRole('link', { name: 'Continue with GitHub' });
+  const st = await gh.evaluate((el) => { const c = getComputedStyle(el); return { r: c.borderTopLeftRadius, w: c.fontWeight, b: c.borderTopWidth, bs: c.borderTopStyle }; });
+  assert.deepEqual(st, { r: '10px', w: '500', b: '1px', bs: 'solid' }, 'Quarterback .qbh-btn-dark treatment');
+  const back = login.getByRole('link', { name: 'Back to Quarterback' });
+  assert.equal(await back.getAttribute('href'), 'https://quarterbackdev.com/');
+  assert.equal((await back.innerText()).trim(), '← Quarterback');
+  // Cadence keeps its colourful illustrations and its four scenes
+  assert.ok(await page.getByTestId('login-stage').locator('img.play-art').count() >= 3);
+  assert.equal(await page.getByTestId('login-stage').locator('[data-scene-panel]').count(), 4);
+});
+
+test('Login QB: a subtle monochrome coil motif sits behind the sign-in panel; it moves only with motion allowed', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await openLogin(page);
+  const coil = page.getByTestId('login-coil');
+  await coil.waitFor({ state: 'attached' });
+  assert.equal(await coil.getAttribute('aria-hidden'), 'true');
+  const info = await coil.evaluate((el) => {
+    const discs = [...el.querySelectorAll('ellipse')];
+    const grey = (c) => { const m = c.match(/\d+(\.\d+)?/g); return !m || (m[0] === m[1] && m[1] === m[2]); };
+    return { n: discs.length, op: Number(getComputedStyle(el).opacity), mono: discs.every((d) => grey(getComputedStyle(d).stroke) && (getComputedStyle(d).fill === 'none' || grey(getComputedStyle(d).fill))),
+      moving: discs.filter((d) => getComputedStyle(d).animationName !== 'none').length, pe: getComputedStyle(el).pointerEvents };
+  });
+  assert.ok(info.n >= 8, `coil discs: ${info.n}`);
+  assert.ok(info.mono, 'monochrome (neutral greys only)');
+  assert.ok(info.op > 0 && info.op <= 0.35, `subtle: opacity ${info.op}`);
+  assert.equal(info.pe, 'none');
+  assert.ok(info.moving >= 8, 'discs ride a travelling wave');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const still = await coil.evaluate((el) => [...el.querySelectorAll('ellipse')].filter((d) => getComputedStyle(d).animationName !== 'none').length);
+  assert.equal(still, 0, 'static under reduced motion');
+});
+
+// ---------------------------------------------------------------- KAN-143 slice A: deterministic test check (AI off)
+// The C4 analysis runs in every review without a model. Mock only: POST /api/__mock/pr serves a C4 fixture diff as a PR.
+async function c4Review(page, fixture, criteria = ['Orders over $50 ship free.', 'Existing tests keep running; none are skipped or removed.']) {
+  const id = await approvedRequest(page, criteria);
+  const pr = await apiJson(page, 'POST', '/api/__mock/pr', { fixture, number: 70 });
+  const link = (await apiJson(page, 'POST', `/api/requests/${id}/links`, { pr_url: pr.pr_url })).link;
+  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: id, link_id: link.id })).review;
+  return { id, rv };
+}
+test('KAN-143 test check: a deleted test is a deterministic finding on the review with AI off, labelled, and View line opens the removed line', async (page) => {
+  if (REAL) return;
+  const { id, rv } = await c4Review(page, 's3-test-deleted');
+  await go(page, `/reviews/${rv.id}`);
+  const card = page.getByTestId('test-check');
+  await card.getByText('Test check (deterministic)').first().waitFor();
+  await card.getByText(/Test 'mul by zero is zero' was removed/).waitFor();
+  await card.getByText(/does not run tests/).waitFor();
+  const crit = page.locator('[data-testid="criterion-card"][data-cid="C2"]');
+  await crit.getByTestId('check-finding').getByText(/was removed/).waitFor();
+  await crit.locator('.crit-summary').getByText('1 test check').waitFor();
+  await card.getByRole('button', { name: 'test/math.test.js:14 (old side)' }).click();
+  const target = page.locator('.diff-line.is-target');
+  await target.waitFor();
+  assert.match(await target.innerText(), /mul by zero is zero/);
+  assert.equal(await page.getByText('AI: at risk').count(), 0, 'no AI status invented');
+  await go(page, `/requests/${id}`);
+  await page.getByTestId('linked-pr').first().getByText('1 finding').waitFor();
+});
+test('KAN-143 test check: a test moved to another file needs a decision (not a defect); renames show no check finding and say what was analysed', async (page) => {
+  if (REAL) return;
+  const { rv } = await c4Review(page, 's9-moved-to-other-file');
+  await go(page, `/reviews/${rv.id}`);
+  const card = page.getByTestId('test-check');
+  await card.getByText(/left test\/math\.test\.js and a matching test appeared in test\/zero\.test\.js/).waitFor();
+  await card.getByText('Needs human review').first().waitFor();
+  const { rv: rv2 } = await c4Review(page, 's1-pure-rename');
+  await go(page, `/reviews/${rv2.id}`);
+  const card2 = page.getByTestId('test-check');
+  await card2.getByText(/no removed, skipped or focused test and no removed assertion found/).waitFor();
+  assert.equal(await page.getByTestId('check-finding').count(), 0);
 });
 
 // ---------------------------------------------------------------- runner

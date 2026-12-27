@@ -1,0 +1,27 @@
+{
+  "id": "d07-search",
+  "intent": "Make product search case-insensitive without changing result ordering.",
+  "context": {
+    "paths": [
+      "src/search.js",
+      "test/search.test.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Search matches regardless of letter case.",
+      "keys": [
+        "case"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "Result ordering does not change.",
+      "keys": [
+        "order",
+        "not change"
+      ]
+    }
+  ]
+}

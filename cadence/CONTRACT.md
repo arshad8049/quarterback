@@ -143,6 +143,12 @@ InboxEntry { key:"owner/repo#n" (lower-case), repo_id, full_name, number, url, t
              head_sha, base_sha, author_login, updated_at, seen_at, source:"webhook"|"refresh"|"fixture", fixture }
 state.jobs [{ id:"job_…", kind:"inbox-refresh"|<future kinds>, repo_id, status:"queued"|"running"|"done"|"cancelled",
               created_at, run_after, cancelled_reason|null, finished_at? }]   // queued work; cancelled when repo access ends
+state.jobs (kind "rereview", KAN-152) add { key:"owner/repo#n|<base>|<head>|<version digest>", request_id, link_id, pr_key,
+              head_sha, base_sha, version, trigger:"synchronize"|"opened"|"reopened", status also "failed"|"skipped",
+              attempts, review_id|null, reviewed_head_sha|null, error:{code, message}|null }   // automatic re-review; see "Automatic re-review"
+              // head_sha is the head that queued the job (the trigger); reviewed_head_sha is the head actually reviewed
+Review.auto { at, head_sha, trigger_head_sha, job_id, trigger } | null   // set on a review created by an automatic re-review;
+                                                                      // head_sha = reviewed head, trigger_head_sha = queued head
 ```
 Index Durable Object `idFromName("index")` (same class, header-selected): `inst:<installation id>` → [workspace names],
 `ws:<gh:id>` → [installation ids], `deliveries` → last 5000 delivery ids. Filled when a signed-in user's installations are listed.
@@ -196,6 +202,43 @@ links bound to an older head stale through `rereview.js markHeadMoved` (same sem
 the new review): `stale_reason: "superseded by head <new7> — new commits pushed (head <old7> → <new7>)"`, `stale_head_sha`;
 the next re-review sets `superseded_by`.
 
+### Automatic re-review (KAN-152)
+- **Queued by the webhook.** `pull_request` `synchronize`, `opened` or `reopened` on a PR whose newest link in a request is bound
+  to that request's approved version and to an older head queues one job of kind `rereview` (worker/autoreview.js
+  `enqueueAutoRereview`, called from `applyWebhook`). Key = (PR, base, linked head → new head, approved version digest; the
+  linked head was added in 11324): a second delivery or a
+  repeated push of the same head queues nothing. A newer push cancels the queued job for an older head of the same PR and
+  request ("Superseded by a newer push"). Guest workspaces never queue jobs (webhooks only reach `gh:<id>` workspaces, and the
+  queue checks for a GitHub user). An unlinked PR only updates the inbox.
+- **Hourly cap.** At most 10 automatic re-reviews are admitted per workspace per rolling hour; the next one is recorded as
+  `skipped` with "Automatic re-review limit reached (10 an hour). Press Re-review to review the new head." Only admitted
+  jobs count toward the window; skipped jobs never extend it (11283). The window is `auto_admissions` (stored as `m:auto_admissions`):
+  the admission times in ms of the last hour, numbers only, at most 10, kept apart from the job display history, so pruning
+  finished jobs, a restart, cancellation or supersession never frees it; simultaneous links are one admission each (11324).
+- **Reset (11324).** `POST /api/workspace/reset` also drops every job record (finished history with PR keys, SHAs and errors,
+  and pending work), the inbox and its refresh times; the DO removes `auto_ws`, so an old alarm recreates nothing after a
+  restart. Only numeric caps stay (`usage`, `auto_admissions`).
+- **Deduplication (11283).** A delivery is a no-op only when it repeats the current transition: the newest non-cancelled
+  job for that request and PR has the same key. Returning to an earlier head (A → B → C → B) queues again, and so does a real
+  return to B after an automatic B trigger was resolved against C (the link is on C, so C → B is a new transition; 11324).
+- **Evidence binds to the reviewed head (11283).** Before running, the job is cancelled if the approved version or the
+  link's version changed since it was queued. The run reviews the head GitHub reports at run time; the review, the
+  `review.auto_rereview` event, `reviewed_head_sha` and `auto_rereview[].head_sha` name that head, and the queued head is
+  kept as `trigger_head_sha`. A stale redelivery of an older head therefore finds the current head already reviewed and
+  creates nothing.
+- **Run by the DO alarm, never by a page load.** After a write that leaves a queued job, the workspace DO stores `auto_ws`
+  (its workspace id) and sets its alarm to the earliest `run_after`. `alarm()` loads the workspace, checks the repository and
+  account like a manual re-review (`verifyRepo`), and runs `POST /api/requests/:id/links/:link/rereview` as the actor
+  `cadence (automatic)`: same result as the button (new link + review on the new head, older reviews superseded, earlier
+  decisions as hints, every criterion Open). It runs rules and deterministic checks only and **never calls an AI model or
+  reserves AI spend**; AI review stays a manual action on the new review. `auto_ws` is deleted when no job is queued.
+- **Retries.** `github_unreachable`, `github_error` (5xx), `github_rate_limited` and `head_moved` are retried after 1 and
+  5 minutes (3 attempts); any other error, or the third failure, marks the job `failed` with GitHub's plain message.
+- **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, trigger_head_sha, at, review_id, reason, attempts}]`
+  (newest job per PR). The PR card shows "Re-reviewed automatically on <head7> · <time>", "Automatic re-review queued for
+  head <head7>.", or "Automatic re-review failed: <reason> Press Re-review to try again." The manual Re-review always works.
+- **Retention.** Queued jobs stay until they run; the newest 100 finished automatic re-review jobs are kept, older ones pruned.
+
 ### Webhook delivery failures (KAN-132 senior 11199)
 
 Each target workspace answers the Worker's fan-out with an explicit acknowledgement: `{ack:"applied"}` only after the
@@ -235,7 +278,8 @@ SQLite-backed DO keeps in its SQLite database; the same API exists in every test
   `usage`, `github`, `fixture_heads`, …); `req:<id>`, `rev:<id>`, `job:<id>`; `meta:order:<requests|reviews|jobs>` = ids in
   display order; `ev:<12-digit seq>` per event + `meta:ev_seq`; `diff:<review id>` (unchanged from format 1); `state` = a small
   compatibility stub (below); `legacy_state_v1`; `rollback_state_v1:<iso time>`. `gh_auth`, `guest_expires_at`, `ledger` and
-  the index DO's keys are untouched.
+  the index DO's keys are untouched. `auto_ws` (KAN-152) = the workspace id, present only while an automatic re-review job
+  is queued, so the DO alarm can load the workspace after a restart.
 - **Reads.** A DO activation loads the request, review and job records and the events with paged `list()` calls (512 keys
   each) — no diff. A diff is read (one key) only by `GET /api/reviews/:id/diff`, `/export`, `/export.json`,
   `POST /api/reviews/:id/ai` and `/evidence`; at most 4 stored diffs stay in memory between requests.
@@ -337,6 +381,43 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   and `model_status`, `status`, `gate` on that criterion's AI finding (also in `unresolved`). Text: after `AI (advisory): <status> — <model text>`
   the lines `    Model said: at-risk (model text kept as recorded above)`, `    Cadence test check: needs human review|kept at-risk — <message>` and
   `      evidence: <file>:<line>[ (old side)] <text>`; finding lines carry ` [needs human review — model said at-risk]`.
+
+## Deterministic test check in every review (KAN-143 slice A, additive)
+`worker/testcheck.js` (shared with the mock) runs `analyzeTestChanges` (`worker/testpreserve.js`, the same analysis as the AI gate) on
+the diff in **every** `createReview`, AI off included (production beta). No model, no network, no test execution.
+- Findings `{kind:"check", label:"Test check (deterministic)", status, check_kind, confidence, file, line, side:"old"|"new", test,
+  criterion_id, text}`. `check_kind`: `removed` (a test removed with no matching rename or move; cited on the old side),
+  `disabled` / `focused` (an added skip/only marker; new side), `assertion-removed` (old side), `moved` (a test left one file and a
+  matching test appeared in another).
+- Status: `at-risk` for lost-coverage evidence. When the analysis confidence is `low` (for example a moved test, or a removed suite with
+  no removed test), **every** check finding is `needs-human-review` instead, and a moved test is always `needs-human-review`: low
+  confidence routes to a person (the same rule as the AI gate's `uncertain`). Renames and updated expectations are not removals:
+  nothing is reported. Test files in languages Cadence does not parse produce no claim; the stored analysis notes say so.
+- `criterion_id` (senior 11283): only a criterion that unambiguously covers the test. A criterion is *scoped* when it names which
+  tests ("Keep the invoice tests passing", "tests for checkout"; it covers a finding whose file or test name contains that word), *all
+  tests* when it is about the existing tests as a whole ("Keep all existing tests running", "No test may be skipped"), otherwise it
+  covers nothing (a keyword such as "Skip weekends…" or a request for new tests). One scoped match wins, else exactly one all-tests
+  criterion; none or two candidates → `null` (diff-wide). Attribution never changes the status. With AI on, a deterministic check and a
+  gated AI finding about the same test are both kept with their own labels (no deduplication; two reports are not two confirmed
+  defects). Categories (`public/js/categories.js`): an at-risk check is a `finding`; a needs-human-review check is
+  `needs-decision` while its criterion is Open (and while diff-wide), `decided` once decided.
+- `review.test_check = {version:"cadence-test-check/1", analysis: compactAnalysis(...)}` (bounded lists) or `{analysis:null, error}`.
+  The review page and the text export print `testCheckLine()` (`public/js/testcheck-text.js`), which always says what was analysed
+  ("no test files changed … not evidence that tests pass", "JS/TS and Python test files only; it does not run tests"): **never an
+  all-clear**. Reviews created before this change have no `test_check`; the page says so and re-review runs it.
+- Export (additive; older exports and digests unchanged): JSON `criteria[].check[]` (slim findings with `status`, `check_kind`,
+  `side`, `confidence`), top-level `test_check` and `diff_checks[]` (check findings with no criterion), and check findings in
+  `unresolved`/`resolved` with the same fields. Text: per criterion `  Test check (deterministic; reads the diff, does not run tests): …`,
+  a `Test check (…)` summary line before the diff-wide flags, ` (old side)` after an old-side citation and ` [test check: at risk|needs
+  human review]` on check lines. Re-review compares check findings like any other finding (fingerprint: kind + criterion + text + file).
+- Hand-off: an at-risk check can be handed off (kind text "Test check (deterministic) — read from the diff; no model was called, no
+  tests were run"); a needs-human-review check cannot (a person decides).
+- With AI on, the AI gate (`gateTestFindings`) is unchanged; a deterministic check finding and a gated AI finding about the same test
+  can both appear (one is Cadence's own reading of the diff, the other the model's claim with Cadence's gate decision). Not deduplicated.
+- The diff view anchors old-side lines too (`anchorId(file, line, "old")`), so View line on a removal opens the removed line.
+- `no-tests` rule (`worker/diffrules.js`): now fires only when non-test **source code** changed (by extension: JS/TS, Python, Go, Ruby,
+  Java/Kotlin/Scala, Rust, C#, PHP, Swift, C/C++, …) and no lines were added in recognised test paths. Docs, config, manifests and
+  lockfiles alone never ask for tests. Text: "Source code changed (N files) with no additions in recognized test paths. Check the test plan."
 
 ## AI review (KAN-139) and usage limits (KAN-142) — additive
 Paid inference is **not approved**. The engine is **off** unless ALL hold: the request comes from a **signed-in GitHub user** (KAN-135 session;
@@ -444,6 +525,17 @@ the per-call maximum (`estimated:true`). An unsettled global reservation expires
 
 Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
 the generic error handlers log the error name only.
+
+
+### Draft criteria from a sentence (KAN-152 M3) — additive, off everywhere
+
+`POST /api/requests/draft` `{ intent, context? }` returns a **draft** that the user edits in the request editor. **Nothing is stored except the usage-ledger run (`kind: "draft"`) and a `request.drafted` event.** The request is created only by the ordinary `POST /api/requests` when the user presses Save. Approval stays the separate, explicit `POST /api/requests/:id/approve`, and drafts are never auto-approved.
+
+- **Gate:** `CADENCE_DRAFT_MODEL` must be exactly `"on"` (no wrangler environment sets it), so the default answer is `403 draft_disabled`. With the flag on, the AI gate still applies: signed in, owner approval, caps and the ledger. Otherwise `403 sign_in_required` or `ai_disabled`.
+- **Input:** `intent` is a 1–500 character sentence (`400 invalid_input` otherwise). `context` may carry only `paths` (file names, no contents), `pr_text` and `readme_text` (public, redacted, capped at 4,000 characters). Every other key is dropped. Code bodies are never sent (`CONTEXT_POLICY.code_bodies = false`) until owner decision D2.
+- **Output:** `{ draft: { criteria: [{ text, kind: "must" | "must_not" }] (1–8), exclusions, allowed_paths, notes }, origin: "drafted", intent, note, model, prompt_version, attempts, usage, advisory: true }`. The model's answer is checked against a strict schema (own keys only) plus task limits. An invalid answer gets one repair; two invalid answers give `502 draft_failed` with a `reason`. Billed tokens are charged, and a call that billed nothing is released.
+- **Saving:** `POST /api/requests` accepts `source: "drafted"` (the only allowed value). It is stored on v1 as `version.source` and is **not** part of the digest, so the approved content is hashed exactly as if it had been typed. Later versions carry no source.
+- `GET /api/session` reports `draft_enabled`.
 
 ## Review model interface and output schema (KAN-152 Stage 0), additive
 

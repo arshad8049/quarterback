@@ -33,11 +33,13 @@ const GUEST_TTL_MS = 24 * 3600 * 1000;
 const signInRequired = () => new HttpError(401, 'sign_in_required', SIGN_IN_REQUIRED_MESSAGE);
 let RR = null;
 const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
+let AR; // KAN-152: the Worker's automatic re-review state functions (pure)
+const loadAR = async () => (AR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'autoreview.js')).href));
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
-let EV = null; let SC = null;
+let EV = null; let SC = null; let TC = null; // TC: worker/testcheck.js (KAN-143 slice A), the same code as the Worker
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
 let INS = null; // KAN-148: worker/insights.js, the same Insights and policy code as the Worker
-const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); INS ||= await workerModule('insights.js'); };
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); INS ||= await workerModule('insights.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -154,7 +156,7 @@ function reviewSummary(ws, v) {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
     link_id: v.link_id, pr_url: link ? link.pr.url : null, pr_title: link ? link.pr.title : null, /* as the Worker's reviewSummary */ version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
-    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null,
+    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null, auto: v.auto || null,
   };
 }
 function findRequest(ws, id) {
@@ -252,6 +254,7 @@ async function createReview(ws, r, link, opts = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), ver.allowed_paths || []),
   };
   v.findings.push(...ruleFindings(v.flags, v.items));
+  { const tc = TC.testCheckFindings(TC.runTestCheck(diff), v.items, () => rid('fnd_')); v.findings.push(...tc.findings); v.test_check = tc.summary; } // as in the Worker
   // As in the Worker: the AI-format example only on the seeded fixture request, and only while the diff has the cited line.
   const hasFloor = link.fixture && r.fixture && r.mode === 'pre-coding' && diff.split('\n').some((l) => l.startsWith('+') && /Math\.floor/.test(l));
   if (hasFloor) {
@@ -637,7 +640,8 @@ async function api(req, res, url, ws, opts) {
   const copy = prod ? { access_label: 'Private beta — invited accounts only', access_message: 'Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right now.' }
     : { access_label: 'Restricted staging — invited testers only', access_message: 'This staging environment is restricted to invited testers.' };
   const restricted = opts.env === 'staging' || opts.forceRestricted;
-  const access = { access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
+  const draftOn = !!opts.draft; // KAN-152 M3: CADENCE_DRAFT_MODEL (off everywhere); mock_draft=on / MOCK_DRAFT=on stand for it
+  const access = { draft_enabled: draftOn, access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
       return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
@@ -718,6 +722,23 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/requests') return { requests: ws.requests.map((r) => requestSummary(ws, r)), next_cursor: null }; // KAN-142: one page
+  if (m === 'POST' && p === '/api/requests/draft') { // KAN-152 M3: like the Worker — flag, then the AI gate; nothing saved
+    if (!draftOn) throw new HttpError(403, 'draft_disabled', 'Drafting criteria from a sentence is switched off.');
+    const st = aiStatus(ws, opts.authMode, opts.betaNoAi);
+    if (opts.authMode !== 'signed_in') throw new HttpError(403, 'sign_in_required', 'Sign in with GitHub to use AI review; guest workspaces never reach the model.');
+    if (!st.enabled) throw new HttpError(403, 'ai_disabled', 'Drafting uses the AI model, which is switched off.');
+    const body = await readJson(req);
+    const intent = typeof body.intent === 'string' ? body.intent.trim() : '';
+    if (!intent || intent.length > 500) throw new HttpError(400, 'invalid_input', 'Describe the change in one sentence (1-500 characters).');
+    // Scripted draft (no model): two musts and one must_not derived from the sentence.
+    const draft = { criteria: [
+      { text: `The change does what was asked: ${intent.replace(/[.\s]+$/, '')}.`, kind: 'must' },
+      { text: 'A test covers the new behaviour.', kind: 'must' },
+      { text: 'Existing behaviour outside this change stays the same.', kind: 'must_not' },
+    ], exclusions: ['No unrelated refactoring.'], allowed_paths: [], notes: 'Mock draft: scripted, no model was called.' };
+    event(ws, 'request.drafted', null, `Criteria drafted from a sentence (${draft.criteria.length}; not saved)`);
+    return { draft, origin: 'drafted', intent, note: 'Draft — edit before approving. Nothing is saved until you press Save, and approval is still your separate step.', model: 'mock', advisory: true };
+  }
   if (m === 'POST' && p === '/api/requests') {
     const body = await readJson(req);
     const title = String(body.title || '').trim();
@@ -727,6 +748,8 @@ async function api(req, res, url, ws, opts) {
       id: rid('req_'), title, repo_id: body.repo_id || null, mode: 'pre-coding', origin: 'pre-coding', fixture: false,
       created_at: now(), created_by: who, versions: [makeVersion(1, body, who)], approved_version: null, links: [], archived: false,
     };
+    if (body.source !== undefined && body.source !== 'drafted') throw new HttpError(400, 'invalid_input', 'source may only be "drafted".');
+    if (body.source === 'drafted') r.versions[0].source = 'drafted'; // KAN-152 M3: metadata only, not in the digest
     if (!r.versions[0].criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
     ws.requests.unshift(r);
     event(ws, 'request.created', r.id, `Requirements saved: "${title}" (v1)`);
@@ -737,7 +760,8 @@ async function api(req, res, url, ws, opts) {
     await loadRR();
     const mine = ws.reviews.filter((v) => v.request_id === r.id);
     const keyOf = (v) => { const l = r.links.find((x) => x.id === v.link_id); return l ? l.pr.url : v.link_id; };
-    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+    await loadAR();
+    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine), auto_rereview: AR.autoStatusFor({ jobs: ws.jobs || [] }, r.id) };
   }
   if ((mm = /^\/api\/requests\/(\w+)\/links\/(\w+)\/rereview$/.exec(p)) && m === 'POST') {
     const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2], who);
@@ -901,6 +925,44 @@ async function api(req, res, url, ws, opts) {
     if (mode !== 'signed_in') throw new HttpError(403, 'mock_signed_in_only', 'seed-stock needs MOCK_AUTH=signed_in (a GitHub-connected workspace).');
     return seedStock(ws);
   }
+  if (m === 'POST' && p === '/api/__mock/pr') { // KAN-143 slice A UI tests only, mock server only: serve a C4 fixture diff as a GitHub PR
+    const body = await readJson(req);
+    const name = String(body.fixture || '');
+    const n = Number(body.number) || 7;
+    if (!/^[a-z0-9-]{1,60}$/.test(name)) throw new HttpError(400, 'invalid_input', 'fixture must be a C4 fixture name');
+    const diff = fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'c4', name + '.diff'), 'utf8');
+    const st = diffStats(diff);
+    const url = `https://github.com/octo/demo/pull/${n}`;
+    ws.stockPrs = ws.stockPrs || {};
+    ws.stockPrs[url] = { source: 'github', fixture: false, diff, body: '', pr: { owner: 'octo', repo: 'demo', number: n, url, title: 'C4 fixture ' + name, head_sha: hex40(name + n), base_sha: hex40('base' + name), state: 'open', additions: st.additions, deletions: st.deletions, changed_files: st.files, author_login: 'octocat' } };
+    return { ok: true, pr_url: url };
+  }
+  // KAN-152 mock only: a webhook push on the fixture PR plus the DO alarm's automatic re-review (outcome "ok"),
+  // or the same push whose automatic re-review failed after its retries (outcome "fail").
+  if (m === 'POST' && p === '/api/__mock/auto-rereview') {
+    const body = await readJson(req);
+    const r = findRequest(ws, body.request_id);
+    const link = r.links.find((l) => l.id === body.link_id);
+    if (!link) throw new HttpError(404, 'link_not_found', 'No such link on this request.');
+    const before = fixtureRev(ws);
+    if (before.n >= FIXTURE_REVISIONS.length) throw new HttpError(409, 'no_more_revisions', 'The fixture PR is already at its last revision.');
+    ws.fixture_heads['invoice-js#1'] = before.n + 1;
+    const after = fixtureRev(ws);
+    const job = { id: rid('job_'), kind: 'rereview', request_id: r.id, pr_key: `${link.pr.owner}/${link.pr.repo}#${link.pr.number}`.toLowerCase(), head_sha: after.head_sha, created_at: now(), status: 'queued', attempts: 0, trigger: 'synchronize' };
+    (ws.jobs ||= []).push(job);
+    if (body.outcome === 'ok') {
+      const { out } = await rereview(ws, r, link.id, 'cadence (automatic)');
+      out.review.auto = { at: now(), head_sha: after.head_sha, trigger_head_sha: job.head_sha, job_id: job.id, trigger: 'synchronize' };
+      Object.assign(job, { status: 'done', finished_at: now(), review_id: out.review.id, reviewed_head_sha: after.head_sha, attempts: 1 });
+      return { ok: true, head_sha: after.head_sha, review_id: out.review.id };
+    }
+    ws.reviews.filter((v) => v.link_id === link.id && !v.stale).forEach((v) => {
+      v.stale = true; v.stale_head_sha = after.head_sha;
+      v.stale_reason = `superseded by head ${short(after.head_sha)} — new commits pushed (head ${short(before.head_sha)} → ${short(after.head_sha)})`;
+    });
+    Object.assign(job, { status: 'failed', finished_at: now(), attempts: 3, error: { code: 'github_error', message: 'GitHub returned 502 for the pull request.' } });
+    return { ok: true, head_sha: after.head_sha };
+  }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
     ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell, legacyStatus: !!body.legacyStatus };
@@ -992,6 +1054,8 @@ function createServer(opts = {}) {
     const envCookie = /(?:^|;\s*)mock_env=(production|staging|dev)(?:;|$)/.exec(req.headers.cookie || '');
     const forceRestricted = /(?:^|;\s*)mock_access=restricted(?:;|$)/.test(req.headers.cookie || '');
     const fixturesCookie = /(?:^|;\s*)mock_fixtures=(on|off)(?:;|$)/.exec(req.headers.cookie || ''); // per-test FIXTURES switch
+    const draftCookie = /(?:^|;\s*)mock_draft=(on|off)(?:;|$)/.exec(req.headers.cookie || ''); // KAN-152 M3 per-test flag
+    const draft = draftCookie ? draftCookie[1] === 'on' : process.env.MOCK_DRAFT === 'on';
     if (url.pathname.startsWith('/auth/')) return mockAuth(req, res, url, authMode);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
@@ -1009,7 +1073,7 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted });
+      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted, draft });
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
