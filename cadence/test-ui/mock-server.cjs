@@ -36,9 +36,9 @@ const loadRR = async () => (RR ||= await import(require('node:url').pathToFileUR
 let AR; // KAN-152: the Worker's automatic re-review state functions (pure)
 const loadAR = async () => (AR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'autoreview.js')).href));
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
-let EV = null; let SC = null;
+let EV = null; let SC = null; let TC = null; // TC: worker/testcheck.js (KAN-143 slice A), the same code as the Worker
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
-const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); };
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -253,6 +253,7 @@ async function createReview(ws, r, link, opts = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), ver.allowed_paths || []),
   };
   v.findings.push(...ruleFindings(v.flags, v.items));
+  { const tc = TC.testCheckFindings(TC.runTestCheck(diff), v.items, () => rid('fnd_')); v.findings.push(...tc.findings); v.test_check = tc.summary; } // as in the Worker
   // As in the Worker: the AI-format example only on the seeded fixture request, and only while the diff has the cited line.
   const hasFloor = link.fixture && r.fixture && r.mode === 'pre-coding' && diff.split('\n').some((l) => l.startsWith('+') && /Math\.floor/.test(l));
   if (hasFloor) {
@@ -905,6 +906,18 @@ async function api(req, res, url, ws, opts) {
   if (m === 'POST' && p === '/api/__mock/seed-stock') { // KAN-153 screenshots/tests only, mock server only
     if (mode !== 'signed_in') throw new HttpError(403, 'mock_signed_in_only', 'seed-stock needs MOCK_AUTH=signed_in (a GitHub-connected workspace).');
     return seedStock(ws);
+  }
+  if (m === 'POST' && p === '/api/__mock/pr') { // KAN-143 slice A UI tests only, mock server only: serve a C4 fixture diff as a GitHub PR
+    const body = await readJson(req);
+    const name = String(body.fixture || '');
+    const n = Number(body.number) || 7;
+    if (!/^[a-z0-9-]{1,60}$/.test(name)) throw new HttpError(400, 'invalid_input', 'fixture must be a C4 fixture name');
+    const diff = fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'c4', name + '.diff'), 'utf8');
+    const st = diffStats(diff);
+    const url = `https://github.com/octo/demo/pull/${n}`;
+    ws.stockPrs = ws.stockPrs || {};
+    ws.stockPrs[url] = { source: 'github', fixture: false, diff, body: '', pr: { owner: 'octo', repo: 'demo', number: n, url, title: 'C4 fixture ' + name, head_sha: hex40(name + n), base_sha: hex40('base' + name), state: 'open', additions: st.additions, deletions: st.deletions, changed_files: st.files, author_login: 'octocat' } };
+    return { ok: true, pr_url: url };
   }
   // KAN-152 mock only: a webhook push on the fixture PR plus the DO alarm's automatic re-review (outcome "ok"),
   // or the same push whose automatic re-review failed after its retries (outcome "fail").
