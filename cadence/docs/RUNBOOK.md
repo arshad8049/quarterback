@@ -257,8 +257,25 @@ Both hosts stay restricted (`ALLOWED_GITHUB_LOGINS` unchanged) for the whole cut
 domain (Domains & Routes → the domain → Remove). workers.dev keeps serving throughout. If the deploy itself is bad, use
 B5 "Later releases" to roll back to the Go 1 version.
 
-**Retiring workers.dev and its callback** is a **separate reviewed change** after the domain has run cleanly:
-set `workers_dev = false`, drop the workers.dev callback URL from the App, update `test/config.test.js`, deploy.
+#### Retiring workers.dev (separate reviewed change, branch `kan146-retire-workersdev`)
+
+**Precondition:** the webhook already points at `https://cadence.quarterbackdev.com/api/github/webhook` and App →
+Advanced → Recent Deliveries shows a **200** to the domain; sign-in on the domain works.
+
+1. Merge the reviewed PR (`workers_dev = false` under `[env.production]`; the route and `preview_urls = false` stay).
+2. Deploy from the merge SHA: `npx wrangler deploy --env production --var REVISION:<short-sha>`. The output lists
+   only `cadence.quarterbackdev.com (custom domain)`, no workers.dev URL.
+3. Verify: `curl -s https://cadence.quarterbackdev.com/api/health` shows the new revision;
+   `curl -s -o /dev/null -w '%{http_code}' https://cadence.velorallc.workers.dev/api/health` no longer returns 200
+   (Cloudflare answers with an error page once the subdomain is disabled).
+4. App (QB Cadence) → General → Callback URLs: remove `https://cadence.velorallc.workers.dev/auth/github/callback`;
+   keep `https://cadence.quarterbackdev.com/auth/github/callback`. Save.
+5. Sign in again on the domain and open a test PR (delivery 200). Post SHA, version id and times on KAN-146.
+
+**Rollback:** re-add the workers.dev callback URL in the App, then either redeploy the previous version
+(`npx wrangler rollback <previous-version-id> --env production`) or enable workers.dev in the dashboard
+(Workers & Pages → cadence → Settings → Domains & Routes → workers.dev → Enable). Revert `workers_dev` in source before
+the next deploy so it is not turned off again unintentionally.
 
 ### B5. Rollback
 
