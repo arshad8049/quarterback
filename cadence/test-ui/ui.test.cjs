@@ -3513,6 +3513,8 @@ async function expectSessionError(page, path) {
   assert.equal(await page.getByTestId('login').count(), 0);
   const retry = err.getByRole('button', { name: 'Retry' });
   assert.ok(await retry.isVisible());
+  // Only the deliberate 503 from the route above may log a resource error; anything else still fails the test.
+  for (let i = page.problems.length - 1; i >= 0; i--) if (/status of 503/.test(page.problems[i])) page.problems.splice(i, 1);
   return retry;
 }
 

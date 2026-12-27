@@ -497,16 +497,10 @@ function buildShell() {
 async function boot() {
   initToasts();
   buildShell();
+  // Registered once here; a session Retry (startSession again) adds no listeners.
   document.addEventListener('click', onDocClick);
   document.addEventListener('keydown', onKey);
   window.addEventListener('popstate', () => { closeModal(); closePalette(); render(); });
-  // Session first: it sets the workspace cookie that every later call relies on.
-  try {
-    state.session = await api.session();
-  } catch (e) { toastError(e); }
-  applySession(state.session);
-  const login = wantsLogin(state.session);
-  if (!login && location.pathname === '/login') history.replaceState(null, '', '/'); // signed in (or no session): no login
   api.health().then((hl) => {
     state.health = hl;
     // KAN-146 D15: the badge names only what health reports; production and anything unknown show none.
@@ -520,12 +514,51 @@ async function boot() {
     // A failed health call says nothing about the environment: no badge (never a guessed "Staging").
     els.envBadge.hidden = true;
   });
+  await startSession();
+}
+
+// Session first: it sets the workspace cookie that every later call relies on, and it decides login vs app.
+// KAN-153 senior 11337: a failed session never falls through to the app. The shell stays hidden, the URL is kept,
+// and an accessible error with Retry shows outside the shell; Retry runs this again.
+async function startSession() {
+  let s;
+  try {
+    s = await api.session();
+  } catch (e) {
+    showSessionError(e);
+    return;
+  }
+  state.session = s;
+  applySession(s);
+  const login = wantsLogin(s);
+  if (!login && location.pathname === '/login') history.replaceState(null, '', '/'); // signed in: no login
   state.firstRender = true;
   // KAN-153 login flash: decide before anything of the app is shown. Signed out → the login goes up first and the
   // app renders hidden and inert behind it (ready for Continue as guest); otherwise reveal the app, then render.
-  if (login) showLogin(state.session);
+  const skip = document.querySelector('.skip-link'); if (skip) skip.hidden = false;
+  if (login) showLogin(s);
   else els.shell.hidden = false;
   await render();
+}
+
+function showSessionError(e) {
+  const skip = document.querySelector('.skip-link'); if (skip) skip.hidden = true; // it targets the hidden app
+  document.title = `Cannot start · ${APP}`;
+  const msg = (e && e.code === 'network') ? e.message : 'Cadence could not check your session. Nothing was changed. Try again in a moment.';
+  const retry = h('button', { class: 'btn btn-primary', type: 'button', text: 'Retry' });
+  const box = h('section', { class: 'session-error', role: 'alert', 'aria-labelledby': 'session-error-title', 'data-testid': 'session-error' },
+    brandMark(28, 'session-error-mark'),
+    h('h1', { id: 'session-error-title', class: 'session-error-title', text: 'Cadence could not start' }),
+    h('p', { class: 'session-error-text', text: msg }),
+    retry);
+  retry.addEventListener('click', async () => {
+    retry.disabled = true;
+    retry.textContent = 'Retrying…';
+    box.remove();
+    await startSession();
+  }, { once: true });
+  document.getElementById('app').append(box);
+  retry.focus({ preventScroll: true });
 }
 
 boot();

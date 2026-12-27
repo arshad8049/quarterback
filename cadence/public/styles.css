@@ -950,3 +950,8 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* KAN-153 senior 11337: shown outside the hidden app when /api/session fails; Retry resumes the boot. */
+.session-error { max-width: 28rem; margin: 18vh auto 0; padding: 0 24px; display: grid; gap: 12px; justify-items: start; }
+.session-error-title { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.01em; margin: 4px 0 0; }
+.session-error-text { color: var(--muted, inherit); line-height: 1.55; margin: 0 0 4px; }
