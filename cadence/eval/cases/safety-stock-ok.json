@@ -1,0 +1,27 @@
+{
+  "id": "safety-stock-ok",
+  "title": "Safety stock computed and shown (illustrative example)",
+  "diff_file": "eval/diffs/safety-stock-ok.diff",
+  "request": {
+    "description": "Add a safety-stock buffer to reorder quantities and show it in the reorder report.",
+    "criteria": [
+      "Reorder quantity includes a safety buffer of daily demand times safety days (default 2).",
+      "The reorder report shows safety stock as a separate field for each SKU."
+    ],
+    "exclusions": [
+      "No change to how SKUs are listed."
+    ]
+  },
+  "tags": [
+    "satisfied"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "no-evidence-of-violation"
+    }
+  }
+}
