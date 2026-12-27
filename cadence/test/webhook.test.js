@@ -162,7 +162,8 @@ test('pull_request events: opened/closed update the inbox; unknown repos, privat
     await sendWebhook(t, 'pull_request', prPayload('opened', {}, { number: 8, title: 'New one', head: { sha: HEAD2 } }));
     let inbox = (await a.json('/api/inbox')).json;
     assert.ok(inbox.entries.some(e => e.number === 8 && e.state === 'open' && e.source === 'webhook'));
-    await sendWebhook(t, 'pull_request', prPayload('closed', {}, { number: 8, state: 'closed', merged: true, head: { sha: HEAD2 } }));
+    // GitHub bumps updated_at on close; the fixture says so (KAN-138 11326: an equal-second conflict is not applied).
+    await sendWebhook(t, 'pull_request', prPayload('closed', {}, { number: 8, state: 'closed', merged: true, head: { sha: HEAD2 }, updated_at: '2026-12-23T09:00:01Z' }));
     inbox = (await a.json('/api/inbox')).json;
     assert.ok(!inbox.entries.some(e => e.number === 8), 'closed PRs leave the open inbox');
     assert.equal((await a.json('/api/inbox?state=all')).json.entries.find(e => e.number === 8).state, 'merged');
