@@ -1,0 +1,28 @@
+{
+  "id": "d12-email",
+  "intent": "Send a confirmation email after signup, without sending marketing emails by default.",
+  "context": {
+    "paths": [
+      "src/signup.js",
+      "src/mailer.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "A confirmation email is sent after signup.",
+      "keys": [
+        "confirmation",
+        "signup"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "No marketing email is sent by default.",
+      "keys": [
+        "marketing",
+        "no"
+      ]
+    }
+  ]
+}

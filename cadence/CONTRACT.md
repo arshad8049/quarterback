@@ -482,6 +482,44 @@ the per-call maximum (`estimated:true`). An unsettled global reservation expires
 Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
 the generic error handlers log the error name only.
 
+
+### Draft criteria from a sentence (KAN-152 M3) — additive, off everywhere
+
+`POST /api/requests/draft` `{ intent, context? }` returns a **draft** that the user edits in the request editor. **Nothing is stored except the usage-ledger run (`kind: "draft"`) and a `request.drafted` event.** The request is created only by the ordinary `POST /api/requests` when the user presses Save. Approval stays the separate, explicit `POST /api/requests/:id/approve`, and drafts are never auto-approved.
+
+- **Gate:** `CADENCE_DRAFT_MODEL` must be exactly `"on"` (no wrangler environment sets it), so the default answer is `403 draft_disabled`. With the flag on, the AI gate still applies: signed in, owner approval, caps and the ledger. Otherwise `403 sign_in_required` or `ai_disabled`.
+- **Input:** `intent` is a 1–500 character sentence (`400 invalid_input` otherwise). `context` may carry only `paths` (file names, no contents), `pr_text` and `readme_text` (public, redacted, capped at 4,000 characters). Every other key is dropped. Code bodies are never sent (`CONTEXT_POLICY.code_bodies = false`) until owner decision D2.
+- **Output:** `{ draft: { criteria: [{ text, kind: "must" | "must_not" }] (1–8), exclusions, allowed_paths, notes }, origin: "drafted", intent, note, model, prompt_version, attempts, usage, advisory: true }`. The model's answer is checked against a strict schema (own keys only) plus task limits. An invalid answer gets one repair; two invalid answers give `502 draft_failed` with a `reason`. Billed tokens are charged, and a call that billed nothing is released.
+- **Saving:** `POST /api/requests` accepts `source: "drafted"` (the only allowed value). It is stored on v1 as `version.source` and is **not** part of the digest, so the approved content is hashed exactly as if it had been typed. Later versions carry no source.
+- `GET /api/session` reports `draft_enabled`.
+
+## Review model interface and output schema (KAN-152 Stage 0), additive
+
+No behaviour change: production still builds only the Anthropic provider, `CADENCE_BETA_NO_AI` stays authoritative, and
+no binding or secret was added.
+
+**ReviewModel** (`worker/ai/model.js`). The only shape review code uses to reach a model:
+`complete({ model, max_tokens, system, user, schema }, meta?) -> { text, usage: { input_tokens, output_tokens }, stop_reason }`.
+Failures throw `ProviderError(kind)`, where `kind` is one of rate_limited | server | timeout | bad_request | auth | refused | bad_response.
+`meta` is optional; real providers ignore it.
+
+* `createReviewModel(env, config, { fetch, anthropic })` builds the provider. `routes.js` passes the Anthropic constructor in, because the QB-36 guard allows only the gated AI routes to import `provider.js`. `ProviderError` moved to `errors.js` and is re-exported from `provider.js`, so callers are unchanged.
+  * With `CADENCE_REVIEW_MODEL` unset (every environment today), it returns `anthropicProvider` exactly as before.
+  * Any other value throws "not wired", so no other provider can be switched on by configuration alone.
+  * `makeAiDeps` now calls the factory. A test shows the request bytes and headers are identical to calling `anthropicProvider` directly.
+* There are two adapter stubs. Each is unit-tested with an injected fake and never constructed by the Worker:
+  * `providers/workers-ai.js`: `workersAiProvider(env.AI, '@cf/qwen/…')`, calling `binding.run(model, { messages, max_tokens, response_format: { type: 'json_schema', json_schema } })`. "JSON Mode couldn't be met" maps to `bad_response`.
+  * `providers/openai-compatible.js`: `openAiCompatibleProvider(baseUrl, { model })`, for vLLM or SGLang. It sends `POST /v1/chat/completions` with `response_format.json_schema.strict = true`, and maps `finish_reason: length` to `max_tokens`.
+
+**Strict output check** (`worker/ai/schema.js`).
+* `validateSchema(value, OUTPUT_SCHEMA)` enforces the documented shape exactly: required keys, enums, integer line numbers and no extra keys.
+* `checkReviewOutput(text)` accepts the bare object or a fenced ```json block. Prose is invalid.
+* This sits in front of the existing lenient `validateOutput`, which still verifies every citation against the lines actually sent and downgrades an uncited at-risk claim to cannot-tell.
+
+**Repair policy.** `completeWithRepair(provider, req)` makes at most one repair call. It re-sends the original request with `REPAIR_NOTE` and the validation errors appended. Provider errors propagate untouched: transport retries and their cost accounting stay in `routes.js callModel`, which is unchanged in this release. Stage 1 will switch `callModel` to this policy.
+
+**Offline eval** (`cadence/eval/`, `npm run eval -- --provider <name>`). It scores a provider on labelled cases through the real `buildPrompt -> provider -> strict check + repair -> validateOutput` path. The metrics and the thresholds that gate Stage 1 are in `eval/README.md`.
+
 ## Senior ruling 11175 (KAN-131 comment, PR #80), additive
 **A. Imported QB evidence is never verified.** `worker/evidence.js` (shared with the mock). Every uploaded qb-review-evidence/1
 file is labelled **"Imported — unverified"** (`qb_evidence.trust:"imported-unverified"`, `trust_label`, `verified:"unknown"`). Every

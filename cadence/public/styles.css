@@ -399,6 +399,11 @@ a.row:hover { background: var(--hover); }
 .input-row .input { flex: 1; }
 .link-form { display: flex; flex-direction: column; gap: 6px; }
 .form-actions { display: flex; justify-content: flex-end; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--line); }
+/* KAN-152 M3: draft-from-a-sentence block (flag off everywhere) */
+.draft-block { padding-bottom: var(--s4); margin-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+.draft-block .form-actions-start { justify-content: flex-start; border-top: 0; padding-top: var(--s2); }
+.draft-block .callout { margin-top: var(--s3); }
+.draft-notes { color: var(--text-2, inherit); }
 .list-editor { display: flex; flex-direction: column; gap: var(--s2); }
 .list-row { display: flex; align-items: flex-start; gap: var(--s2); }
 .list-tag { flex: none; width: 34px; height: 32px; display: grid; place-items: center; font: 500 12px var(--mono); color: var(--text-2); }
