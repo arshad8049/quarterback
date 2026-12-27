@@ -358,7 +358,9 @@ revoke entirely, set Checks back to "No access" in the App settings.
 and write**, accepted by each installation owner; without it, posting answers `write_permission_missing` and the check run
 and reading keep working. Check on the same test repository: More → Post comments to GitHub… → pick a finding with a
 line → Preview → Post review comments. The PR shows one review marked "commented" (never approved or changes requested)
-with the comment on the cited line. Posting the same finding again on the same head makes no second comment. To revoke,
+with the comment on the cited line. Posting the same finding again on the same head makes no second comment. Editing a
+suggestion after Preview and pressing Post answers "needs a fresh preview" with nothing posted (senior 11323); findings
+that cite the old side of the diff are not offered. To revoke,
 set Pull requests back to "Read-only" (the default install needs read access to pull requests).
 
 ## C. Webhook delivery failures (KAN-132 senior 11199; both environments)

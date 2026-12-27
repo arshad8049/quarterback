@@ -75,7 +75,7 @@ export const api = {
   githubCheckPreview: (id) => call('GET', `/api/reviews/${enc(id)}/github-check/preview`),
   publishGithubCheck: (id, previewRef) => call('POST', `/api/reviews/${enc(id)}/github-check`, { confirm: true, preview_ref: previewRef }),
   githubCommentsPreview: (id, comments) => call('POST', `/api/reviews/${enc(id)}/github-comments/preview`, { comments }),
-  postGithubComments: (id, comments) => call('POST', `/api/reviews/${enc(id)}/github-comments`, { confirm: true, comments }),
+  postGithubComments: (id, comments, previewRef) => call('POST', `/api/reviews/${enc(id)}/github-comments`, { confirm: true, comments, preview_ref: previewRef }),
   seed: () => call('POST', '/api/fixtures/seed'),
   // KAN-135/138: GitHub sign-in, installations and the PR inbox
   inbox: (all = false) => call('GET', all ? '/api/inbox?state=all' : '/api/inbox'),

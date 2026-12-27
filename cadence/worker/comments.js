@@ -9,9 +9,14 @@
 // Same gates as slice 1: CADENCE_GITHUB_WRITE = "on", signed in, App-connected repo, not a fixture, not stale, PR head
 // unchanged (409 head_moved, nothing posted). Idempotent per review, finding fingerprint and head. Without the optional
 // "Pull requests: read and write" App permission GitHub answers 403/404 -> write_permission_missing.
+// Senior 11323: this slice comments on the RIGHT (new) side only, so a finding that cites the old (base) side is refused
+// (409 old_side_citation) instead of landing on whatever new line has the same number; the picker leaves them out.
+// The confirm carries the preview's reference (worker/preview-ref.js); the server recomputes the payload from the
+// confirm's selection and refuses a missing, expired or changed preview with zero GitHub writes.
 
 import { redactText } from './ai/redact.js';
-import { fail, clean, writeEnabled, publishable, githubContext, assertHead } from './publish.js';
+import { fail, clean, writeEnabled, publishable, githubContext, assertHead, isOldSide, findingClass } from './publish.js';
+import { previewBinding, issuePreview, takePreview, previewMismatch } from './preview-ref.js';
 
 const BODY_MAX = 4000; // per comment (GitHub allows 65536; keep comments short)
 const SUGGESTION_MAX = 5000;
@@ -40,7 +45,7 @@ export function rightSideLines(diff) {
   return out;
 }
 
-const kindLabel = f => (f.kind === 'rule' ? 'rule hint' : f.kind === 'ai' ? 'AI (advisory)' : clean(f.kind || 'finding', 40));
+const kindLabel = f => findingClass(f).label;
 const keyOf = f => f.fingerprint || f.id;
 
 function suggestionText(raw) {
@@ -64,6 +69,7 @@ export function reviewCommentsPayload({ review: r, request: q, diff, comments, o
     if (!f) fail(404, 'finding_not_found', `No finding ${String(c && c.finding_id).slice(0, 40)} in this review.`);
     if (seen.has(f.id)) fail(400, 'invalid_input', 'Each finding can be posted once per request.');
     seen.add(f.id);
+    if (isOldSide(f)) fail(409, 'old_side_citation', `${clean(f.file, 200)}:${Number(f.line)} cites the old side of the diff (the base version), a line that is not in the reviewed head. Inline comments here go on new-side lines only, so it was not posted. Nothing was posted.`);
     if (!f.file || f.line == null) fail(409, 'line_not_in_diff', 'This finding is diff-wide (it cites no line), so it cannot be posted as an inline comment.');
     if (!(lines.get(f.file) && lines.get(f.file).has(Number(f.line)))) fail(409, 'line_not_in_diff', `${clean(f.file, 200)}:${Number(f.line)} is not a new-side line of the reviewed diff, so GitHub cannot place a comment there. Nothing was posted.`);
     const sug = suggestionText(c.suggestion);
@@ -112,9 +118,19 @@ export async function commentsRoute(dobj, { method, id, preview, body }, h) {
   if (fresh.length && !(s.diffs && typeof s.diffs[r.id] === 'string') && dobj.store) await dobj.store.loadDiff(s, r.id);
   const diff = s.diffs && s.diffs[r.id];
   const payload = fresh.length ? reviewCommentsPayload({ review: r, request: q, diff, comments: fresh, origin: dobj.origin }) : null;
-  if (preview) return { status: 200, json: { review: publicPayload(payload), skipped, repo: repo.full_name }, persist: false };
+  const binding = previewBinding({ kind: 'comments', workspace: s.workspace && s.workspace.id, actor: dobj.ghUser, repo, review_id: r.id, head_sha: r.head_sha, payload: { review: publicPayload(payload), skipped } });
+  dobj.previewRefs ||= new Map();
+  if (preview) {
+    const pv = await issuePreview(dobj.previewRefs, dobj.now(), binding);
+    return { status: 200, json: { review: publicPayload(payload), skipped, repo: repo.full_name, preview: pv }, persist: false };
+  }
 
-  if (body.confirm !== true) fail(400, 'confirmation_required', 'Posting writes to GitHub; send {"confirm": true} after reviewing the preview.');
+  if (body.confirm !== true) fail(400, 'confirmation_required', 'Posting writes to GitHub; send {"confirm": true, "comments": [...], "preview_ref": "..."} after reviewing the preview.');
+  // Single use, taken before any GitHub call; the payload recomputed from this confirm's selection must equal the preview's.
+  const taken = takePreview(dobj.previewRefs, dobj.now(), body.preview_ref, { kind: 'comments', review_id: r.id });
+  if (!taken.ok) fail(409, taken.code, taken.message);
+  const changed = await previewMismatch(taken.rec, binding);
+  if (changed) fail(409, changed.code, changed.message);
   if (!payload) return { status: 200, json: { posted: [], skipped, duplicate: true }, persist: false };
   const key = `${r.id}:${r.head_sha}:comments`;
   dobj.publishing ||= new Set();

@@ -937,8 +937,16 @@ async function api(req, res, url, ws, opts) {
     try { if (fresh.length) payload = reviewCommentsPayload({ review: v, request: r, diff: DIFFS.get(v.link_id) || '', comments: fresh, origin: `http://${req.headers.host}` }); }
     catch (e) { throw new HttpError(e.status || 400, e.code || 'invalid_input', e.message); }
     const repo = link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '');
-    if (mm[2]) return { review: payload && { commit_id: payload.commit_id, event: payload.event, body: payload.body, comments: payload.comments }, skipped, repo };
-    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true}.');
+    const outbound = payload && { commit_id: payload.commit_id, event: payload.event, body: payload.body, comments: payload.comments };
+    const PV = await workerModule('preview-ref.js'); // senior 11323: the Worker's own preview-reference code
+    const binding = PV.previewBinding({ kind: 'comments', workspace: ws.workspace.id, actor: String(MOCK_USER.login), repo: { full_name: repo }, review_id: v.id, head_sha: v.head_sha, payload: { review: outbound, skipped } });
+    ws.previewRefs ||= new Map();
+    if (mm[2]) return { review: outbound, skipped, repo, preview: await PV.issuePreview(ws.previewRefs, Date.now(), binding) };
+    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true, "preview_ref": "..."}.');
+    const taken = PV.takePreview(ws.previewRefs, Date.now(), b.preview_ref, { kind: 'comments', review_id: v.id });
+    if (!taken.ok) throw new HttpError(409, taken.code, taken.message);
+    const changed = await PV.previewMismatch(taken.rec, binding);
+    if (changed) throw new HttpError(409, changed.code, changed.message);
     if (!payload) return { posted: [], skipped, duplicate: true };
     ws.reviewSeq = (ws.reviewSeq || 7000) + 1;
     const rows = payload.comments.map((c, i) => ({ fingerprint: fresh[i].finding_id, finding_id: fresh[i].finding_id, head_sha: v.head_sha, review_id: ws.reviewSeq, comment_id: ws.reviewSeq * 10 + i + 1, html_url: `${link.pr.url}#discussion_r${ws.reviewSeq * 10 + i + 1}`, path: c.path, line: c.line, suggestion: /```suggestion/.test(c.body), posted_at: now(), by: MOCK_USER.login }));

@@ -23,7 +23,7 @@ const CODES = new Set([
   'confirmation_required', 'fixture_not_publishable', 'github_app_required', 'github_write_disabled', 'pr_not_found',
   'review_not_found', 'write_permission_missing',
   // KAN-150 slice 2 inline review comments
-  'already_posted', 'finding_not_found', 'line_not_in_diff',
+  'already_posted', 'finding_not_found', 'line_not_in_diff', 'old_side_citation',
   // KAN-150 senior 11323: confirms are bound to a fresh preview
   'preview_changed', 'preview_expired', 'preview_required',
 ]);

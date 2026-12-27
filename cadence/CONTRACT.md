@@ -595,19 +595,26 @@ Nothing is posted automatically.
 ### Inline review comments (KAN-150 slice 2, same flag and gates)
 
 * `POST /api/reviews/:id/github-comments/preview` with `{"comments": [{"finding_id", "suggestion"?}]}` (1–20) →
-  `200 { review, skipped, repo }`. `review` is the exact body for `POST /repos/:owner/:repo/pulls/:n/reviews`:
+  `200 { review, skipped, repo, preview: {ref, expires_at} }`. `review` is the exact body for `POST /repos/:owner/:repo/pulls/:n/reviews`:
   `commit_id` = the reviewed head, `event "COMMENT"` (never `APPROVE` or `REQUEST_CHANGES`), a short `body`, and one
   `comments[]` entry per finding `{path, line, side "RIGHT", body}` on the finding's cited new-side line. A
   ```` ```suggestion ```` block is added only from the `suggestion` text the reviewer typed for that post; an AI finding's
   text or proposed fix is never turned into a suggestion. `skipped` lists findings already posted on this head
   (`reason "already_posted"`, with their `comment_id`); `review` is null when nothing is left. Preview never writes.
-* `POST /api/reviews/:id/github-comments` with the same body plus `"confirm": true` → `201 { posted, skipped, review_id }`
+  Comment bodies label each finding as in the check summary (possible violation / uncertain / unrequested / rule hint).
+  This slice comments on the RIGHT (new) side only: a finding citing the old side (`side: "old"`) is refused as
+  `409 old_side_citation`, never placed on whatever new line has the same number; the UI does not offer it.
+  `preview.ref` works as for the check run (single use, 10 minutes, kind `comments`; a check-run reference does not
+  confirm comments); its binding payload is `{review, skipped}` as previewed.
+* `POST /api/reviews/:id/github-comments` with the same body plus `"confirm": true, "preview_ref"` → the payload is
+  recomputed from this body's selection and compared with the preview (`409 preview_required` / `preview_expired` /
+  `preview_changed`, e.g. a suggestion edited after the preview, with zero GitHub calls) → `201 { posted, skipped, review_id }`
   (one GitHub review per call), or `200 { posted: [], skipped, duplicate: true }` when every finding was already posted
   on this head (no GitHub call). Idempotent per review, finding fingerprint and head. The review stores
   `github_comments[] {fingerprint, finding_id, head_sha, review_id, comment_id, html_url, path, line, suggestion,
   posted_at, by}` and the event `review.commented` is recorded.
 
-Errors, in addition to the check-run ones: `404 finding_not_found` · `409 line_not_in_diff` (the finding is diff-wide or
+Errors, in addition to the check-run ones: `404 finding_not_found` · `409 old_side_citation` · `409 line_not_in_diff` (the finding is diff-wide or
 its line is not an added or context line of the reviewed diff; nothing is posted) · `400 invalid_input` (no findings,
 more than 20, a duplicate, or a suggestion over 5,000 characters, containing ```` ``` ````, or containing anything the
 redaction module would change: it is refused rather than posted altered) · `403 write_permission_missing` (GitHub
