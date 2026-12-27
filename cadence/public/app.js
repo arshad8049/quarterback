@@ -389,6 +389,7 @@ function showLogin(s) {
       screen.remove();
       els.shell.removeAttribute('inert');
       els.shell.removeAttribute('aria-hidden');
+      els.shell.hidden = false;
       const skip = document.querySelector('.skip-link'); if (skip) skip.hidden = false;
       if (location.pathname === '/login') navigate('/', { replace: true });
       els.main.focus({ preventScroll: true });
@@ -482,7 +483,9 @@ function buildShell() {
   const sidebar = h('aside', { class: 'sidebar', id: 'sidebar' }, topbar, panel);
   const main = h('main', { id: 'main', class: 'main', tabindex: '-1', 'data-ready': 'false' });
   const scrim = h('div', { class: 'drawer-scrim', onclick: closeDrawer, 'aria-hidden': 'true' });
-  const shell = h('div', { class: 'shell' }, sidebar, scrim, main);
+  // KAN-153 login flash: the app stays hidden until boot() knows the session (login or app), so a signed-out
+  // reload never paints the sidebar or Overview before the login.
+  const shell = h('div', { class: 'shell', hidden: true }, sidebar, scrim, main);
   const app = document.getElementById('app');
   mount(app, shell);
   app.classList.remove('boot');
@@ -518,8 +521,11 @@ async function boot() {
     els.envBadge.hidden = true;
   });
   state.firstRender = true;
-  await render();
+  // KAN-153 login flash: decide before anything of the app is shown. Signed out → the login goes up first and the
+  // app renders hidden and inert behind it (ready for Continue as guest); otherwise reveal the app, then render.
   if (login) showLogin(state.session);
+  else els.shell.hidden = false;
+  await render();
 }
 
 boot();

@@ -120,6 +120,7 @@ kbd, .kbd-hint {
 
 /* ================================================================== shell */
 .shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+.shell[hidden] { display: none; } /* KAN-153 login flash: hidden until boot() decides login vs app */
 .sidebar {
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; min-width: 0;
   background: var(--bg-side); border-right: 1px solid var(--line); z-index: 30;
