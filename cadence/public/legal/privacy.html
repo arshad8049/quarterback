@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="dark light">
-  <title>Privacy notice (draft) — Quarterback Cadence</title>
+  <title>Privacy notice — Quarterback Cadence</title>
   <link rel="icon" type="image/svg+xml" href="/assets/brand/cadence-mark.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/cadence-favicon-32.png">
   <link rel="stylesheet" href="/styles.css">
@@ -19,35 +19,45 @@
       <div class="page-header-main">
         <a class="wordmark" href="/"><img class="wordmark-logo brand-mark" src="/assets/brand/cadence-mark.svg" alt="" width="24" height="24"><span>Quarterback Cadence</span></a>
         <h1 class="page-title">Beta Privacy Notice</h1>
-        <p class="page-subtitle">Version: draft 0.1 · Last updated: 23 December 2026 · Effective: not yet in effect</p>
+        <p class="page-subtitle">Version: 1.0 · Last updated: 25 December 2026 · Effective: 25 December 2026</p>
       </div>
     </header>
 
-    <div class="callout callout-warn" role="note">
-      <div class="callout-text">
-        <p class="callout-title">Draft — not yet approved by the owner; not legal advice</p>
-        <p>This notice is a working draft for the Quarterback Cadence beta. It has not been approved by the owner or reviewed by a lawyer. Retention periods and other items marked "proposed" are placeholders, not commitments.</p>
-      </div>
-    </div>
+
+    <section class="card" aria-labelledby="p-who">
+      <div class="card-header"><h2 class="card-title" id="p-who">Who runs Cadence</h2></div>
+      <ol class="tips-list">
+        <li>Quarterback Cadence ("Cadence", "we") is operated by Arshad. This notice covers the Cadence beta at cadence.quarterbackdev.com.</li>
+      </ol>
+    </section>
+
+    <section class="card" aria-labelledby="p-ai">
+      <div class="card-header"><h2 class="card-title" id="p-ai">AI review is off in this beta</h2></div>
+      <ol class="tips-list">
+        <li><strong>Hosted AI review is disabled for this beta.</strong> Cadence does not send your requests, criteria, notes, diffs or any repository content to an AI model or an AI provider.</li>
+        <li>Findings in this beta come from rule-based checks that run inside Cadence and from evidence you attach. They are advisory; a person makes every decision.</li>
+        <li>If we turn on AI review later, we will update this notice first and tell you which provider receives what.</li>
+      </ol>
+    </section>
 
     <section class="card" aria-labelledby="p-stored">
       <div class="card-header"><h2 class="card-title" id="p-stored">What Cadence stores</h2></div>
       <dl class="kv">
         <div class="kv-row"><dt>Requests</dt><dd>Titles, descriptions, acceptance criteria and exclusions you write.</dd></div>
         <div class="kv-row"><dt>Versions</dt><dd>Every saved version of a request, its digest, and who approved it and when. Versions are not edited in place.</dd></div>
-        <div class="kv-row"><dt>PR metadata</dt><dd>For pull requests you link from public repositories: URL, title, state, author login, head and base commit SHAs, and change counts. The PR description is shown to you but not saved as your request.</dd></div>
+        <div class="kv-row"><dt>PR metadata</dt><dd>For pull requests you link from public repositories: URL, title, state, author login, head and base commit SHAs, and change counts.</dd></div>
         <div class="kv-row"><dt>Diffs</dt><dd>The unified diff of a linked pull request, read from GitHub, and its sha256 hash.</dd></div>
-        <div class="kv-row"><dt>Findings</dt><dd>Rule (heuristic) flags, attached test evidence and, once AI review is enabled, AI findings.</dd></div>
-        <div class="kv-row"><dt>Decisions</dt><dd>Your per-criterion decisions and notes, and an activity log of changes.</dd></div>
-        <div class="kv-row"><dt>Workspace cookie</dt><dd>A random workspace identifier in an HttpOnly cookie, so your browser reaches your own workspace. No advertising or analytics cookies.</dd></div>
-        <div class="kv-row"><dt>Account</dt><dd>After GitHub sign-in is added: your GitHub user id and login. Cadence asks only for read access to public data.</dd></div>
+        <div class="kv-row"><dt>Findings and decisions</dt><dd>Rule-based flags, test evidence you attach, your per-criterion decisions and notes, and an activity log of changes.</dd></div>
+        <div class="kv-row"><dt>GitHub account</dt><dd>When you sign in with GitHub: your GitHub user id and login, and the GitHub access and refresh tokens that let Cadence read public pull request data for you. If you install the Cadence GitHub App, the installation id and which workspace it belongs to. The App has read-only permissions.</dd></div>
+        <div class="kv-row"><dt>Usage counters</dt><dd>Numbers only, such as how many reviews a workspace has run, used to enforce limits.</dd></div>
+        <div class="kv-row"><dt>Cookies</dt><dd>An HttpOnly cookie with a random workspace identifier, and a sign-in session cookie when you sign in. No advertising or analytics cookies.</dd></div>
       </dl>
     </section>
 
     <section class="card" aria-labelledby="p-not">
       <div class="card-header"><h2 class="card-title" id="p-not">What Cadence does not do</h2></div>
       <ol class="tips-list">
-        <li>It does not access private repositories, and it never writes to a repository.</li>
+        <li>It does not access private repositories, and it never writes to, comments on or changes a repository.</li>
         <li>It does not run, build or install code from your repositories.</li>
         <li>It does not sell your data or use it for advertising.</li>
         <li>It does not use your content to train AI models.</li>
@@ -55,43 +65,39 @@
     </section>
 
     <section class="card" aria-labelledby="p-ret">
-      <div class="card-header"><h2 class="card-title" id="p-ret">Retention and deletion (proposed)</h2></div>
+      <div class="card-header"><h2 class="card-title" id="p-ret">Retention and deletion</h2></div>
       <dl class="kv">
         <div class="kv-row"><dt>Diffs and findings</dt><dd>Kept until you delete the review or reset your workspace. Guest workspaces are deleted after 24 hours without a change.</dd></div>
-        <div class="kv-row"><dt>Requests, versions, decisions</dt><dd><em>Proposed:</em> kept while your workspace is active, so the review record stays verifiable.</dd></div>
-        <div class="kv-row"><dt>Deletion on request</dt><dd><em>Proposed:</em> completed within 7 days of your request. You can also clear your own workspace at any time from Settings.</dd></div>
-        <div class="kv-row"><dt>Backups and logs</dt><dd><em>Proposed — to be written once the provider settings are confirmed.</em></dd></div>
+        <div class="kv-row"><dt>Requests, versions, decisions</dt><dd>Kept in a signed-in workspace until you reset it, so the review record stays verifiable. There is no automatic expiry for signed-in workspaces during the beta. A guest workspace, including everything in it, is deleted 24 hours after its last change.</dd></div>
+        <div class="kv-row"><dt>What a reset clears</dt><dd>Settings → Reset this workspace removes your repositories, requests, versions, reviews, diffs, findings, decisions and activity log.</dd></div>
+        <div class="kv-row"><dt>What a reset keeps</dt><dd>The workspace identifier and creation date, one "workspace cleared" log entry, usage counters (so limits cannot be reset away), your GitHub sign-in (user id, login and tokens) and any GitHub App installation link. Removing a repository does not delete the requests written for it.</dd></div>
+        <div class="kv-row"><dt>Signing out</dt><dd>Signing out removes the session cookie from your browser. It does not delete your stored GitHub tokens. To revoke them, remove Cadence under GitHub → Settings → Applications, or ask us to delete your data.</dd></div>
+        <div class="kv-row"><dt>Deletion on request</dt><dd>Write to the contact below and we will delete your workspace, GitHub sign-in data and installation link within 7 days of confirming the request came from you.</dd></div>
+        <div class="kv-row"><dt>Backups</dt><dd>Cadence keeps no separate backups. Our hosting provider keeps a point-in-time recovery history of stored data for up to a month, so deleted data can remain in that history for that long before it is gone. We use it only to recover the service from a fault, never to restore data you deleted.</dd></div>
+        <div class="kv-row"><dt>Logs</dt><dd>Cadence's error logs record error types and codes, not your requests, diffs, notes or tokens. Cadence does not store its logs; they are visible only live while being watched. Our hosting provider also keeps aggregate traffic data, such as request counts and IP addresses, under its own policy.</dd></div>
       </dl>
-    </section>
-
-    <section class="card" aria-labelledby="p-ai">
-      <div class="card-header"><h2 class="card-title" id="p-ai">AI findings</h2></div>
-      <ol class="tips-list">
-        <li>AI review is off until the owner enables it. When it is on, the request version and the diff under review are sent to the AI subprocessor to produce findings.</li>
-        <li>AI findings are labelled as AI and are advisory only; a person makes every decision.</li>
-      </ol>
     </section>
 
     <section class="card" aria-labelledby="p-sub">
-      <div class="card-header"><h2 class="card-title" id="p-sub">Subprocessors</h2></div>
+      <div class="card-header"><h2 class="card-title" id="p-sub">Service providers</h2></div>
       <dl class="kv">
         <div class="kv-row"><dt>Cloudflare</dt><dd>Hosting, storage (Workers and Durable Objects) and network delivery.</dd></div>
-        <div class="kv-row"><dt>Anthropic</dt><dd>AI findings — <strong>only once AI review is enabled</strong>. Not used before then.</dd></div>
-        <div class="kv-row"><dt>GitHub</dt><dd>Source of the public pull request data you ask Cadence to read (Cadence reads from GitHub; it does not send your Cadence data to GitHub).</dd></div>
+        <div class="kv-row"><dt>GitHub</dt><dd>Sign-in, and the source of the public pull request data you ask Cadence to read. Cadence reads from GitHub; it does not send your Cadence data to GitHub.</dd></div>
       </dl>
+      <p class="muted small">No AI provider receives your data in this beta.</p>
     </section>
 
     <section class="card" aria-labelledby="p-contact">
       <div class="card-header"><h2 class="card-title" id="p-contact">Your choices and contact</h2></div>
       <ol class="tips-list">
-        <li>You can ask for a copy of your data or its deletion. Your rights under the law where you live: <em>proposed — to be written with legal advice.</em></li>
-        <li>Changes to this notice will be posted on this page with a new "Last updated" date.</li>
-        <li>Contact: <em>&lt;privacy contact address on quarterbackdev.com — to be created&gt;</em></li>
+        <li>You can ask for a copy of your data or for its deletion. You can also export a review from its page at any time.</li>
+        <li>Changes to this notice will be posted on this page with a new "Last updated" date before they take effect.</li>
+        <li>Contact: <a href="mailto:beta@quarterbackdev.com">beta@quarterbackdev.com</a></li>
       </ol>
-      <p class="muted small">See also the <a href="/legal/terms.html">Beta Terms of Use (draft)</a>.</p>
+      <p class="muted small">See also the <a href="/legal/terms.html">Beta Terms of Use</a>.</p>
     </section>
 
-    <p class="muted small">Quarterback Cadence · Beta Privacy Notice · Draft — not yet approved by the owner; not legal advice.</p>
+    <p class="muted small">Quarterback Cadence · Beta Privacy Notice · Version 1.0</p>
   </main>
 </body>
 </html>

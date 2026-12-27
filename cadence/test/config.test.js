@@ -218,3 +218,19 @@ test('KAN-146 C4: production GITHUB_APP_SLUG is the production App qb-cadence', 
 test('KAN-146: production disables preview URLs', () => {
   assert.equal(prod.preview_urls, false);
 });
+
+// KAN-146 senior 11257: the Privacy notice says Cadence does not store its logs. Newly created Workers can have Workers
+// Logs on by default, so production turns observability off explicitly (wrangler.toml wins on every deploy) and
+// exports logs nowhere.
+test('KAN-146 11257: production stores no logs (observability off, no logpush, no tail consumers)', () => {
+  const o = prod.observability;
+  assert.ok(o, '[env.production.observability] must be explicit');
+  assert.equal(o.enabled, false);
+  assert.ok(o.logs, '[env.production.observability.logs] must be explicit');
+  assert.equal(o.logs.enabled, false);
+  assert.equal(o.logs.invocation_logs, false);
+  assert.notEqual(prod.logpush, true);
+  assert.equal(prod.tail_consumers, undefined);
+  assert.notEqual(cfg.logpush, true);
+  assert.equal(cfg.tail_consumers, undefined);
+});
