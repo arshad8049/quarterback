@@ -898,12 +898,20 @@ async function api(req, res, url, ws, opts) {
     if (v.fixture || !link || link.fixture) throw new HttpError(409, 'fixture_not_publishable', 'Sample (fixture) reviews cannot be published to GitHub.');
     if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason);
     const { checkRunPayload } = await import('../worker/publish.js');
+    const PV = await workerModule('preview-ref.js'); // senior 11323: the Worker's own preview-reference code
     const check = checkRunPayload({ review: v, request: r, origin: `http://${req.headers.host}` });
     const published = v.github_check && v.github_check.head_sha === v.head_sha ? v.github_check : null;
-    if (mm[2]) return { check, published, repo: link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '') };
+    const repoName = link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '');
+    const binding = PV.previewBinding({ kind: 'check', workspace: ws.workspace.id, actor: String(MOCK_USER.login), repo: { full_name: repoName }, review_id: v.id, head_sha: v.head_sha, payload: check });
+    ws.previewRefs ||= new Map();
+    if (mm[2]) return { check, published, repo: repoName, preview: await PV.issuePreview(ws.previewRefs, Date.now(), binding) };
     if (m !== 'POST') throw new HttpError(405, 'method_not_allowed', 'POST only');
     const b = await readJson(req);
-    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true}.');
+    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true, "preview_ref": "..."}.');
+    const taken = PV.takePreview(ws.previewRefs, Date.now(), b.preview_ref, { kind: 'check', review_id: v.id });
+    if (!taken.ok) throw new HttpError(409, taken.code, taken.message);
+    const changed = await PV.previewMismatch(taken.rec, binding);
+    if (changed) throw new HttpError(409, changed.code, changed.message);
     if (published) return { published, duplicate: true };
     ws.checkRunSeq = (ws.checkRunSeq || 5000) + 1;
     v.github_check = { id: ws.checkRunSeq, html_url: `${link.pr.url.replace(/\/pull\/.*$/, '')}/runs/${ws.checkRunSeq}`, head_sha: v.head_sha, conclusion: 'neutral', published_at: now(), by: MOCK_USER.login };

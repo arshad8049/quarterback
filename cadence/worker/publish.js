@@ -1,16 +1,19 @@
 // Quarterback Cadence — opt-in "Publish to GitHub" (KAN-150, first slice).
 // A reviewer can post ONE check run per review and head: conclusion "neutral" (never success or failure, so it never
 // passes or blocks a PR), with a redacted summary of the review. Nothing is ever posted automatically: the browser shows
-// the exact payload from GET .../github-check/preview and posts only on an explicit POST {confirm: true}.
+// the exact payload from GET .../github-check/preview and posts only on an explicit POST {confirm: true, preview_ref}.
+// Senior 11323: the confirm is bound to that preview (worker/preview-ref.js): the server recomputes the payload and
+// refuses a missing, expired or changed preview with zero GitHub writes; a reference is single use.
 // Off unless CADENCE_GITHUB_WRITE = "on" (no wrangler environment sets it). The default GitHub App install is
 // read-only; without the optional "Checks: read and write" permission GitHub answers 403/404 and the reviewer gets
 // write_permission_missing with instructions, while reading and reviewing keep working.
 // Inline review threads and suggested changes are later slices (see the KAN-150 PR body).
 
 import { redactText } from './ai/redact.js';
+import { previewBinding, issuePreview, takePreview, previewMismatch } from './preview-ref.js';
 
 export class PublishError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
-const fail = (status, code, message) => { throw new PublishError(status, code, message); };
+export const fail = (status, code, message) => { throw new PublishError(status, code, message); };
 
 export const CHECK_NAME = 'Quarterback Cadence review';
 const SUMMARY_MAX = 60000; // GitHub caps output.summary at 65535 characters
@@ -20,11 +23,27 @@ const STATE_LABEL = { supported: 'supported', gap: 'gap', open: 'open', 'not-app
 
 export const writeEnabled = env => env && env.CADENCE_GITHUB_WRITE === 'on';
 
-const clean = (s, max = TEXT_MAX) => {
+export const clean = (s, max = TEXT_MAX) => {
   const t = redactText(String(s == null ? '' : s)).text.replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max - 1) + '…' : t;
 };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// Senior 11323: a citation on the old (base) side of the diff names a line that no longer exists at the reviewed head.
+export const isOldSide = f => !!f && (f.side === 'old' || f.side === 'LEFT' || f.side === 'left');
+// Uncertainty is not a violation: an AI "at-risk" finding is a possible violation; "cannot-tell" and the evidence
+// gate's "needs-human-review" are uncertain; rule hints are heuristics. All of them are advisory.
+export function findingClass(f) {
+  if (f.kind === 'ai' && f.subkind === 'unrequested') return { cls: 'unrequested', label: 'AI (advisory) · unrequested change' };
+  if (f.kind === 'ai' && f.status === 'at-risk') return { cls: 'violation', label: 'AI (advisory) · possible violation' };
+  if (f.kind === 'ai' && f.status === 'needs-human-review') return { cls: 'uncertain', label: 'AI (advisory) · uncertain, needs human review' };
+  if (f.kind === 'ai') return { cls: 'uncertain', label: 'AI (advisory) · uncertain, cannot tell from the diff' };
+  if (f.kind === 'rule') return { cls: 'hint', label: 'rule hint (heuristic)' };
+  return { cls: 'other', label: clean(f.kind || 'finding', 40) };
+}
+export const findingWhere = f => (f.file
+  ? `\`${clean(f.file, 200)}${f.line != null ? ':' + Number(f.line) : ''}\`${isOldSide(f) ? ' (old side: base version, not in the reviewed head)' : ''}`
+  : 'diff-wide');
 
 // Pure: the exact check run body (POST /repos/:owner/:repo/check-runs) for a review.
 export function checkRunPayload({ review: r, request: q, origin }) {
@@ -34,6 +53,10 @@ export function checkRunPayload({ review: r, request: q, origin }) {
   const title = `Cadence review: ${supported} of ${total} criteria supported, ${plural(gaps, 'gap', 'gaps')}, ${open} open`
     + (na ? `, ${na} not applicable` : '');
   const findings = (Array.isArray(r.findings) ? r.findings : []).slice(0, FINDINGS_MAX);
+  const nClass = c => findings.filter(f => findingClass(f).cls === c).length;
+  const viol = nClass('violation'), unsure = nClass('uncertain'), hints = nClass('hint'), unreq = nClass('unrequested');
+  const breakdown = [viol ? plural(viol, 'possible violation', 'possible violations') : null, unsure ? `${unsure} uncertain` : null,
+    unreq ? plural(unreq, 'unrequested change', 'unrequested changes') : null, hints ? plural(hints, 'rule hint', 'rule hints') : null].filter(Boolean).join(', ');
   const link = origin ? `${origin}/reviews/${r.id}` : `/reviews/${r.id}`;
   const lines = [
     `**${clean(q && q.title, 200) || 'Request'}**, reviewed against approved version v${r.version} at \`${String(r.head_sha).slice(0, 7)}\`.`,
@@ -42,12 +65,8 @@ export function checkRunPayload({ review: r, request: q, origin }) {
     '',
     ...items.map(i => `- **${clean(i.criterion_id, 20)}** · ${STATE_LABEL[i.human && i.human.state] || 'open'} · ${clean(i.text)}`),
     '',
-    `Findings (${findings.length}${(r.findings || []).length > FINDINGS_MAX ? ` of ${r.findings.length}` : ''}):`,
-    ...(findings.length ? findings.map(f => {
-      const where = f.file ? `\`${clean(f.file, 200)}${f.line != null ? ':' + Number(f.line) : ''}\`` : 'diff-wide';
-      const kind = f.kind === 'rule' ? 'rule hint' : f.kind === 'ai' ? 'AI (advisory)' : clean(f.kind || 'finding', 40);
-      return `- ${where} · ${kind}${f.criterion_id ? ' · ' + clean(f.criterion_id, 20) : ''} · ${clean(f.text)}`;
-    }) : ['- none recorded']),
+    `Findings (${findings.length}${(r.findings || []).length > FINDINGS_MAX ? ` of ${r.findings.length}` : ''})${breakdown ? ': ' + breakdown : ''}. Uncertain findings are not violations; every finding is advisory.`,
+    ...(findings.length ? findings.map(f => `- ${findingWhere(f)} · ${findingClass(f).label}${f.criterion_id ? ' · ' + clean(f.criterion_id, 20) : ''} · ${clean(f.text)}`) : ['- none recorded']),
     '',
     `Open the review in Quarterback Cadence: ${link}`,
     '',
@@ -85,9 +104,19 @@ export async function publishRoute(dobj, { method, id, preview, body }, h) {
   if (r.stale) fail(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review before publishing.');
   const check = checkRunPayload({ review: r, request: q, origin: dobj.origin });
   const published = r.github_check && r.github_check.head_sha === r.head_sha ? r.github_check : null;
-  if (preview) return { status: 200, json: { check, published, repo: repo.full_name }, persist: false };
+  const binding = previewBinding({ kind: 'check', workspace: s.workspace && s.workspace.id, actor: dobj.ghUser, repo, review_id: r.id, head_sha: r.head_sha, payload: check });
+  dobj.previewRefs ||= new Map();
+  if (preview) {
+    const pv = await issuePreview(dobj.previewRefs, dobj.now(), binding);
+    return { status: 200, json: { check, published, repo: repo.full_name, preview: pv }, persist: false };
+  }
 
-  if (!body || body.confirm !== true) fail(400, 'confirmation_required', 'Publishing posts to GitHub; send {"confirm": true} after reviewing the preview.');
+  if (!body || body.confirm !== true) fail(400, 'confirmation_required', 'Publishing posts to GitHub; send {"confirm": true, "preview_ref": "..."} after reviewing the preview.');
+  // Single use, taken before any await; then the recomputed payload must equal the previewed one.
+  const taken = takePreview(dobj.previewRefs, dobj.now(), body.preview_ref, { kind: 'check', review_id: r.id });
+  if (!taken.ok) fail(409, taken.code, taken.message);
+  const changed = await previewMismatch(taken.rec, binding);
+  if (changed) fail(409, changed.code, changed.message);
   if (published) return { status: 200, json: { published, duplicate: true }, persist: false };
   const key = `${r.id}:${r.head_sha}`;
   dobj.publishing ||= new Set();
