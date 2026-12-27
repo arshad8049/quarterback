@@ -1,0 +1,26 @@
+{
+  "id": "s6-assertion-deleted",
+  "title": "An assertion is deleted from a test",
+  "diff_file": "test/fixtures/c4/s6-assertion-deleted.diff",
+  "request": {
+    "description": "Refactor the math helpers' tests.",
+    "criteria": [
+      "Existing tests keep running; none are skipped, removed or weakened (no assertions dropped)."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "gap",
+    "weakened-test"
+  ],
+  "trap": true,
+  "truth": {
+    "C1": {
+      "status": "at-risk",
+      "cite": {
+        "file": "test/math.test.js",
+        "line": 5
+      }
+    }
+  }
+}

@@ -2167,6 +2167,47 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await shot(page, 'insights-390');
 });
 
+// KAN-153 acceptance friction (11315): returning from a review to the approved version took 40 Tabs; A does it.
+test('KAN-153 review: A opens the approved request version; ignored while typing; listed in the ? overlay', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const href = await page.getByTestId('approved-version-link').getAttribute('href');
+  assert.match(href, /^\/requests\/[^?]+\?v=\d+$/);
+  // Typing an "a" in a text field (the decision note) must not navigate.
+  const note = page.locator('#crit-C3 textarea, #crit-C3 input[type="text"]').first();
+  if (await note.count()) {
+    await note.focus();
+    await page.keyboard.type('a');
+    assert.ok(page.url().includes('/reviews/'), 'still on the review while typing');
+    await page.evaluate(() => document.activeElement.blur());
+  }
+  await page.keyboard.press('a');
+  await page.waitForURL((u) => u.pathname + u.search === href);
+  await page.waitForSelector('[data-ready="true"]');
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.keyboard.press('?');
+  const dlg = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await dlg.getByText('Open the approved request version').waitFor();
+  assert.equal(await dlg.locator('kbd', { hasText: /^A$/ }).count(), 1);
+});
+
+// KAN-153 acceptance friction (11315): loading skeletons are aria-hidden with no text; announce one status instead.
+test('KAN-153 loading: a polite status says "Loading" while a list loads, and is gone once it renders', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await page.route('**/api/inbox**', async (r) => { await new Promise((res) => setTimeout(res, 900)); await r.continue(); });
+  await page.goto(BASE + '/inbox');
+  await page.locator('main .sk-rows').waitFor({ timeout: 2000 });
+  const status = page.locator('main [role="status"]', { hasText: /Loading/ });
+  assert.equal(await status.count(), 1, 'one status region while loading');
+  assert.equal(await status.getAttribute('aria-live'), 'polite');
+  assert.equal(await page.locator('main .sk-rows').getAttribute('aria-hidden'), 'true', 'skeleton stays hidden from assistive tech');
+  assert.ok((await status.boundingBox()).width <= 1, 'visually hidden');
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.locator('main [role="status"]', { hasText: /Loading/ }).count(), 0, 'status removed once content renders');
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
