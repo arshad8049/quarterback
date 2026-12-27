@@ -352,6 +352,13 @@ the reviewer previews it and presses Publish check. It stays off until the owner
 Rollback: remove the variable and redeploy (the UI hides the action; published checks stay on GitHub as history). To
 revoke entirely, set Checks back to "No access" in the App settings.
 
+**Inline review comments (slice 2)** use the same flag. They need a second optional permission, **Pull requests: Read
+and write**, accepted by each installation owner; without it, posting answers `write_permission_missing` and the check run
+and reading keep working. Check on the same test repository: More → Post comments to GitHub… → pick a finding with a
+line → Preview → Post review comments. The PR shows one review marked "commented" (never approved or changes requested)
+with the comment on the cited line. Posting the same finding again on the same head makes no second comment. To revoke,
+set Pull requests back to "Read-only" (the default install needs read access to pull requests).
+
 ## C. Webhook delivery failures (KAN-132 senior 11199; both environments)
 
 **GitHub does not automatically redeliver failed webhook deliveries.** A delivery Cadence answered with a non-2xx

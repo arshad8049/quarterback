@@ -10,7 +10,7 @@
 import { redactText } from './ai/redact.js';
 
 export class PublishError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
-const fail = (status, code, message) => { throw new PublishError(status, code, message); };
+export const fail = (status, code, message) => { throw new PublishError(status, code, message); };
 
 export const CHECK_NAME = 'Quarterback Cadence review';
 const SUMMARY_MAX = 60000; // GitHub caps output.summary at 65535 characters
@@ -20,7 +20,7 @@ const STATE_LABEL = { supported: 'supported', gap: 'gap', open: 'open', 'not-app
 
 export const writeEnabled = env => env && env.CADENCE_GITHUB_WRITE === 'on';
 
-const clean = (s, max = TEXT_MAX) => {
+export const clean = (s, max = TEXT_MAX) => {
   const t = redactText(String(s == null ? '' : s)).text.replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max - 1) + '…' : t;
 };
@@ -62,7 +62,7 @@ export function checkRunPayload({ review: r, request: q, origin }) {
   };
 }
 
-function partsOf(state, id) {
+export function partsOf(state, id) {
   const r = (state.reviews || []).find(x => x.id === id);
   if (!r) fail(404, 'review_not_found', `No review with id ${String(id).slice(0, 40)} in this workspace.`);
   const q = state.requests.find(x => x.id === r.request_id) || null;
@@ -72,10 +72,9 @@ function partsOf(state, id) {
 
 // GET /api/reviews/:id/github-check/preview and POST /api/reviews/:id/github-check.
 // h = { guest, repoForLink, verifyRepo, installationToken, ghHeaders, user } (from github.js).
-export async function publishRoute(dobj, { method, id, preview, body }, h) {
-  if (!writeEnabled(dobj.env)) fail(403, 'github_write_disabled', 'Publishing to GitHub is switched off in this environment.');
-  if (h.guest) fail(401, 'not_signed_in', 'Sign in with GitHub to publish a review to GitHub.');
-  if (preview ? method !== 'GET' : method !== 'POST') fail(405, 'method_not_allowed', `${method} is not allowed here.`);
+// Shared gates (slice 1 check run and slice 2 review comments): the review exists, is not a fixture, belongs to a repo
+// connected through the GitHub App that the user can still see, and is not stale.
+export async function publishable(dobj, id, h) {
   const s = dobj.state;
   const { r, q, link } = partsOf(s, id);
   if (r.fixture || !link || link.source === 'fixture' || link.fixture) fail(409, 'fixture_not_publishable', 'Sample (fixture) reviews cannot be published to GitHub.');
@@ -83,6 +82,37 @@ export async function publishRoute(dobj, { method, id, preview, body }, h) {
   if (!repo || repo.source !== 'github-app') fail(409, 'github_app_required', 'Only repositories connected through the Quarterback Cadence GitHub App can receive a check.');
   await h.verifyRepo(dobj, repo);
   if (r.stale) fail(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review before publishing.');
+  return { r, q, link, repo };
+}
+
+// The App installation token (never the user's token) and the repo API base.
+export async function githubContext(dobj, repo, h) {
+  const [owner, name] = repo.full_name.split('/');
+  const token = await h.installationToken(dobj, repo.installation_id);
+  const api = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  return { api, headers: { ...h.ghHeaders, Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` } };
+}
+
+// Refuses (409 head_moved, nothing posted) when the pull request moved past the reviewed head.
+export async function assertHead({ api, headers, repo, link, review: r }) {
+  const number = link.pr && link.pr.number;
+  let cur;
+  try { cur = await fetch(`${api}/pulls/${Number(number)}`, { method: 'GET', headers, signal: AbortSignal.timeout(15000) }); }
+  catch { fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
+  if (cur.status === 404) fail(404, 'pr_not_found', `GitHub has no pull request #${Number(number)} in ${repo.full_name} for this installation.`);
+  if (cur.status === 403) fail(502, 'github_forbidden', 'GitHub refused access to the pull request (403).');
+  if (cur.status < 200 || cur.status >= 300) fail(502, 'github_error', `GitHub returned ${cur.status} for the pull request.`);
+  const pr = await cur.json().catch(() => null);
+  const head = pr && pr.head && pr.head.sha;
+  if (head !== r.head_sha) fail(409, 'head_moved', `The pull request head is now ${String(head || 'unknown').slice(0, 7)}, not the reviewed ${String(r.head_sha).slice(0, 7)}. Re-review before publishing.`);
+}
+
+export async function publishRoute(dobj, { method, id, preview, body }, h) {
+  if (!writeEnabled(dobj.env)) fail(403, 'github_write_disabled', 'Publishing to GitHub is switched off in this environment.');
+  if (h.guest) fail(401, 'not_signed_in', 'Sign in with GitHub to publish a review to GitHub.');
+  if (preview ? method !== 'GET' : method !== 'POST') fail(405, 'method_not_allowed', `${method} is not allowed here.`);
+  const s = dobj.state;
+  const { r, q, link, repo } = await publishable(dobj, id, h);
   const check = checkRunPayload({ review: r, request: q, origin: dobj.origin });
   const published = r.github_check && r.github_check.head_sha === r.head_sha ? r.github_check : null;
   if (preview) return { status: 200, json: { check, published, repo: repo.full_name }, persist: false };
@@ -94,20 +124,8 @@ export async function publishRoute(dobj, { method, id, preview, body }, h) {
   if (dobj.publishing.has(key)) fail(409, 'conflict', 'This review is already being published. Reload in a moment.');
   dobj.publishing.add(key);
   try {
-    const [owner, name] = repo.full_name.split('/');
-    const token = await h.installationToken(dobj, repo.installation_id);
-    const api = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-    const headers = { ...h.ghHeaders, Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` };
-    const number = link.pr && link.pr.number;
-    let cur;
-    try { cur = await fetch(`${api}/pulls/${Number(number)}`, { method: 'GET', headers, signal: AbortSignal.timeout(15000) }); }
-    catch { fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
-    if (cur.status === 404) fail(404, 'pr_not_found', `GitHub has no pull request #${Number(number)} in ${repo.full_name} for this installation.`);
-    if (cur.status === 403) fail(502, 'github_forbidden', 'GitHub refused access to the pull request (403).');
-    if (cur.status < 200 || cur.status >= 300) fail(502, 'github_error', `GitHub returned ${cur.status} for the pull request.`);
-    const pr = await cur.json().catch(() => null);
-    const head = pr && pr.head && pr.head.sha;
-    if (head !== r.head_sha) fail(409, 'head_moved', `The pull request head is now ${String(head || 'unknown').slice(0, 7)}, not the reviewed ${String(r.head_sha).slice(0, 7)}. Re-review before publishing.`);
+    const { api, headers } = await githubContext(dobj, repo, h);
+    await assertHead({ api, headers, repo, link, review: r });
     let res;
     try { res = await fetch(`${api}/check-runs`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(check), signal: AbortSignal.timeout(15000) }); }
     catch { fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }

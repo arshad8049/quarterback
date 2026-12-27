@@ -22,5 +22,7 @@ const CODES = new Set([
   // KAN-150 opt-in Publish to GitHub
   'confirmation_required', 'fixture_not_publishable', 'github_app_required', 'github_write_disabled', 'pr_not_found',
   'review_not_found', 'write_permission_missing',
+  // KAN-150 slice 2 inline review comments
+  'already_posted', 'finding_not_found', 'line_not_in_diff',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);

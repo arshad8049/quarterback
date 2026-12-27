@@ -13,6 +13,7 @@ import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
 import { guestGate, signInRequiredError, DEMO_LABEL, PROD_GUEST_LABEL, GUEST_TTL_HOURS } from './guest.js';
 import { publishRoute, PublishError, writeEnabled } from './publish.js';
+import { commentsRoute } from './comments.js';
 
 const API = 'https://api.github.com';
 export const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
@@ -511,6 +512,14 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     const pub = path.match(/^\/api\/reviews\/([^/]+)\/github-check(\/preview)?$/);
     if (pub) {
       const r = await publishRoute(dobj, { method, id: pub[1], preview: !!pub[2], body }, {
+        guest, repoForLink, verifyRepo, installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
+      });
+      return { ...r, persist: r.persist || !!dobj.ghDirty };
+    }
+    // KAN-150 slice 2: opt-in inline review comments (same gates; the review's diff is loaded for line checks).
+    const cm = path.match(/^\/api\/reviews\/([^/]+)\/github-comments(\/preview)?$/);
+    if (cm) {
+      const r = await commentsRoute(dobj, { method, id: cm[1], preview: !!cm[2], body }, {
         guest, repoForLink, verifyRepo, installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
       });
       return { ...r, persist: r.persist || !!dobj.ghDirty };

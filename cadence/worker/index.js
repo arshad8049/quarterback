@@ -157,7 +157,7 @@ async function fetchGitHub(url, accept) {
 // and each save writes only what changed, in one transaction.
 // Guest workspaces (no GitHub user) also keep GUEST_TTL_KEY and a DO alarm 24 h after their last write;
 // the alarm deletes the whole workspace (ruling E). Signed-in workspaces never get either.
-const DIFF_ROUTE = /^\/api\/reviews\/([^/]+)\/(?:diff|export|export\.json|ai|evidence)$/;
+const DIFF_ROUTE = /^\/api\/reviews\/([^/]+)\/(?:diff|export|export\.json|ai|evidence|github-comments(?:\/preview)?)$/;
 export class Workspace {
   constructor(ctx, env) {
     this.ctx = ctx;

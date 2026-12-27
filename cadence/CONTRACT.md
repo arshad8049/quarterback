@@ -578,4 +578,25 @@ Errors: `403 github_write_disabled` (flag off) · `401 not_signed_in` · `404 re
 "Checks: read and write" permission; nothing is stored and reading keeps working) · `409 conflict` (a publish of the same
 review and head is in flight) · `502 github_error` / `github_unreachable` / `github_forbidden`.
 
-Nothing is posted automatically. Inline review threads and suggested changes are not part of this slice.
+Nothing is posted automatically.
+
+### Inline review comments (KAN-150 slice 2, same flag and gates)
+
+* `POST /api/reviews/:id/github-comments/preview` with `{"comments": [{"finding_id", "suggestion"?}]}` (1–20) →
+  `200 { review, skipped, repo }`. `review` is the exact body for `POST /repos/:owner/:repo/pulls/:n/reviews`:
+  `commit_id` = the reviewed head, `event "COMMENT"` (never `APPROVE` or `REQUEST_CHANGES`), a short `body`, and one
+  `comments[]` entry per finding `{path, line, side "RIGHT", body}` on the finding's cited new-side line. A
+  ```` ```suggestion ```` block is added only from the `suggestion` text the reviewer typed for that post; an AI finding's
+  text or proposed fix is never turned into a suggestion. `skipped` lists findings already posted on this head
+  (`reason "already_posted"`, with their `comment_id`); `review` is null when nothing is left. Preview never writes.
+* `POST /api/reviews/:id/github-comments` with the same body plus `"confirm": true` → `201 { posted, skipped, review_id }`
+  (one GitHub review per call), or `200 { posted: [], skipped, duplicate: true }` when every finding was already posted
+  on this head (no GitHub call). Idempotent per review, finding fingerprint and head. The review stores
+  `github_comments[] {fingerprint, finding_id, head_sha, review_id, comment_id, html_url, path, line, suggestion,
+  posted_at, by}` and the event `review.commented` is recorded.
+
+Errors, in addition to the check-run ones: `404 finding_not_found` · `409 line_not_in_diff` (the finding is diff-wide or
+its line is not an added or context line of the reviewed diff; nothing is posted) · `400 invalid_input` (no findings,
+more than 20, a duplicate, or a suggestion over 5,000 characters, containing ```` ``` ````, or containing anything the
+redaction module would change: it is refused rather than posted altered) · `403 write_permission_missing` (GitHub
+answered 403/404: the App lacks the optional "Pull requests: read and write" permission).
