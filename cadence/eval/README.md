@@ -66,3 +66,12 @@ A real provider, such as Workers AI Qwen3.8-27B, may be wired behind a flag only
    - `openAiCompatibleProvider(baseUrl, { model })` for a self-hosted vLLM.
 2. Run the same command and attach the JSON scorecard to KAN-152.
 3. Do not wire the provider in `createReviewModel` until the gate above passes.
+
+
+## Draft criteria (KAN-152 M3)
+
+`npm run eval:draft` scores criteria drafting on 12 labelled intents in `draft-cases/` (`--provider all` by default).
+- **Coverage:** an expected must or must_not item counts as covered when a drafted criterion of the same kind contains all of its keys.
+- **Over-reach:** drafted criteria that cover no expected item.
+
+The registry holds fakes only: oracle, noisy, over-reach and invalid-json. The results show the harness tells good drafters from bad ones. They are **not** an accuracy measure. Scoring a real model needs owner decisions D1 and D5, as above.

@@ -1,0 +1,28 @@
+{
+  "id": "d02-safety-stock",
+  "intent": "Show safety stock as a separate line in the reorder report, keeping the reorder total unchanged.",
+  "context": {
+    "paths": [
+      "stock.py",
+      "tests/test_stock.py"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "The reorder report shows safety stock as its own line.",
+      "keys": [
+        "safety stock",
+        "line"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "The reorder total does not change.",
+      "keys": [
+        "total",
+        "not change"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "d11-timezone",
+  "intent": "Show order timestamps in the user's time zone, without changing how timestamps are stored.",
+  "context": {
+    "paths": [
+      "src/orders/view.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Order times are shown in the user's time zone.",
+      "keys": [
+        "time zone"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "Stored timestamps do not change.",
+      "keys": [
+        "stored",
+        "not change"
+      ]
+    }
+  ]
+}

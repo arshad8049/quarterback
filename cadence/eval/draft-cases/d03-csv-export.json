@@ -1,0 +1,34 @@
+{
+  "id": "d03-csv-export",
+  "intent": "Let users export invoices as CSV with one row per invoice, without changing the existing PDF export.",
+  "context": {
+    "paths": [
+      "src/export.js",
+      "src/pdf.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Invoices can be exported as CSV.",
+      "keys": [
+        "csv"
+      ]
+    },
+    {
+      "kind": "must",
+      "text": "The CSV has one row per invoice.",
+      "keys": [
+        "one row per invoice"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "The PDF export is unchanged.",
+      "keys": [
+        "pdf",
+        "unchanged"
+      ]
+    }
+  ]
+}

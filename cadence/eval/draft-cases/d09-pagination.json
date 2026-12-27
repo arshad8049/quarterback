@@ -1,0 +1,27 @@
+{
+  "id": "d09-pagination",
+  "intent": "Paginate the orders list at 50 per page without changing the API response for single orders.",
+  "context": {
+    "paths": [
+      "src/api/orders.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "The orders list returns 50 orders per page.",
+      "keys": [
+        "50",
+        "page"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "The single-order response does not change.",
+      "keys": [
+        "single",
+        "not change"
+      ]
+    }
+  ]
+}
