@@ -15,10 +15,10 @@
 //   corrected           present on an earlier revision, absent from the latest one (re-review "resolved")
 // Every count is reported with its denominator; the UI never shows a percentage without n/N.
 import { findingCategory } from '../public/js/categories.js';
-import { MUTABLE_RULES, RULE_LABELS } from '../public/js/policy.js';
+import { MUTABLE_RULES, RULE_LABELS, ORDERABLE_KINDS, KIND_LABELS } from '../public/js/policy.js';
 
 // Rule kinds a repository may mute live in public/js/policy.js (shared with the browser).
-export { MUTABLE_RULES, RULE_LABELS };
+export { MUTABLE_RULES, RULE_LABELS, ORDERABLE_KINDS, KIND_LABELS };
 const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 export const POLICY_CAP = 500;
 
@@ -41,11 +41,12 @@ export function knownRepos(state) {
   return names;
 }
 export const mutedRules = (state, repo) => (repo && state.policies?.[lower(repo)]?.muted_rules) || [];
+export const highKinds = (state, repo) => (repo && state.policies?.[lower(repo)]?.high_kinds) || [];
 
 // Returns the policy view for every known repository, sorted by name.
 export function policies(state) {
   return [...knownRepos(state)].sort((a, b) => a[0].localeCompare(b[0])).map(([key, name]) => ({
-    repo: name, key, muted_rules: [...mutedRules(state, key)],
+    repo: name, key, muted_rules: [...mutedRules(state, key)], high_kinds: [...highKinds(state, key)],
     updated_at: state.policies?.[key]?.updated_at ?? null, updated_by: state.policies?.[key]?.updated_by ?? null,
   }));
 }
@@ -60,12 +61,32 @@ export function setPolicy(state, { repo, body, at, by }, fail) {
   if (!Array.isArray(list) || list.length > MUTABLE_RULES.length) fail(400, 'invalid_input', `muted_rules must be a list drawn from ${MUTABLE_RULES.join(', ')}.`);
   for (const k of list) if (!MUTABLE_RULES.includes(k)) fail(400, 'rule_not_mutable', `${String(k).slice(0, 40)} cannot be muted. Mutable rules: ${MUTABLE_RULES.join(', ')}.`);
   const muted = MUTABLE_RULES.filter(k => list.includes(k));
+  storePolicy(state, key, { muted_rules: muted }, at, by, fail);
+  return policies(state).find(p => p.key === key);
+}
+
+// One record per repository holds both preferences; a record with neither is removed (no empty records left behind).
+function storePolicy(state, key, patch, at, by, fail) {
   state.policies ||= {};
-  if (!muted.length) delete state.policies[key];
-  else {
-    if (!state.policies[key] && Object.keys(state.policies).length >= POLICY_CAP) fail(413, 'too_many_policies', `At most ${POLICY_CAP} repository policies per workspace.`);
-    state.policies[key] = { muted_rules: muted, updated_at: at, updated_by: by ?? null };
-  }
+  const prev = state.policies[key];
+  const next = { muted_rules: prev?.muted_rules || [], high_kinds: prev?.high_kinds || [], ...patch };
+  if (!next.muted_rules.length && !next.high_kinds.length) { delete state.policies[key]; return; }
+  if (!prev && Object.keys(state.policies).length >= POLICY_CAP) fail(413, 'too_many_policies', `At most ${POLICY_CAP} repository policies per workspace.`);
+  const rec = { muted_rules: next.muted_rules, updated_at: at, updated_by: by ?? null };
+  if (next.high_kinds.length) rec.high_kinds = next.high_kinds;
+  state.policies[key] = rec;
+}
+
+// KAN-148 slice 2: which finding kinds a repository's reviews show first (ordering only; never hides anything).
+export function setSeverity(state, { repo, body, at, by }, fail) {
+  const key = lower(repo);
+  if (!REPO_RE.test(String(repo || ''))) fail(400, 'invalid_input', 'repo must look like owner/name.');
+  if (!knownRepos(state).has(key)) fail(404, 'repo_not_found', 'No such repository in this workspace.');
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'invalid_input', 'Body must be a JSON object.');
+  const list = body.high_kinds;
+  if (!Array.isArray(list) || list.length > ORDERABLE_KINDS.length || list.some(k => !ORDERABLE_KINDS.includes(k)))
+    fail(400, 'invalid_input', `high_kinds must be a list drawn from ${ORDERABLE_KINDS.join(', ')}.`);
+  storePolicy(state, key, { high_kinds: ORDERABLE_KINDS.filter(k => list.includes(k)) }, at, by, fail);
   return policies(state).find(p => p.key === key);
 }
 
@@ -83,7 +104,67 @@ function addInto(t, s) {
   }
 }
 
-export function insights(state) {
+// ---------- Trends (KAN-148 slice 2) ----------
+// ISO 8601 week of a timestamp, in UTC: weeks start on Monday; week 1 holds the year's first Thursday.
+export function isoWeek(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  const day = (d.getUTCDay() + 6) % 7; // Monday = 0
+  const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
+  const thursday = new Date(monday.getTime() + 3 * 864e5);
+  const year = thursday.getUTCFullYear();
+  const week = 1 + Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * 864e5));
+  return { week: `${year}-W${String(week).padStart(2, '0')}`, start: monday.toISOString().slice(0, 10) };
+}
+export const TREND_WEEKS = 8;
+const zeroWeek = (w) => ({ ...w, reviews: 0, findings: { new: 0, gap_recorded: 0, corrected: 0 }, decisions: { total: 0, supported: 0, gap: 0, not_applicable: 0 }, empty: true });
+
+// Per week: reviews started; findings first seen that week (each counted once per request + PR chain) and, of those,
+// how many the reviewer upheld as a gap or a later revision corrected; criterion decisions in force on the latest review,
+// by the week they were recorded. Timestamps already stored only (review created_at, decision at).
+function trendsOf(chains, nowIso) {
+  const last = isoWeek(nowIso) || isoWeek(new Date().toISOString());
+  const weeks = [];
+  for (let i = TREND_WEEKS - 1; i >= 0; i--) weeks.push(zeroWeek(isoWeek(new Date(Date.parse(last.start + 'T00:00:00Z') - i * 7 * 864e5).toISOString())));
+  const byWeek = new Map(weeks.map(w => [w.week, w]));
+  const outside = { reviews: 0, findings: 0, decisions: 0 };
+  const at = (iso) => { const w = isoWeek(iso); return w && byWeek.get(w.week); };
+  for (const { reviews, latest, present, corrected, states } of chains) {
+    const seen = new Set();
+    for (const r of [...reviews].reverse()) { // oldest first
+      const w = at(r.created_at);
+      if (w) { w.reviews++; w.empty = false; } else outside.reviews++;
+      for (const f of [...(r.findings || []), ...(r.resolved_findings || [])]) {
+        // Membership in the chain's raised set (present on the latest review or corrected) already applies the
+        // slice-1 categories, so these numbers add up to the same denominator as the totals above.
+        const human = f.criterion_id ? states.get(f.criterion_id) : undefined;
+        const fp = fpOf(f);
+        if (seen.has(fp) || (!present.has(fp) && !corrected.has(fp))) continue;
+        seen.add(fp);
+        if (!w) { outside.findings++; continue; }
+        w.findings.new++;
+        if (corrected.has(fp)) w.findings.corrected++;
+        else if (human === 'gap') w.findings.gap_recorded++;
+      }
+    }
+    for (const it of latest.items || []) {
+      const st = it.human?.state;
+      if (!st || st === 'open' || !it.human.at) continue;
+      const w = at(it.human.at);
+      if (!w) { outside.decisions++; continue; }
+      w.decisions.total++; w.empty = false;
+      w.decisions[st === 'not-applicable' ? 'not_applicable' : st] = (w.decisions[st === 'not-applicable' ? 'not_applicable' : st] || 0) + 1;
+    }
+  }
+  return {
+    note: `ISO weeks in UTC, the last ${TREND_WEEKS} ending ${last.week}. Findings count in the week they first appeared; decisions in the week they were recorded.`,
+    weeks, outside_window: outside,
+  };
+}
+
+export function insights(state, { now } = {}) {
+  const trendChains = [];
   const reqById = new Map((state.requests || []).map(q => [q.id, q]));
   // One chain per request + PR link, newest first (state.reviews is newest first).
   const chains = new Map();
@@ -127,6 +208,7 @@ export function insights(state) {
       s.raised++; s.corrected++;
       s.by_source[sourceOf(f)] = (s.by_source[sourceOf(f)] || 0) + 1;
     }
+    trendChains.push({ reviews, latest, present, corrected, states });
     for (const st of states.values()) { crit.total++; crit[st === 'not-applicable' ? 'not_applicable' : st in crit ? st : 'open']++; }
     const key = repo || 'unlinked';
     if (!perRepo.has(key)) perRepo.set(key, { repo: repo ? (names.get(repo) || repo) : null, findings: zero(), criteria: zeroCriteria(), awaiting_decision: 0, decided_no_claim: 0, reviews: 0, pull_requests: 0, stale_latest: 0, sample_reviews: 0, muted_rules: [...muted] });
@@ -155,5 +237,6 @@ export function insights(state) {
     total,
     repos: [...perRepo.values()].sort((a, b) => String(a.repo ?? '~').localeCompare(String(b.repo ?? '~'))),
     mutable_rules: MUTABLE_RULES.map(k => ({ kind: k, label: RULE_LABELS[k] })),
+    trends: trendsOf(trendChains, now),
   };
 }

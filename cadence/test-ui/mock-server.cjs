@@ -824,11 +824,17 @@ async function api(req, res, url, ws, opts) {
     const r = findRequest(ws, v.request_id);
     const link = r.links.find((l) => l.id === v.link_id);
     const repo = INS.linkRepo(link);
-    return { review: v, request: r, link, policy: { repo, muted_rules: [...INS.mutedRules(ws, repo)] } };
+    return { review: v, request: r, link, policy: { repo, muted_rules: [...INS.mutedRules(ws, repo)], high_kinds: [...INS.highKinds(ws, repo)] } };
   }
   // KAN-148: Insights and per-repository rule policy (worker/insights.js, shared with the Worker).
-  if (m === 'GET' && p === '/api/insights') return INS.insights(ws);
-  if (m === 'GET' && p === '/api/policies') return { policies: INS.policies(ws), mutable_rules: INS.MUTABLE_RULES.map((k) => ({ kind: k, label: INS.RULE_LABELS[k] })) };
+  if (m === 'GET' && p === '/api/insights') return INS.insights(ws, { now: now() });
+  if (m === 'GET' && p === '/api/policies') return { policies: INS.policies(ws), mutable_rules: INS.MUTABLE_RULES.map((k) => ({ kind: k, label: INS.RULE_LABELS[k] })), orderable_kinds: INS.ORDERABLE_KINDS.map((k) => ({ kind: k, label: INS.KIND_LABELS[k] })) };
+  if ((mm = /^\/api\/policies\/([^/]+)\/([^/]+)\/severity$/.exec(p)) && m === 'PUT') {
+    const body = await readJson(req);
+    const policy = INS.setSeverity(ws, { repo: `${decodeURIComponent(mm[1])}/${decodeURIComponent(mm[2])}`, body, at: now(), by: who }, (st, code, msg) => { throw new HttpError(st, code, msg); });
+    event(ws, 'policy.updated', policy.key, policy.high_kinds.length ? `${policy.repo}: show first ${policy.high_kinds.join(', ')}` : `${policy.repo}: no kinds shown first`);
+    return { policy };
+  }
   if ((mm = /^\/api\/policies\/([^/]+)\/([^/]+)$/.exec(p)) && m === 'PUT') {
     const body = await readJson(req);
     const policy = INS.setPolicy(ws, { repo: `${decodeURIComponent(mm[1])}/${decodeURIComponent(mm[2])}`, body, at: now(), by: who }, (st, code, msg) => { throw new HttpError(st, code, msg); });

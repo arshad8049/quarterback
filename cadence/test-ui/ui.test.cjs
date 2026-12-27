@@ -2144,14 +2144,16 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await page.getByTestId('insights-repo').filter({ hasText: 'fixture/invoice-js' }).waitFor();
   await page.getByText(/Includes 1 sample review/).waitFor();
   const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });
-  assert.equal(await pol.getByRole('checkbox', { name: /disabled|focused|scope/i }).count(), 0, 'safety rules are not offered');
-  const cb = pol.getByRole('checkbox', { name: 'No test changes' });
+  // Slice 2 adds a separate "Show first" group (ordering only), which may list these kinds; muting never may.
+  const muteGroup = pol.getByRole('group', { name: /Muted rule hints/ });
+  assert.equal(await muteGroup.getByRole('checkbox', { name: /disabled|focused|scope/i }).count(), 0, 'safety rules are not offered for muting');
+  const cb = muteGroup.getByRole('checkbox', { name: 'No test changes' });
   assert.equal(await cb.isChecked(), false);
   await cb.check();
   await page.getByText('Policy saved for fixture/invoice-js.').waitFor();
   await page.reload();
   await h1(page).filter({ hasText: 'Insights' }).waitFor();
-  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('checkbox', { name: 'No test changes' }).isChecked(), true);
+  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('group', { name: /Muted rule hints/ }).getByRole('checkbox', { name: 'No test changes' }).isChecked(), true);
   await shot(page, 'insights-1440');
   // The sample review's only rule hint is a disabled test: a policy never hides it.
   const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);

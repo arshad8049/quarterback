@@ -12,3 +12,19 @@ export function splitMuted(list, muted, kindOf = (f) => (f && f.kind === 'rule' 
   for (const f of list || []) (set.has(kindOf(f)) ? hidden : shown).push(f);
   return { shown, muted: hidden };
 }
+
+// KAN-148 slice 2: severity preference per repository = which finding kinds are shown first. Ordering only: nothing is
+// hidden, dropped or relabelled. "ai" covers AI findings; the others are rule/flag kinds.
+export const ORDERABLE_KINDS = Object.freeze(['disabled-test', 'outside-scope', 'no-tests', 'sensitive-path', 'deleted', 'ai']);
+export const KIND_LABELS = Object.freeze({
+  'disabled-test': 'Potential disabled or focused test', 'outside-scope': 'Outside declared scope',
+  ...RULE_LABELS, ai: 'AI findings',
+});
+const severityKind = (f) => (f && f.kind === 'rule' ? f.flag_kind : f && f.kind);
+// Stable: findings of a "high" kind first, in their original order, then the rest in their original order.
+export function orderBySeverity(list, high, kindOf = severityKind) {
+  const set = new Set((high || []).filter((k) => ORDERABLE_KINDS.includes(k)));
+  const arr = [...(list || [])];
+  if (!set.size) return arr;
+  return [...arr.filter((f) => set.has(kindOf(f))), ...arr.filter((f) => !set.has(kindOf(f)))];
+}
