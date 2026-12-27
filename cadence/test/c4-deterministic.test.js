@@ -224,3 +224,114 @@ test('11283 duplicate ruling: the deterministic record keeps its own source labe
   assert.equal(f[0].kind, 'check');
   assert.equal(f[0].label, LABEL);
 });
+
+// KAN-143 senior 11325: scope is matched on whole normalized tokens, qualifiers ("unit", "integration") never drop the domain
+// word, and only positive evidence of universal scope ("all", "every", "existing", "no test…") reaches the all-tests path.
+// Unknown or qualified scope stays diff-wide (criterion_id null) with the citation kept.
+import { criterionFor } from '../worker/testcheck.js';
+import { buildHandoff } from '../public/js/handoff.js';
+const REPAY_SKIP = MATH_SKIP.replace(/math\.test\.js/g, 'repayment.test.js').replace(/'math'/g, "'repayment'");
+const INVOICE_SKIP = MATH_SKIP.replace(/math\.test\.js/g, 'invoice.test.js').replace(/'math'/g, "'invoice totals'");
+const INV_UNIT = 'Keep invoice unit tests passing.';
+const PAY = 'Keep the pay tests passing.';
+const C = (...texts) => texts.map((text, i) => ({ criterion_id: `C${i + 1}`, text }));
+
+test('11325 repro: criterionFor("repayment.test.js repayment") with only C1 "Keep invoice unit tests passing." is null', () => {
+  assert.equal(criterionFor('repayment.test.js repayment', C(INV_UNIT)), null);
+});
+
+test('11325 repro: criterionFor("repayment.test.js repayment") with only C1 "Keep the pay tests passing." is null ("pay" is not a token of "repayment")', () => {
+  assert.equal(criterionFor('repayment.test.js repayment', C(PAY)), null);
+});
+
+test('11325 through the producer: the repayment skip with either senior criterion stays diff-wide, status and citation kept', () => {
+  for (const crit of [INV_UNIT, PAY]) {
+    const f = attr(REPAY_SKIP, [crit]);
+    assert.equal(f.length, 1);
+    assert.equal(f[0].criterion_id, null, crit);
+    assert.equal(f[0].status, 'at-risk');
+    assert.equal(f[0].file, 'test/repayment.test.js');
+    assert.equal(f[0].line != null, true);
+  }
+});
+
+test('11325 positive: invoice requirements, with or without a unit/integration qualifier, cover an invoice test', () => {
+  for (const crit of [INV_UNIT, 'Keep the invoice integration tests passing.', 'Keep the invoice tests passing.', 'Invoice unit tests must keep running.', 'Keep the unit tests for invoices passing.']) {
+    assert.equal(attr(INVOICE_SKIP, [crit])[0].criterion_id, 'C1', crit);
+  }
+  assert.equal(criterionFor('test/invoiceTotals.test.js invoice totals', C('Keep the invoices tests passing.')), 'C1', 'plural and camelCase tokens');
+  assert.equal(criterionFor('test/pay.test.js pay', C(PAY)), 'C1', 'whole token "pay" still matches');
+  assert.equal(criterionFor('test/payments_test.py test_payment', C('Keep the payment tests passing.')), 'C1');
+});
+
+test('11325 unrelated: an invoice or pay requirement never covers math or repayment tests', () => {
+  for (const diff of [MATH_SKIP, REPAY_SKIP]) for (const crit of [INV_UNIT, PAY, 'Keep the invoice integration tests passing.']) {
+    assert.equal(attr(diff, [crit])[0].criterion_id, null, crit);
+  }
+});
+
+test('11325 qualified scope alone ("unit", "integration") is not universal: diff-wide', () => {
+  for (const crit of ['Keep unit tests passing.', 'Keep all integration tests passing.', 'All unit tests must pass.', 'Integration tests keep running.']) {
+    assert.equal(attr(MATH_SKIP, [crit])[0].criterion_id, null, crit);
+  }
+});
+
+test('11325 unknown scope ("the tests") is not positive evidence of universal scope: diff-wide', () => {
+  for (const crit of ['Keep the tests passing.', 'Tests must stay green.']) assert.equal(attr(MATH_SKIP, [crit])[0].criterion_id, null, crit);
+});
+
+test('11325 genuinely universal phrasing still attributes (existing contract)', () => {
+  for (const crit of [ALL_TESTS, 'Existing tests keep running; none are skipped or removed.', 'Keep the existing tests passing.', 'No test may be skipped.', 'Every test keeps running.', 'Keep all tests passing.']) {
+    assert.equal(attr(MATH_SKIP, [crit])[0].criterion_id, 'C1', crit);
+    assert.equal(attr(REPAY_SKIP, [crit])[0].criterion_id, 'C1', crit);
+  }
+});
+
+test('11325 reversed order: universal + unrelated scoped gives the universal one; universal + matching scoped gives the scoped one, either order', () => {
+  assert.equal(attr(REPAY_SKIP, [ALL_TESTS, INV_UNIT])[0].criterion_id, 'C1');
+  assert.equal(attr(REPAY_SKIP, [INV_UNIT, ALL_TESTS])[0].criterion_id, 'C2');
+  assert.equal(attr(REPAY_SKIP, [PAY, ALL_TESTS])[0].criterion_id, 'C2');
+  assert.equal(attr(INVOICE_SKIP, [ALL_TESTS, INV_UNIT])[0].criterion_id, 'C2');
+  assert.equal(attr(INVOICE_SKIP, [INV_UNIT, ALL_TESTS])[0].criterion_id, 'C1');
+});
+
+test('11325 multiple matches: two scoped requirements that both cover the test are ambiguous: diff-wide', () => {
+  assert.equal(attr(INVOICE_SKIP, [INV_UNIT, 'Keep the invoice integration tests passing.'])[0].criterion_id, null);
+  assert.equal(attr(INVOICE_SKIP, [INV_UNIT, 'Keep the invoice tests passing.', ALL_TESTS])[0].criterion_id, null);
+});
+
+test('11325 end to end: stored finding, export and hand-off carry no criterion for the repayment skip; both source records kept', async () => {
+  const body = { ...REQ, criteria: [INV_UNIT, PAY, 'Orders over $50 ship free; otherwise shipping is $5.99.'] };
+  const { h, review } = await reviewOf(REPAY_SKIP, body);
+  const c = checks(review);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].criterion_id, null);
+  assert.equal(c[0].label, LABEL);
+  assert.equal(c[0].kind, 'check');
+  const json = (await h.call('GET', `/api/reviews/${review.id}/export.json`)).json;
+  assert.equal((await verifyExportJson(json)).ok, true);
+  for (const k of json.criteria) assert.equal((k.check || []).length, 0, `${k.id} carries no check`);
+  assert.equal(json.diff_checks.length, 1);
+  const full = (await h.call('GET', `/api/reviews/${review.id}`)).json;
+  const version = full.request.versions.find((v) => v.n === full.review.version);
+  const stored = full.review.findings.find((f) => f.kind === 'check');
+  for (const crit of version.criteria) {
+    const t = buildHandoff({ review: full.review, request: full.request, link: full.link, finding: stored, criterion: crit, version, diffText: REPAY_SKIP }).text;
+    assert.doesNotMatch(t, new RegExp(`^Criterion: ${crit.id}$`, 'm'), `hand-off does not tie the repayment skip to ${crit.id}`);
+  }
+});
+
+test('11325 end to end: the same request on an invoice skip ties the check to the invoice criterion in the export', async () => {
+  const body = { ...REQ, criteria: ['Orders over $50 ship free; otherwise shipping is $5.99.', INV_UNIT] };
+  const { h, review } = await reviewOf(INVOICE_SKIP, body);
+  const c = checks(review);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].criterion_id, 'C2');
+  const json = (await h.call('GET', `/api/reviews/${review.id}/export.json`)).json;
+  assert.equal((await verifyExportJson(json)).ok, true);
+  assert.equal(json.criteria.find((k) => k.id === 'C2').check.length, 1);
+});
+
+test('11325 #104 fixture: "Keep the existing tests passing." is universal and still attributes', () => {
+  assert.equal(attr(MATH_SKIP, ['Orders over $50 ship free.', 'Keep the existing tests passing.'])[0].criterion_id, 'C2');
+});
