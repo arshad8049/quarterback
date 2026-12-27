@@ -18,36 +18,72 @@ export { CHECK_LABEL, testCheckLine };
 export const CHECK_KIND = 'check';
 export const CHECK_VERSION = 'cadence-test-check/1';
 const MAX_FINDINGS = 20;
-// Attribution (senior 11283): a finding attaches to a criterion only when that requirement unambiguously covers this test or
-// all tests. A keyword alone ("Skip weekends…", "Assert the date…") never attracts it. Each criterion is read as one of:
-// - scoped: it names which tests ("Keep the invoice tests passing", "tests for checkout") -> covers a finding whose file or
-//   test name contains that word;
-// - all tests: it is about the existing tests as a whole ("Keep all existing tests running", "No test may be skipped");
-// - neither (including requests for NEW tests, "Add tests for weekend skipping") -> covers nothing.
+// Attribution (senior 11283, 11325): a finding attaches to a criterion only when that requirement unambiguously covers this
+// test or all tests. A keyword alone ("Skip weekends…", "Assert the date…") never attracts it. Each criterion is read as one of:
+// - scoped: it names which tests ("Keep the invoice tests passing", "Keep invoice unit tests passing", "unit tests for
+//   invoices") -> covers a finding whose file or test name contains that word as a WHOLE token after normalization (case,
+//   camelCase/snake_case/path splitting, plural "s"): "pay" matches pay.test.js, never repayment.test.js. Qualifiers such as
+//   "unit" and "integration" are skipped over, so the domain word in front of them is kept;
+// - all tests: only on positive evidence of universal scope, a quantifier on the tests with no domain or qualifier
+//   ("Keep all existing tests running", "Existing tests keep running", "No test may be skipped", "the test suite");
+// - neither -> covers nothing: requests for NEW tests ("Add tests for weekend skipping"), qualified-only scope ("Keep unit
+//   tests passing" names a subset Cadence cannot map to files) and unknown scope ("Keep the tests passing").
 // One scoped match wins; otherwise exactly one all-tests criterion; anything else (none, or two candidates) is diff-wide
 // (criterion_id null). The status never changes with attribution: ambiguity about WHICH requirement is not low confidence.
 const TEST_WORD = /\b(tests?|specs?|test suites?|coverage)\b/i;
 const NEW_TESTS = /\b(add|adds|adding|write|writes|writing|create|creates|include|includes|new)\b[^.;]*\b(tests?|specs?)\b/i;
-const GENERIC = new Set(['all', 'every', 'existing', 'the', 'our', 'current', 'any', 'unit', 'integration', 'automated', 'other', 'these',
-  'those', 'its', 'their', 'no', 'keep', 'keeps', 'run', 'running', 'that', 'this', 'a', 'an', 'and', 'or', 'of', 'none', 'each', 'old',
-  'previous', 'prior', 'regression', 'passing', 'failing', 'may', 'must', 'should', 'will', 'are', 'is', 'be', 'remain', 'stay', 'still']);
-const ALL_TESTS = [/\b(all|every|existing|any|none|no)\b/i, /\b(test suites?|coverage)\b/i,
-  /\b(tests?|specs?)\b[^.;]{0,30}\b(keep|keeps|stay|stays|remain|remains|pass|passes|passing|run|runs|running|green|skipped|removed|disabled)\b/i];
-const stem = (w) => w.toLowerCase().replace(/(?:es|s)$/, '');
+const TEST_NOUN = new Set(['test', 'tests', 'spec', 'specs', 'suite', 'suites', 'coverage']);
+const QUALIFIER = new Set(['unit', 'integration', 'e2e', 'end-to-end', 'functional', 'automated', 'acceptance', 'smoke', 'regression',
+  'component', 'snapshot', 'api', 'ui', 'browser', 'performance', 'contract']);
+const UNIVERSAL = new Set(['all', 'every', 'existing', 'any', 'no', 'none', 'entire', 'whole', 'full']);
+const STOP = new Set([...UNIVERSAL, 'the', 'our', 'current', 'other', 'these', 'those', 'its', 'their', 'this', 'that', 'a', 'an', 'and',
+  'or', 'of', 'each', 'old', 'previous', 'prior', 'keep', 'keeps', 'kept', 'run', 'runs', 'running', 'ensure', 'ensures', 'make', 'makes',
+  'sure', 'do', "don't", 'dont', 'not', 'never', 'skip', 'skipped', 'break', 'breaks', 'remove', 'removed', 'delete', 'disable', 'fix',
+  'update', 'change', 'pass', 'passing', 'failing', 'may', 'must', 'should', 'will', 'are', 'is', 'be', 'remain', 'stay', 'still', 'with',
+  'without', 'to', 'in', 'on', 'for', 'by', 'from', 'relevant', 'related', 'affected', 'some', 'certain', 'few', 'many']);
+const norm = (w) => {
+  const x = w.toLowerCase();
+  if (x.length > 4 && x.endsWith('sses')) return x.slice(0, -2);
+  if (x.length > 4 && x.endsWith('ies')) return x.slice(0, -3) + 'y';
+  if (x.length > 3 && x.endsWith('s') && !x.endsWith('ss')) return x.slice(0, -1);
+  return x;
+};
+const wordsOf = (clause) => clause.toLowerCase().replace(/\u2019/g, "'").split(/[^a-z0-9'-]+/).map((w) => w.replace(/^['-]+|['-]+$/g, '').replace(/'s$/, '')).filter(Boolean);
+// A domain word ("invoice", "checkout-flow") becomes the normalized parts that must all appear as tokens of the finding.
+const domainOf = (w) => (w && !STOP.has(w) && !QUALIFIER.has(w) && !TEST_NOUN.has(w) && /[a-z]/.test(w) && w.length >= 3)
+  ? w.split('-').filter(Boolean).map(norm) : null;
 function readCriterion(text) {
   const t = String(text || '');
   if (!TEST_WORD.test(t) || NEW_TESTS.test(t)) return null;
-  const scope = new Set();
-  for (const m of t.matchAll(/\b([A-Za-z][\w-]*)\s+(?:tests?|specs?)\b/gi)) if (!GENERIC.has(m[1].toLowerCase())) scope.add(stem(m[1]));
-  for (const m of t.matchAll(/\b(?:tests?|specs?)\s+(?:for|of|covering|around|on)\s+(?:the\s+)?([A-Za-z][\w-]*)/gi)) if (!GENERIC.has(m[1].toLowerCase())) scope.add(stem(m[1]));
-  const words = [...scope].filter((w) => w.length >= 3);
-  if (words.length) return { scope: words };
-  return ALL_TESTS.some((re) => re.test(t)) ? { all: true } : null;
+  const scope = [];
+  let universal = false;
+  for (const clause of t.split(/[.;:!?]+/)) {
+    const ws = wordsOf(clause);
+    ws.forEach((w, i) => {
+      if (!TEST_NOUN.has(w)) return;
+      let j = i - 1;
+      while (j >= 0 && TEST_NOUN.has(ws[j])) j--; // "test suite", "test coverage": read from the first noun
+      let qualified = false;
+      while (j >= 0 && QUALIFIER.has(ws[j])) { qualified = true; j--; }
+      const before = domainOf(ws[j]);
+      if (before) scope.push(before);
+      let after = null;
+      if (['for', 'of', 'covering', 'around', 'on'].includes(ws[i + 1])) after = domainOf(ws[i + 2] === 'the' ? ws[i + 3] : ws[i + 2]);
+      if (after) scope.push(after);
+      if (before || after || qualified) return;
+      // Positive universal evidence: a quantifier just before the tests ("all existing tests", "no test"), or "the suite".
+      const lead = ws.slice(Math.max(0, j - 1), j + 1);
+      if (lead.some((x) => UNIVERSAL.has(x)) || /^suites?$/.test(w)) universal = true;
+    });
+  }
+  if (scope.length) return { scope };
+  return universal ? { all: true } : null;
 }
+const tokensOf = (where) => new Set(String(where || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(norm));
 export function criterionFor(where, items) {
-  const hay = String(where || '').toLowerCase();
+  const hay = tokensOf(where);
   const read = (items || []).map((i) => ({ id: i.criterion_id, r: readCriterion(i.text) })).filter((x) => x.r);
-  const scoped = read.filter((x) => x.r.scope && x.r.scope.some((w) => hay.includes(w)));
+  const scoped = read.filter((x) => x.r.scope && x.r.scope.some((parts) => parts.every((p) => hay.has(p))));
   if (scoped.length === 1) return scoped[0].id;
   if (scoped.length > 1) return null;
   const all = read.filter((x) => x.r.all);
