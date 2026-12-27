@@ -2138,7 +2138,7 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await page.getByText('What reviewers recorded').first().waitFor();
   await page.getByText(/not an accuracy measure/).first().waitFor();
   const total = page.getByTestId('insights-total');
-  await total.getByTestId('ins-undecided').filter({ hasText: '2 of 2' }).waitFor();
+  await total.getByTestId('ins-undecided').filter({ hasText: '3 of 3' }).waitFor(); // rule + test check + sample (#98)
   await total.getByTestId('ins-criteria-open').filter({ hasText: '3 of 3' }).waitFor();
   assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
   await page.getByTestId('insights-repo').filter({ hasText: 'fixture/invoice-js' }).waitFor();

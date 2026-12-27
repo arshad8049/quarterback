@@ -28,10 +28,16 @@ test('KAN-148 insights: findings by source and by the reviewer\'s decision on th
   const h = harness();
   const { reviewId } = await seeded(h);
   let i = await get(h, '/api/insights');
-  // Seeded sample review: a rule hint on C3 (test.skip) and the sample AI-format finding on C2.
-  assert.equal(i.total.findings.raised, 2);
-  assert.deepEqual(i.total.findings.by_source, { rule: 1, sample: 1 });
-  assert.equal(i.total.findings.undecided, 2);
+  // Seeded sample review (with #98's deterministic test check): a rule hint on C3 (test.skip), the deterministic
+  // test-check finding on C3 and the sample AI-format finding on C2 — three distinct records (KAN-148 11316/11328).
+  const stored = h.state.reviews.find(r => r.id === reviewId).findings;
+  assert.equal(stored.length, 3);
+  assert.equal(new Set(stored.map(f => f.id)).size, 3, 'three distinct finding records');
+  assert.deepEqual(stored.map(f => [f.kind, f.criterion_id]), [['rule', 'C3'], ['check', 'C3'], ['fixture', 'C2']]);
+  assert.equal(i.total.findings.raised, 3);
+  assert.deepEqual(i.total.findings.by_source, { rule: 1, check: 1, sample: 1 });
+  assert.equal(i.total.findings.undecided, 3, '3 of 3 undecided');
+  assert.equal(Object.values(i.total.findings.by_source).reduce((a, b) => a + b, 0), i.total.findings.raised, 'sources partition the denominator');
   assert.deepEqual(i.total.criteria, { total: 3, supported: 0, gap: 0, not_applicable: 0, open: 3 });
   assert.equal(i.total.sample_reviews, 1);
   assert.equal(i.repos.length, 1);
@@ -43,7 +49,7 @@ test('KAN-148 insights: findings by source and by the reviewer\'s decision on th
   i = await get(h, '/api/insights');
   const f = i.total.findings;
   assert.equal(f.gap_recorded, 1, 'C2 finding upheld as a gap');
-  assert.equal(f.not_applicable, 1, 'C3 finding on a not-applicable criterion');
+  assert.equal(f.not_applicable, 2, 'both C3 findings (rule and test check) on a not-applicable criterion');
   assert.equal(f.undecided, 0);
   assert.equal(f.gap_recorded + f.criterion_met + f.not_applicable + f.undecided + f.diff_wide + f.corrected, f.raised, 'categories partition the denominator');
   assert.deepEqual(i.total.criteria, { total: 3, supported: 1, gap: 1, not_applicable: 1, open: 0 });
@@ -58,8 +64,9 @@ test('KAN-148 insights: a finding gone on the next revision counts as corrected,
   const i = await get(h, '/api/insights');
   assert.equal(i.total.reviews, 2);
   assert.equal(i.total.pull_requests, 1, 'one request + PR chain');
-  assert.equal(i.total.findings.raised, 2, 'not double counted across revisions');
-  assert.equal(i.total.findings.corrected, 2);
+  assert.equal(i.total.findings.raised, 3, 'not double counted across revisions');
+  assert.deepEqual(i.total.findings.by_source, { rule: 1, check: 1, sample: 1 });
+  assert.equal(i.total.findings.corrected, 3);
   assert.equal(i.total.findings.undecided, 0);
   assert.deepEqual(i.total.criteria, { total: 3, supported: 0, gap: 0, not_applicable: 0, open: 3 }, 'criteria of the latest review only');
 });
