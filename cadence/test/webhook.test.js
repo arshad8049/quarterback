@@ -186,3 +186,43 @@ test('suspend / unsuspend toggles repository status', async () => {
   assert.equal(repo.status, 'active');
   assert.equal(BASE.length, 40);
 });
+
+// KAN-138 "handle older deliveries": GitHub does not guarantee delivery order, and a retried delivery can arrive
+// after a newer one. An event whose pull_request.updated_at is older than the inbox entry must not roll the inbox
+// back, reopen a closed PR or mark reviews stale against an older head. Equal timestamps still apply.
+test('KAN-138 older deliveries: a late synchronize to an older head does not roll back the inbox or re-stale reviews', async () => {
+  const t = await setup();
+  try {
+    const { a, rev } = await aliceWithReview(t);
+    const newer = await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD, after: HEAD2 }, { head: { sha: HEAD2 }, updated_at: '2026-12-23T10:00:00Z' }));
+    assert.equal(newer.json.applied, 1);
+    const reason = (await a.json(`/api/reviews/${rev.id}`)).json.review.stale_reason;
+    const events = (await a.json('/api/overview')).json.recent.length;
+    const late = await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: BASE, after: HEAD }, { head: { sha: HEAD }, updated_at: '2026-12-23T09:30:00Z' }));
+    assert.equal(late.status, 200, 'an older delivery is acknowledged, never failed (no endless redelivery)');
+    assert.equal(late.json.applied, 0, 'nothing applied');
+    assert.equal(late.json.noop, 1, 'intentional no-op');
+    const e = (await a.json('/api/inbox')).json.entries.find(x => x.key === 'alice/app#7');
+    assert.equal(e.head_sha, HEAD2, 'inbox keeps the newer head');
+    assert.equal(e.updated_at, '2026-12-23T10:00:00Z');
+    assert.equal((await a.json(`/api/reviews/${rev.id}`)).json.review.stale_reason, reason, 'stale reason still names the newer head');
+    assert.equal((await a.json('/api/overview')).json.recent.length, events, 'no event recorded for the older delivery');
+  } finally { t.restore(); }
+});
+
+test('KAN-138 older deliveries: a late "opened" does not reopen a PR closed by a newer event; equal timestamps still apply', async () => {
+  const t = await setup();
+  try {
+    const { a } = await aliceWithReview(t);
+    await sendWebhook(t, 'pull_request', prPayload('closed', {}, { state: 'closed', updated_at: '2026-12-23T11:00:00Z' }));
+    const late = await sendWebhook(t, 'pull_request', prPayload('reopened', {}, { state: 'open', updated_at: '2026-12-23T09:15:00Z' }));
+    assert.equal(late.json.noop, 1);
+    const find = async () => (await a.json('/api/inbox')).json.entries.find(x => x.key === 'alice/app#7');
+    const e = await find();
+    assert.ok(!e || e.state === 'closed', 'still closed (or hidden as closed), never reopened by the older event');
+    // Same second as the stored entry: applied, as before this change.
+    const same = await sendWebhook(t, 'pull_request', prPayload('reopened', {}, { state: 'open', updated_at: '2026-12-23T11:00:00Z' }));
+    assert.equal(same.json.applied, 1);
+    assert.equal((await find()).state, 'open');
+  } finally { t.restore(); }
+});
