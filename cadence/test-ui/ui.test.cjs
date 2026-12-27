@@ -2142,13 +2142,13 @@ test('KAN-152 M3 draft: hidden when the flag is off; with it on, a sentence fill
   await page.getByLabel('Describe the change in one sentence').fill(sentence);
   await page.getByRole('button', { name: 'Draft criteria' }).click();
   await page.getByText('Draft — edit before approving').waitFor();
-  const c1 = page.getByLabel('Criterion C1');
+  const c1 = page.getByLabel('Criterion C1', { exact: true });
   assert.match(await c1.inputValue(), /\S/, 'C1 filled from the draft');
-  assert.ok(await page.getByLabel('Criterion C2').count(), 'several rows');
-  assert.equal(await page.getByLabel('Description').inputValue(), sentence, 'the sentence is the description, verbatim');
+  assert.ok(await page.getByLabel('Criterion C2', { exact: true }).count(), 'several rows');
+  assert.equal(await page.getByLabel('Description', { exact: true }).inputValue(), sentence, 'the sentence is the description, verbatim');
   assert.equal((await apiJson(page, 'GET', '/api/requests')).requests.length, before, 'drafting saved nothing');
   await c1.fill('Orders over $50 ship free (edited by the reviewer).');
-  await page.getByLabel('Title').fill('Drafted shipping request');
+  await page.getByLabel('Title', { exact: true }).fill('Drafted shipping request');
   await page.getByRole('button', { name: 'Save version 1' }).click();
   await page.waitForURL(/\/requests\/req_/);
   await page.getByText('Drafted from a sentence').first().waitFor();

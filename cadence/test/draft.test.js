@@ -105,7 +105,7 @@ test('M3 draftCriteria: valid -> one call; invalid then valid -> exactly one rep
 
 // ---------------------------------------------------------------- the route: flag, gate, nothing saved
 const draftHarness = ({ draft = true, user = GH_USER, env = ENABLED_ENV, steps = [GOOD] } = {}) => {
-  const ai = aiDeps({ env, steps });
+  const ai = aiDeps({ env, steps: steps.map(x => (x && x.throw ? x : reply(x))) });
   const h = harness({ draft, user, ai });
   return { ...h, ai };
 };

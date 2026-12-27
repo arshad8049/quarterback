@@ -176,12 +176,12 @@ export function userUsage(state, at, user = null) {
   };
 }
 // Synchronous check-and-insert: nothing can interleave inside one Durable Object call.
-export function userReserve(state, { run_id, review_id, usd, at, user_id = null }, caps) {
+export function userReserve(state, { run_id, review_id, usd, at, user_id = null, kind }, caps) {
   const u = userUsage(state, at, user_id);
   if (u.today_reviews + 1 > caps.user_daily_reviews) return { ok: false, cap: 'user_daily_reviews', limit: caps.user_daily_reviews, used: u.today_reviews };
   if (u.today_usd + usd > caps.user_daily_usd) return { ok: false, cap: 'user_daily_usd', limit: caps.user_daily_usd, used: u.today_usd };
   const L = userLedger(state);
-  L.runs.push({ run_id, review_id, user_id, at, day: dayOf(at), month: monthOf(at), status: 'pending', reserved_usd: round6(usd), cost_usd: 0, input_tokens: 0, output_tokens: 0, estimated: false });
+  L.runs.push({ run_id, review_id, ...(kind ? { kind } : {}), user_id, at, day: dayOf(at), month: monthOf(at), status: 'pending', reserved_usd: round6(usd), cost_usd: 0, input_tokens: 0, output_tokens: 0, estimated: false });
   const cutoff = monthOf(new Date(Date.parse(at) - 40 * 864e5).toISOString());
   L.runs = L.runs.filter(r => r.month >= cutoff).slice(-1000);
   return { ok: true };
