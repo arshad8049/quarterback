@@ -2167,6 +2167,43 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await shot(page, 'insights-390');
 });
 
+// KAN-148 slice 2: weekly trends (a table is the source of truth; n of N per week; empty weeks say "No reviews") and a
+// per-repository "Show first" severity preference (ordering only) that persists.
+test('KAN-148 Insights trends and severity: 8 ISO weeks as a table with n of N, empty weeks say No reviews; Show first persists; 390px fits', async (page) => {
+  await seed(page);
+  await go(page, '/insights');
+  const tbl = page.getByRole('table', { name: /Last 8 weeks/ });
+  await tbl.waitFor();
+  const rows = tbl.locator('tbody tr');
+  assert.equal(await rows.count(), 8);
+  assert.ok((await tbl.locator('tbody tr', { hasText: 'No reviews' }).count()) >= 1, 'empty weeks say No reviews');
+  const cur = rows.last();
+  assert.match(await cur.innerText(), /\b1\b/, 'the sample review is in the current week');
+  await cur.getByText('0 of 2').first().waitFor(); // gap recorded 0 of 2 new findings
+  assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
+  for (const bar of await tbl.locator('.ins-bar').all()) assert.equal(await bar.getAttribute('aria-hidden'), 'true', 'bars are decorative');
+  const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });
+  const first = pol.getByRole('group', { name: /Show first for fixture\/invoice-js/ });
+  await first.waitFor();
+  const cb = first.getByRole('checkbox', { name: 'Potential disabled or focused test' });
+  assert.equal(await cb.isChecked(), false);
+  await cb.check();
+  await page.getByText('Severity saved for fixture/invoice-js.').waitFor();
+  await page.reload();
+  await page.getByRole('table', { name: /Last 8 weeks/ }).waitFor();
+  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('group', { name: /Show first/ }).getByRole('checkbox', { name: 'Potential disabled or focused test' }).isChecked(), true);
+  await shot(page, 'insights-trends-1440');
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  await go(page, `/reviews/${revId}`);
+  await page.getByText(/Potential disabled or focused test/).first().waitFor(); // ordering never hides anything
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/insights');
+  await page.getByRole('table', { name: /Last 8 weeks/ }).waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `/insights overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'insights-trends-390');
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
