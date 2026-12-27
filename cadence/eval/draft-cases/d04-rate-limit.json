@@ -1,0 +1,28 @@
+{
+  "id": "d04-rate-limit",
+  "intent": "Rate-limit the login endpoint to 5 attempts per minute per IP, without locking out other endpoints.",
+  "context": {
+    "paths": [
+      "src/auth/login.js",
+      "src/middleware/limit.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Login allows at most 5 attempts per minute per IP.",
+      "keys": [
+        "5 attempts",
+        "per minute"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "Other endpoints are not rate-limited by this change.",
+      "keys": [
+        "other endpoints",
+        "not"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "d05-dark-mode",
+  "intent": "Add a dark theme toggle that remembers the choice, without changing the default light theme.",
+  "context": {
+    "paths": [
+      "src/theme.css",
+      "src/settings.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "A toggle switches to a dark theme.",
+      "keys": [
+        "toggle",
+        "dark"
+      ]
+    },
+    {
+      "kind": "must",
+      "text": "The choice is remembered across visits.",
+      "keys": [
+        "remember"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "The default theme stays light.",
+      "keys": [
+        "default",
+        "light"
+      ]
+    }
+  ]
+}

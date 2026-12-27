@@ -7,6 +7,7 @@ import { safeName, safeCode } from './log.js';
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
 import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
 import { makeAiDeps } from './ai/routes.js';
+import { draftEnabled } from './ai/draft.js';
 import { GUEST_TTL_MS, GUEST_TTL_KEY } from './guest.js'; // ruling E: guest demo workspaces are disposable
 import { WorkspaceStore, StoreError, STORAGE_SCHEMA_VERSION, KEYS } from './store.js'; // ruling D: bounded records
 export { UsageLedger } from './ai/ledger.js'; // KAN-142 global usage ledger DO (USAGE.idFromName("usage-global"))
@@ -211,6 +212,7 @@ export class Workspace {
       randomId,
       fetchGitHub,
       fixtures: this.env.FIXTURES === 'on',
+      draft: draftEnabled(this.env), // KAN-152 M3: CADENCE_DRAFT_MODEL === "on" (no environment sets it)
       env: this.env.CADENCE_ENV || 'dev',
       ...gh,
       // KAN-139: the provider exists only for a signed-in GitHub user with every switch on (guests: never)
