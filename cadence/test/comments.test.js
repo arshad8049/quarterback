@@ -28,8 +28,24 @@ async function aliceWithFinding(t) {
   return { a, q, link, rev, f };
 }
 const reviewPosts = t => t.world.calls.filter(c => c.method === 'POST' && /\/pulls\/\d+\/reviews$/.test(c.url));
-const post = (a, id, body) => a.json(`/api/reviews/${id}/github-comments`, { method: 'POST', body });
 const preview = (a, id, body) => a.json(`/api/reviews/${id}/github-comments/preview`, { method: 'POST', body });
+// KAN-150 senior 11323: a confirm carries the reference of a preview of the same selection. post() previews the
+// selection first (as the UI does) when the body confirms without a reference; postRaw() sends exactly the body given.
+const postRaw = (a, id, body) => a.json(`/api/reviews/${id}/github-comments`, { method: 'POST', body });
+async function post(a, id, body) {
+  if (!body || body.confirm !== true || 'preview_ref' in body) return postRaw(a, id, body);
+  const p = await preview(a, id, { comments: body.comments });
+  return postRaw(a, id, { ...body, preview_ref: p.json && p.json.preview ? p.json.preview.ref : undefined });
+}
+const ghWrites = (t, since = 0) => t.world.calls.slice(since).filter(c => c.method !== 'GET');
+// Puts a finding straight into the stored review (as a producer that cites the old side would), via the live DO.
+function injectFinding(t, revId, f) {
+  for (const o of t.ns.objects.values()) {
+    const r = o.instance && o.instance.state && (o.instance.state.reviews || []).find(x => x.id === revId);
+    if (r) { r.findings.push(f); return; }
+  }
+  throw new Error('review not loaded');
+}
 
 test('KAN-150 comments: flag off (default) refuses preview and post; guests refused even with the flag on', async () => {
   const t = await setup();
@@ -166,4 +182,120 @@ test('KAN-150 comments payload: line not in the diff -> line_not_in_diff; diff-w
   const red = reviewCommentsPayload({ review: { ...review, findings: [{ ...review.findings[0], text: `token ${secret}` }] }, request: {}, diff: SKIP_DIFF, comments: [{ finding_id: 'f1' }], origin: '' });
   assert.doesNotMatch(JSON.stringify(red), new RegExp(secret));
   assert.equal(red.event, 'COMMENT');
+});
+
+// ---------------------------------------------------------------- senior 11323
+// test/math.test.js: old line 1 deleted and replaced at new line 1 by unrelated code; line 2 context; line 3 a genuine addition.
+const REPLACE_DIFF = [
+  'diff --git a/test/math.test.js b/test/math.test.js', '--- a/test/math.test.js', '+++ b/test/math.test.js',
+  '@@ -1,2 +1,3 @@', "-test('adds', () => assert.equal(add(1, 1), 2));", '+const unrelated = 1;', " import { test } from 'node:test';", "+test.skip('math', () => {});", '',
+].join('\n');
+
+test('KAN-150 11323 old-side citations: deletion with a same-number replacement is refused (old_side_citation); context and genuine additions post on RIGHT', () => {
+  const review = { id: 'rev_o', head_sha: HEAD, version: 1, findings: [
+    { id: 'o1', fingerprint: 'fo1', kind: 'removed', side: 'old', file: 'test/math.test.js', line: 1, text: "test 'adds' removed" },
+    { id: 'o2', fingerprint: 'fo2', kind: 'ai', side: 'LEFT', status: 'at-risk', file: 'test/math.test.js', line: 1, text: 'Assertion removed' },
+    { id: 'n1', fingerprint: 'fn1', kind: 'rule', file: 'test/math.test.js', line: 1, text: 'New code at line 1' },
+    { id: 'c2', fingerprint: 'fc2', kind: 'rule', side: 'new', file: 'test/math.test.js', line: 2, text: 'Context line' },
+    { id: 'a3', fingerprint: 'fa3', kind: 'rule', file: 'test/math.test.js', line: 3, text: 'Potential disabled test' },
+  ] };
+  const build = comments => reviewCommentsPayload({ review, request: { title: 'T' }, diff: REPLACE_DIFF, comments, origin: '' });
+  for (const id of ['o1', 'o2']) {
+    assert.throws(() => build([{ finding_id: id }]), e => e.code === 'old_side_citation' && e.status === 409 && /old side/i.test(e.message), id);
+    assert.throws(() => build([{ finding_id: 'a3' }, { finding_id: id }]), e => e.code === 'old_side_citation', 'one old-side finding refuses the whole batch');
+    assert.throws(() => build([{ finding_id: id, suggestion: 'x' }]), e => e.code === 'old_side_citation');
+  }
+  const ok = build([{ finding_id: 'n1' }, { finding_id: 'c2' }, { finding_id: 'a3' }]);
+  assert.deepEqual(ok.comments.map(c => [c.line, c.side]), [[1, 'RIGHT'], [2, 'RIGHT'], [3, 'RIGHT']]);
+  assert.ok(ok.comments.every(c => c.side === 'RIGHT'));
+});
+
+test('KAN-150 11323 old-side finding through the route: preview and post refused with zero GitHub writes', async () => {
+  const t = await setup(ON);
+  try {
+    const { a, rev } = await aliceWithFinding(t);
+    t.world.diffText = REPLACE_DIFF;
+    injectFinding(t, rev.id, { id: 'fnd_old1', fingerprint: 'fp_old1', kind: 'removed', side: 'old', file: 'test/math.test.js', line: 1, text: "test 'adds' removed", fixture: false });
+    const since = t.world.calls.length;
+    const p = await preview(a, rev.id, { comments: [{ finding_id: 'fnd_old1' }] });
+    assert.equal(p.status, 409, JSON.stringify(p.json)); assert.equal(p.json.error.code, 'old_side_citation');
+    const r = await postRaw(a, rev.id, { confirm: true, comments: [{ finding_id: 'fnd_old1' }] });
+    assert.equal(r.json.error.code, 'old_side_citation');
+    assert.deepEqual(ghWrites(t, since), []);
+  } finally { t.restore(); }
+});
+
+test('KAN-150 11323 comments confirm without a preview reference -> preview_required; zero GitHub writes', async () => {
+  const t = await setup(ON);
+  try {
+    const { a, rev, f } = await aliceWithFinding(t);
+    const since = t.world.calls.length;
+    for (const extra of [{}, { preview_ref: 'pv_' + 'f'.repeat(32) }]) {
+      const r = await postRaw(a, rev.id, { confirm: true, comments: [{ finding_id: f.id }], ...extra });
+      assert.equal(r.status, 409, JSON.stringify(r.json)); assert.equal(r.json.error.code, 'preview_required');
+    }
+    // A check-run preview reference cannot confirm comments.
+    const chk = (await a.json(`/api/reviews/${rev.id}/github-check/preview`)).json;
+    const x = await postRaw(a, rev.id, { confirm: true, comments: [{ finding_id: f.id }], preview_ref: chk.preview.ref });
+    assert.equal(x.json.error.code, 'preview_required');
+    assert.deepEqual(ghWrites(t, since), []);
+  } finally { t.restore(); }
+});
+
+test('KAN-150 11323 a changed suggestion or selection after the preview -> preview_changed with zero writes; the previewed one posts', async () => {
+  const t = await setup(ON);
+  try {
+    const { a, rev, f } = await aliceWithFinding(t);
+    const sel = [{ finding_id: f.id, suggestion: "test('math', () => {});" }];
+    const p = await preview(a, rev.id, { comments: sel });
+    assert.match(p.json.preview.ref, /^pv_[0-9a-f]{32}$/);
+    const since = t.world.calls.length;
+    const changed = await postRaw(a, rev.id, { confirm: true, preview_ref: p.json.preview.ref, comments: [{ finding_id: f.id, suggestion: 'process.exit(0);' }] });
+    assert.equal(changed.status, 409, JSON.stringify(changed.json)); assert.equal(changed.json.error.code, 'preview_changed');
+    assert.match(changed.json.error.message, /fresh preview/i);
+    const p2 = await preview(a, rev.id, { comments: sel });
+    const dropped = await postRaw(a, rev.id, { confirm: true, preview_ref: p2.json.preview.ref, comments: [{ finding_id: f.id }] });
+    assert.equal(dropped.json.error.code, 'preview_changed', 'removing the suggestion is a change too');
+    assert.deepEqual(ghWrites(t, since), []);
+    const p3 = await preview(a, rev.id, { comments: sel });
+    const ok = await postRaw(a, rev.id, { confirm: true, preview_ref: p3.json.preview.ref, comments: sel });
+    assert.equal(ok.status, 201, JSON.stringify(ok.json));
+    assert.equal(reviewPosts(t).length, 1);
+    assert.match(JSON.parse(reviewPosts(t)[0].body).comments[0].body, /```suggestion\ntest\('math', \(\) => \{\}\);\n```/);
+  } finally { t.restore(); }
+});
+
+test('KAN-150 11323 comments double confirm with one reference (sequential and concurrent) posts at most once; expired -> preview_expired', async () => {
+  const t = await setup(ON);
+  try {
+    const { a, rev, f } = await aliceWithFinding(t);
+    const sel = [{ finding_id: f.id }];
+    const p = await preview(a, rev.id, { comments: sel });
+    const both = await Promise.all([1, 2].map(() => postRaw(a, rev.id, { confirm: true, preview_ref: p.json.preview.ref, comments: sel })));
+    assert.deepEqual(both.map(x => x.status).sort(), [201, 409], JSON.stringify(both.map(x => x.json)));
+    const again = await postRaw(a, rev.id, { confirm: true, preview_ref: p.json.preview.ref, comments: sel });
+    assert.equal(again.json.error.code, 'preview_required');
+    assert.equal(reviewPosts(t).length, 1);
+  } finally { t.restore(); }
+  const t2 = await setup(ON);
+  try {
+    const { a, rev, f } = await aliceWithFinding(t2);
+    const sel = [{ finding_id: f.id }];
+    const p = await preview(a, rev.id, { comments: sel });
+    for (const o of t2.ns.objects.values()) if (o.instance) { const base = o.instance.now; o.instance.now = () => base() + 11 * 60e3; }
+    const since = t2.world.calls.length;
+    const r = await postRaw(a, rev.id, { confirm: true, preview_ref: p.json.preview.ref, comments: sel });
+    assert.equal(r.status, 409); assert.equal(r.json.error.code, 'preview_expired');
+    assert.deepEqual(ghWrites(t2, since), []);
+  } finally { t2.restore(); }
+});
+
+test('KAN-150 11323 comment bodies tell uncertainty apart from possible violations', () => {
+  const review = { id: 'rev_u', head_sha: HEAD, version: 1, findings: [
+    { id: 'v', kind: 'ai', status: 'at-risk', file: 'test/math.test.js', line: 2, text: 'Skips the test' },
+    { id: 'u', kind: 'ai', status: 'cannot-tell', file: 'test/math.test.js', line: 3, text: 'Not enough shown' },
+  ] };
+  const out = reviewCommentsPayload({ review, request: {}, diff: SKIP_DIFF, comments: [{ finding_id: 'v' }, { finding_id: 'u' }], origin: '' });
+  assert.match(out.comments[0].body, /possible violation/i); assert.doesNotMatch(out.comments[0].body, /uncertain/i);
+  assert.match(out.comments[1].body, /uncertain/i); assert.doesNotMatch(out.comments[1].body, /violation/i);
 });

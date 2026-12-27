@@ -2231,6 +2231,48 @@ test('KAN-150 11323 Publish to GitHub: a decision changed after the preview need
   await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
 });
 
+// KAN-150 senior 11323 (slice 2): old-side citations are not offered for inline comments (this slice posts on the RIGHT
+// side only), and a suggestion edited after the preview needs a fresh preview, with nothing posted.
+test('KAN-150 11323 Post comments: old-side citations are not offered; a suggestion changed after the preview needs a fresh preview', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const rid = ids.reviews.current;
+  await page.route(BASE + `/api/reviews/${rid}`, async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const res = await r.fetch();
+    const j = await res.json();
+    j.review.findings = [...(j.review.findings || []), { id: 'fnd_oldside1', kind: 'removed', side: 'old', file: 'tests/old_side_test.py', line: 1, text: "test 'adds' removed", fixture: false }];
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, `/reviews/${rid}`);
+  const open = async () => {
+    await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Post comments to GitHub/ }).click();
+    const d = page.getByRole('dialog', { name: 'Post comments to GitHub' });
+    await d.waitFor();
+    return d;
+  };
+  const dlg = await open();
+  assert.equal(await dlg.locator('[data-testid="comment-pick"][data-where="tests/old_side_test.py:1"]').count(), 0, 'old-side finding not pickable');
+  await dlg.getByTestId('comments-old-side').filter({ hasText: /old side/i }).waitFor();
+  const pick = dlg.getByTestId('comment-pick').first();
+  await pick.getByRole('checkbox').check();
+  const sug = pick.getByLabel('Suggested replacement (optional)');
+  await sug.fill('safety_units = math.ceil(daily_units * SAFETY_DAYS)');
+  await dlg.getByRole('button', { name: 'Preview' }).click();
+  await dlg.getByTestId('comments-preview').waitFor();
+  await sug.fill('safety_units = 0');
+  await dlg.getByRole('button', { name: 'Post review comments' }).click();
+  await page.locator('.toast').filter({ hasText: /fresh preview/i }).waitFor();
+  assert.deepEqual((await apiJson(page, 'GET', `/api/reviews/${rid}`)).review.github_comments ?? [], [], 'nothing was posted');
+  page.problems.length = 0; // the refused confirm (409) logs a resource error
+  assert.equal(await dlg.getByRole('button', { name: 'Post review comments' }).count(), 0, 'the spent preview is withdrawn');
+  await dlg.getByRole('button', { name: 'Preview' }).click();
+  assert.match(await dlg.getByTestId('comments-preview').innerText(), /safety_units = 0/);
+  await dlg.getByRole('button', { name: 'Post review comments' }).click();
+  await page.locator('.toast').filter({ hasText: /Posted 1 comment to GitHub/ }).waitFor();
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
