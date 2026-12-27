@@ -21,14 +21,18 @@ async function aliceWithReview(t) {
   await a.json(`/api/reviews/${rev.id}/items/C1`, { method: 'PUT', body: { state: 'supported', note: 'checked on the old head' } });
   return { a, app, q, link, rev };
 }
-const prPayload = (action, head, over = {}) => ({
+// GitHub bumps pull_request.updated_at on every change; each payload carries a later time, as GitHub sends it
+// (KAN-138 #100 orders deliveries by it). `ts` pins one, e.g. for a late redelivery of an older event.
+let tick = 0;
+const nextTs = () => new Date(Date.UTC(2026, 11, 23, 9, 0, 0) + 1000 * ++tick).toISOString().replace('.000Z', 'Z');
+const prPayload = (action, head, over = {}, ts = nextTs()) => ({
   action, installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false },
-  pull_request: pull(7, { head: { sha: head } }), ...over,
+  pull_request: pull(7, { head: { sha: head }, updated_at: ts }), ...over,
 });
 // The PR moves on GitHub, then GitHub tells us.
-async function push(t, head, opts) {
+async function push(t, head, opts, ts) {
   t.world.pulls['alice/app'][0].head.sha = head;
-  return sendWebhook(t, 'pull_request', prPayload('synchronize', head), opts);
+  return sendWebhook(t, 'pull_request', prPayload('synchronize', head, {}, ts), opts);
 }
 const ws = t => t.ns.instance(WS);
 const autoJobs = t => (ws(t).state.jobs || []).filter(j => j.kind === 'rereview');
@@ -246,13 +250,14 @@ test('11283.1: a duplicate delivery of the current transition stays idempotent; 
     const { a, q } = await aliceWithReview(t);
     const check = onlyGitHub(t);
     const B = HEAD2, C = sha('d');
-    await push(t, B, { delivery: 'b-1' });
-    await push(t, B, { delivery: 'b-2' }); // a second delivery for the same transition, before it runs
+    const tB = nextTs();
+    await push(t, B, { delivery: 'b-1' }, tB);
+    await push(t, B, { delivery: 'b-2' }, tB); // a second delivery for the same transition, before it runs
     assert.equal(autoJobs(t).filter(j => j.status === 'queued').length, 1, 'one job for the transition');
     await runAlarm(t);
     await push(t, C, { delivery: 'c-1' }); await runAlarm(t);
     // GitHub redelivers the old B event late; the PR is still at C.
-    await sendWebhook(t, 'pull_request', prPayload('synchronize', B), { delivery: 'b-late' });
+    await sendWebhook(t, 'pull_request', prPayload('synchronize', B, {}, tB), { delivery: 'b-late' });
     await runAlarm(t);
     const got = (await a.json(`/api/requests/${q.id}`)).json;
     assert.equal(got.reviews.filter(v => v.head_sha === B).length, 1, 'B is not reviewed again from a stale delivery');
@@ -336,6 +341,128 @@ test('11283.3: the approved version is rechecked before running — a newly appr
     assert.match(job.cancelled_reason, /v2/);
     const got = (await a.json(`/api/requests/${q.id}`)).json;
     assert.ok(!got.reviews.some(v => v.head_sha === HEAD2), 'no review against the old version');
+    check();
+  } finally { t.restore(); }
+});
+
+// ---------- KAN-152 senior 11324: rolling cap kept apart from display history; transitions; reset ----------
+// Pure state with a controlled clock in milliseconds; nothing here calls a model or the network.
+const atMs = ms => ({ now: () => new Date(Date.UTC(2026, 11, 26, 12, 0) + ms).toISOString(), randomId: () => Math.random().toString(16).slice(2, 10) });
+const hexHead = i => i.toString(16).padStart(40, '0');
+
+test('11324 burst: 102 distinct synchronizes 1 ms apart, each admitted job done -> 1-10 queued, 11-102 skipped (pruning never frees the cap)', () => {
+  const s = capState();
+  const statuses = [];
+  for (let i = 1; i <= 102; i++) {
+    const [j] = enqueueAutoRereview(s, atMs(i), entry(hexHead(i)), 'synchronize');
+    statuses.push(j.status);
+    if (j.status === 'queued') { j.status = 'done'; j.finished_at = atMs(i).now(); }
+  }
+  assert.deepEqual(statuses.slice(0, 10), Array(10).fill('queued'), 'jobs 1-10 admitted');
+  assert.deepEqual(statuses.slice(10), Array(92).fill('skipped'), 'jobs 11-102 skipped');
+  assert.ok(s.jobs.filter(j => j.kind === 'rereview').length <= 100, 'display history is still bounded');
+  assert.equal(s.usage, undefined, 'skips are never charged');
+  assert.ok(!s.jobs.some(j => j.status === 'skipped' && j.review_id), 'a skip never produces a review');
+  // Hourly expiry: still capped just inside the hour after the 10th admission; admitted again after it.
+  assert.equal(enqueueAutoRereview(s, atMs(3_600_000), entry(hexHead(200)), 'synchronize')[0].status, 'skipped', 'inside the hour of admission 10');
+  assert.equal(enqueueAutoRereview(s, atMs(3_600_011), entry(hexHead(201)), 'synchronize')[0].status, 'queued', 'all ten admissions have left the window');
+});
+
+test('11324 superseded admissions count: 102 pushes never run (each cancels the last) -> only 10 admitted', () => {
+  const s = capState();
+  const statuses = [];
+  for (let i = 1; i <= 102; i++) statuses.push(enqueueAutoRereview(s, atMs(i), entry(hexHead(i)), 'synchronize')[0].status);
+  assert.equal(statuses.filter(x => x === 'queued').length, 10);
+  assert.deepEqual(statuses.slice(10), Array(92).fill('skipped'));
+  assert.equal(s.jobs.filter(j => j.status === 'cancelled').length, 9, 'admitted jobs 1-9 were superseded by the next admission');
+});
+
+test('11324 simultaneous links: one push to a PR linked by two approved requests is two admissions; cancelled ones still count', () => {
+  const s = capState();
+  s.requests.push({ ...structuredClone(s.requests[0]), id: 'req_2', links: [{ ...structuredClone(s.requests[0].links[0]), id: 'lnk_2' }] });
+  for (let i = 1; i <= 5; i++) {
+    const made = enqueueAutoRereview(s, atMs(i), entry(hexHead(i)), 'synchronize');
+    assert.deepEqual(made.map(j => j.status), ['queued', 'queued'], `push ${i}`);
+  }
+  for (const j of s.jobs) if (j.status === 'queued') { j.status = 'cancelled'; j.cancelled_reason = 'test'; }
+  const sixth = enqueueAutoRereview(s, atMs(6), entry(hexHead(6)), 'synchronize');
+  assert.deepEqual(sixth.map(j => j.status), ['skipped', 'skipped'], 'ten admissions in the hour, cancellation does not refund them');
+});
+
+test('11324 storage reload: the rolling cap survives a Durable Object restart (admissions are stored apart from jobs)', async () => {
+  const t = await setup();
+  try {
+    const { a } = await aliceWithReview(t);
+    for (let i = 1; i <= AUTO_HOURLY_CAP; i++) await push(t, hexHead(i));
+    assert.equal(autoJobs(t).filter(j => j.status !== 'skipped').length, AUTO_HOURLY_CAP);
+    // Drop every finished job from storage as a long display history would, then restart the object.
+    const ctx = t.ns.ctx(WS);
+    for (const [k, v] of [...ctx.map]) if (k.startsWith('job:') && v.status !== 'queued') ctx.map.delete(k);
+    t.ns.restart(WS);
+    await a.json('/api/inbox');
+    await push(t, sha('e'));
+    const last = autoJobs(t).find(j => j.head_sha === sha('e'));
+    assert.equal(last.status, 'skipped', 'the 11th admission in the hour is refused after a restart');
+    const stored = ctx.map.get('m:auto_admissions');
+    assert.ok(Array.isArray(stored) && stored.length === AUTO_HOURLY_CAP && stored.every(n => Number.isFinite(n)), 'admissions are stored as numbers only');
+  } finally { t.restore(); }
+});
+
+test('11324 an automatic B trigger resolved against C, then a real return to B: the completed B trigger does not suppress the new transition', async () => {
+  const t = await setup();
+  try {
+    const { a, q } = await aliceWithReview(t); // A = HEAD
+    const check = onlyGitHub(t);
+    const B = HEAD2, C = sha('d');
+    await push(t, B);
+    t.world.pulls['alice/app'][0].head.sha = C; // C lands before the job runs
+    await runAlarm(t);
+    assert.equal(autoJobs(t)[0].reviewed_head_sha, C, 'the B trigger was resolved against C');
+    await push(t, C); // C's own webhook: already reviewed, nothing to queue
+    assert.ok(!autoJobs(t).some(j => j.status === 'queued'));
+    await push(t, B); // a real force-push back to B
+    const queued = autoJobs(t).filter(j => j.status === 'queued');
+    assert.equal(queued.length, 1, 'the return to B is a new transition and queues');
+    assert.equal(queued[0].head_sha, B);
+    await runAlarm(t);
+    const got = (await a.json(`/api/requests/${q.id}`)).json;
+    assert.equal(got.request.links[got.request.links.length - 1].pr.head_sha, B, 'the newest link is on B');
+    assert.equal(got.reviews.filter(v => v.head_sha === B).length, 1, 'B reviewed');
+    check();
+  } finally { t.restore(); }
+});
+
+test('11324 reset: content-bearing job history, pending work and the inbox are cleared; no old alarm recreates them after reload; only numeric caps stay', async () => {
+  const t = await setup();
+  try {
+    const { a } = await aliceWithReview(t);
+    const check = onlyGitHub(t);
+    await push(t, HEAD2); await runAlarm(t); // one finished job (PR key, SHAs)
+    await push(t, sha('d'));                  // one pending job, alarm armed
+    t.world.pulls['alice/app'][0].head.sha = sha('d');
+    const ctx = t.ns.ctx(WS);
+    assert.ok([...ctx.map.keys()].some(k => k.startsWith('job:')), 'fixture: job records stored');
+    assert.ok(ctx.map.has('auto_ws'), 'fixture: auto_ws marker set');
+    assert.ok(ctx.alarm != null, 'fixture: alarm armed');
+    const usage = JSON.stringify(ctx.map.get('m:usage') ?? null);
+    const admissions = ctx.map.get('m:auto_admissions');
+    assert.equal((await a.json('/api/workspace/reset', { method: 'POST', body: {} })).status, 200);
+    const keys = [...ctx.map.keys()];
+    assert.deepEqual(keys.filter(k => k.startsWith('job:')), [], 'no job record survives a reset');
+    assert.ok(!ctx.map.has('auto_ws'), 'auto_ws marker removed with the pending work');
+    const text = JSON.stringify([...ctx.map.values()]);
+    for (const needle of ['alice/app#7', HEAD2, sha('d'), 'PR 7']) assert.ok(!text.includes(needle), `no ${needle} left in storage`);
+    assert.deepEqual(ctx.map.get('m:auto_admissions'), admissions, 'the rolling cap (numbers only) is kept so it cannot be reset away');
+    assert.equal(JSON.stringify(ctx.map.get('m:usage') ?? null), usage, 'usage counters kept');
+    assert.deepEqual((await a.json('/api/inbox?state=all')).json.entries, [], 'inbox emptied');
+    // The old alarm fires after a restart: nothing is recreated.
+    t.ns.restart(WS);
+    await a.json('/api/requests');
+    await runAlarm(t);
+    const after = [...ctx.map.keys()];
+    assert.deepEqual(after.filter(k => k.startsWith('job:') || k.startsWith('req:') || k.startsWith('rev:')), [], 'no job, request or review recreated');
+    assert.ok(!ctx.map.has('auto_ws'));
+    assert.deepEqual((ws(t).state.jobs || []), []);
     check();
   } finally { t.restore(); }
 });
