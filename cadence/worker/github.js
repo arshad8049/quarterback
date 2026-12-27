@@ -75,6 +75,8 @@ function setRepoStatus(state, deps, repo, status, reason) {
   return true;
 }
 
+// Fields that make two deliveries of the same PR disagree (KAN-138 11326).
+const INBOX_MATERIAL = ['state', 'head_sha', 'base_sha', 'draft', 'title'];
 function entryFrom(repo, p, source, at) {
   const head = p?.head?.sha ?? p?.head_sha, base = p?.base?.sha ?? p?.base_sha;
   if (!posInt(p?.number) || !SHA40.test(head || '') || !SHA40.test(base || '')) return null;
@@ -85,6 +87,7 @@ function entryFrom(repo, p, source, at) {
     state: p.merged || p.merged_at ? 'merged' : p.state === 'closed' ? 'closed' : 'open', draft: !!p.draft,
     head_sha: head, base_sha: base, author_login: typeof login === 'string' ? login.slice(0, 100) : null,
     updated_at: typeof p.updated_at === 'string' ? p.updated_at.slice(0, 40) : at, seen_at: at, source, fixture: false,
+    refresh_needed: false, refresh_needed_at: null, // KAN-138 11326: an applied delivery or a refresh is authoritative
   };
 }
 
@@ -108,6 +111,27 @@ export function applyWebhook(state, deps, msg) {
     if (msg.repository?.private) return noop('private_repo');
     pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
     if (!pr) return noop('unusable_pull_request');
+    // KAN-138 older deliveries: GitHub does not guarantee order and retries can arrive late. An event older than
+    // the stored entry (by pull_request.updated_at) must not roll the head back, reopen a closed PR or re-stale
+    // reviews. It is acknowledged as a no-op so GitHub stops redelivering it.
+    // Senior 11326: equal or unusable timestamps never guess an order. If the delivery agrees with the stored entry
+    // it is a same-state duplicate (no-op, nothing written). If it disagrees, the entry keeps its state, head and
+    // staleness and is marked refresh_needed (the next inbox refresh reconciles against the PR GitHub lists); no
+    // event, no stale marking, and nothing downstream (e.g. an automatic re-review) is queued. Only a strictly newer
+    // delivery or a refresh applies, and either clears the mark.
+    const prev = g.inbox[pr.key];
+    if (prev) {
+      const tNew = Date.parse(msg.pull_request?.updated_at), tOld = Date.parse(prev.updated_at);
+      const ordered = Number.isFinite(tNew) && Number.isFinite(tOld);
+      if (ordered && tNew < tOld) return noop('older_delivery');
+      if (!ordered || tNew === tOld) {
+        if (INBOX_MATERIAL.every(f => prev[f] === pr[f])) return noop('same_state_delivery');
+        const r = noop('conflicting_delivery');
+        if (prev.refresh_needed !== true) { prev.refresh_needed = true; prev.refresh_needed_at = deps.now(); r.persist = true; }
+        r.refresh_needed = true;
+        return r;
+      }
+    }
   } else if (msg.event !== 'installation' && msg.event !== 'installation_repositories') return noop('irrelevant_event');
   g.deliveries.push(msg.delivery);
   if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
@@ -503,7 +527,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       if (r.invalidate) dobj.instCache = null;
       // "applied" is answered only after the save succeeds (the caller persists first; a failed save answers the
       // StoreError status, e.g. 413 record_too_large or 503, with no ack).
-      return out(200, { ok: true, ...r }, r.ack === 'applied');
+      return out(200, { ok: true, ...r }, r.ack === 'applied' || r.persist === true); // 11326: a refresh_needed mark is saved
     }
     const guest = !st.enabled || !dobj.ghUser;
     if (guest) { const refused = guestGate(s, { method, path, body }); if (refused) return refused; }
