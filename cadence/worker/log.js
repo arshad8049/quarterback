@@ -16,8 +16,9 @@ const CODES = new Set([
   'not_found', 'not_latest', 'not_retrospective', 'not_signed_in', 'note_required', 'oauth_exchange_failed', 'older_delivery',
   'partial', 'private_repo_unsupported', 'provider_auth', 'provider_bad_request', 'provider_error',
   'provider_rate_limited', 'provider_refused', 'provider_timeout', 'provider_unavailable', 'record_too_large',
-  'repo_access_revoked', 'repo_mismatch', 'repo_not_found', 'repo_not_in_installation', 'review_stale', 'same_state_delivery',
-  'sign_in_failed', 'sign_in_required', 'storage_failed', 'storage_unsupported', 'unsupported_media_type',
+  'repo_access_revoked', 'repo_mismatch', 'repo_not_found', 'repo_not_in_installation', 'review_stale', 'rule_not_mutable',
+  'same_state_delivery', 'sign_in_failed', 'sign_in_required', 'storage_failed', 'storage_unsupported', 'too_many_policies',
+  'unsupported_media_type',
   'version_not_found', 'version_superseded',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);

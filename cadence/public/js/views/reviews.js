@@ -11,6 +11,7 @@ import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
 import { handoffFactory } from './handoff.js';
 import { headMoved, newestInChain } from '../next-action.js';
+import { splitMuted, RULE_LABELS } from '../policy.js';
 import { CHECK_LABEL, CHECK_STATUS_TEXT, testCheckLine } from '../testcheck-text.js';
 
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
@@ -273,6 +274,19 @@ function findingChangesCard(review) {
       h('a', { href: `/reviews/${review.previous_review_id}`, 'data-link': '' }, 'Open the previous review')));
 }
 
+// KAN-148: muted rule hints, collapsed, with the policy that hid them and where to change it.
+function mutedBlock(m, lineRef) {
+  const n = m.flags.length + m.findings.length;
+  if (!n) return null;
+  const kinds = [...new Set([...m.flags.map((f) => f.kind), ...m.findings.map((f) => f.flag_kind)])].map((k) => RULE_LABELS[k] || k).join(', ');
+  return h('details', { class: 'muted-hints', 'data-testid': 'policy-muted' },
+    h('summary', { class: 'small muted', text: `${n} muted by the ${m.repo || 'repository'} rule policy (${kinds})` }),
+    h('ul', { class: 'flags-list' },
+      m.flags.map((f) => h('li', {}, pill(f.kind, 'muted', { class: 'pill pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line))),
+      m.findings.map((f) => h('li', {}, pill(`${f.criterion_id} hint`, 'muted', { class: 'pill pill-sm' }), h('span', { class: 'flag-text', text: f.text })))),
+    h('p', { class: 'small muted' }, 'Still counted in ', h('a', { href: '/insights', 'data-link': '' }, 'Insights'), '. Change the policy there.'));
+}
+
 function criterionCard(review, item, crit, ctx, locked) {
   const cid = item.criterion_id;
   const findings = (review.findings || []).filter((f) => f.criterion_id === cid);
@@ -357,12 +371,19 @@ function setExpanded(cardEl, on) {
 }
 
 export async function reviewView(ctx) {
-  const [{ review, request, link }, diffResult, aiInfo] = await Promise.all([
+  const [{ review, request, link, policy }, diffResult, aiInfo] = await Promise.all([
     api.review(ctx.params.id),
     api.diff(ctx.params.id).then((t) => ({ text: t }), (e) => ({ text: '', error: e })),
     api.aiStatus().then((j) => j.ai).catch(() => null),
   ]);
   const diffText = diffResult.text;
+  // KAN-148: the repository's rule policy hides muted rule hints by default (listed under Review Desk flags on request).
+  // Only this page's copy is filtered; the stored review, its export and Insights keep every finding and flag.
+  const mutedKinds = (policy && policy.muted_rules) || [];
+  const mutedFindings = splitMuted(review.findings, mutedKinds);
+  const mutedFlags = splitMuted(review.flags, mutedKinds, (f) => f.kind);
+  review.findings = mutedFindings.shown; review.flags = mutedFlags.shown;
+  const policyMuted = { findings: mutedFindings.muted, flags: mutedFlags.muted, kinds: mutedKinds, repo: policy && policy.repo };
   ctx.aiInfo = aiInfo;
   ctx.setTitle(`Review · ${request.title}`);
   const version = (request.versions || []).find((v) => v.n === review.version) || {};
@@ -484,7 +505,8 @@ export async function reviewView(ctx) {
       return h('li', {}, pill(f.kind, 'warn', { class: 'pill pill-warn pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line),
         tied.length ? h('span', { class: 'flag-tied small muted', title: `${RULE_LABEL}. ${HINT_NOTE}`, text: `→ ${tied.join(', ')} (hint)` }) : null);
     }))
-      : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }));
+      : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }),
+    mutedBlock(policyMuted, lineRef));
 
   // The approved requirement stays one click away inside the workspace.
   const reqRef = h('details', { class: 'req-ref', 'data-testid': 'request-reference' },
