@@ -25,8 +25,7 @@ test('owner note names the 2026-12-26 Cadence colour direction', () => {
   assert.match(IX, /owner 2026-12-26: Cadence landing colours, subtle/);
 });
 
-test('palette: Cadence lime and lavender added, blue body kept, mint leans to Cadence mint', () => {
-  assert.deepEqual(arr('LIME'), [213, 246, 61]);
+test('palette: Cadence lavender added, blue body kept, mint leans to Cadence mint (lime now lives in the revolving tiles)', () => {
   assert.deepEqual(arr('LAV'), [181, 160, 255]);
   assert.deepEqual(arr('BLUE'), [64, 72, 255]);
   const mint = arr('MINT'), old = [226, 250, 236], cad = [136, 228, 207];
@@ -43,26 +42,12 @@ test('every coil colour literal is on the palette line; the rest use an rgba(c, 
   assert.match(COIL, /const rgba = \(c, a\) =>/);
 });
 
-test('added detail: spine, orbit halves, lime tracer, inner ring, lavender floor glow', () => {
-  assert.match(COIL, /const spine = /);
-  assert.match(COIL, /const orbit = \(front\)/);
-  assert.match(COIL, /orbit\(false\)[\s\S]*drawImage[\s\S]*orbit\(true\)/, 'orbit back half before the discs, front half after');
-  assert.match(COIL, /rgba\(LIME, /, 'lime is used');
-  const discs = COIL.slice(COIL.indexOf('for (let i = 0; i < N; i++) {'), COIL.indexOf('sprites.push(c);'));
-  assert.doesNotMatch(discs, /LIME/, 'lime never paints the discs: only the tracer and its halo');
-  assert.doesNotMatch(COIL.slice(COIL.indexOf('const draw = '), COIL.indexOf('const orbit = ')), /LIME/, 'nor the floor or spine');
+test('detail kept: inner ring and lavender floor glow; owner 2026-12-26 removed the dotted spine, orbit, ticks and tracer', () => {
   assert.match(COIL, /\/\/ inner ring/);
   assert.match(COIL, /rgba\(LAV, [^)]*\)[\s\S]*floor|floor[\s\S]*rgba\(LAV, /);
+  assert.doesNotMatch(COIL, /setLineDash|const spine|const orbit|TRACER|LIME/);
 });
 
-test('lime stays subtle: the tracer alpha is at most 0.9 and its radius small', () => {
-  const m = COIL.match(/const TRACER = \{ r: ([\d.]+), a: ([\d.]+) \}/);
-  assert.ok(m, 'TRACER constants');
-  assert.ok(+m[1] <= 4 && +m[2] <= 0.9);
-});
-
-test('the orbit stays inside the canvas and reduced motion still draws one frame', () => {
-  const m = COIL.match(/const orx = cw \* ([\d.]+)/);
-  assert.ok(m && +m[1] <= 0.49, 'orbit rx <= 0.49 cw');
+test('reduced motion still draws one frame', () => {
   assert.match(COIL, /else \{ if \(raf2\) cancelAnimationFrame\(raf2\); raf2 = 0; draw\(2600\); \}/);
 });

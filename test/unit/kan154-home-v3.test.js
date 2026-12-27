@@ -70,9 +70,10 @@ describe('KAN-155 navigation', () => {
 describe('KAN-155 hero', () => {
   const hero = read('src/home-hero.html');
   test('the exact copy', () => {
-    assert.equal(inner(hero.match(/<p class="qbh-kicker">[\s\S]*?<\/p>/)[0]), 'Quarterback Cadence');
-    assert.equal(inner(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'Call the play before you code.');
-    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Define what the change needs to do. Connect a public GitHub repository and review the pull request against those requirements.');
+    // owner 2026-12-26: simple, more technical copy; Cadence named as a new product; Quarterback kept as its own thing
+    assert.match(hero, /<p class="qbh-kicker"><span class="qbh-new">New<\/span> Quarterback Cadence<\/p>/);
+    assert.equal(inner(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'Check the code against the plan.');
+    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Cadence is a new tool from Quarterback. Write down what a change must do, connect its GitHub pull request, and review the code against each requirement, one by one.');
   });
   test('actions: Open Cadence ↗ (login, same tab), See how it works ↓ (#cadence), then the beta notice outside the H1', () => {
     const actions = hero.match(/<div class="qbh-actions">[\s\S]*?<\/div>/)[0];
@@ -361,7 +362,7 @@ describe('KAN-160 truth and scope', () => {
       'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
       'src/footer.html': 'fecb09771f0f2834c08339919f76fb9a09ccf2b655253aa96fae530c6ba838c5',
       'src/orbit.svg.html': '08aff588d507dee7e8430f6609debd6bc64c6d5c75a6026f8f0ef7eff52b68ae',
-      'src/scripts/interactions.js': '7d1d4368556ef81bcdfb29a8b119de9adca5a68ebb6438192ca23624239317a4',
+      'src/scripts/interactions.js': 'c70eb9590f7ade677d9f4dffe36b039b4b24967977bef401646c131ece7146a6',
       'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
       'src/scripts/evidence.js': '7f89e9cd5c8119ac2814e9e17e1827c9eca8adcdab44ba4a04756cc25482a5c7',
       'src/styles/signup.css': '2f1ae8c56585ffc5c76114f065a7f295a31d6b6078c69fba6327857f26232514',
@@ -463,13 +464,13 @@ describe('owner 2026-12-26: card tiles on the story captions and a faint hint be
     }
     assert.match(CB, /\.cbp-tile \{[^}]*width: (2\d|3\d)px/, 'tile 20-39px');
   });
-  test('the coil gets a faint hint: two small tiles, decorative, hidden on small screens, outside the coil markup', () => {
+  test('the coil hint is a ring of card tiles: decorative, outside the coil markup, hidden until the script runs', () => {
     const h = HE.match(/<div class="qbh-coil-hints" aria-hidden="true">([\s\S]*?)<\/div>/);
     assert.ok(h);
-    assert.equal((h[1].match(/<svg class="qbh-hint-tile" width="34" height="34" viewBox="0 0 96 96" focusable="false">/g) || []).length, 2);
-    const op = +(HC.match(/\.qbh-coil-hints \{[^}]*opacity: ([.\d]+)/) || [])[1];
-    assert.ok(op > 0 && op <= 0.6, `hint opacity ${op} <= 0.6`);
-    assert.match(HC, /@media \(max-width: 899px\) \{[^}]*\.qbh-coil-hints \{ display: none; \}/);
+    assert.ok((h[1].match(/<svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false">/g) || []).length >= 6, '6+ tiles');
+    assert.match(HC, /\.qbh-coil-hints \{[^}]*display: none/, 'hidden without the script');
+    assert.match(HC, /\.qbh-coil-hints\.is-on \{ display: block; \}/);
+    assert.match(HC, /@media \(max-width: 899px\) \{[^}]*\.qbh-coil-hints\.is-on \{ display: none; \}/);
   });
 });
 
@@ -480,5 +481,41 @@ describe('tiles carry their own size (a stale or missing stylesheet must not blo
       assert.ok(tiles.length > 0, f);
       for (const t of tiles) assert.match(t, /\swidth="\d+" height="\d+"/, `${f}: ${t.slice(0, 60)}`);
     }
+  });
+});
+
+describe('owner 2026-12-26: revolving tiles, no dotted lines, Cadence as a new product beside its own Quarterback', () => {
+  const HE = read('src/home-hero.html'), HC = read('src/styles/home.css'), IX = read('src/scripts/interactions.js');
+  const TJ = exists('src/scripts/hero-tiles.js') ? read('src/scripts/hero-tiles.js') : '';
+  test('no dotted lines around the coil: the play paths are gone and the coil draws no dashed spine, orbit or ticks', () => {
+    assert.doesNotMatch(HE, /qbh-hero-plays/);
+    assert.doesNotMatch(HC, /qbh-hero-plays/);
+    const coil = IX.slice(IX.indexOf('const coil = document.querySelector'));
+    assert.doesNotMatch(coil, /setLineDash|const spine|const orbit/);
+  });
+  test('the tiles revolve: one rAF loop, paused off screen and in hidden tabs, still under reduced motion and qb-motion-off', () => {
+    assert.match(read('build.js'), /'src\/scripts\/hero-tiles\.js'/);
+    assert.match(TJ, /requestAnimationFrame/);
+    assert.match(TJ, /IntersectionObserver/);
+    assert.match(TJ, /document\.hidden/);
+    assert.match(TJ, /prefers-reduced-motion: reduce/);
+    assert.match(TJ, /qb-motion-off/);
+    assert.match(TJ, /zIndex = /, 'tiles pass in front of and behind the coil');
+    assert.doesNotMatch(TJ, /setInterval|addEventListener\('(wheel|touchmove)'/);
+    const period = +(TJ.match(/const PERIOD = (\d+);/) || [])[1];
+    assert.ok(period >= 24000, `one revolution >= 24s (calm), got ${period}`);
+    const top = +(TJ.match(/const MAX_OPACITY = ([.\d]+);/) || [])[1];
+    assert.ok(top > 0 && top <= 0.85, `max opacity ${top}`);
+  });
+  test('Cadence reads as new without shouting: a small outlined New badge, no animation on it', () => {
+    assert.match(HC, /\.qbh-new \{[^}]*border: 1px solid/);
+    assert.doesNotMatch((HC.match(/\.qbh-new \{[^}]*\}/) || [''])[0], /animation|background: #|box-shadow/);
+  });
+  test('Quarterback keeps its own identity: one quiet line in the hero points to Quarterback, separate from Cadence', () => {
+    const fam = HE.match(/<p class="qbh-hero-family">([\s\S]*?)<\/p>/);
+    assert.ok(fam);
+    assert.equal(inner(fam[0]), 'Built on Quarterback, our original CLI. See Quarterback ↓');
+    assert.match(fam[1], /<a href="#open-run">See Quarterback ↓<\/a>/);
+    assert.doesNotMatch(inner(HE.match(/<h1[\s\S]*?<\/h1>/)[0]), /Quarterback/, 'the headline is about the job, not a merged brand');
   });
 });

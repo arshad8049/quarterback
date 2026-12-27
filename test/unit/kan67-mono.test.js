@@ -109,7 +109,7 @@ const ALLOW = [
   // owner 2026-12-26: the walkthrough carries the Cadence login's card art, kept quiet (tiles and the four tone tokens only)
   { file: 'src/home-cadence.html', lines: [/<svg class="qbh-flow-tile" /], why: 'owner 2026-12-26: Cadence login card tiles in the walkthrough' },
   { file: 'src/home-cadence-blueprint.html', lines: [/<svg class="cbp-tile" /], why: 'owner 2026-12-26: card tiles on the story captions' },
-  { file: 'src/home-hero.html', lines: [/<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: two faint card tiles beside the coil' },
+  { file: 'src/home-hero.html', lines: [/<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the card tiles revolving around the coil' },
   { file: 'index.html', lines: [/<svg class="qbh-flow-tile" /, /<svg class="cbp-tile" /, /<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the same tiles in the built homepage' },
   { file: 'src/styles/home-v3.css', lines: [/^\.qbh-flow \{ --qbh-c-lime: #D5F63D; --qbh-c-lavender: #B5A0FF; --qbh-c-mint: #88E4CF; --qbh-c-peach: #FFC5B2; \}$/], why: 'owner 2026-12-26: the four Cadence tone tokens, walkthrough only' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
@@ -177,8 +177,8 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     assert.match(js, /owner 2026-12-26: Cadence landing colours, subtle/);
     const coil = ALLOW.find((a) => a.file === 'src/scripts/interactions.js');
     for (const re of coil.lines) assert.ok(js.split('\n').some((l) => re.test(l)), `coil line ${re} not found`);
-    // the coil's palette is the owner's 2026-12-26 one (blue body kept; Cadence mint, lavender and lime)
-    assert.match(js, /const MINT = \[178, 238, 218\], SKY = \[84, 184, 236\], BLUE = \[64, 72, 255\], VIOLET = \[96, 60, 236\], DEEP = \[40, 12, 150\], LAV = \[181, 160, 255\], LIME = \[213, 246, 61\];/);
+    // the coil's palette is the owner's 2026-12-26 one (blue body kept; Cadence mint and lavender; lime moved to the tiles)
+    assert.match(js, /const MINT = \[178, 238, 218\], SKY = \[84, 184, 236\], BLUE = \[64, 72, 255\], VIOLET = \[96, 60, 236\], DEEP = \[40, 12, 150\], LAV = \[181, 160, 255\];/);
   });
 
   test('the built homepage cuts exactly the strip, nothing else (the orbit is scanned too)', () => {

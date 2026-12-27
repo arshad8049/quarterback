@@ -137,10 +137,10 @@ describe('the existing site stays', () => {
     assert.match(strip(PAGES['developers.html']), /<svg[^>]*class="[^"]*orbit/i);
   });
   // KAN-155 (homepage V3) replaces the headline; the no-pill rule is unchanged
-  test('home hero: no "Supervised demos" pill; headline is the KAN-155 copy', () => {
+  test('home hero: no "Supervised demos" pill; headline is the owner 2026-12-26 copy', () => {
     const hero = strip(read('src/home-hero.html'));
     assert.doesNotMatch(hero, /Supervised demos|qbh-label/);
-    assert.match(hero, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Call the play<\/span> <span class="qbh-nowrap">before you code\.<\/span><\/h1>/);
+    assert.match(hero, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code<\/span> <span class="qbh-nowrap">against the plan\.<\/span><\/h1>/);
   });
 });
 

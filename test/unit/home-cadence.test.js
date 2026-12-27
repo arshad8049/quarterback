@@ -62,7 +62,7 @@ test('coil, logo strip, evidence, progress and the demo form are unchanged', () 
     'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
     'src/footer.html': 'fecb09771f0f2834c08339919f76fb9a09ccf2b655253aa96fae530c6ba838c5',
     'src/orbit.svg.html': '08aff588d507dee7e8430f6609debd6bc64c6d5c75a6026f8f0ef7eff52b68ae',
-    'src/scripts/interactions.js': '7d1d4368556ef81bcdfb29a8b119de9adca5a68ebb6438192ca23624239317a4',
+    'src/scripts/interactions.js': 'c70eb9590f7ade677d9f4dffe36b039b4b24967977bef401646c131ece7146a6',
     'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
     'src/scripts/evidence.js': '7f89e9cd5c8119ac2814e9e17e1827c9eca8adcdab44ba4a04756cc25482a5c7',
     'src/styles/signup.css': '2f1ae8c56585ffc5c76114f065a7f295a31d6b6078c69fba6327857f26232514',
