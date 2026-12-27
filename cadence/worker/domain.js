@@ -14,8 +14,12 @@ import * as TC from './testcheck.js';
 import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list endpoints
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
+import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
 
 export const SCHEMA_VERSION = 1;
+// KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
+// installations and delivery ids (dedupe only, no content) stay.
+function resetInbox(g) { g.inbox = {}; g.refreshed_at = {}; }
 export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
 // Who acts: deps.user.id (the GitHub login when signed in, KAN-135), else the guest user.
 export const actor = deps => (deps && deps.user && typeof deps.user.id === 'string' && deps.user.id) || USER.id;
@@ -493,7 +497,7 @@ function reviewSummary(state, r) {
     id: r.id, request_id: r.request_id, request_title: q?.title ?? null, link_id: r.link_id, pr_url: link?.pr.url ?? null,
     pr_title: link?.pr.title ?? null, version: r.version, head_sha: r.head_sha, created_at: r.created_at, status: r.status,
     stale: r.stale, stale_reason: r.stale_reason, fixture: r.fixture,
-    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null,
+    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null, auto: r.auto ?? null,
     counts: { items: r.items.length, open: count('open'), supported: count('supported'), gap: count('gap'), not_applicable: count('not-applicable'), flags: r.flags.length },
   };
 }
@@ -714,7 +718,7 @@ function fixturePush(state, deps, b) {
 function requestExtras(state, q) {
   const mine = state.reviews.filter(r => r.request_id === q.id);
   const keyOf = r => { const l = q.links.find(x => x.id === r.link_id); return l ? prKey(l.pr) : r.link_id; };
-  return { unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+  return { unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine), auto_rereview: autoStatusFor(state, q.id) };
 }
 
 // ---------- export (KAN-141) ----------
@@ -850,6 +854,7 @@ const ROUTES = [
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
     s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.policies = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
+    resetAutoWork(s); if (s.github) resetInbox(s.github); // KAN-152 11324: job history, pending work and inbox content go too
     return ok({ ok: true });
   }],
 ];
