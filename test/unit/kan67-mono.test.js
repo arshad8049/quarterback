@@ -107,6 +107,7 @@ const ALLOW = [
     why: 'owner 2026-12-09: coil stays as is (the hero coil canvas colours)' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
+  { file: 'src/styles/home.css', lines: [/^\.qbh-cad \{ --cad-lime: #D5F63D; \}/], why: 'owner direction 2026-12-25 (Launch Cadence): Login V2 lime, used sparingly for interactive highlights in the Cadence section only' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
 ];
 // In the built homepage the strip and the orbit section are cut out by their SECTION markers before the scan
