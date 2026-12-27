@@ -2126,6 +2126,35 @@ test('KAN-146 beta (mock): AI off for the beta — plain notice, pill on home an
 
 // ---------------------------------------------------------------- KAN-153 redesign
 // Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
+// KAN-150 opt-in "Publish to GitHub": a preview of the exact neutral check run, then an explicit confirm; once per head.
+test('KAN-150 Publish to GitHub: preview of the neutral check run, explicit confirm, once per head; never on fixture reviews', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await menu.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: /Publish to GitHub/ }).count(), 0, 'fixture reviews cannot be published');
+  await page.keyboard.press('Escape');
+
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Publish to GitHub/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Publish to GitHub' });
+  await dlg.waitFor();
+  await dlg.getByTestId('publish-title').filter({ hasText: /criteria supported/ }).waitFor();
+  await dlg.getByText(/Neutral/).first().waitFor();
+  await dlg.getByText(/Nothing is posted until you press Publish check/).waitFor();
+  assert.match(await dlg.getByTestId('publish-summary').innerText(), /\/reviews\//);
+  await dlg.getByRole('button', { name: 'Publish check' }).click();
+  await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
+  // Reopening shows the existing check and no second Publish button.
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Publish to GitHub/ }).click();
+  await dlg.getByText(/Already published on this head/).waitFor();
+  assert.equal(await dlg.getByRole('button', { name: 'Publish check' }).count(), 0);
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
