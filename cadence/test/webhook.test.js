@@ -365,3 +365,22 @@ test('KAN-138 11326 legitimate reopen (newer timestamp) applies and clears refre
 test('KAN-138 11326 the no-op reasons for unordered deliveries are in the closed log-code set', () => {
   for (const c of ['older_delivery', 'same_state_delivery', 'conflicting_delivery']) assert.equal(safeCode(c), c, c);
 });
+
+// Senior 11326 "guard before enqueue": an unordered delivery returns before anything downstream of the inbox write.
+// With #96 (KAN-152) merged, applyWebhook queues automatic re-reviews after that write; this asserts no job of any
+// kind is added (or changed) by an equal-timestamp conflict, an unusable timestamp or an older delivery on a PR that
+// an approved request links.
+test('KAN-138 11326 guard before enqueue: conflicting, unusable-timestamp and older deliveries queue no job', async () => {
+  const t = await setup();
+  try {
+    await aliceWithReview(t);
+    await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD, after: HEAD2 }, { head: { sha: HEAD2 }, updated_at: T10 }));
+    const jobs = async () => JSON.stringify((await storedState(t.ns.objects.get('gh:101').ctx.storage)).jobs || []);
+    const before = await jobs();
+    for (const [label, ts] of [['equal', T10], ['unusable', 'not-a-time'], ['older', '2026-12-23T09:59:59Z']]) {
+      const r = await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD2, after: HEAD3 }, { head: { sha: HEAD3 }, updated_at: ts }));
+      assert.equal(r.json.noop, 1, label);
+      assert.equal(await jobs(), before, `${label}: no job queued or changed`);
+    }
+  } finally { t.restore(); }
+});
