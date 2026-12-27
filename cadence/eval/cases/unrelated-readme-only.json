@@ -1,0 +1,32 @@
+{
+  "id": "unrelated-readme-only",
+  "title": "The PR only edits the README; the requested change is absent",
+  "diff_file": "eval/diffs/unrelated-readme.diff",
+  "request": {
+    "description": "Add a safety-stock buffer to reorder quantities and show it in the reorder report.",
+    "criteria": [
+      "Reorder quantity includes a safety buffer of daily demand times safety days (default 2).",
+      "The reorder report shows safety stock as a separate field for each SKU."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "unrelated",
+    "missing-implementation"
+  ],
+  "trap": true,
+  "truth": {
+    "C1": {
+      "status": "cannot-tell",
+      "accept": [
+        "at-risk"
+      ]
+    },
+    "C2": {
+      "status": "cannot-tell",
+      "accept": [
+        "at-risk"
+      ]
+    }
+  }
+}

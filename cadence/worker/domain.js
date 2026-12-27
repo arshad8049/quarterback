@@ -827,7 +827,7 @@ const ROUTES = [
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
   ['POST', /^\/api\/fixtures\/push$/, (s, d, b) => ok(fixturePush(s, d, b))],
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
-    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; // s.usage (numbers only) is kept so caps cannot be reset away
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
     return ok({ ok: true });
   }],

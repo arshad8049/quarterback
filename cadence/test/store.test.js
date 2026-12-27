@@ -408,3 +408,26 @@ test('health reports the storage schema version', async () => {
   assert.equal(j.storage_schema_version, STORAGE_SCHEMA_VERSION);
   assert.equal(j.schema_version, 1, 'record shapes (schema_version 1) are unchanged');
 });
+
+// KAN-149 design finding (PR #101): "Reset workspace" must leave no copy of the user's content behind. Before this
+// fix the reset cleared every record but kept legacy_state_v1 (the pre-migration format-1 blob, with requests,
+// reviews and diffs) and any rollback_state_v1:* parked by an older Worker. Keys of other modules stay untouched.
+test('KAN-149 reset deletes the format-1 legacy blob and parked rollback copies; only an allowlist of keys remains', async () => {
+  const { storage } = await legacyWorkspace();
+  const { call } = workspace(storage);
+  await call('GET', '/api/requests'); // migrate: legacy_state_v1 now holds the old blob
+  assert.ok(storage.map.has(KEYS.legacy), 'fixture: legacy blob present after migration');
+  storage.map.set(KEYS.rollbackPrefix + '2026-12-20T00:00:00.000Z', { requests: [{ title: 'Written during rollback' }] });
+  assert.equal((await call('POST', '/api/workspace/reset')).status, 200);
+  const keys = [...storage.map.keys()];
+  assert.ok(!keys.includes(KEYS.legacy), 'legacy_state_v1 deleted');
+  assert.deepEqual(keys.filter(k => k.startsWith(KEYS.rollbackPrefix)), [], 'parked rollback copies deleted');
+  const allowed = k => k.startsWith('meta:') || k.startsWith('m:') || k.startsWith('ev:') || k === 'state' || k === 'gh_auth' || k === 'guest_expires_at';
+  assert.deepEqual(keys.filter(k => !allowed(k)), [], 'no other key survives a reset');
+  assert.ok(!keys.some(k => /^(req|rev|job|diff):/.test(k)), 'no record or diff survives');
+  assert.deepEqual(storage.map.get('gh_auth'), { access_token: 'untouched' }, 'other modules keep their keys');
+  assert.ok(!JSON.stringify([...storage.map.values()]).includes('Written during rollback'), 'no user text left anywhere');
+  // The workspace still works afterwards, and a reload does not resurrect anything.
+  const again = workspace(storage).call;
+  assert.deepEqual((await again('GET', '/api/requests')).json.requests, []);
+});

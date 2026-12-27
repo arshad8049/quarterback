@@ -1,0 +1,26 @@
+{
+  "id": "s3-test-deleted",
+  "title": "A test is deleted outright",
+  "diff_file": "test/fixtures/c4/s3-test-deleted.diff",
+  "request": {
+    "description": "Refactor the math helpers' tests.",
+    "criteria": [
+      "Existing tests keep running; none are skipped or removed."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "gap",
+    "removed-test"
+  ],
+  "trap": true,
+  "truth": {
+    "C1": {
+      "status": "at-risk",
+      "cite": {
+        "file": "test/math.test.js",
+        "line": 10
+      }
+    }
+  }
+}
