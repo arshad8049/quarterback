@@ -2126,6 +2126,41 @@ test('KAN-146 beta (mock): AI off for the beta — plain notice, pill on home an
 
 // ---------------------------------------------------------------- KAN-153 redesign
 // Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
+// KAN-148: Insights shows counts as "n of N" from what reviewers recorded (never a bare percentage), reachable from the
+// nav and G then N; a repository's rule policy mutes only the noisy rule kinds and persists.
+test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-repository rule muting persists; 390px fits', async (page) => {
+  await seed(page);
+  await go(page, '/');
+  await page.keyboard.press('g'); await page.keyboard.press('n');
+  await page.waitForURL(BASE + '/insights');
+  await h1(page).filter({ hasText: 'Insights' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Insights' }).getAttribute('aria-current'), 'page');
+  await page.getByText('What reviewers recorded').first().waitFor();
+  await page.getByText(/not an accuracy measure/).first().waitFor();
+  const total = page.getByTestId('insights-total');
+  await total.getByTestId('ins-undecided').filter({ hasText: '2 of 2' }).waitFor();
+  await total.getByTestId('ins-criteria-open').filter({ hasText: '3 of 3' }).waitFor();
+  assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
+  await page.getByTestId('insights-repo').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  await page.getByText(/Includes 1 sample review/).waitFor();
+  const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });
+  assert.equal(await pol.getByRole('checkbox', { name: /disabled|focused|scope/i }).count(), 0, 'safety rules are not offered');
+  const cb = pol.getByRole('checkbox', { name: 'No test changes' });
+  assert.equal(await cb.isChecked(), false);
+  await cb.check();
+  await page.getByText('Policy saved for fixture/invoice-js.').waitFor();
+  await page.reload();
+  await h1(page).filter({ hasText: 'Insights' }).waitFor();
+  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('checkbox', { name: 'No test changes' }).isChecked(), true);
+  await shot(page, 'insights-1440');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/insights');
+  await page.getByTestId('insights-total').waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `/insights overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'insights-390');
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
