@@ -572,6 +572,8 @@ export async function reviewView(ctx) {
   // Page shortcuts (listed in the ? overlay): J / K criteria, E expand, [ / ] files.
   state.pageKeys = (e) => {
     const k = e.key;
+    // KAN-153 11315: A opens the approved request version this review is bound to.
+    if (k === 'a' || k === 'A') { e.preventDefault(); ctx.navigate(`/requests/${request.id}?v=${review.version}`); return true; }
     const ids = items.map((i) => i.criterion_id);
     if (!ids.length && k !== '[' && k !== ']') return false;
     const at = ids.indexOf(current);

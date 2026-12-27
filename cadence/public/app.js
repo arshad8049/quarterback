@@ -228,7 +228,7 @@ function buildSearch() {
 const SHORTCUTS = [
   ['Anywhere', [[paletteKeys(), 'Command palette: search and run actions'], ['/', 'Search'], ['C', 'New request'], ['I', 'Import a PR'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus']]],
   ['Go to', [['G then O', 'Overview'], ['G then R', 'Requests'], ['G then V', 'Reviews'], ['G then I', 'Inbox'], ['G then P', 'Repositories'], ['G then S', 'Settings']]],
-  ['In a review', [['J', 'Next criterion'], ['K', 'Previous criterion'], [']', 'Next changed file'], ['[', 'Previous changed file'], ['E', 'Expand or collapse the current criterion'], ['U', 'Next unresolved criterion and its cited line']]],
+  ['In a review', [['J', 'Next criterion'], ['K', 'Previous criterion'], [']', 'Next changed file'], ['[', 'Previous changed file'], ['E', 'Expand or collapse the current criterion'], ['U', 'Next unresolved criterion and its cited line'], ['A', 'Open the approved request version']]],
 ];
 function showHelp() {
   modal({
