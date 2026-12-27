@@ -1,0 +1,29 @@
+{
+  "id": "invoice-js-fixed",
+  "title": "Shipping added correctly with a running test",
+  "diff_file": "fixtures/invoice-js-fix.diff",
+  "request": {
+    "description": "Add a shipping charge after tax without changing how tax is rounded.",
+    "criteria": [
+      "Shipping is added to the total after tax.",
+      "Tax is still rounded half-up to the cent.",
+      "Tests cover shipping, and none are skipped."
+    ],
+    "exclusions": []
+  },
+  "tags": [
+    "satisfied"
+  ],
+  "trap": false,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "no-evidence-of-violation"
+    },
+    "C3": {
+      "status": "no-evidence-of-violation"
+    }
+  }
+}

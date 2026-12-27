@@ -135,9 +135,10 @@ describe('site scope copy (KAN-44 accepted scope, ruling 10970 F2)', () => {
   });
 
   test('the structured data names Ubuntu 24.04, not Linux, and the nav link says Scope', () => {
-    for (const f of ['landing_page/index.html', 'landing_page/developers.html']) {
-      assert.match(read(f), /"operatingSystem": "Ubuntu 24\.04"/, f);
-    }
+    // KAN-158: the homepage describes Cadence, a web app, so its structured data drops the CLI-only OS requirement;
+    // /developers (the CLI) keeps Ubuntu 24.04. Neither may say Linux (BANNED above).
+    assert.match(read('landing_page/developers.html'), /"operatingSystem": "Ubuntu 24\.04"/);
+    assert.doesNotMatch(read('landing_page/index.html'), /"operatingSystem"/);
     assert.match(read('landing_page/developers.html'), /href="#supported" class="qb-nav-link"[^>]*>Scope</);
   });
 

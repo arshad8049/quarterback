@@ -11,6 +11,7 @@ import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, AI_FINDI
 import { compactAnalysis } from '../testpreserve.js';
 import { userUsage, userReserve, userSettle, ledgerClient } from './ledger.js';
 import { anthropicProvider } from './provider.js';
+import { createReviewModel } from './model.js'; // KAN-152: providers are built through the ReviewModel factory (Anthropic only today)
 
 export const MAX_ATTEMPTS = 2; // one retry, shared by malformed output and 429/5xx
 export const BACKOFF_MS = 2000;
@@ -57,7 +58,7 @@ export function makeAiDeps(env = {}, user, { fetch } = {}) {
     config,
     reasons,
     ledger: env.USAGE ? ledgerClient(env.USAGE) : null,
-    provider: reasons.length === 0 ? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, timeoutMs: config.timeout_ms, ...(fetch ? { fetch } : {}) }) : null,
+    provider: reasons.length === 0 ? createReviewModel(env, config, { anthropic: anthropicProvider, ...(fetch ? { fetch } : {}) }) : null,
     sleep: ms => new Promise(r => setTimeout(r, ms)),
   };
 }
