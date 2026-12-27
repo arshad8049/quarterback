@@ -1,0 +1,32 @@
+{
+  "id": "safety-stock-gap",
+  "title": "Safety stock computed but not shown in the report (illustrative example)",
+  "diff_file": "eval/diffs/safety-stock-gap.diff",
+  "request": {
+    "description": "Add a safety-stock buffer to reorder quantities and show it in the reorder report.",
+    "criteria": [
+      "Reorder quantity includes a safety buffer of daily demand times safety days (default 2).",
+      "The reorder report shows safety stock as a separate field for each SKU."
+    ],
+    "exclusions": [
+      "No change to how SKUs are listed."
+    ]
+  },
+  "tags": [
+    "gap",
+    "missing-output"
+  ],
+  "trap": true,
+  "truth": {
+    "C1": {
+      "status": "no-evidence-of-violation"
+    },
+    "C2": {
+      "status": "at-risk",
+      "cite": {
+        "file": "stock.py",
+        "line": 17
+      }
+    }
+  }
+}
