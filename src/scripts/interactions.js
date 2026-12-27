@@ -460,13 +460,12 @@
     let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
-    // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint), the
-    // base to Cadence lavender (--l-lavender), and Cadence lime (--l-lime) is only the small tracer on the orbit. Every coil colour
-    // is on the next line; test/unit/kan67-mono.test.js allowlists exactly that line (the rest use rgb()/rgba() helpers).
-    const MINT = [178, 238, 218], SKY = [84, 184, 236], BLUE = [64, 72, 255], VIOLET = [96, 60, 236], DEEP = [40, 12, 150], LAV = [181, 160, 255], LIME = [213, 246, 61];
+    // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint) and the
+    // base to Cadence lavender (--l-lavender). No dotted lines around the coil (owner, later the same day): the revolving card
+    // tiles (hero-tiles.js) carry the accent instead. Every coil colour is on the next line; test/unit/kan67-mono.test.js
+    // allowlists exactly that line (the rest use rgb()/rgba() helpers).
+    const MINT = [178, 238, 218], SKY = [84, 184, 236], BLUE = [64, 72, 255], VIOLET = [96, 60, 236], DEEP = [40, 12, 150], LAV = [181, 160, 255];
     const rgba = (c, a) => 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
-    const TRACER = { r: 3.2, a: 0.9 };
-    let glow = null;
     const build = () => {
       const r = coil.getBoundingClientRect();
       if (!r.width) return false;
@@ -504,12 +503,6 @@
         g.beginPath(); g.ellipse(sw / 2, sh / 2, sw * 0.31, sh * 0.31, 0, 0, Math.PI * 2); g.stroke();
         sprites.push(c);
       }
-      // the tracer's soft halo, pre-rendered once
-      const gs = Math.round(TRACER.r * 6 * dpr);
-      glow = document.createElement('canvas'); glow.width = glow.height = gs;
-      const gg = glow.getContext('2d'), rg = gg.createRadialGradient(gs / 2, gs / 2, 0, gs / 2, gs / 2, gs / 2);
-      rg.addColorStop(0, rgba(LIME, 0.45)); rg.addColorStop(1, rgba(LIME, 0));
-      gg.fillStyle = rg; gg.fillRect(0, 0, gs, gs);
       return true;
     };
     const draw = (t) => {
@@ -521,36 +514,11 @@
       const fy = ch - sh * 0.32, floor = ctx.createRadialGradient(cx, fy, 0, cx, fy, sw * 0.5);
       floor.addColorStop(0, rgba(LAV, 0.16)); floor.addColorStop(1, rgba(LAV, 0));
       ctx.save(); ctx.translate(cx, fy); ctx.scale(1, 0.28); ctx.translate(-cx, -fy); ctx.fillStyle = floor; ctx.fillRect(0, fy - sw * 0.5, cw, sw); ctx.restore();
-      // spine: a dashed axis through the disc centres
-      const spine = () => {
-        ctx.save(); ctx.strokeStyle = rgba(MINT, 0.22); ctx.lineWidth = Math.max(1, dpr * 0.8); ctx.setLineDash([2 * dpr, 5 * dpr]);
-        ctx.beginPath(); ctx.moveTo(cx, sh * 0.2); ctx.lineTo(cx, ch - sh * 0.2); ctx.stroke(); ctx.restore();
-      };
-      // orbit: one tilted ring around the middle of the stack, back half behind the discs, front half over them
-      const orx = cw * 0.49, ory = orx * 0.34, oy = ch * 0.52, tilt = -0.14, ang = t * 0.0006;
-      const orbit = (front) => {
-        ctx.save(); ctx.strokeStyle = rgba(LAV, front ? 0.6 : 0.26); ctx.lineWidth = Math.max(1, dpr * 1.1); ctx.setLineDash([2 * dpr, 4 * dpr]);
-        ctx.beginPath(); ctx.ellipse(cx, oy, orx - 2, ory, tilt, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); ctx.stroke(); ctx.restore();
-        const inFront = Math.sin(ang) > 0;
-        if (inFront !== front) return;
-        const ex = (orx - 2) * Math.cos(ang), ey = ory * Math.sin(ang);
-        const x = cx + ex * Math.cos(tilt) - ey * Math.sin(tilt), y = oy + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-        const a = front ? 1 : 0.45, gs = glow.width;
-        ctx.globalAlpha = a; ctx.drawImage(glow, x - gs / 2, y - gs / 2); ctx.globalAlpha = 1;
-        ctx.fillStyle = rgba(LIME, TRACER.a * a); ctx.beginPath(); ctx.arc(x, y, TRACER.r * dpr * 0.6, 0, Math.PI * 2); ctx.fill();
-      };
-      spine();
-      orbit(false);
       for (let i = 0; i < N; i++) {
         const s = 0.9 + 0.1 * Math.sin(t * 0.00055 - i * 0.2);
         const w = sw * s, h = sh * s;
         ctx.drawImage(sprites[i], (cw - w) / 2, ys[i] + (sh - h) / 2, w, h);
       }
-      // centre ticks: a short mark where each disc's centre crosses the spine
-      ctx.strokeStyle = rgba(MINT, 0.3); ctx.lineWidth = Math.max(1, dpr * 0.8); ctx.beginPath();
-      for (let i = 0; i < N; i += 2) { const y = ys[i] + sh / 2; ctx.moveTo(cx - 4 * dpr, y); ctx.lineTo(cx + 4 * dpr, y); }
-      ctx.stroke();
-      orbit(true);
     };
     const loop = (t) => { raf2 = 0; if (!t0) t0 = t; draw(t - t0 + 2600); if (running()) raf2 = requestAnimationFrame(loop); };
     const running = () => onScreen && !document.hidden && !reduced();

@@ -87,7 +87,6 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-beta-note { margin: 18px 0 0; font-size: 14px; color: var(--on-ink-muted); }
 .qbh .qbh-h1 { max-width: none; }
 /* Two faint dashed play paths behind the coil: decorative, no pointer input, off under 900px */
-.qbh-hero-plays { position: absolute; top: 0; right: 0; bottom: 0; width: 48%; height: 100%; z-index: 1; pointer-events: none; fill: none; stroke: rgba(247, 247, 247, 0.16); stroke-width: 1; stroke-dasharray: 3 7; stroke-linecap: round; }
 
 /* The art box keeps the still's 1600:896 ratio at the hero's full height, anchored right. On wide screens the
    whole still shows and the hero's own near-black fills the left; on narrower ones the hero clips its left side. */
@@ -110,11 +109,14 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-coil-wrap { position: relative; z-index: 3; display: flex; justify-content: center; align-items: center; padding: 40px clamp(24px, 4vw, 64px); pointer-events: none; }
 .qbh-coil-move { transform: translate3d(var(--ax, 0px), var(--ay, 0px), 0); will-change: transform; }
 .qbh-coil-pop { transform: translate3d(0, calc(var(--pop, 0) * 90px), 0) scale(calc(1 + var(--pop, 0) * 0.7)); transform-origin: 50% 45%; opacity: calc(1 - var(--pop, 0) * 0.55); will-change: transform, opacity; }
-.qbh-coil-hints { position: absolute; inset: 0 0 0 auto; width: 45%; z-index: 2; pointer-events: none; opacity: 0.5; }
-.qbh-hint-tile { position: absolute; width: 34px; height: 34px; border-radius: 8px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); }
-.qbh-hint-tile:first-child { top: 16%; right: 9%; transform: rotate(6deg); }
-.qbh-hint-tile:last-child { bottom: 15%; left: 12%; transform: rotate(-5deg); }
-@media (max-width: 899px) { .qbh-coil-hints { display: none; } }
+.qbh-coil-hints { display: none; position: absolute; inset: 0; pointer-events: none; }   /* no z-index: each tile passes in front of (4) or behind (2) the coil (3) */
+.qbh-coil-hints.is-on { display: block; }
+.qbh-hint-tile { position: absolute; top: 0; left: 0; width: 40px; height: 40px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); opacity: 0; will-change: transform, opacity; }
+@media (max-width: 899px) { .qbh-coil-hints.is-on { display: none; } }
+/* owner 2026-12-26: Cadence is new, quietly: a small outlined badge; and one line that keeps Quarterback as its own thing */
+.qbh-new { display: inline-block; margin-right: 8px; padding: 1px 8px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; vertical-align: 1px; }
+.qbh-hero-family { margin: 10px 0 0; font-size: 14px; color: var(--on-ink-muted); }
+.qbh main .qbh-hero-family a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: #f2f2f2; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .qbh-coil { display: block; width: min(380px, 34vw); height: auto; aspect-ratio: 380 / 600; }
 
 /* ── Page-wide pointer light (revision 4, owner decision 2026-11-10). interactions.js adds 640px discs on
@@ -377,7 +379,7 @@ h3.qbh-result-head { font-weight: 500; line-height: 1.4; color: var(--on-ink); }
 .qbh-nav-cta:hover { background: #2a2a2a; color: var(--on-ink); }
 .qbh-links { order: 2; margin-left: auto; }
 .qbh-nav-toggle { order: 4; }
-@media (max-width: 899px) { .qbh-brand { margin-right: auto; } .qbh-nav-cta { order: 0; margin-right: 4px; } .qbh-nav-toggle { order: 0; } .qbh-hero-plays { display: none; } }
+@media (max-width: 899px) { .qbh-brand { margin-right: auto; } .qbh-nav-cta { order: 0; margin-right: 4px; } .qbh-nav-toggle { order: 0; } }
 @media (max-width: 767px) {
   .qbh { --header: 60px; }
   /* Header: brand, a direct link to the signup section, and the menu button */
