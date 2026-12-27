@@ -560,20 +560,32 @@ beyond rules (b)–(e).
 Off unless the environment variable `CADENCE_GITHUB_WRITE` is `"on"`. No `wrangler.toml` environment sets it (a test
 asserts this). `GET /api/session` carries `github_write: true` only when the flag is on and the user is signed in with GitHub.
 
-* `GET /api/reviews/:id/github-check/preview` → `200 { check, published, repo }`. `check` is the exact body that would be
+* `GET /api/reviews/:id/github-check/preview` → `200 { check, published, repo, preview: {ref, expires_at} }`. `check` is the exact body that would be
   sent to `POST /repos/:owner/:repo/check-runs`: `name "Quarterback Cadence review"`, the reviewed `head_sha`,
   `status "completed"`, `conclusion "neutral"` (never `success` or `failure`), `external_id` = review id, and `output`
   `{title, summary}`. The title gives criteria counts with their denominator; the summary lists each criterion with its
-  reviewer state, findings with `file:line`, and a link back to the review. All user text is redacted with the shared
-  redaction module (see Redaction). `published` is the stored check for this head, or null. Preview never writes.
-* `POST /api/reviews/:id/github-check` with `{"confirm": true}` → `201 { published, duplicate: false }`, or
+  reviewer state, findings with `file:line`, and a link back to the review. Each finding says what it is: an AI
+  "possible violation" (`at-risk`), AI "uncertain" (`cannot-tell` or `needs-human-review`; not a violation), an AI
+  unrequested change, or a rule hint (heuristic); the findings heading counts them. A citation on the old (base) side of
+  the diff (`side: "old"`) is marked "old side: base version, not in the reviewed head". All user text is redacted with
+  the shared redaction module (see Redaction). `published` is the stored check for this head, or null. Preview never
+  writes to GitHub.
+  `preview.ref` (`pv_` + 32 hex) is a single-use reference valid for 10 minutes (senior 11323). The workspace Durable
+  Object keeps, in memory only, its review id, expiry and a SHA-256 of the canonical binding {kind, workspace, actor
+  (GitHub user id), repo (id, full_name, installation_id), review id, head SHA, exact outbound payload}. A DO restart
+  forgets every reference.
+* `POST /api/reviews/:id/github-check` with `{"confirm": true, "preview_ref": "pv_…"}`: after the usual gates the
+  reference is taken (single use, before any GitHub call), the payload is recomputed from current state and its binding
+  hash compared with the preview's. Only then → `201 { published, duplicate: false }`, or
   `200 { published, duplicate: true }` when this review and head were already published (no second GitHub call).
   The check is created with an installation token of the connected GitHub App; the review stores
   `github_check {id, html_url, head_sha, conclusion, published_at, by}` and the event `review.published` is recorded.
 
 Errors: `403 github_write_disabled` (flag off) · `401 not_signed_in` · `404 review_not_found` ·
 `409 fixture_not_publishable` · `409 github_app_required` (only App-connected repositories) · `409 review_stale` ·
-`400 confirmation_required` · `409 head_moved` (the PR head changed since the review; nothing is posted) ·
+`400 confirmation_required` · `409 preview_required` (no reference, unknown, already used, or from another review) ·
+`409 preview_expired` · `409 preview_changed` (what would be posted changed since the preview, e.g. a human decision at the
+same head) — all three need a fresh preview and make zero GitHub calls · `409 head_moved` (the PR head changed since the review; nothing is posted) ·
 `404 pr_not_found` · `403 write_permission_missing` (GitHub answered 403/404 to the check: the App lacks the optional
 "Checks: read and write" permission; nothing is stored and reading keeps working) · `409 conflict` (a publish of the same
 review and head is in flight) · `502 github_error` / `github_unreachable` / `github_forbidden`.

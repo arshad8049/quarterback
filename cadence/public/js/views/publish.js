@@ -1,5 +1,7 @@
 // KAN-150 opt-in "Publish to GitHub": the reviewer sees exactly what will be posted (one neutral check run on the
 // reviewed head) and posts only by pressing Publish check. Shown only when the session says github_write.
+// Senior 11323: the confirm sends the preview's reference; the server refuses it if what it would post changed since
+// (or the preview expired or was already used), and the reviewer opens a fresh preview.
 import { h } from '../dom.js';
 import { api } from '../api.js';
 import { modal, closeModal, button, busy, toast, toastError } from '../ui.js';
@@ -27,10 +29,13 @@ export async function openPublish(review, { onDone } = {}) {
   if (!done) {
     const go = button('Publish check', { kind: 'primary' });
     go.addEventListener('click', () => busy(go, async () => {
-      await api.publishGithubCheck(review.id);
+      await api.publishGithubCheck(review.id, p.preview && p.preview.ref);
       closeModal();
       toast('Published to GitHub as a neutral check.', 'success');
       if (onDone) onDone();
+    }, (e) => {
+      if (/^preview_/.test(e && e.code || '')) closeModal(); // this preview is spent or out of date: open a fresh one
+      toastError(e);
     }));
     actions.push(go);
   }

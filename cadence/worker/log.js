@@ -24,5 +24,7 @@ const CODES = new Set([
   'review_not_found', 'write_permission_missing',
   // KAN-150 slice 2 inline review comments
   'already_posted', 'finding_not_found', 'line_not_in_diff',
+  // KAN-150 senior 11323: confirms are bound to a fresh preview
+  'preview_changed', 'preview_expired', 'preview_required',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);

@@ -348,6 +348,8 @@ the reviewer previews it and presses Publish check. It stays off until the owner
 3. **Check.** On a connected public test repository: open a current review → More → Publish to GitHub… → check the
    preview → Publish check. The PR's Checks tab shows "Quarterback Cadence review" as Neutral on the reviewed head. A
    second publish returns the same check. Pushing a new commit and publishing the old review answers `head_moved`.
+   Changing a decision while the preview is open and then pressing Publish check answers "needs a fresh preview" with
+   nothing posted (senior 11323); reopening the preview shows the new decision.
 
 Rollback: remove the variable and redeploy (the UI hides the action; published checks stay on GitHub as history). To
 revoke entirely, set Checks back to "No access" in the App settings.
