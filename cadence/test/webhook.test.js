@@ -6,6 +6,7 @@ import { verifyWebhookSignature } from '../worker/auth.js';
 import { applyWebhook, ghState } from '../worker/github.js';
 import { harness } from './helpers.js';
 import { storedText, storedState } from './storefake.js';
+import { safeCode } from '../worker/log.js';
 
 // Alice signed in, alice/app (11) and alice/lib (13) connected, a request linked to alice/app#7 with a review.
 async function aliceWithReview(t) {
@@ -210,7 +211,7 @@ test('KAN-138 older deliveries: a late synchronize to an older head does not rol
   } finally { t.restore(); }
 });
 
-test('KAN-138 older deliveries: a late "opened" does not reopen a PR closed by a newer event; equal timestamps still apply', async () => {
+test('KAN-138 older deliveries: a late "opened" does not reopen a PR closed by a newer event; an equal-timestamp conflict is not applied', async () => {
   const t = await setup();
   try {
     const { a } = await aliceWithReview(t);
@@ -220,9 +221,146 @@ test('KAN-138 older deliveries: a late "opened" does not reopen a PR closed by a
     const find = async () => (await a.json('/api/inbox')).json.entries.find(x => x.key === 'alice/app#7');
     const e = await find();
     assert.ok(!e || e.state === 'closed', 'still closed (or hidden as closed), never reopened by the older event');
-    // Same second as the stored entry: applied, as before this change.
+    // Senior 11326: the same second as the stored entry with a different state is a conflict, never applied by guess.
+    // (Before 11326 this case applied unconditionally; the ruling replaces that expectation.)
     const same = await sendWebhook(t, 'pull_request', prPayload('reopened', {}, { state: 'open', updated_at: '2026-12-23T11:00:00Z' }));
-    assert.equal(same.json.applied, 1);
-    assert.equal((await find()).state, 'open');
+    assert.equal(same.status, 200, 'acknowledged, never failed');
+    assert.equal(same.json.applied, 0);
+    assert.equal(same.json.noop, 1);
+    const all = async () => (await a.json('/api/inbox?state=all')).json.entries.find(x => x.key === 'alice/app#7');
+    assert.equal((await all()).state, 'closed', 'not reopened by an equal-timestamp conflict');
+    assert.equal((await all()).refresh_needed, true, 'marked refresh needed instead');
   } finally { t.restore(); }
+});
+
+// ---------- KAN-138 senior 11326: conflicting equal or unusable timestamps ----------
+// Two different deliveries in the same second (or with an unusable updated_at) that disagree with the stored entry
+// never guess an order: the entry keeps its state, head and staleness, is marked refresh_needed, and no event is
+// recorded. A same-state duplicate is an idempotent no-op. A strictly newer delivery (legitimate reopen) applies and
+// clears the mark. The next inbox refresh (the existing, faked GitHub read path) reconciles against the real PR.
+const HEAD3 = 'd'.repeat(40);
+const T10 = '2026-12-23T10:00:00Z';
+const entryOf = async a => (await a.json('/api/inbox?state=all')).json.entries.find(x => x.key === 'alice/app#7');
+
+for (const [name, first, second] of [
+  ['close then reopen', ['closed', { state: 'closed' }], ['reopened', { state: 'open' }]],
+  ['reopen then close', ['reopened', { state: 'open' }], ['closed', { state: 'closed' }]],
+]) {
+  test(`KAN-138 11326 equal timestamps, ${name} in the same second: the second is not applied; refresh needed`, async () => {
+    const t = await setup();
+    try {
+      const { a, rev } = await aliceWithReview(t);
+      const r1 = await sendWebhook(t, 'pull_request', prPayload(first[0], {}, { ...first[1], updated_at: T10 }));
+      assert.equal(r1.json.applied, 1);
+      const reason = (await a.json(`/api/reviews/${rev.id}`)).json.review.stale_reason;
+      const events = (await a.json('/api/overview')).json.recent.length;
+      const r2 = await sendWebhook(t, 'pull_request', prPayload(second[0], {}, { ...second[1], updated_at: T10 }));
+      assert.equal(r2.status, 200, 'acknowledged (no endless redelivery)');
+      assert.equal(r2.json.applied, 0);
+      assert.equal(r2.json.noop, 1);
+      const e = await entryOf(a);
+      assert.equal(e.state, first[1].state, 'state not flipped by guessing an order');
+      assert.equal(e.updated_at, T10);
+      assert.equal(e.refresh_needed, true);
+      assert.equal((await a.json(`/api/reviews/${rev.id}`)).json.review.stale_reason, reason, 'staleness unchanged');
+      assert.equal((await a.json('/api/overview')).json.recent.length, events, 'no event for the conflicting delivery');
+      // Redelivery of the conflicting delivery is still a no-op.
+      const r3 = await sendWebhook(t, 'pull_request', prPayload(second[0], {}, { ...second[1], updated_at: T10 }));
+      assert.equal(r3.json.noop, 1);
+      assert.equal((await entryOf(a)).state, first[1].state);
+    } finally { t.restore(); }
+  });
+}
+
+for (const [name, firstHead, secondHead] of [['newer head first', HEAD2, HEAD3], ['other head first', HEAD3, HEAD2]]) {
+  test(`KAN-138 11326 equal timestamps, two synchronizes to different heads (${name}): no head overwrite, no re-stale`, async () => {
+    const t = await setup();
+    try {
+      const { a, rev } = await aliceWithReview(t);
+      const r1 = await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD, after: firstHead }, { head: { sha: firstHead }, updated_at: T10 }));
+      assert.equal(r1.json.applied, 1);
+      const review = (await a.json(`/api/reviews/${rev.id}`)).json.review;
+      const events = (await a.json('/api/overview')).json.recent.length;
+      const r2 = await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD, after: secondHead }, { head: { sha: secondHead }, updated_at: T10 }));
+      assert.equal(r2.json.applied, 0);
+      assert.equal(r2.json.noop, 1);
+      const e = await entryOf(a);
+      assert.equal(e.head_sha, firstHead, 'the stored head is not overwritten by an unordered delivery');
+      assert.equal(e.refresh_needed, true);
+      const after = (await a.json(`/api/reviews/${rev.id}`)).json.review;
+      assert.equal(after.stale_reason, review.stale_reason);
+      assert.equal(after.stale_head_sha, review.stale_head_sha);
+      assert.equal((await a.json('/api/overview')).json.recent.length, events);
+    } finally { t.restore(); }
+  });
+}
+
+test('KAN-138 11326 unusable timestamp that disagrees with the stored entry: not applied, refresh needed', async () => {
+  const t = await setup();
+  try {
+    const { a } = await aliceWithReview(t);
+    await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD, after: HEAD2 }, { head: { sha: HEAD2 }, updated_at: T10 }));
+    for (const bad of ['not-a-time', null]) {
+      const r = await sendWebhook(t, 'pull_request', prPayload('synchronize', { before: HEAD, after: HEAD3 }, { head: { sha: HEAD3 }, updated_at: bad }));
+      assert.equal(r.status, 200, String(bad));
+      assert.equal(r.json.applied, 0, String(bad));
+      assert.equal(r.json.noop, 1, String(bad));
+      const e = await entryOf(a);
+      assert.equal(e.head_sha, HEAD2, String(bad));
+      assert.equal(e.updated_at, T10, String(bad));
+      assert.equal(e.refresh_needed, true, String(bad));
+    }
+  } finally { t.restore(); }
+});
+
+test('KAN-138 11326 same-state duplicates (different delivery ids, same second, same state): idempotent no-ops', async () => {
+  const t = await setup();
+  try {
+    const { a } = await aliceWithReview(t);
+    const body = prPayload('synchronize', { before: HEAD, after: HEAD2 }, { head: { sha: HEAD2 }, updated_at: T10 });
+    assert.equal((await sendWebhook(t, 'pull_request', body, { delivery: 'same-1' })).json.applied, 1);
+    const stored = storedText(t.ns.objects.get('gh:101').ctx.map);
+    const events = (await a.json('/api/overview')).json.recent.length;
+    for (const d of ['same-2', 'same-3']) {
+      const r = await sendWebhook(t, 'pull_request', body, { delivery: d });
+      assert.equal(r.status, 200);
+      assert.equal(r.json.applied, 0, d);
+      assert.equal(r.json.noop, 1, d);
+    }
+    assert.equal(storedText(t.ns.objects.get('gh:101').ctx.map), stored, 'nothing written');
+    assert.equal((await a.json('/api/overview')).json.recent.length, events);
+    const e = await entryOf(a);
+    assert.equal(e.head_sha, HEAD2);
+    assert.ok(!e.refresh_needed, 'a same-state duplicate is not a conflict');
+  } finally { t.restore(); }
+});
+
+test('KAN-138 11326 legitimate reopen (newer timestamp) applies and clears refresh needed; a refresh reconciles a conflict', async () => {
+  const t = await setup();
+  try {
+    const { a, app } = await aliceWithReview(t);
+    await sendWebhook(t, 'pull_request', prPayload('closed', {}, { state: 'closed', updated_at: T10 }));
+    await sendWebhook(t, 'pull_request', prPayload('reopened', {}, { state: 'open', updated_at: T10 }));
+    assert.equal((await entryOf(a)).refresh_needed, true);
+    const reopen = await sendWebhook(t, 'pull_request', prPayload('reopened', {}, { state: 'open', updated_at: '2026-12-23T10:00:01Z' }));
+    assert.equal(reopen.json.applied, 1, 'a strictly newer delivery is authoritative');
+    let e = await entryOf(a);
+    assert.equal(e.state, 'open');
+    assert.ok(!e.refresh_needed, 'cleared by the newer delivery');
+    // Conflict again, then the existing refresh path (fake GitHub) reconciles against the listed PR.
+    await sendWebhook(t, 'pull_request', prPayload('closed', {}, { state: 'closed', updated_at: '2026-12-23T10:00:01Z' }));
+    e = await entryOf(a);
+    assert.equal(e.state, 'open');
+    assert.equal(e.refresh_needed, true);
+    t.world.pulls['alice/app'] = [pull(7, { head: { sha: HEAD2 }, updated_at: '2026-12-23T10:00:02Z' })];
+    const ref = await a.json('/api/inbox/refresh', { method: 'POST', body: { repo_id: app.id } });
+    assert.equal(ref.json.results[0].status, 'refreshed');
+    e = await entryOf(a);
+    assert.equal(e.head_sha, HEAD2);
+    assert.ok(!e.refresh_needed, 'the refresh reconciled the entry');
+  } finally { t.restore(); }
+});
+
+test('KAN-138 11326 the no-op reasons for unordered deliveries are in the closed log-code set', () => {
+  for (const c of ['older_delivery', 'same_state_delivery', 'conflicting_delivery']) assert.equal(safeCode(c), c, c);
 });
