@@ -2126,6 +2126,40 @@ test('KAN-146 beta (mock): AI off for the beta — plain notice, pill on home an
 
 // ---------------------------------------------------------------- KAN-153 redesign
 // Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
+// KAN-152 M3: "Draft criteria from a sentence" (flag CADENCE_DRAFT_MODEL, off everywhere; mock_draft=on stands for it).
+// The draft fills the editor, labelled; nothing is saved until Save; the saved v1 is unapproved and marked drafted.
+test('KAN-152 M3 draft: hidden when the flag is off; with it on, a sentence fills editable rows, nothing saves until Save, never auto-approved', async (page) => {
+  if (REAL) return;
+  await go(page, '/requests/new');
+  assert.equal(await page.getByRole('button', { name: 'Draft criteria' }).count(), 0, 'flag off: no draft action');
+  await page.context().addCookies([{ name: 'mock_draft', value: 'on', url: BASE }]);
+  await mockAuth(page, 'signed_in');
+  await go(page, '/');
+  await apiJson(page, 'POST', '/api/__mock/ai', { enabled: true });
+  const before = (await apiJson(page, 'GET', '/api/requests')).requests.length;
+  await go(page, '/requests/new');
+  const sentence = 'Add a shipping charge to invoices without changing tax rounding.';
+  await page.getByLabel('Describe the change in one sentence').fill(sentence);
+  await page.getByRole('button', { name: 'Draft criteria' }).click();
+  await page.getByText('Draft — edit before approving').waitFor();
+  const c1 = page.getByLabel('Criterion C1');
+  assert.match(await c1.inputValue(), /\S/, 'C1 filled from the draft');
+  assert.ok(await page.getByLabel('Criterion C2').count(), 'several rows');
+  assert.equal(await page.getByLabel('Description').inputValue(), sentence, 'the sentence is the description, verbatim');
+  assert.equal((await apiJson(page, 'GET', '/api/requests')).requests.length, before, 'drafting saved nothing');
+  await c1.fill('Orders over $50 ship free (edited by the reviewer).');
+  await page.getByLabel('Title').fill('Drafted shipping request');
+  await page.getByRole('button', { name: 'Save version 1' }).click();
+  await page.waitForURL(/\/requests\/req_/);
+  await page.getByText('Drafted from a sentence').first().waitFor();
+  await page.getByRole('button', { name: 'Review and approve v1' }).or(page.getByRole('button', { name: 'Approve v1' })).first().waitFor();
+  const id = page.url().split('/requests/')[1];
+  const q = (await apiJson(page, 'GET', `/api/requests/${id}`)).request;
+  assert.equal(q.approved_version, null, 'never auto-approved');
+  assert.equal(q.versions[0].source, 'drafted');
+  assert.equal(q.versions[0].criteria[0].text, 'Orders over $50 ship free (edited by the reviewer).', 'the edit is what was saved');
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
