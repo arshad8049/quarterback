@@ -79,12 +79,12 @@ test('re-review after the fixture fix push: new review on the new head, old one 
   assert.equal(c1.previous.review_id, reviewId);
   assert.equal(nv.items.find(i => i.criterion_id === 'C3').previous, null, 'an Open decision is not carried');
 
-  // findings: rule flag (C3 test.skip) and fixture AI-format finding (C2 Math.floor) resolved
+  // findings: rule flag (C3 test.skip), deterministic test check (same skip, KAN-143 slice A) and fixture AI-format finding (C2 Math.floor) resolved
   assert.equal(nv.findings.length, 0, JSON.stringify(nv.findings));
   const resolved = nv.resolved_findings;
-  assert.deepEqual(resolved.map(f => [f.kind, f.criterion_id, f.change]).sort(), [['fixture', 'C2', 'resolved'], ['rule', 'C3', 'resolved']]);
+  assert.deepEqual(resolved.map(f => [f.kind, f.criterion_id, f.change]).sort(), [['check', 'C3', 'resolved'], ['fixture', 'C2', 'resolved'], ['rule', 'C3', 'resolved']]);
   for (const f of resolved) assert.match(f.fingerprint, /^fp_[0-9a-f]{16}$/);
-  assert.deepEqual(nv.finding_changes, { new: 0, still_present: 0, resolved: 2 });
+  assert.deepEqual(nv.finding_changes, { new: 0, still_present: 0, resolved: 3 });
 
   // old review: stale with the superseded reason; evidence and decisions kept
   const old = (await h.call('GET', `/api/reviews/${reviewId}`)).json.review;
@@ -167,7 +167,9 @@ test('GitHub re-review: still-present and new findings; Unresolved list and revi
   const h = harness({ fetchGitHub: gh });
   const { id, linkId } = await approvedLinked(h, CRIT);
   const r1 = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
-  assert.deepEqual(r1.findings.map(f => [f.kind, f.criterion_id]), [['rule', 'C1']]);
+  // KAN-143 slice A: the added test.skip is both a rule hint and a deterministic test-check finding; the rule findings are compared below.
+  const noCheck = xs => xs.filter(f => f.kind !== 'check');
+  assert.deepEqual(r1.findings.map(f => [f.kind, f.criterion_id]), [['rule', 'C1'], ['check', 'C1']]);
   await h.call('PUT', `/api/reviews/${r1.id}/items/C1`, { state: 'gap', note: 'A test is skipped.' });
 
   s.head = NEW_HEAD;
@@ -178,22 +180,23 @@ test('GitHub re-review: still-present and new findings; Unresolved list and revi
   assert.ok(gh.calls.length - before <= 4, `GitHub calls for one re-review: ${gh.calls.length - before}`);
   const r2 = rr.json.review;
   assert.equal(r2.head_sha, NEW_HEAD);
-  const byKind = Object.fromEntries(r2.findings.map(f => [f.criterion_id, f.change]));
+  const byKind = Object.fromEntries(noCheck(r2.findings).map(f => [f.criterion_id, f.change]));
+  assert.deepEqual(r2.findings.filter(f => f.kind === 'check').map(f => [f.criterion_id, f.change]), [['C1', 'still-present']]);
   assert.deepEqual(byKind, { C1: 'still-present', C2: 'new' });
-  assert.deepEqual(r2.finding_changes, { new: 1, still_present: 1, resolved: 0 });
-  const stillFp = r2.findings.find(f => f.criterion_id === 'C1').fingerprint;
+  assert.deepEqual(r2.finding_changes, { new: 1, still_present: 2, resolved: 0 });
+  const stillFp = noCheck(r2.findings).find(f => f.criterion_id === 'C1').fingerprint;
   assert.equal(stillFp, r1.findings[0].fingerprint ?? h.state.reviews.find(r => r.id === r1.id).findings[0].fingerprint);
   assert.equal(h.state.reviews.find(r => r.id === r1.id).stale_reason, 'superseded by head ccccccc');
 
   const page = (await h.call('GET', `/api/requests/${id}`)).json;
-  assert.deepEqual(page.unresolved.map(f => [f.criterion_id, f.change, f.review_id, f.head_sha]).sort(),
+  assert.deepEqual(noCheck(page.unresolved).map(f => [f.criterion_id, f.change, f.review_id, f.head_sha]).sort(),
     [['C1', 'still-present', r2.id, NEW_HEAD], ['C2', 'new', r2.id, NEW_HEAD]]);
   assert.equal(page.history.length, 2);
   assert.deepEqual(page.history.map(x => x.head_sha), [HEAD, NEW_HEAD], 'oldest first');
   assert.equal(page.history[0].superseded_by, r2.id);
   assert.equal(page.history[0].stale, true);
   assert.deepEqual(page.history[0].coverage, { items: 2, supported: 0, gap: 1, open: 1, not_applicable: 0 });
-  assert.deepEqual(page.history[1].finding_changes, { new: 1, still_present: 1, resolved: 0, needs_decision: 0, decided: 0 }); // + 11227 #2 categories
+  assert.deepEqual(page.history[1].finding_changes, { new: 1, still_present: 2, resolved: 0, needs_decision: 0, decided: 0 }); // + 11227 #2 categories; + the test check
   assert.ok(page.history[1].created_at > page.history[0].created_at);
   assert.equal(page.history[1].base_sha, BASE);
 
@@ -202,7 +205,7 @@ test('GitHub re-review: still-present and new findings; Unresolved list and revi
   s.diff = skipDiff().replace("+test.skip('b'", "+test('b'") + CI_BLOCK;
   const r3 = (await h.call('POST', `/api/requests/${id}/links/${linkId}/rereview`)).json.review;
   assert.deepEqual(r3.findings.map(f => [f.criterion_id, f.change]), [['C2', 'still-present']]);
-  assert.deepEqual(r3.resolved_findings.map(f => [f.criterion_id, f.change]), [['C1', 'resolved']]);
+  assert.deepEqual(r3.resolved_findings.map(f => [f.kind, f.criterion_id, f.change]).sort(), [['check', 'C1', 'resolved'], ['rule', 'C1', 'resolved']]);
   const page3 = (await h.call('GET', `/api/requests/${id}`)).json;
   assert.deepEqual(page3.unresolved.map(f => [f.criterion_id, f.change]), [['C2', 'still-present']]);
   assert.equal(page3.history.length, 3);

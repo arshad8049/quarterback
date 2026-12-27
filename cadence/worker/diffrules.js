@@ -64,6 +64,8 @@ export function parsePatch(raw) {
 }
 
 export const isTestPath = p => TEST_PATH.test(p);
+// Source code by extension (not docs, config, data, manifests or lockfiles).
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rb|java|kt|kts|scala|rs|cs|fs|php|swift|m|mm|c|cc|cpp|cxx|h|hh|hpp|dart|ex|exs|erl|hs|clj|cljs|lua|pl|r|jl|sh|bash|zsh|ps1|sql|vue|svelte)$/i;
 
 // Review Desk create(): flags as {kind, file, line?, text}.
 // opts.scope: allowed paths ("dir/" prefix or exact file); empty = no scope check.
@@ -73,7 +75,9 @@ export function ruleFlags(files, { scope = [], tests = false } = {}) {
   const outside = files.filter(f => scope.length && !scope.some(p => p.endsWith('/') ? f.path.startsWith(p) : p === f.path));
   const testFiles = files.filter(f => !f.deleted && f.plus && TEST_PATH.test(f.path));
   for (const f of outside) flags.push({ kind: 'outside-scope', file: f.path, text: 'Outside allowed paths · ' + f.path });
-  if (tests && !testFiles.length) flags.push({ kind: 'no-tests', file: null, text: 'No additions in recognized test paths. Check the test plan.' });
+  // KAN-143 slice A: only when non-test SOURCE code changed (docs, config, manifests and lockfiles never ask for tests).
+  const source = files.filter(f => !f.deleted && SOURCE_FILE.test(f.path) && !TEST_PATH.test(f.path));
+  if (tests && !testFiles.length && source.length) flags.push({ kind: 'no-tests', file: null, text: `Source code changed (${source.length} file${source.length === 1 ? '' : 's'}) with no additions in recognized test paths. Check the test plan.` });
   for (const f of files) if (f.deleted) flags.push({ kind: 'deleted', file: f.path, text: 'File deleted · ' + f.path });
   for (const f of testFiles) {
     for (const a of (f.added || []).filter(a => DISABLED_TEST.test(a.text)).slice(0, 20))
