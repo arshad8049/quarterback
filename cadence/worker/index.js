@@ -2,6 +2,7 @@
 // everything else -> static assets. Domain logic lives in ./domain.js (pure, unit-tested).
 // NOTE: the entry module may export only handlers and the Durable Object class (workerd rejects other exports).
 import { route, newState, errorBody, sha256Hex, SCHEMA_VERSION } from './domain.js';
+import { safeName, safeCode } from './log.js';
 // KAN-135/138: GitHub sign-in, App installations, webhooks and the PR inbox (off unless all secrets are set).
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
 import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId } from './github.js';
@@ -114,15 +115,15 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/auth/')) {
       try { return await handleAuth(request, env, url, { deliverAuth }); }
-      catch (e) { console.error('cadence auth error', e && e.stack || e); return apiError(500, 'internal', 'Unexpected server error.'); }
+      catch (e) { console.error('cadence auth error', safeName(e), safeCode(e && e.code)); return apiError(500, 'internal', 'Unexpected server error.'); }
     }
     if (url.pathname === '/api/github/webhook') {
       try { return await handleWebhook(request, env, readLimited, (s, o) => json(s, o)); }
-      catch (e) { console.error('cadence webhook error', e && e.stack || e); return apiError(500, 'internal', 'Unexpected server error.'); }
+      catch (e) { console.error('cadence webhook error', safeName(e), safeCode(e && e.code)); return apiError(500, 'internal', 'Unexpected server error.'); }
     }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       try { return await handleApi(request, env, url); }
-      catch (e) { console.error('cadence worker error', (e && e.name) || 'Error'); return apiError(500, 'internal', 'Unexpected server error.'); }
+      catch (e) { console.error('cadence worker error', safeName(e)); return apiError(500, 'internal', 'Unexpected server error.'); }
     }
     return env.ASSETS.fetch(request);
   },
@@ -256,7 +257,7 @@ export class Workspace {
     try { return await this.handleLoaded(request, ws); }
     catch (e) {
       if (!(e instanceof StoreError)) throw e;
-      if (e.status >= 500) console.error('cadence storage error', e.code);
+      if (e.status >= 500) console.error('cadence storage error', safeCode(e.code));
       return apiError(e.status, e.code, e.message);
     } finally {
       this.inflight--;

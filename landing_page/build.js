@@ -16,14 +16,14 @@ const PAGES = [
     path: '/',
     title: 'Quarterback: review AI-written code with evidence',
     description: 'Approve the requirements. Quarterback runs Claude Code, checks the change, and gives you a patch to review. Supervised demos.',
-    sections: ['home-nav', 'home-hero', 'home-logos', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'],
+    sections: ['home-nav', 'home-hero', 'home-logos', 'home-cadence', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'],
     // Homepage design (2026-11-09): warm-white shell, Inter, its own stylesheet
     shell: 'class="qbh"',
     themeColor: '#f7f7f7',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
     styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/results.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
     // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
-    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js'],
+    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js', 'src/scripts/cadence.js'],
   },
   {
     file: 'developers.html',
