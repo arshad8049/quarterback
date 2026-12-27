@@ -5,11 +5,13 @@
 //                   (older records: unknown, so it is never turned into an all-clear).
 //   needs-decision  AI "cannot tell" (insufficient evidence, cited or not) and "needs human review" (KAN-143 gate, distinct and
 //                   undecided per 11213) on a criterion a person has not decided yet. In the queue; not a defect total.
+//                   The deterministic test check (kind 'check', KAN-143 slice A) uses needs-human-review the same way when
+//                   its analysis confidence is low; its at-risk findings are findings.
 //   decided         the same two once a person decided the criterion (supported / gap / not applicable): kept as evidence,
 //                   not active workload (the decision itself is counted in coverage).
 export const DECISION_STATUSES = Object.freeze(['cannot-tell', 'needs-human-review']);
 export function findingCategory(f, humanState) {
-  if (f && f.kind === 'ai' && f.subkind !== 'unrequested' && DECISION_STATUSES.includes(f.status)) {
+  if (f && ((f.kind === 'ai' && f.subkind !== 'unrequested') || f.kind === 'check') && DECISION_STATUSES.includes(f.status)) {
     return !humanState || humanState === 'open' ? 'needs-decision' : 'decided';
   }
   return 'finding';
