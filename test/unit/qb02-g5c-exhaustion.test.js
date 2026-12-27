@@ -109,7 +109,9 @@ test('G5c exhaustion: a completed proposal while Docker stays down commits nothi
   const t = await s.propose('completed', 'fixture');
 
   assert.equal(t, null, `committed on retry exhaustion: ${JSON.stringify(P.terminal(dir))}`);
-  await until(() => enforcement(dir), 5000);
+  // The supervisor writes enforcement.json, then appends the enforcement_unconfirmed event: wait for both
+  // (ci run 52065322942 caught the gap between the two writes on a slow runner).
+  await until(() => enforcement(dir) && /"enforcement_unconfirmed"/.test(events(dir)), 5000);
   assertUnresolved(dir, { state: 'completed', reason: 'cli_proposal: fixture' });
   assert.ok(P.alive(s.supervisor), 'the supervisor keeps the obligation (it is still retrying)');
 
@@ -169,7 +171,9 @@ test('G5c exhaustion, supervisor gone too: the reaper claims nothing while Docke
   fs.writeFileSync(DOWN, '');
   s.endStage('agent');
   assert.equal(await s.propose('completed', 'fixture'), null);
-  await until(() => enforcement(dir), 5000);
+  // The supervisor writes enforcement.json, then appends the enforcement_unconfirmed event: wait for both
+  // (ci run 52065322942 caught the gap between the two writes on a slow runner).
+  await until(() => enforcement(dir) && /"enforcement_unconfirmed"/.test(events(dir)), 5000);
   assertUnresolved(dir, { state: 'completed', reason: 'cli_proposal: fixture' });
 
   // Both owners die (host fault / user kill): the CLI's identity is replaced by a dead one.
