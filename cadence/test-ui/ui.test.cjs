@@ -3425,6 +3425,57 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   assert.equal(new URL(page.url()).pathname, '/');
 });
 
+// KAN-153 owner report (27 Dec): on reload the signed-out login briefly showed the app (sidebar + Overview) first.
+// Nothing of the app may paint before the login decision: watch every animation frame from the first byte,
+// with /api/session slowed so the gap is wide enough to see.
+async function watchShellBeforeLogin(page) {
+  await page.addInitScript(() => {
+    window.__shellFlash = [];
+    const tick = () => {
+      const shell = document.querySelector('.shell');
+      const login = document.querySelector('[data-testid="login"]');
+      if (shell && !login) {
+        const r = shell.getBoundingClientRect();
+        const cs = getComputedStyle(shell);
+        if (!shell.hidden && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0 && r.width > 0 && r.height > 0) {
+          window.__shellFlash.push(document.querySelector('.sidebar') ? 'sidebar' : 'shell');
+        }
+      }
+      if (!login) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.route('**/api/session', async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue(); });
+}
+
+test('Login V2: a signed-out reload never shows the app before the login (at / and at /login)', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await watchShellBeforeLogin(page);
+  for (const p of ['/', '/login']) {
+    await openLogin(page, p);
+    assert.deepEqual(await page.evaluate(() => window.__shellFlash), [], `the app painted before the login at ${p}`);
+    assert.equal(await page.locator('.shell').getAttribute('inert'), '', 'the app behind the login stays inert');
+  }
+  // Guest still opens the app at once, and signed-in visitors still get the app (covered above) without a login.
+  await page.getByRole('button', { name: 'Continue as guest →' }).click();
+  await page.getByTestId('login').waitFor({ state: 'detached' });
+  await page.waitForSelector('[data-ready="true"]');
+  assert.ok(await page.locator('.sidebar').isVisible(), 'the app is visible after Continue as guest');
+});
+
+test('Login V2: a signed-in reload shows the app once the session answers, never the login', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'signed_in');
+  await page.route('**/api/session', async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue(); });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('login').count(), 0);
+  assert.ok(await page.locator('.sidebar').isVisible());
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
