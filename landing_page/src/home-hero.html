@@ -1,15 +1,22 @@
-<!-- HOMEPAGE HERO: dark inset stage. Copy at left; an original generative "coil" (canvas, drawn by interactions.js)
-     at right (desktop) or below the copy (under 900px). Owner decision 2026-11-10: no background, magnifies as
-     the page scrolls (--pop), on phones too (owner 2026-12-10: it always animates, no Play button). Static under reduced motion. Decoration only; carries no product claims. -->
+<!-- HOMEPAGE HERO: dark inset stage. KAN-155 (homepage V3): Cadence leads. Copy at left; the original generative "coil"
+     (canvas, drawn by interactions.js) at right (desktop) or below the copy (under 900px), unchanged: it magnifies as the
+     page scrolls (--pop), animates on phones too, is static under reduced motion. The beta notice stays while sign-in is
+     invite-only. Decoration carries no product claims.
+     Owner 2026-12-26: plain, more technical copy; Cadence named as a new product (a small outlined "New"); one quiet line keeps
+     Quarterback as its own thing. No dotted lines around the coil; seven card tiles revolve around it (hero-tiles.js). -->
 <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
   <div class="qbh-hero-copy">
-    <h1 id="hero-h" class="qbh-h1">Review <span class="qbh-nowrap">AI-written</span> changes with evidence.</h1>
-    <p class="qbh-lead">Approve the requirements. Inspect the checks and patch. Decide what to apply.</p>
+    <p class="qbh-kicker"><span class="qbh-new">New</span> Quarterback Cadence</p>
+    <h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code</span> <span class="qbh-nowrap">against the plan.</span></h1>
+    <p class="qbh-lead">Cadence is a new tool from Quarterback. Write down what a change must do, connect its GitHub pull request, and review the code against each requirement, one by one.</p>
     <div class="qbh-actions">
-      <a href="#beta" class="qbh-btn qbh-btn-light">Request a guided demo</a>
-      <a href="#open-run" class="qbh-btn qbh-btn-outline">See a real run</a>
+      <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>
+      <a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓</a>
     </div>
+    <p class="qbh-beta-note">Private beta · Invited GitHub accounts only</p>
+    <p class="qbh-hero-family">Built on Quarterback, our original CLI. <a href="#open-run">See Quarterback ↓</a></p>
   </div>
+  <div class="qbh-coil-hints" aria-hidden="true"><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="22" y="30" width="12" height="12" rx="3"/><rect x="42" y="30" width="12" height="12" rx="3"/><rect x="62" y="30" width="12" height="12" rx="3"/></g><rect x="22" y="54" width="12" height="12" rx="3" fill="#D5F63D"/><rect x="43.5" y="55.5" width="9" height="9" rx="2" fill="none" stroke="#5E7C77" stroke-width="3"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#F0F3E8"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#B5A0FF"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="18" y="22" width="60" height="44" rx="8" fill="none" stroke="#FFC5B2" stroke-width="5"/><path d="M28 36h40M28 50h26" stroke="#F0F3E8" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/><path d="M60 72l8 8 8-8-8-8Z" fill="#D5F63D"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M48 82V58M24 20v26c0 7 5 12 12 12h24c7 0 12-5 12-12V20" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><g transform="translate(48 34) rotate(-20)"><ellipse rx="13" ry="8" fill="#FFC5B2"/><path d="M-6 0h12M-3-3v6M0-3v6M3-3v6" stroke="#13201F" stroke-width="1.8" stroke-linecap="round"/></g></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div class="qbh-coil-wrap" aria-hidden="true">
     <div class="qbh-coil-move" data-qbh-art-move>
       <div class="qbh-coil-pop" data-qbh-pin-pop>
