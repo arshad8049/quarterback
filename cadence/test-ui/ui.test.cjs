@@ -2167,6 +2167,43 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await shot(page, 'insights-390');
 });
 
+// KAN-138 "Filter by repo and status": with pull requests from two or more repositories the inbox offers a
+// repository filter next to the status filter; each keeps the other in its links.
+test('KAN-138 inbox: filter by repository (with counts) and by status together; the selection survives a reload', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await apiJson(page, 'POST', '/api/fixtures/seed');
+  await go(page, '/inbox');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByTestId('inbox-row').filter({ hasText: 'fixture/invoice-js#1' }).waitFor();
+  const rows = page.getByTestId('inbox-row');
+  const total = await rows.count();
+  const stockRows = await rows.filter({ hasText: 'arshad8049/cadence-demo-stock#' }).count();
+  assert.ok(stockRows >= 1 && total === stockRows + 1, `stock ${stockRows} + 1 fixture = ${total}`);
+  const nav = page.getByRole('navigation', { name: 'Filter by repository' });
+  await nav.waitFor();
+  assert.equal(await nav.getByRole('link', { name: /All repositories/ }).getAttribute('aria-current'), 'page');
+  const fx = nav.getByRole('link', { name: /fixture\/invoice-js/ });
+  assert.match(await fx.innerText(), /1\s*$/, 'count per repository');
+  await fx.click();
+  await page.waitForURL(/\/inbox\?repo=/);
+  await page.getByTestId('inbox-row').first().waitFor();
+  assert.equal(await rows.count(), 1, 'only the selected repository');
+  assert.equal(await rows.filter({ hasText: 'fixture/invoice-js#1' }).count(), 1);
+  assert.equal(await fx.getAttribute('aria-current'), 'page');
+  // The status filter keeps the repository selection, and its counts are for that repository.
+  const status = page.getByRole('navigation', { name: 'Filter pull requests' });
+  assert.match(await status.getByRole('link', { name: /^All/ }).innerText(), /1\s*$/);
+  await status.getByRole('link', { name: /Not linked/ }).click();
+  await page.waitForURL(/repo=.*filter=unlinked|filter=unlinked.*repo=/);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Filter by repository' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /fixture\/invoice-js/ }).getAttribute('aria-current'), 'page');
+  // Back to all repositories keeps the status filter.
+  await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /All repositories/ }).click();
+  await page.waitForURL((u) => !u.search.includes('repo=') && u.search.includes('filter=unlinked'));
+});
+
 // KAN-152 M3: "Draft criteria from a sentence" (flag CADENCE_DRAFT_MODEL, off everywhere; mock_draft=on stands for it).
 // The draft fills the editor, labelled; nothing is saved until Save; the saved v1 is unapproved and marked drafted.
 test('KAN-152 M3 draft: hidden when the flag is off; with it on, a sentence fills editable rows, nothing saves until Save, never auto-approved', async (page) => {
