@@ -67,6 +67,11 @@ export function ghWorld() {
     // KAN-150: POST /repos/:o/:r/check-runs. checkRunStatus 201 creates; 403/404 simulates the App lacking checks:write.
     checkRuns: [],
     checkRunStatus: 201,
+    // KAN-150 slice 2: POST /repos/:o/:r/pulls/:n/reviews (one COMMENT review with inline comments) and
+    // GET .../reviews/:id/comments. reviewStatus 200 creates; 403/404 simulates the App lacking pull_requests:write.
+    prReviews: [],
+    reviewStatus: 200,
+    diffText: null, // overrides DIFF for every PR diff request
     jwts: [],
     publicKey: null,
   };
@@ -115,6 +120,20 @@ export function ghWorld() {
       w.instTokens[token] = id;
       return res(201, { token, expires_at: new Date(Date.now() + 3600e3).toISOString() });
     }
+    if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/reviews$/)) && req.method === 'POST') {
+      const inst = bearer && w.instTokens[bearer];
+      if (!inst || w.reviewStatus !== 200) return res(inst ? w.reviewStatus : 403, { message: 'Resource not accessible by integration' });
+      const body = JSON.parse(bodyText);
+      const id = 7000 + w.prReviews.length + 1;
+      const comments = (body.comments || []).map((c, i) => ({ id: id * 10 + i + 1, path: c.path, line: c.line, side: c.side, body: c.body, html_url: `https://github.com/${m[1]}/${m[2]}/pull/${m[3]}#discussion_r${id * 10 + i + 1}` }));
+      w.prReviews.push({ id, full_name: `${m[1]}/${m[2]}`, number: Number(m[3]), inst, body, comments });
+      return res(200, { id, state: 'COMMENTED', commit_id: body.commit_id, html_url: `https://github.com/${m[1]}/${m[2]}/pull/${m[3]}#pullrequestreview-${id}` });
+    }
+    if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/reviews\/(\d+)\/comments$/)) && req.method === 'GET') {
+      const rv = w.prReviews.find(x => x.id === Number(m[4]));
+      if (!rv) return res(404, { message: 'Not Found' });
+      return res(200, rv.comments);
+    }
     if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)\/check-runs$/)) && req.method === 'POST') {
       const inst = bearer && w.instTokens[bearer];
       if (!inst || w.checkRunStatus !== 201) return res(inst ? w.checkRunStatus : 403, { message: 'Resource not accessible by integration' });
@@ -136,7 +155,7 @@ export function ghWorld() {
       if (!m[4]) return res(200, list.filter(x => x.state === 'open'));
       const pr = list.find(x => x.number === Number(m[4]));
       if (!pr) return res(404, { message: 'Not Found' });
-      if (/diff/.test(req.headers.get('accept') || '')) return new Response(DIFF, { status: 200, headers: { 'content-type': 'text/plain' } });
+      if (/diff/.test(req.headers.get('accept') || '')) return new Response(w.diffText || DIFF, { status: 200, headers: { 'content-type': 'text/plain' } });
       return res(200, pr);
     }
     throw new Error('unexpected network call ' + req.url);

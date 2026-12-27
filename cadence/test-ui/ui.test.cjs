@@ -2155,6 +2155,49 @@ test('KAN-150 Publish to GitHub: preview of the neutral check run, explicit conf
   assert.equal(await dlg.getByRole('button', { name: 'Publish check' }).count(), 0);
 });
 
+// KAN-150 slice 2: inline review comments. Pick findings with a file:line, optionally type a suggested replacement,
+// preview the exact COMMENT review, then confirm. Posted findings show as posted and cannot be posted again.
+test('KAN-150 Post comments to GitHub: pick findings, preview the COMMENT review, confirm; posted once; never on fixture reviews', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await menu.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: /Post comments to GitHub/ }).count(), 0, 'fixture reviews cannot post comments');
+  await page.keyboard.press('Escape');
+
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const open = async () => {
+    await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Post comments to GitHub/ }).click();
+    const d = page.getByRole('dialog', { name: 'Post comments to GitHub' });
+    await d.waitFor();
+    return d;
+  };
+  let dlg = await open();
+  await dlg.getByText(/Nothing is posted until you press Post review comments/).waitFor();
+  const pick = dlg.getByTestId('comment-pick').first();
+  const where = (await pick.getAttribute('data-where')) || '';
+  assert.match(where, /^[^:]+:\d+$/, 'each pickable finding has a file:line');
+  assert.equal(await dlg.getByRole('button', { name: 'Post review comments' }).count(), 0, 'confirm appears only after a preview');
+  await pick.getByRole('checkbox').check();
+  await pick.getByLabel('Suggested replacement (optional)').fill('safety_units = math.ceil(daily_units * SAFETY_DAYS)');
+  await dlg.getByRole('button', { name: 'Preview' }).click();
+  const prev = dlg.getByTestId('comments-preview');
+  await prev.waitFor();
+  const text = await prev.innerText();
+  assert.match(text, /COMMENT/);
+  assert.match(text, new RegExp(where.replace('.', '\\.')));
+  assert.match(text, /```suggestion/);
+  await dlg.getByRole('button', { name: 'Post review comments' }).click();
+  await page.locator('.toast').filter({ hasText: /Posted 1 comment to GitHub/ }).waitFor();
+  dlg = await open();
+  const again = dlg.getByTestId('comment-pick').filter({ has: page.locator(`[data-where="${where}"]`) }).or(dlg.locator(`[data-testid="comment-pick"][data-where="${where}"]`)).first();
+  await again.getByText(/Posted/).waitFor();
+  assert.equal(await again.getByRole('checkbox').isDisabled(), true, 'a posted finding cannot be posted again on this head');
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
