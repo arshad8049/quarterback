@@ -46,7 +46,9 @@ export function enqueueAutoRereview(state, deps, entry, action) {
     const cur = mine[mine.length - 1]; // newest link of this PR in this request
     if (!cur || cur.version !== q.approved_version || cur.pr.head_sha === entry.head_sha) continue;
     const digest = q.versions[cur.version - 1]?.digest || '';
-    const key = `${entry.key}|${entry.base_sha}|${entry.head_sha}|${digest}`;
+    // 11324: a transition is (linked head -> new head). A completed trigger for B that was resolved against C leaves
+    // the link on C, so a later real return to B is the new transition C -> B and is not suppressed by the old B job.
+    const key = `${entry.key}|${entry.base_sha}|${cur.pr.head_sha}>${entry.head_sha}|${digest}`;
     // 11283: dedupe against the current transition only — the newest non-cancelled job for this request and PR.
     // A duplicate delivery of that transition is a no-op; a return to an earlier head after another job (A → B → C → B)
     // queues again. A stale redelivery is harmless: the runner reviews whatever head GitHub reports (see runAutoJobs).
@@ -59,8 +61,11 @@ export function enqueueAutoRereview(state, deps, entry, action) {
         j.status = 'cancelled'; j.cancelled_reason = `Superseded by a newer push (head ${short(entry.head_sha)}).`; j.finished_at = nowIso;
       }
     }
-    // 11283: the rolling cap counts admissions only; skipped jobs never extend it.
-    const recent = state.jobs.filter(j => j.kind === AUTO_KIND && j.status !== 'skipped' && Date.parse(j.created_at) > nowMs - HOUR).length;
+    // 11283/11324: the rolling cap counts admissions only (skips never extend it), from state.auto_admissions: the
+    // admission times (ms) of the last hour, kept apart from the job display history so pruning finished jobs never
+    // frees the cap. Superseded and cancelled admissions still count. Numbers only; at most AUTO_HOURLY_CAP entries.
+    const admissions = recentAdmissions(state, nowMs);
+    const recent = admissions.length;
     const job = {
       id: 'job_' + deps.randomId(), kind: AUTO_KIND, key, request_id: q.id, link_id: cur.id, repo_id: entry.repo_id ?? null,
       pr_key: entry.key, head_sha: entry.head_sha, base_sha: entry.base_sha, version: cur.version, trigger: action,
@@ -71,6 +76,7 @@ export function enqueueAutoRereview(state, deps, entry, action) {
       job.status = 'skipped'; job.finished_at = nowIso; job.error = { code: 'auto_rereview_capped', message: CAP_REASON };
       addEvent(state, deps, 'review.auto_skipped', q.id, `${entry.key} @ ${short(entry.head_sha)}: hourly automatic re-review limit reached`);
     } else {
+      admissions.push(nowMs);
       addEvent(state, deps, 'review.auto_queued', q.id, `${entry.key} @ ${short(entry.head_sha)}: automatic re-review queued`);
     }
     state.jobs.push(job);
@@ -78,6 +84,20 @@ export function enqueueAutoRereview(state, deps, entry, action) {
   }
   pruneAutoJobs(state);
   return made;
+}
+
+// The last hour of admission times (ms), pruned in place on state.auto_admissions.
+function recentAdmissions(state, nowMs) {
+  const kept = (Array.isArray(state.auto_admissions) ? state.auto_admissions : []).filter(t => Number.isFinite(t) && t > nowMs - HOUR && t <= nowMs + HOUR);
+  state.auto_admissions = kept;
+  return kept;
+}
+
+// KAN-152 11324 reset coverage: job records carry PR keys, SHAs and errors, so a workspace reset drops them all,
+// with any pending work (queued automatic re-reviews and inbox refreshes). state.auto_admissions (numbers only)
+// is kept, so the hourly cap cannot be reset away.
+export function resetAutoWork(state) {
+  state.jobs = [];
 }
 
 export const dueAutoJobs = (state, nowMs) => (state.jobs || []).filter(j => j.kind === AUTO_KIND && j.status === 'queued' && Date.parse(j.run_after) <= nowMs);

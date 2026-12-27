@@ -245,7 +245,7 @@ export class Workspace {
     const st = this.ctx.storage;
     if (!this.state || typeof st.setAlarm !== 'function') return;
     const at = nextAutoAt(this.state);
-    if (at == null) return;
+    if (at == null) { if ((await st.get(AUTO_WS_KEY)) !== undefined) await st.delete(AUTO_WS_KEY); return; } // 11324: e.g. after a reset
     await st.put(AUTO_WS_KEY, ws);
     const cur = await st.getAlarm();
     const when = Math.max(at, this.now());

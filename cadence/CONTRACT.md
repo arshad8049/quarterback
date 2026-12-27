@@ -205,15 +205,22 @@ the next re-review sets `superseded_by`.
 ### Automatic re-review (KAN-152)
 - **Queued by the webhook.** `pull_request` `synchronize`, `opened` or `reopened` on a PR whose newest link in a request is bound
   to that request's approved version and to an older head queues one job of kind `rereview` (worker/autoreview.js
-  `enqueueAutoRereview`, called from `applyWebhook`). Key = (PR, base, head, approved version digest): a second delivery or a
+  `enqueueAutoRereview`, called from `applyWebhook`). Key = (PR, base, linked head → new head, approved version digest; the
+  linked head was added in 11324): a second delivery or a
   repeated push of the same head queues nothing. A newer push cancels the queued job for an older head of the same PR and
   request ("Superseded by a newer push"). Guest workspaces never queue jobs (webhooks only reach `gh:<id>` workspaces, and the
   queue checks for a GitHub user). An unlinked PR only updates the inbox.
 - **Hourly cap.** At most 10 automatic re-reviews are admitted per workspace per rolling hour; the next one is recorded as
   `skipped` with "Automatic re-review limit reached (10 an hour). Press Re-review to review the new head." Only admitted
-  jobs count toward the window; skipped jobs never extend it (11283).
+  jobs count toward the window; skipped jobs never extend it (11283). The window is `auto_admissions` (stored as `m:auto_admissions`):
+  the admission times in ms of the last hour, numbers only, at most 10, kept apart from the job display history, so pruning
+  finished jobs, a restart, cancellation or supersession never frees it; simultaneous links are one admission each (11324).
+- **Reset (11324).** `POST /api/workspace/reset` also drops every job record (finished history with PR keys, SHAs and errors,
+  and pending work), the inbox and its refresh times; the DO removes `auto_ws`, so an old alarm recreates nothing after a
+  restart. Only numeric caps stay (`usage`, `auto_admissions`).
 - **Deduplication (11283).** A delivery is a no-op only when it repeats the current transition: the newest non-cancelled
-  job for that request and PR has the same key. Returning to an earlier head (A → B → C → B) queues again.
+  job for that request and PR has the same key. Returning to an earlier head (A → B → C → B) queues again, and so does a real
+  return to B after an automatic B trigger was resolved against C (the link is on C, so C → B is a new transition; 11324).
 - **Evidence binds to the reviewed head (11283).** Before running, the job is cancelled if the approved version or the
   link's version changed since it was queued. The run reviews the head GitHub reports at run time; the review, the
   `review.auto_rereview` event, `reviewed_head_sha` and `auto_rereview[].head_sha` name that head, and the queued head is

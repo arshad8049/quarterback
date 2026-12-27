@@ -12,9 +12,12 @@ import * as RR from './rereview.js';
 import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list endpoints
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
-import { autoStatusFor } from './autoreview.js'; // KAN-152: automatic re-review status per PR
+import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
 
 export const SCHEMA_VERSION = 1;
+// KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
+// installations and delivery ids (dedupe only, no content) stay.
+function resetInbox(g) { g.inbox = {}; g.refreshed_at = {}; }
 export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
 // Who acts: deps.user.id (the GitHub login when signed in, KAN-135), else the guest user.
 export const actor = deps => (deps && deps.user && typeof deps.user.id === 'string' && deps.user.id) || USER.id;
@@ -830,6 +833,7 @@ const ROUTES = [
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
     s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
+    resetAutoWork(s); if (s.github) resetInbox(s.github); // KAN-152 11324: job history, pending work and inbox content go too
     return ok({ ok: true });
   }],
 ];

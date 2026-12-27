@@ -374,7 +374,8 @@ test('11324 superseded admissions count: 102 pushes never run (each cancels the 
   for (let i = 1; i <= 102; i++) statuses.push(enqueueAutoRereview(s, atMs(i), entry(hexHead(i)), 'synchronize')[0].status);
   assert.equal(statuses.filter(x => x === 'queued').length, 10);
   assert.deepEqual(statuses.slice(10), Array(92).fill('skipped'));
-  assert.equal(s.jobs.filter(j => j.status === 'cancelled').length, 9, 'admitted jobs 1-9 were superseded by the next admission');
+  assert.ok(!s.jobs.some(j => j.status === 'queued'), 'every admitted job was superseded by a later push (and may have been pruned from display)');
+  assert.equal(s.auto_admissions.length, 10, 'the ten superseded admissions still hold the cap');
 });
 
 test('11324 simultaneous links: one push to a PR linked by two approved requests is two admissions; cancelled ones still count', () => {
