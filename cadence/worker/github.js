@@ -107,6 +107,12 @@ export function applyWebhook(state, deps, msg) {
     if (msg.repository?.private) return noop('private_repo');
     pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
     if (!pr) return noop('unusable_pull_request');
+    // KAN-138 older deliveries: GitHub does not guarantee order and retries can arrive late. An event older than
+    // the stored entry (by pull_request.updated_at) must not roll the head back, reopen a closed PR or re-stale
+    // reviews. It is acknowledged as a no-op so GitHub stops redelivering it. Equal timestamps still apply.
+    const prev = g.inbox[pr.key];
+    const tNew = Date.parse(msg.pull_request?.updated_at), tOld = Date.parse(prev?.updated_at);
+    if (prev && Number.isFinite(tNew) && Number.isFinite(tOld) && tNew < tOld) return noop('older_delivery');
   } else if (msg.event !== 'installation' && msg.event !== 'installation_repositories') return noop('irrelevant_event');
   g.deliveries.push(msg.delivery);
   if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
