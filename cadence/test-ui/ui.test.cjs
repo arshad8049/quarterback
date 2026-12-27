@@ -2551,9 +2551,10 @@ test('KAN-153 phase 3 settings: Account, Workspace, AI usage and limits, Appeara
   assert.match(await page.getByTestId('theme-state').innerText(), /^Dark\. Change it from the account menu, or press T\.$/);
   assert.equal(await page.locator('[data-theme-toggle]').count(), 1, 'the only theme control is the account-menu item');
   const privacy = page.getByTestId('settings-privacy');
-  await privacy.getByText(/Proposed:/).first().waitFor();
-  assert.equal(await privacy.getByRole('link', { name: 'Privacy notice (draft)' }).getAttribute('href'), '/legal/privacy.html');
-  assert.equal(await privacy.getByRole('link', { name: 'Terms (draft)' }).getAttribute('href'), '/legal/terms.html');
+  await privacy.getByText('Kept in a signed-in workspace until you reset it.').first().waitFor(); // KAN-146 legal v1.0: no "Proposed"
+  assert.doesNotMatch(await privacy.innerText(), /proposed|\(draft\)/i);
+  assert.equal(await privacy.getByRole('link', { name: 'Privacy notice', exact: true }).getAttribute('href'), '/legal/privacy.html');
+  assert.equal(await privacy.getByRole('link', { name: 'Terms', exact: true }).getAttribute('href'), '/legal/terms.html');
   await page.getByRole('button', { name: 'Reset this workspace' }).click();
   const dlg = page.getByRole('dialog');
   assert.equal(await dlg.getByRole('button', { name: 'Reset workspace' }).isDisabled(), true, 'typed confirmation required');
