@@ -237,8 +237,10 @@ for (const page of PAGES) {
     const h1 = all(tree, (n) => n.tag === 'h1')[0];
     assert.ok(h1, 'hero h1');
     const hero = ancestors(h1).find((a) => a.tag === 'section' || classes(a).some((c) => /hero/.test(c) && !/copy|cols|layout/.test(c))) || h1.parent;
-    const cta = all(hero, hrefIsBeta)[0];
-    assert.ok(cta, 'hero has a primary CTA to #beta');
+    // KAN-155 (homepage V3): the homepage hero's primary CTA opens Cadence; /developers keeps #beta. Same width rule.
+    const primary = page.file === 'index.html' ? (n) => n.tag === 'a' && n.attrs.href === 'https://cadence.quarterbackdev.com/login' : hrefIsBeta;
+    const cta = all(hero, primary)[0];
+    assert.ok(cta, page.file === 'index.html' ? 'hero has a primary CTA to Cadence' : 'hero has a primary CTA to #beta');
     const group = cta.parent;
     const names = [...classes(cta), ...classes(group)].map((c) => c.replace(/[-\\^$.*+?()[\]{}|]/g, '\\$&'));
     assert.ok(names.length, 'the hero CTA or its group has a class to style');
