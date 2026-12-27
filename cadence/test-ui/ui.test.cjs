@@ -2153,6 +2153,12 @@ test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-rep
   await h1(page).filter({ hasText: 'Insights' }).waitFor();
   assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('checkbox', { name: 'No test changes' }).isChecked(), true);
   await shot(page, 'insights-1440');
+  // The sample review's only rule hint is a disabled test: a policy never hides it.
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  await go(page, `/reviews/${revId}`);
+  await page.getByText('Review Desk flags').waitFor();
+  await page.getByText(/Potential disabled or focused test/).first().waitFor();
+  assert.equal(await page.getByTestId('policy-muted').count(), 0, 'nothing muted: disabled-test is not mutable');
   await page.setViewportSize({ width: 390, height: 844 });
   await go(page, '/insights');
   await page.getByTestId('insights-total').waitFor();
@@ -2379,7 +2385,7 @@ test('KAN-153 keyboard only: skip link first, shell then page in reading order, 
   await go(page, `/requests/${ids.request_id}`);
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   const stops = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 27; i++) { // KAN-148: 27 = 26 + the Insights nav link
     await page.keyboard.press('Tab');
     stops.push(await page.evaluate(() => { const e = document.activeElement; const cs = getComputedStyle(e); return { t: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' '), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; }));
   }

@@ -73,6 +73,10 @@ export const api = {
   runAi: (id) => call('POST', `/api/reviews/${enc(id)}/ai`),
   deleteReview: (id) => call('DELETE', `/api/reviews/${enc(id)}`),
   seed: () => call('POST', '/api/fixtures/seed'),
+  // KAN-148: Insights and per-repository rule policy
+  insights: () => call('GET', '/api/insights'),
+  policies: () => call('GET', '/api/policies'),
+  setPolicy: (repo, muted_rules) => { const [o, n] = String(repo).split('/'); return call('PUT', `/api/policies/${enc(o)}/${enc(n)}`, { muted_rules }); },
   // KAN-135/138: GitHub sign-in, installations and the PR inbox
   inbox: (all = false) => call('GET', all ? '/api/inbox?state=all' : '/api/inbox'),
   refreshInbox: (repo_id) => call('POST', '/api/inbox/refresh', repo_id ? { repo_id } : {}),

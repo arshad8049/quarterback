@@ -949,3 +949,16 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* KAN-148 Insights: "n of N" values and the per-repository rule policy. */
+.ins-intro { margin: 0 0 var(--s2); }
+.ins-value { font-size: var(--fs-body); white-space: nowrap; color: var(--text-2); }
+.ins-policy { align-items: start; }
+.ins-rules { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); justify-content: flex-end; }
+.ins-rule { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text-2); cursor: pointer; min-height: 32px; }
+.ins-rule input { width: 16px; height: 16px; accent-color: var(--accent, currentColor); }
+.limit-title.mono { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .ins-policy { grid-template-columns: minmax(0, 1fr); }
+  .ins-rules { justify-content: flex-start; }
+}
