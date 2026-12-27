@@ -11,6 +11,7 @@ import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
 import { handoffFactory } from './handoff.js';
 import { headMoved, newestInChain } from '../next-action.js';
+import { canPublish, openPublish } from './publish.js';
 
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
@@ -411,6 +412,7 @@ export async function reviewView(ctx) {
   });
   const moreMenu = menuButton('More', [
     canRereview && headCurrent ? { label: 'Check the PR for new commits', icon: 'refresh', title: 'Fetches the PR head again: new commits get a new review; an unchanged head changes nothing. No AI model is called.', onClick: (_, trig) => busy(trig, () => doRereview(ctx, request.id, link.id)) } : null,
+    canPublish(state.session, review, link) ? { label: 'Publish to GitHub…', icon: 'github', disabled: !!review.stale, title: review.stale ? 'Stale reviews cannot be published' : 'Preview one neutral check run for this head, then confirm to post it', onClick: () => openPublish(review, { onDone: () => ctx.rerender() }) } : null,
     { label: 'Attach QB evidence…', icon: 'upload', disabled: locked, title: locked ? 'Stale reviews cannot take new evidence' : 'Upload a qb-review-evidence/1 JSON file', onClick: () => fileInput.click() },
     { separator: true },
     { label: 'Delete this review', icon: 'trash', danger: true, onClick: openDelete },

@@ -554,3 +554,28 @@ Limits: redaction is best-effort pattern matching. It does not catch secrets wit
 random string, a password in prose, a key split across a multi-line string literal without BEGIN/END markers, base64 blobs),
 may over-redact code values assigned to names such as `key` or `token`, and does not redact criterion ids or diff file paths
 beyond rules (b)–(e).
+
+## Publish to GitHub (KAN-150, opt-in, additive)
+
+Off unless the environment variable `CADENCE_GITHUB_WRITE` is `"on"`. No `wrangler.toml` environment sets it (a test
+asserts this). `GET /api/session` carries `github_write: true` only when the flag is on and the user is signed in with GitHub.
+
+* `GET /api/reviews/:id/github-check/preview` → `200 { check, published, repo }`. `check` is the exact body that would be
+  sent to `POST /repos/:owner/:repo/check-runs`: `name "Quarterback Cadence review"`, the reviewed `head_sha`,
+  `status "completed"`, `conclusion "neutral"` (never `success` or `failure`), `external_id` = review id, and `output`
+  `{title, summary}`. The title gives criteria counts with their denominator; the summary lists each criterion with its
+  reviewer state, findings with `file:line`, and a link back to the review. All user text is redacted with the shared
+  redaction module (see Redaction). `published` is the stored check for this head, or null. Preview never writes.
+* `POST /api/reviews/:id/github-check` with `{"confirm": true}` → `201 { published, duplicate: false }`, or
+  `200 { published, duplicate: true }` when this review and head were already published (no second GitHub call).
+  The check is created with an installation token of the connected GitHub App; the review stores
+  `github_check {id, html_url, head_sha, conclusion, published_at, by}` and the event `review.published` is recorded.
+
+Errors: `403 github_write_disabled` (flag off) · `401 not_signed_in` · `404 review_not_found` ·
+`409 fixture_not_publishable` · `409 github_app_required` (only App-connected repositories) · `409 review_stale` ·
+`400 confirmation_required` · `409 head_moved` (the PR head changed since the review; nothing is posted) ·
+`404 pr_not_found` · `403 write_permission_missing` (GitHub answered 403/404 to the check: the App lacks the optional
+"Checks: read and write" permission; nothing is stored and reading keeps working) · `409 conflict` (a publish of the same
+review and head is in flight) · `502 github_error` / `github_unreachable` / `github_forbidden`.
+
+Nothing is posted automatically. Inline review threads and suggested changes are not part of this slice.

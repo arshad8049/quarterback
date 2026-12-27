@@ -12,6 +12,7 @@ import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature,
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
 import { guestGate, signInRequiredError, DEMO_LABEL, PROD_GUEST_LABEL, GUEST_TTL_HOURS } from './guest.js';
+import { publishRoute, PublishError, writeEnabled } from './publish.js';
 
 const API = 'https://api.github.com';
 export const MEMBERSHIP_CACHE_MS = 5 * 60 * 1000;
@@ -506,6 +507,14 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       return out(200, { ok: true, ...r }, r.ack === 'applied');
     }
     const guest = !st.enabled || !dobj.ghUser;
+    // KAN-150: opt-in Publish to GitHub (flag first, then sign-in, then the review and repo checks).
+    const pub = path.match(/^\/api\/reviews\/([^/]+)\/github-check(\/preview)?$/);
+    if (pub) {
+      const r = await publishRoute(dobj, { method, id: pub[1], preview: !!pub[2], body }, {
+        guest, repoForLink, verifyRepo, installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
+      });
+      return { ...r, persist: r.persist || !!dobj.ghDirty };
+    }
     if (guest) { const refused = guestGate(s, { method, path, body }); if (refused) return refused; }
     if (path.startsWith('/api/github/')) {
       if (!st.enabled) fail(404, 'auth_disabled', 'Sign in with GitHub is coming soon.');
@@ -548,7 +557,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     }
     return null;
   } catch (e) {
-    if (e instanceof GhError) return { ...errOut(e), persist: !!dobj.ghDirty };
+    if (e instanceof GhError || e instanceof PublishError) return { ...errOut(e), persist: !!dobj.ghDirty };
     throw e;
   }
 }
@@ -571,6 +580,7 @@ export function decorateSession(dobj, json) {
   json.access_label = access.restricted ? copy.label : null;
   json.access_message = copy.message; // the not_allowed bounce text for this environment
   json.ai_beta_off = betaNoAi(dobj.env); // KAN-146 C1: the UI shows "Beta — AI review off" from the first paint
+  json.github_write = writeEnabled(dobj.env) && on && !!dobj.ghUser; // KAN-150: the UI offers Publish to GitHub only when true
   const u = dobj.state.github?.user;
   if (signedIn && u) {
     json.user = { id: 'gh:' + u.id, login: u.login, name: u.name, kind: 'github' };

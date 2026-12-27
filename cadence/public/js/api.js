@@ -72,6 +72,8 @@ export const api = {
   aiStatus: () => call('GET', '/api/ai'),
   runAi: (id) => call('POST', `/api/reviews/${enc(id)}/ai`),
   deleteReview: (id) => call('DELETE', `/api/reviews/${enc(id)}`),
+  githubCheckPreview: (id) => call('GET', `/api/reviews/${enc(id)}/github-check/preview`),
+  publishGithubCheck: (id) => call('POST', `/api/reviews/${enc(id)}/github-check`, { confirm: true }),
   seed: () => call('POST', '/api/fixtures/seed'),
   // KAN-135/138: GitHub sign-in, installations and the PR inbox
   inbox: (all = false) => call('GET', all ? '/api/inbox?state=all' : '/api/inbox'),

@@ -19,5 +19,8 @@ const CODES = new Set([
   'repo_access_revoked', 'repo_mismatch', 'repo_not_found', 'repo_not_in_installation', 'review_stale',
   'sign_in_failed', 'sign_in_required', 'storage_failed', 'storage_unsupported', 'unsupported_media_type',
   'version_not_found', 'version_superseded',
+  // KAN-150 opt-in Publish to GitHub
+  'confirmation_required', 'fixture_not_publishable', 'github_app_required', 'github_write_disabled', 'pr_not_found',
+  'review_not_found', 'write_permission_missing',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);

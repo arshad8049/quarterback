@@ -639,7 +639,7 @@ async function api(req, res, url, ws, opts) {
   const access = { access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
-      return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
+      return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, github_write: opts.githubWrite !== false, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
     }
     // KAN-146 (#87): like the Worker, a production guest with fixtures off is not a sample-data demo.
     const prodGuest = prod && !opts.fixtures;
@@ -889,6 +889,27 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode, opts.betaNoAi) };
+  // KAN-150 opt-in Publish to GitHub (mock): the real payload builder; signed-in, non-fixture, current head only.
+  if ((mm = /^\/api\/reviews\/(\w+)\/github-check(\/preview)?$/.exec(p))) {
+    if (mode !== 'signed_in' || opts.githubWrite === false) throw new HttpError(mode !== 'signed_in' ? 401 : 403, mode !== 'signed_in' ? 'not_signed_in' : 'github_write_disabled', 'Publishing to GitHub is not available.');
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    const link = r.links.find((l) => l.id === v.link_id);
+    if (v.fixture || !link || link.fixture) throw new HttpError(409, 'fixture_not_publishable', 'Sample (fixture) reviews cannot be published to GitHub.');
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason);
+    const { checkRunPayload } = await import('../worker/publish.js');
+    const check = checkRunPayload({ review: v, request: r, origin: `http://${req.headers.host}` });
+    const published = v.github_check && v.github_check.head_sha === v.head_sha ? v.github_check : null;
+    if (mm[2]) return { check, published, repo: link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '') };
+    if (m !== 'POST') throw new HttpError(405, 'method_not_allowed', 'POST only');
+    const b = await readJson(req);
+    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true}.');
+    if (published) return { published, duplicate: true };
+    ws.checkRunSeq = (ws.checkRunSeq || 5000) + 1;
+    v.github_check = { id: ws.checkRunSeq, html_url: `${link.pr.url.replace(/\/pull\/.*$/, '')}/runs/${ws.checkRunSeq}`, head_sha: v.head_sha, conclusion: 'neutral', published_at: now(), by: MOCK_USER.login };
+    event(ws, 'review.published', v.id, `Neutral check ${ws.checkRunSeq}`);
+    return { published: v.github_check, duplicate: false };
+  }
   if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
     const st = aiStatus(ws, opts.authMode, opts.betaNoAi);

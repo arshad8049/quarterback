@@ -334,6 +334,24 @@ in `wrangler.toml`; any alerting is an owner decision.
 
 ---
 
+## B2. Optional: Publish to GitHub (KAN-150) — owner only, not enabled
+
+Cadence's default App install is read-only. "Publish to GitHub" posts one neutral check run per review and head, only after
+the reviewer previews it and presses Publish check. It stays off until the owner does all three steps below, in staging first.
+
+1. **App permission.** In the QB Cadence GitHub App settings → Permissions & events → Repository permissions, set
+   **Checks: Read and write**. GitHub then asks each installation owner to accept the new permission; until an owner
+   accepts, publishing on their repositories answers `write_permission_missing` and everything else keeps working.
+2. **Flag.** Add `CADENCE_GITHUB_WRITE = "on"` under the environment's `[vars]` in `cadence/wrangler.toml` through a
+   reviewed PR (the test `KAN-150 no wrangler environment turns the write flag on` must be updated in the same PR, with
+   the owner's approval recorded on KAN-150), then deploy that environment.
+3. **Check.** On a connected public test repository: open a current review → More → Publish to GitHub… → check the
+   preview → Publish check. The PR's Checks tab shows "Quarterback Cadence review" as Neutral on the reviewed head. A
+   second publish returns the same check. Pushing a new commit and publishing the old review answers `head_moved`.
+
+Rollback: remove the variable and redeploy (the UI hides the action; published checks stay on GitHub as history). To
+revoke entirely, set Checks back to "No access" in the App settings.
+
 ## C. Webhook delivery failures (KAN-132 senior 11199; both environments)
 
 **GitHub does not automatically redeliver failed webhook deliveries.** A delivery Cadence answered with a non-2xx
