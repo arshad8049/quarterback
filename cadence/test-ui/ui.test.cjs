@@ -2155,6 +2155,39 @@ test('KAN-150 Publish to GitHub: preview of the neutral check run, explicit conf
   assert.equal(await dlg.getByRole('button', { name: 'Publish check' }).count(), 0);
 });
 
+// KAN-150 senior 11323: the confirm carries the preview's reference; a decision changed after the preview (same head)
+// is refused with nothing posted, and a fresh preview posts the new payload.
+test('KAN-150 11323 Publish to GitHub: a decision changed after the preview needs a fresh preview; nothing is posted', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const rid = ids.reviews.current;
+  await go(page, `/reviews/${rid}`);
+  const openDlg = async () => {
+    await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Publish to GitHub/ }).click();
+    const d = page.getByRole('dialog', { name: 'Publish to GitHub' });
+    await d.getByTestId('publish-title').waitFor();
+    return d;
+  };
+  const dlg = await openDlg();
+  const before = await dlg.getByTestId('publish-title').innerText();
+  const review = (await apiJson(page, 'GET', `/api/reviews/${rid}`)).review;
+  const item = review.items.find((i) => i.human.state !== 'supported');
+  await apiJson(page, 'PUT', `/api/reviews/${rid}/items/${item.criterion_id}`, { state: 'supported', note: 'Checked by hand' });
+  await dlg.getByRole('button', { name: 'Publish check' }).click();
+  await page.locator('.toast').filter({ hasText: /fresh preview/i }).waitFor();
+  assert.equal((await apiJson(page, 'GET', `/api/reviews/${rid}`)).review.github_check ?? null, null, 'nothing was posted');
+  // Without a reference the mock refuses too (the server, not the browser, decides).
+  const raw = await apiJson(page, 'POST', `/api/reviews/${rid}/github-check`, { confirm: true });
+  assert.equal(raw.error.code, 'preview_required');
+  page.problems.length = 0; // the two refused confirms (409) log resource errors
+  await page.keyboard.press('Escape');
+  const dlg2 = await openDlg();
+  assert.notEqual(await dlg2.getByTestId('publish-title').innerText(), before, 'the fresh preview shows the new decision');
+  await dlg2.getByRole('button', { name: 'Publish check' }).click();
+  await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
+});
+
 async function seedStock(page) {
   await mockAuth(page, 'signed_in');
   await go(page, '/');
