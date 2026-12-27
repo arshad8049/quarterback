@@ -1,0 +1,28 @@
+{
+  "id": "d10-audit",
+  "intent": "Record an audit log entry whenever an admin deletes a user, without logging passwords.",
+  "context": {
+    "paths": [
+      "src/admin/users.js",
+      "src/audit.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Deleting a user as an admin records an audit entry.",
+      "keys": [
+        "audit",
+        "delet"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "Passwords are never logged.",
+      "keys": [
+        "password",
+        "never"
+      ]
+    }
+  ]
+}

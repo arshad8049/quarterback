@@ -1,0 +1,34 @@
+{
+  "id": "d06-retry",
+  "intent": "Retry failed webhook deliveries up to 3 times with backoff, without retrying 4xx responses.",
+  "context": {
+    "paths": [
+      "src/webhooks.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Failed deliveries are retried up to 3 times.",
+      "keys": [
+        "3 times",
+        "retr"
+      ]
+    },
+    {
+      "kind": "must",
+      "text": "Retries use backoff.",
+      "keys": [
+        "backoff"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "4xx responses are not retried.",
+      "keys": [
+        "4xx",
+        "not"
+      ]
+    }
+  ]
+}

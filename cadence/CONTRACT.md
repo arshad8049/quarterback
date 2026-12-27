@@ -445,6 +445,17 @@ the per-call maximum (`estimated:true`). An unsettled global reservation expires
 Privacy: console output from AI code is `cadence ai <done|failed|refused> <review id> <run id> [reason]` only. Prompts, diffs, model text and keys are never logged;
 the generic error handlers log the error name only.
 
+
+### Draft criteria from a sentence (KAN-152 M3) — additive, off everywhere
+
+`POST /api/requests/draft` `{ intent, context? }` returns a **draft** that the user edits in the request editor. **Nothing is stored except the usage-ledger run (`kind: "draft"`) and a `request.drafted` event.** The request is created only by the ordinary `POST /api/requests` when the user presses Save. Approval stays the separate, explicit `POST /api/requests/:id/approve`, and drafts are never auto-approved.
+
+- **Gate:** `CADENCE_DRAFT_MODEL` must be exactly `"on"` (no wrangler environment sets it), so the default answer is `403 draft_disabled`. With the flag on, the AI gate still applies: signed in, owner approval, caps and the ledger. Otherwise `403 sign_in_required` or `ai_disabled`.
+- **Input:** `intent` is a 1–500 character sentence (`400 invalid_input` otherwise). `context` may carry only `paths` (file names, no contents), `pr_text` and `readme_text` (public, redacted, capped at 4,000 characters). Every other key is dropped. Code bodies are never sent (`CONTEXT_POLICY.code_bodies = false`) until owner decision D2.
+- **Output:** `{ draft: { criteria: [{ text, kind: "must" | "must_not" }] (1–8), exclusions, allowed_paths, notes }, origin: "drafted", intent, note, model, prompt_version, attempts, usage, advisory: true }`. The model's answer is checked against a strict schema (own keys only) plus task limits. An invalid answer gets one repair; two invalid answers give `502 draft_failed` with a `reason`. Billed tokens are charged, and a call that billed nothing is released.
+- **Saving:** `POST /api/requests` accepts `source: "drafted"` (the only allowed value). It is stored on v1 as `version.source` and is **not** part of the digest, so the approved content is hashed exactly as if it had been typed. Later versions carry no source.
+- `GET /api/session` reports `draft_enabled`.
+
 ## Review model interface and output schema (KAN-152 Stage 0), additive
 
 No behaviour change: production still builds only the Anthropic provider, `CADENCE_BETA_NO_AI` stays authoritative, and

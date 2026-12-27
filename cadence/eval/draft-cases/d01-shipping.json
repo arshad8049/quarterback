@@ -1,0 +1,35 @@
+{
+  "id": "d01-shipping",
+  "intent": "Add a shipping charge to invoices: free over $50, otherwise $5.99, without changing tax rounding.",
+  "context": {
+    "paths": [
+      "src/invoice.js",
+      "test/invoice.test.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "Orders over $50 ship free.",
+      "keys": [
+        "over $50",
+        "free"
+      ]
+    },
+    {
+      "kind": "must",
+      "text": "Orders of $50 or less pay $5.99 shipping.",
+      "keys": [
+        "5.99"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "Tax rounding stays as it is today.",
+      "keys": [
+        "tax",
+        "round"
+      ]
+    }
+  ]
+}

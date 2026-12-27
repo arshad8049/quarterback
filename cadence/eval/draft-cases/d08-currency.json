@@ -1,0 +1,28 @@
+{
+  "id": "d08-currency",
+  "intent": "Display prices in euros for EU users without changing the stored amounts in cents.",
+  "context": {
+    "paths": [
+      "src/price.js",
+      "src/locale.js"
+    ]
+  },
+  "expected": [
+    {
+      "kind": "must",
+      "text": "EU users see prices in euros.",
+      "keys": [
+        "euro",
+        "eu"
+      ]
+    },
+    {
+      "kind": "must_not",
+      "text": "Stored amounts stay in cents.",
+      "keys": [
+        "stored",
+        "cents"
+      ]
+    }
+  ]
+}
