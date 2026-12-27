@@ -21,7 +21,8 @@ const text = (s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').r
 const M = JSON.parse(read('src/data/evidence-manifest.json'));
 const entry = (id) => M.entries.find((e) => e.id === id);
 
-const HOME = ['home-nav', 'home-hero', 'home-logos', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'beta-cta', 'footer'];
+// KAN-154 homepage V3: every homepage section, including the new ones
+const HOME = ['home-nav', 'home-hero', 'home-cadence-blueprint', 'home-cadence', 'home-logos', 'home-under-hood', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'home-final', 'beta-cta', 'footer'];
 const DEV = ['nav', 'hero', 'example', 'steps', 'supported', 'progress', 'evidence', 'beta-cta', 'footer'];
 const STALE = /controlled evaluation|exploratory comparisons?|36 of 38|Neither showed a measured advantage/i;
 

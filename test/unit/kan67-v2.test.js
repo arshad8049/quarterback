@@ -45,9 +45,10 @@ function hexRgb(hex) {
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
 }
 const isBlueViolet = (hex) => isBlueRgb(...hexRgb(hex));
-// owner 2026-12-09: coil stays as is. The hero coil's canvas palette (src/scripts/interactions.js) is the only allowed blue.
+// owner 2026-12-09: coil stays as is; 2026-12-26: Cadence landing colours, subtle. The hero coil's canvas palette
+// (src/scripts/interactions.js) is the only allowed blue.
 const COIL_FILE = 'src/scripts/interactions.js';
-const COIL = ['[70, 170, 255]', '[64, 72, 255]', '[72, 18, 230]', '[40, 12, 150]'];
+const COIL = ['[84, 184, 236]', '[64, 72, 255]', '[96, 60, 236]', '[40, 12, 150]', '[181, 160, 255]'];
 function blueIn(src, file = '') {
   const out = [];
   for (const m of src.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi)) {
@@ -63,7 +64,7 @@ function blueIn(src, file = '') {
   }
   if (/\.js$/.test(file)) {
     for (const m of src.matchAll(/\[\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\]/g)) {
-      if (file === COIL_FILE && COIL.includes(m[0])) continue; // owner 2026-12-09: coil stays as is
+      if (file === COIL_FILE && COIL.includes(m[0])) continue; // owner: the coil palette
       if (isBlueRgb(+m[1], +m[2], +m[3])) out.push(m[0]);
     }
   }
@@ -88,7 +89,10 @@ describe('no blue, indigo or violet', () => {
   test('the scan covers scripts and the brand marks', () => {
     for (const f of ['src/scripts/interactions.js', 'src/styles/home.css', 'src/home-progress.html', 'brand/mark-charcoal.svg']) assert.ok(files.includes(f), f);
   });
-  for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(read(f), f), []));
+  // owner 2026-12-26: the walkthrough's Cadence card tiles (lavender strokes) are the one exception besides the coil
+  const CADENCE_ART = /<svg class="qbh-flow-tile" |<svg class="cbp-tile" |<div class="qbh-coil-hints" |^\.qbh-flow \{ --qbh-c-lime: /;
+  const scanned = (f) => read(f).split('\n').filter((l) => !(['src/home-cadence.html', 'src/home-cadence-blueprint.html', 'src/home-hero.html', 'index.html', 'src/styles/home-v3.css'].includes(f) && CADENCE_ART.test(l))).join('\n');
+  for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(scanned(f), f), []));
   test('the colour check itself catches the slice 1 accent and its family', () => {
     assert.deepEqual(blueIn('a{color:#4636d8;background:#4338CA;border-color:#5753C9} b{color:#6366F1;fill:#7C3AED;box-shadow:0 0 0 3px rgba(70, 54, 216, 0.28)}').length, 6);
   });
@@ -132,10 +136,11 @@ describe('the existing site stays', () => {
     assert.match(read('build.js'), /\{\{ORBIT\}\}/);
     assert.match(strip(PAGES['developers.html']), /<svg[^>]*class="[^"]*orbit/i);
   });
-  test('home hero: no "Supervised demos" pill; headline unchanged', () => {
+  // KAN-155 (homepage V3) replaces the headline; the no-pill rule is unchanged
+  test('home hero: no "Supervised demos" pill; headline is the owner 2026-12-26 copy', () => {
     const hero = strip(read('src/home-hero.html'));
     assert.doesNotMatch(hero, /Supervised demos|qbh-label/);
-    assert.match(hero, /Review <span class="qbh-nowrap">AI-written<\/span> changes with evidence\./);
+    assert.match(hero, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code<\/span> <span class="qbh-nowrap">against the plan\.<\/span><\/h1>/);
   });
 });
 
