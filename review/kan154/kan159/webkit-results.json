@@ -1,0 +1,534 @@
+[
+ {
+  "t": "viewport",
+  "vp": "320x568",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-nav-toggle",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 48
+   },
+   {
+    "c": "qbh-btn",
+    "h": 48
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "flow",
+   "is3d": false,
+   "pos": "static",
+   "tf": "none",
+   "track": 2343
+  },
+  "expect3d": false,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "390x844",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-nav-toggle",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 48
+   },
+   {
+    "c": "qbh-btn",
+    "h": 48
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "flow",
+   "is3d": false,
+   "pos": "static",
+   "tf": "none",
+   "track": 1857
+  },
+  "expect3d": false,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "844x390",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-nav-toggle",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 1,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "flow",
+   "is3d": false,
+   "pos": "static",
+   "tf": "none",
+   "track": 1140
+  },
+  "expect3d": false,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "768x1024",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-nav-toggle",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "flow",
+   "is3d": false,
+   "pos": "static",
+   "tf": "none",
+   "track": 1206
+  },
+  "expect3d": false,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "1024x768",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "3d",
+   "is3d": true,
+   "pos": "sticky",
+   "tf": "matrix(1, 0, 0, 1, 0, 0)",
+   "track": 3840
+  },
+  "expect3d": true,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "1440x900",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "3d",
+   "is3d": true,
+   "pos": "sticky",
+   "tf": "matrix(1, 0, 0, 1, 0, 0)",
+   "track": 4500
+  },
+  "expect3d": true,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "1920x1080",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "3d",
+   "is3d": true,
+   "pos": "sticky",
+   "tf": "matrix(1, 0, 0, 1, 0, 0)",
+   "track": 5400
+  },
+  "expect3d": true,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "viewport",
+  "vp": "1280x600",
+  "pass": true,
+  "overflow": 0,
+  "h1Visible": true,
+  "ctaVisible": true,
+  "dupIds": [],
+  "taps": [
+   {
+    "c": "qbh-nav-cta",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "qbh-btn",
+    "h": 44
+   },
+   {
+    "c": "cbp-skip",
+    "h": 44
+   }
+  ],
+  "hidFocus": 0,
+  "h1lines": 2,
+  "overflowAfterScroll": 0,
+  "story": {
+   "mode": "flow",
+   "is3d": false,
+   "pos": "static",
+   "tf": "none",
+   "track": 1059
+  },
+  "expect3d": false,
+  "tapFail": [],
+  "errs": []
+ },
+ {
+  "t": "reduced-motion",
+  "pass": true,
+  "atLoad": "flow",
+  "afterDisable": "3d",
+  "afterReEnable": "flow",
+  "rafPer1500msReduced": 0,
+  "errs": []
+ },
+ {
+  "t": "qb-motion-off",
+  "pass": true,
+  "before": "3d",
+  "after": "flow",
+  "restored": "3d",
+  "rafPer1500msWhileOffAtTop": 90,
+  "errs": []
+ },
+ {
+  "t": "no-js",
+  "pass": true,
+  "c3": true,
+  "line17": true,
+  "note": true,
+  "details": true,
+  "openCadence": true,
+  "pos": "static",
+  "overflow": 0
+ },
+ {
+  "t": "keyboard-phone",
+  "pass": false,
+  "order": [
+   "Open navigation menu",
+   "See the proposed change",
+   "Recorded terminal output",
+   "Run details",
+   "Open details: Request — ",
+   "Open details: Checklist "
+  ],
+  "opened": {
+   "exp": "true",
+   "linksVisible": 5
+  },
+  "firstInMenu": "See the proposed change",
+  "closed": {
+   "exp": "false",
+   "focusOnToggle": false
+  },
+  "skipFocused": true,
+  "focusRingVisible": true,
+  "afterSkip": {
+   "hash": "#cadence-workflow",
+   "top": 84
+  },
+  "errs": []
+ },
+ {
+  "t": "anchors",
+  "vp": "1440x900",
+  "pass": true,
+  "anchors": [
+   {
+    "id": "cadence",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   },
+   {
+    "id": "cadence-workflow",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   },
+   {
+    "id": "open-run",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   },
+   {
+    "id": "inspect",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   },
+   {
+    "id": "result",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   },
+   {
+    "id": "progress",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   },
+   {
+    "id": "beta",
+    "top": 96,
+    "header": 72,
+    "ok": true
+   }
+  ],
+  "backHash": "#progress",
+  "errs": []
+ },
+ {
+  "t": "anchors",
+  "vp": "390x844",
+  "pass": true,
+  "anchors": [
+   {
+    "id": "cadence",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   },
+   {
+    "id": "cadence-workflow",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   },
+   {
+    "id": "open-run",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   },
+   {
+    "id": "inspect",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   },
+   {
+    "id": "result",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   },
+   {
+    "id": "progress",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   },
+   {
+    "id": "beta",
+    "top": 84,
+    "header": 61,
+    "ok": true
+   }
+  ],
+  "backHash": "#progress",
+  "errs": []
+ },
+ {
+  "t": "zoom200",
+  "pass": true,
+  "overflow": 0,
+  "story": {
+   "mode": "flow",
+   "is3d": false,
+   "pos": "static",
+   "tf": "none",
+   "track": 1411
+  },
+  "errs": []
+ },
+ {
+  "t": "raf-refresh-resize",
+  "pass": true,
+  "rafPer2s": {
+   "heroOnScreen": 242,
+   "storyIdle": 22,
+   "storyAndHeroOffscreen": 0
+  },
+  "refresh": {
+   "before": 0.608,
+   "after": {
+    "p": 0.608,
+    "mode": "3d"
+   }
+  },
+  "modes": [
+   "1200:3d:ov0",
+   "880:flow:ov0",
+   "1100:3d:ov0",
+   "700:flow:ov0",
+   "1440:3d:ov0"
+  ],
+  "errs": []
+ }
+]

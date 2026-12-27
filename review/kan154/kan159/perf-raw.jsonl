@@ -1,0 +1,8 @@
+{"label":"main","run":1,"fcp":1736,"lcp":1736,"cls":0,"tbt":0,"longTasks":1,"load":2698,"bytes":497531,"layoutCount":0,"recalcStyleCount":0,"scriptMs":0,"jsHeapMB":1.5}
+{"label":"main","run":2,"fcp":1688,"lcp":1688,"cls":0,"tbt":16,"longTasks":2,"load":2435,"bytes":449275,"layoutCount":0,"recalcStyleCount":0,"scriptMs":0,"jsHeapMB":1.5}
+{"label":"main","run":3,"fcp":1744,"lcp":1744,"cls":0,"tbt":7,"longTasks":2,"load":2725,"bytes":497531,"layoutCount":0,"recalcStyleCount":0,"scriptMs":0,"jsHeapMB":1.5}
+{"label":"main","desktopScroll":{"frames":128,"worstFrameMs":10,"longTasks":0,"longestTaskMs":0,"layouts":93,"styleRecalcs":348}}
+{"label":"candidate","run":1,"fcp":1836,"lcp":1836,"cls":0,"tbt":0,"longTasks":1,"load":3069,"bytes":560644,"layoutCount":0,"recalcStyleCount":0,"scriptMs":0,"jsHeapMB":1.8}
+{"label":"candidate","run":2,"fcp":1896,"lcp":1896,"cls":0,"tbt":0,"longTasks":1,"load":3070,"bytes":560644,"layoutCount":0,"recalcStyleCount":0,"scriptMs":0,"jsHeapMB":1.8}
+{"label":"candidate","run":3,"fcp":1848,"lcp":1848,"cls":0,"tbt":0,"longTasks":1,"load":3076,"bytes":560644,"layoutCount":0,"recalcStyleCount":0,"scriptMs":0,"jsHeapMB":1.8}
+{"label":"candidate","desktopScroll":{"frames":450,"worstFrameMs":9,"longTasks":0,"longestTaskMs":0,"layouts":448,"styleRecalcs":542}}
