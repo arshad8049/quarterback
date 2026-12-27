@@ -7,6 +7,7 @@
 // installation tokens live in memory only.
 
 import { betaNoAi } from './ai/config.js';
+import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
@@ -665,7 +666,7 @@ export async function handleWebhook(request, env, readBody, respond) {
         method: 'POST', headers: { 'x-cadence-workspace': await publicWorkspaceId(w), 'x-cadence-gh-user': w.slice(3), 'content-type': 'application/json' }, body: JSON.stringify(msg),
       }));
       if (r.status >= 200 && r.status < 300) { const b = await r.json().catch(() => null); if (isObj(b) && Object.hasOwn(n, b.ack)) ack = b.ack; }
-    } catch (e) { console.error('cadence webhook workspace error', e && e.name); }
+    } catch (e) { console.error('cadence webhook workspace error', safeName(e)); }
     if (ack) n[ack]++; else failed++;
   }
   const delivered = n.applied + n.noop + n.duplicate;
