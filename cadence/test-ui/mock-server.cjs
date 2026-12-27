@@ -636,7 +636,8 @@ async function api(req, res, url, ws, opts) {
   const copy = prod ? { access_label: 'Private beta — invited accounts only', access_message: 'Quarterback Cadence is in a private beta. Only invited GitHub accounts can sign in right now.' }
     : { access_label: 'Restricted staging — invited testers only', access_message: 'This staging environment is restricted to invited testers.' };
   const restricted = opts.env === 'staging' || opts.forceRestricted;
-  const access = { access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
+  const draftOn = !!opts.draft; // KAN-152 M3: CADENCE_DRAFT_MODEL (off everywhere); mock_draft=on / MOCK_DRAFT=on stand for it
+  const access = { draft_enabled: draftOn, access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
       return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, github_write: opts.githubWrite !== false, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
@@ -717,6 +718,23 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/requests') return { requests: ws.requests.map((r) => requestSummary(ws, r)), next_cursor: null }; // KAN-142: one page
+  if (m === 'POST' && p === '/api/requests/draft') { // KAN-152 M3: like the Worker — flag, then the AI gate; nothing saved
+    if (!draftOn) throw new HttpError(403, 'draft_disabled', 'Drafting criteria from a sentence is switched off.');
+    const st = aiStatus(ws, opts.authMode, opts.betaNoAi);
+    if (opts.authMode !== 'signed_in') throw new HttpError(403, 'sign_in_required', 'Sign in with GitHub to use AI review; guest workspaces never reach the model.');
+    if (!st.enabled) throw new HttpError(403, 'ai_disabled', 'Drafting uses the AI model, which is switched off.');
+    const body = await readJson(req);
+    const intent = typeof body.intent === 'string' ? body.intent.trim() : '';
+    if (!intent || intent.length > 500) throw new HttpError(400, 'invalid_input', 'Describe the change in one sentence (1-500 characters).');
+    // Scripted draft (no model): two musts and one must_not derived from the sentence.
+    const draft = { criteria: [
+      { text: `The change does what was asked: ${intent.replace(/[.\s]+$/, '')}.`, kind: 'must' },
+      { text: 'A test covers the new behaviour.', kind: 'must' },
+      { text: 'Existing behaviour outside this change stays the same.', kind: 'must_not' },
+    ], exclusions: ['No unrelated refactoring.'], allowed_paths: [], notes: 'Mock draft: scripted, no model was called.' };
+    event(ws, 'request.drafted', null, `Criteria drafted from a sentence (${draft.criteria.length}; not saved)`);
+    return { draft, origin: 'drafted', intent, note: 'Draft — edit before approving. Nothing is saved until you press Save, and approval is still your separate step.', model: 'mock', advisory: true };
+  }
   if (m === 'POST' && p === '/api/requests') {
     const body = await readJson(req);
     const title = String(body.title || '').trim();
@@ -726,6 +744,8 @@ async function api(req, res, url, ws, opts) {
       id: rid('req_'), title, repo_id: body.repo_id || null, mode: 'pre-coding', origin: 'pre-coding', fixture: false,
       created_at: now(), created_by: who, versions: [makeVersion(1, body, who)], approved_version: null, links: [], archived: false,
     };
+    if (body.source !== undefined && body.source !== 'drafted') throw new HttpError(400, 'invalid_input', 'source may only be "drafted".');
+    if (body.source === 'drafted') r.versions[0].source = 'drafted'; // KAN-152 M3: metadata only, not in the digest
     if (!r.versions[0].criteria.length) throw new HttpError(400, 'criteria_required', 'Add at least one acceptance criterion');
     ws.requests.unshift(r);
     event(ws, 'request.created', r.id, `Requirements saved: "${title}" (v1)`);
@@ -1003,6 +1023,8 @@ function createServer(opts = {}) {
     const envCookie = /(?:^|;\s*)mock_env=(production|staging|dev)(?:;|$)/.exec(req.headers.cookie || '');
     const forceRestricted = /(?:^|;\s*)mock_access=restricted(?:;|$)/.test(req.headers.cookie || '');
     const fixturesCookie = /(?:^|;\s*)mock_fixtures=(on|off)(?:;|$)/.exec(req.headers.cookie || ''); // per-test FIXTURES switch
+    const draftCookie = /(?:^|;\s*)mock_draft=(on|off)(?:;|$)/.exec(req.headers.cookie || ''); // KAN-152 M3 per-test flag
+    const draft = draftCookie ? draftCookie[1] === 'on' : process.env.MOCK_DRAFT === 'on';
     if (url.pathname.startsWith('/auth/')) return mockAuth(req, res, url, authMode);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const cookie = /(?:^|;\s*)cad_ws=([a-z0-9]+)/.exec(req.headers.cookie || '');
@@ -1020,7 +1042,7 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted });
+      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted, draft });
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });

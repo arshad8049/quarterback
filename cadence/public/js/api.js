@@ -52,6 +52,7 @@ export const api = {
   removeRepo: (id) => call('DELETE', `/api/repos/${enc(id)}`),
   requests: () => allPages('/api/requests', 'requests'),
   createRequest: (body) => call('POST', '/api/requests', body),
+  draftCriteria: (body) => call('POST', '/api/requests/draft', body), // KAN-152 M3 (flag off everywhere)
   request: (id) => call('GET', `/api/requests/${enc(id)}`),
   newVersion: (id, body) => call('POST', `/api/requests/${enc(id)}/versions`, body),
   approve: (id, version) => call('POST', `/api/requests/${enc(id)}/approve`, { version }),

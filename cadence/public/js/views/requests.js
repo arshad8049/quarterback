@@ -100,6 +100,8 @@ function listEditor({ kind, items, placeholder, addLabel, minRows = 0, idPrefix,
   draw();
   return {
     el: h('div', { class: 'list-editor-wrap', id: idPrefix }, wrap, h('div', { class: 'list-add' }, addBtn)),
+    // KAN-152 M3: replace every row (a draft filling the editor); ids are new, so the server assigns C1, C2…
+    set: (items) => { rows = items.length ? items.map((t) => (kind === 'criteria' ? { id: null, text: t } : { text: t })) : Array.from({ length: Math.max(1, minRows) }, blank); draw(); },
     values: () => rows.filter((r) => r.text.trim()).map((r) => (kind === 'criteria' && r.id ? { id: r.id, text: r.text.trim() } : r.text.trim())),
   };
 }
@@ -134,7 +136,41 @@ export async function requestEditorView(ctx) {
   if (base) pathsInput.value = (base.allowed_paths || []).join('\n');
   const pathsErr = h('p', { class: 'field-error', role: 'alert' });
   const saveBtn = button(`Save version ${nextN}`, { kind: 'primary', type: 'submit', icon: 'check' });
+
+  // KAN-152 M3: "Draft criteria from a sentence" — only when the server reports the flag on (off everywhere today), only
+  // for a new request. The draft fills the editor below; nothing is saved until Save, and approval stays a separate step.
+  let drafted = false;
+  let draftBlock = null;
+  if (!editing && state.session && state.session.draft_enabled) {
+    const intentId = nextId('intent');
+    const intentInput = h('textarea', { id: intentId, class: 'input textarea', rows: '2', maxlength: '500', placeholder: 'e.g. Add a shipping charge to invoices without changing tax rounding.' });
+    const intentErr = h('p', { class: 'field-error', role: 'alert' });
+    const draftNote = h('div', { 'aria-live': 'polite' });
+    const draftBtn = button('Draft criteria', { kind: 'secondary', icon: 'sparkle' });
+    draftBtn.addEventListener('click', () => {
+      intentErr.textContent = '';
+      const intent = intentInput.value.trim();
+      if (!intent) { intentErr.textContent = 'Describe the change in one sentence first.'; intentInput.focus(); return; }
+      busy(draftBtn, async () => {
+        try {
+          const res = await api.draftCriteria({ intent });
+          crit.set(res.draft.criteria.map((c) => c.text));
+          excl.set(res.draft.exclusions || []);
+          pathsInput.value = (res.draft.allowed_paths || []).join('\n');
+          desc.value = res.intent; // the user's sentence, verbatim
+          drafted = true;
+          mount(draftNote, callout('info', 'Draft — edit before approving', h('span', {},
+            'These rows were drafted from your sentence. Edit, add or delete them, then Save. Nothing is saved yet, and you still approve the version yourself.',
+            res.draft.notes ? h('span', { class: 'draft-notes' }, ' Assumptions: ', res.draft.notes) : null), { 'data-testid': 'draft-callout' }));
+        } catch (e) { intentErr.textContent = e.message || 'Drafting failed. Write the criteria yourself, or try again.'; }
+      });
+    });
+    draftBlock = h('div', { class: 'draft-block', 'data-testid': 'draft-block' },
+      field({ label: 'Describe the change in one sentence', id: intentId, input: intentInput, error: intentErr, hint: 'Optional. Cadence drafts criteria you can edit; it sees file names, never your code.' }),
+      h('div', { class: 'form-actions form-actions-start' }, draftBtn), draftNote);
+  }
   const form = h('form', { class: 'editor', novalidate: true },
+    draftBlock,
     editing ? null : field({ label: 'Title', id: titleId, input: titleInput, error: titleErr }),
     editing ? null : field({ label: 'Repository', id: repoId, input: repoSelect, hint: repos.length ? 'Optional. You can link a PR from any repository later.' : h('span', {}, 'Optional. ', h('a', { href: '/repositories', 'data-link': '' }, 'Add a repository'), ' or leave it for later.') }),
     field({ label: 'Description', id: descId, input: desc, hint: 'The intent in your own words. Kept verbatim in this version.' }),
@@ -158,7 +194,7 @@ export async function requestEditorView(ctx) {
     if (!criteria.length) { critErr.textContent = 'Add at least one acceptance criterion.'; bad = true; }
     if (bad) { (form.querySelector('[aria-invalid="true"]') || form.querySelector('.list-criteria textarea')).focus(); return; }
     busy(saveBtn, async () => {
-      const body = { description: desc.value.trim(), criteria, exclusions: excl.values(), allowed_paths: pathsInput.value.split('\n').map((x) => x.trim()).filter(Boolean) };
+      const body = { description: desc.value.trim(), criteria, exclusions: excl.values(), allowed_paths: pathsInput.value.split('\n').map((x) => x.trim()).filter(Boolean), ...(drafted && !editing ? { source: 'drafted' } : {}) };
       let r;
       if (editing) r = (await api.newVersion(request.id, body)).request;
       else r = (await api.createRequest({ title: titleInput.value.trim(), repo_id: repoSelect.value || undefined, ...body })).request;
@@ -611,6 +647,7 @@ export async function requestDetailView(ctx) {
     h('h2', { class: 'rail-title', id: 'rail-details', text: 'Details' }),
     kv([
       ['Origin', h('span', { 'data-testid': 'request-origin' }, isRetro ? h('span', { class: 'retro-text', text: RETRO_TEXT }) : 'Pre-coding — written before the change',
+        !isRetro && r.versions && r.versions[0] && r.versions[0].source === 'drafted' ? h('span', { 'data-testid': 'drafted-tag' }, ' · v1 Drafted from a sentence, then saved by you') : null,
         isRetro && r.imported ? h('span', {}, ' · imported ', h('span', { class: 'mono', text: r.imported.pr_url }), ' at head ', h('code', { class: 'sha', text: shortSha(r.imported.head_sha) })) : null)],
       ['Repository', repo ? h('span', { class: 'mono', text: repo.full_name }) : (r.repo_id ? h('span', { class: 'mono', text: r.repo_id }) : 'None')],
       [`Digest v${digestV.n}`, digestV.digest ? h('span', { class: 'copy-line' }, h('code', { title: digestV.digest, text: digestV.digest }), copyButton(digestV.digest, `Copy the v${digestV.n} digest`)) : '—'],
