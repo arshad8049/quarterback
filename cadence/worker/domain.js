@@ -6,7 +6,7 @@
 import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
 import { safeName } from './log.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
-import { aiRoutes } from './ai/routes.js';
+import { aiRoutes, runningFreshFn } from './ai/routes.js';
 import * as INS from './insights.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
@@ -577,14 +577,21 @@ export function reviewIdentity(state, r) {
   return [r.request_id, 'v' + r.version, (l.source === 'fixture' ? 'fixture:' : 'github:') + prKey(l.pr), r.observed_base_sha || r.base_sha || '', r.head_sha, r.diff_sha256].join('|');
 }
 export const currentDuplicates = (state, key) => (key ? state.reviews.filter(x => !x.stale && reviewIdentity(state, x) === key) : []);
-// The canonical review of a group: the one holding an AI run (done or running), else the oldest. state.reviews is
-// newest first, so the scan runs oldest first; legacy duplicates created in the same second stay deterministic.
-export function canonicalOf(state, group) {
+// KAN-139 11363: the canonical review of a group, one deterministic rule shared by creation dedupe (POST /api/reviews)
+// and AI admission (POST /api/reviews/:id/ai), across the whole current identity group:
+//   1. a record whose AI run is running and fresh (in flight; it still excludes a new run), oldest first;
+//   2. else a record holding a valid completed result (ai.status "done" with a run id), oldest first;
+//   3. else the oldest record (an expired running mark, a failed attempt or no run are all treated alike).
+// state.reviews is newest first (persisted order), so the scan runs oldest first; duplicates created in the same
+// second stay deterministic. Nothing is rewritten: history is preserved.
+const validDone = x => !!(x.ai && x.ai.status === 'done' && x.ai.run_id);
+export function canonicalOf(state, group, deps) {
   if (!group.length) return null;
   const set = new Set(group);
   const oldestFirst = state.reviews.filter(x => set.has(x)).reverse();
-  const hasRun = x => x.ai && (x.ai.status === 'done' || x.ai.status === 'running');
-  return oldestFirst.find(hasRun) || oldestFirst[0];
+  for (const x of group) if (!oldestFirst.includes(x)) oldestFirst.push(x);
+  const fresh = runningFreshFn(deps);
+  return oldestFirst.find(fresh) || oldestFirst.find(validDone) || oldestFirst[0];
 }
 
 async function createReview(state, deps, b, { previous = null, dedupe = false } = {}) {
@@ -639,7 +646,7 @@ async function createReview(state, deps, b, { previous = null, dedupe = false } 
     q = findOr404(state.requests, b.request_id, 'req', 'request');
     if (!q.links.some(l => l.id === link.id)) fail(404, 'link_not_found', 'No such link on this request.');
     const key = reviewIdentity(state, r);
-    const existing = canonicalOf(state, currentDuplicates(state, key));
+    const existing = canonicalOf(state, currentDuplicates(state, key), deps);
     if (existing) return { review: existing, created: false };
     // Same request, version, PR and head but another diff or base: the older review's evidence is stale. It is kept
     // (history) and marked, never silently reused.
@@ -888,7 +895,7 @@ const ROUTES = [
     event(s, d, 'review.deleted', r.id, 'Review deleted with its diff and AI output');
     return ok({ ok: true });
   }],
-  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
+  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf, runningFreshFn }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
   ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
   ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],

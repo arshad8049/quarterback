@@ -241,9 +241,12 @@ function mockIdentity(ws, v) {
   return [v.request_id, 'v' + v.version, (l.fixture ? 'fixture:' : 'github:') + `${l.pr.owner}/${l.pr.repo}#${l.pr.number}`.toLowerCase(), v.base_sha || '', v.head_sha, v.diff_sha256].join('|');
 }
 const mockDuplicates = (ws, key) => (key ? ws.reviews.filter((x) => !x.stale && mockIdentity(ws, x) === key) : []);
+// KAN-139 11363 (as worker/domain.js canonicalOf): a fresh running record first, else a completed result, else the oldest;
+// an expired running mark never wins (the mock's AI run is synchronous, so a running mark here is always a leftover).
 function mockCanonical(ws, group) {
   const oldestFirst = ws.reviews.filter((x) => group.includes(x)).reverse();
-  return oldestFirst.find((x) => x.ai && (x.ai.status === 'done' || x.ai.status === 'running')) || oldestFirst[0] || null;
+  const fresh = (x) => x.ai && x.ai.status === 'running' && Date.now() - Date.parse(x.ai.started_at) < 90000 * 2 + 60000;
+  return oldestFirst.find(fresh) || oldestFirst.find((x) => x.ai && x.ai.status === 'done' && x.ai.run_id) || oldestFirst[0] || null;
 }
 
 async function createReview(ws, r, link, opts = {}) {

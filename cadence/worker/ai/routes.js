@@ -18,6 +18,17 @@ export const MAX_ATTEMPTS = 2; // one retry, shared by malformed output and 429/
 // KAN-139 11350: admitted runs per review identity (the first run plus explicit retries of failed attempts).
 export const MAX_RUNS_PER_REVIEW = 3;
 export const BACKOFF_MS = 2000;
+// KAN-139 11363: a "running" AI mark is in flight only while it is fresh (the provider window: every attempt's timeout
+// plus a minute). An older mark is expired (a crashed or abandoned run): it never blocks, and never wins canonical
+// selection over a completed result. Shared by creation dedupe and AI admission (domain.js canonicalOf).
+export function runningFreshFn(deps) {
+  const config = deps?.ai?.config || readAiConfig({});
+  const nowMs = Date.parse(deps.now());
+  return x => {
+    const ms = x && x.ai && x.ai.status === 'running' ? Date.parse(x.ai.started_at) : NaN;
+    return Number.isFinite(ms) && nowMs - ms < config.timeout_ms * MAX_ATTEMPTS + 60000;
+  };
+}
 export const AI_DONE_NOTE = 'AI review is advisory: it never passes a criterion or completes a review.';
 const CAP_TEXT = {
   user_daily_usd: 'your daily AI spending cap', user_daily_reviews: 'your daily AI review cap',
@@ -166,14 +177,10 @@ async function runAi(state, deps, h, id) {
   // call always sees the mark: one admitted run, before any budget reservation or provider call.
   const group = h.currentDuplicates(state, h.reviewIdentity(state, r));
   if (!group.includes(r)) group.push(r);
-  const nowMs = Date.parse(deps.now());
-  const runningFresh = x => {
-    const ms = x.ai && x.ai.status === 'running' ? Date.parse(x.ai.started_at) : NaN;
-    return Number.isFinite(ms) && nowMs - ms < config.timeout_ms * MAX_ATTEMPTS + 60000;
-  };
-  const running = group.find(runningFresh);
-  if (running) return errJson(409, 'ai_running', 'An AI review of this PR head is already running.', { canonical_review_id: running.id });
-  const canonical = h.canonicalOf(state, group) || r;
+  // KAN-139 11363: one shared deterministic selection (domain.js canonicalOf, also used by POST /api/reviews): a fresh
+  // running record (in flight) first, else a valid completed result, else the oldest; expired running never wins.
+  const canonical = h.canonicalOf(state, group, deps) || r;
+  if (h.runningFreshFn(deps)(canonical)) return errJson(409, 'ai_running', 'An AI review of this PR head is already running.', { canonical_review_id: canonical.id });
   // A completed run is never re-run implicitly: its result is returned (no reservation, no provider call).
   if (canonical.ai && canonical.ai.status === 'done')
     return { status: 200, json: { review: canonical, ai_reused: true, canonical_review_id: canonical.id } };
