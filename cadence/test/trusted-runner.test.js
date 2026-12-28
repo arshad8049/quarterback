@@ -420,6 +420,178 @@ describe('11418 fake end-to-end review: a real catch, an unknown, and a rejectio
   });
 });
 
+// Senior KAN-152 11439 (11437). Q5: every planned check for a criterion must be present exactly once and pass; an
+// incomplete set is unknown, explicit failures are preserved, there is no empty pass, and claims describe only executed
+// coverage. Q2: a run is consumed only for an authenticated result attributable to the issued dispatch and the expected
+// controller, and consumption is persisted in one write together with its disposition. Q3: a rejection keeps only
+// minimal metadata. Q4: the pilot limits are fixed.
+const EXTRA_C2 = { id: 'chk_extra', criterion_id: 'C2' };
+async function planScenario(plan, opts = {}) {
+  const s = await scenario(opts);
+  s.dispatch.plan = plan.map(({ id, criterion_id }) => ({ id, criterion_id }));
+  return s;
+}
+const basePlan = () => PLAN.plan.map(({ id, criterion_id }) => ({ id, criterion_id }));
+
+describe('11439 Q5: every planned check must be present exactly once before a criterion can pass', () => {
+  test('senior repro: fixed fixture, chk_extra planned for C2, the controller\'s normal result omits it → C2 is NOT passed', async () => {
+    const s = await planScenario([...basePlan(), EXTRA_C2], { diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const r = await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx());
+    assert.equal(r.ok, true, r.problem);
+    const ev = runnerEvidence(r, ITEMS);
+    assert.equal(ev.C2.status, 'unknown', 'an incomplete planned set must never pass');
+    assert.deepEqual(r.coverage, { complete: false, missing: ['chk_extra'] });
+    assert.deepEqual(ev.C2.missing, ['chk_extra']);
+    assert.match(ev.C2.evidence, /chk_extra/);
+    assert.match(ev.C2.evidence, /did not report/);
+    assert.deepEqual(ev.C2.checks.map((c) => c.id), ['chk_tax_half_up'], 'claims list only executed checks');
+    assert.equal(ev.C1.status, 'passed', 'a complete sibling criterion is unaffected');
+  });
+
+  test('omitted sibling with an explicit failure: the failure is preserved and the gap is named', async () => {
+    const s = await planScenario([...basePlan(), EXTRA_C2]);
+    const ev = runnerEvidence(await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx()), ITEMS);
+    assert.equal(ev.C2.status, 'failed');
+    assert.deepEqual(ev.C2.missing, ['chk_extra']);
+    assert.match(ev.C2.evidence, /returned 115; expected 116/);
+    assert.match(ev.C2.evidence, /chk_extra/);
+  });
+
+  test('the only planned check for a criterion omitted: that criterion is unknown, the others keep their result', async () => {
+    const s = await scenario({ diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const checks = s.payload().checks.filter((c) => c.id !== 'chk_shipping_after_tax');
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks })), s.ctx());
+    assert.equal(r.ok, true, r.problem);
+    assert.deepEqual(r.coverage, { complete: false, missing: ['chk_shipping_after_tax'] });
+    const ev = runnerEvidence(r, ITEMS);
+    assert.equal(ev.C1.status, 'unknown');
+    assert.equal(ev.C1.source, 'none');
+    assert.deepEqual(ev.C1.missing, ['chk_shipping_after_tax']);
+    assert.equal(ev.C2.status, 'passed');
+  });
+
+  test('empty results: no check reported → every criterion unknown, nothing passes', async () => {
+    const s = await scenario({ diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks: [] })), s.ctx());
+    assert.equal(r.ok, true, r.problem);
+    assert.deepEqual(r.coverage, { complete: false, missing: ['chk_tax_half_up', 'chk_shipping_after_tax'] });
+    const ev = runnerEvidence(r, ITEMS);
+    for (const id of ['C1', 'C2', 'C3']) assert.equal(ev[id].status, 'unknown', id);
+  });
+
+  test('empty plan: no empty pass even when the result is empty too', async () => {
+    const s = await planScenario([], { diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks: [] })), s.ctx());
+    assert.equal(r.ok, true, r.problem);
+    assert.deepEqual(r.coverage, { complete: true, missing: [] });
+    const ev = runnerEvidence(r, ITEMS);
+    for (const id of ['C1', 'C2', 'C3']) assert.equal(ev[id].status, 'unknown', id);
+  });
+
+  test('a verified result without the dispatched plan attached cannot pass anything', async () => {
+    const s = await scenario({ diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const r = await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx());
+    const { plan, ...noPlan } = r;
+    const ev = runnerEvidence(noPlan, ITEMS);
+    for (const id of ['C1', 'C2', 'C3']) assert.notEqual(ev[id].status, 'passed', id);
+  });
+
+  test('duplicate check (same id reported twice, passed and failed): rejected, every criterion unknown', async () => {
+    const s = await scenario({ diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const [a, b] = s.payload().checks;
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks: [a, b, { ...a, status: 'failed', exit_code: 1 }] })), s.ctx());
+    rejects(r, 'runner_malformed');
+    for (const id of ['C1', 'C2', 'C3']) assert.equal(runnerEvidence(r, ITEMS)[id].status, 'unknown', id);
+  });
+
+  test('unexpected check (not in the plan) next to a complete set: rejected as a binding mismatch', async () => {
+    const s = await scenario({ diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const checks = [...s.payload().checks, { id: 'chk_extra', criterion_id: 'C2', status: 'passed', exit_code: 0, duration_ms: 1, detail: 'ok' }];
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks })), s.ctx());
+    rejects(r, 'runner_binding_mismatch');
+    assert.ok(r.mismatches.some((m) => m.field === 'checks' && m.asserted === 'chk_extra'));
+  });
+
+  test('swapped criterion bindings (both checks report the other criterion): rejected, every criterion unknown', async () => {
+    const s = await scenario({ diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const swap = { C1: 'C2', C2: 'C1' };
+    const checks = s.payload().checks.map((c) => ({ ...c, criterion_id: swap[c.criterion_id] }));
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks })), s.ctx());
+    rejects(r, 'runner_binding_mismatch');
+    assert.equal(r.mismatches.filter((m) => m.field === 'checks').length, 2);
+    for (const id of ['C1', 'C2', 'C3']) assert.equal(runnerEvidence(r, ITEMS)[id].status, 'unknown', id);
+  });
+
+  test('explicit skipped sibling: one planned check passed, the other skipped → unknown, not passed', async () => {
+    const s = await planScenario([...basePlan(), EXTRA_C2], { diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const checks = [...s.payload().checks, { id: 'chk_extra', criterion_id: 'C2', status: 'skipped', exit_code: 0, duration_ms: 0, detail: 'Marked skip.' }];
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks })), s.ctx());
+    assert.equal(r.ok, true, r.problem);
+    assert.deepEqual(r.coverage, { complete: true, missing: [] });
+    const ev = runnerEvidence(r, ITEMS);
+    assert.equal(ev.C2.status, 'unknown');
+    assert.match(ev.C2.evidence, /skipped/);
+  });
+
+  test('every planned check present and passed: passed, and the claim names executed coverage only', async () => {
+    const s = await planScenario([...basePlan(), EXTRA_C2], { diff: INVOICE_JS_FIX_DIFF, head: HEAD2 });
+    const checks = [...s.payload().checks, { id: 'chk_extra', criterion_id: 'C2', status: 'passed', exit_code: 0, duration_ms: 1, detail: 'ok' }];
+    const r = await verifyAttestation(await s.ctl.sign(s.payload({ checks })), s.ctx());
+    assert.deepEqual(r.coverage, { complete: true, missing: [] });
+    const ev = runnerEvidence(r, ITEMS);
+    assert.equal(ev.C2.status, 'passed');
+    assert.match(ev.C2.evidence, /2 of 2 planned checks passed/);
+    assert.match(ev.C2.evidence, /covers only what those checks test/);
+    assert.deepEqual(ev.C2.missing, []);
+  });
+
+  test('a dispatch plan cannot list the same check twice', () => {
+    assert.throws(() => newDispatch({ runId: newRunId(), plan: [EXTRA_C2, EXTRA_C2], now: NOW }), /more than once/);
+  });
+});
+
+describe('11439 Q2/Q3: consumption is attributable, atomic with its disposition, and keeps minimal rejection metadata', () => {
+  test('a result from a controller the run was NOT dispatched to does not consume the run', async () => {
+    const s = await scenario();
+    s.dispatches.set(s.dispatch.run_id, { ...s.dispatch, controller_id: 'ctl-other' });
+    const r = await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx());
+    rejects(r, 'runner_unknown_identity');
+    assert.equal(r.consume, null);
+  });
+
+  test('commitRun writes the consumption and its disposition in ONE store write', async () => {
+    const s = await scenario();
+    const r = await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx());
+    const writes = [];
+    commitRun({ add: (...a) => writes.push(a) }, r, NOW);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0], [s.dispatch.run_id, { run_id: s.dispatch.run_id, disposition: 'accepted', code: null, fields: [], at: NOW }]);
+  });
+
+  test('a rejected disposition keeps only the code and mismatched field names (no SHAs, digests, checks or details)', async () => {
+    const s = await scenario();
+    const r = await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx({ current: { ...s.current, head_sha: HEAD2 } }));
+    rejects(r, 'runner_binding_mismatch');
+    commitRun(s.replay, r, NOW);
+    const rec = s.replay.get(s.dispatch.run_id);
+    assert.deepEqual(rec, { run_id: s.dispatch.run_id, disposition: 'rejected', code: 'runner_binding_mismatch', fields: ['head_sha'], at: NOW });
+    assert.doesNotMatch(JSON.stringify(rec), new RegExp(HEAD1 + '|' + HEAD2 + '|sha256:'));
+    rejects(await verifyAttestation(await s.ctl.sign(s.payload()), s.ctx()), 'runner_replay');
+  });
+
+  test('nothing is written for a result that does not consume', async () => {
+    const writes = [];
+    commitRun({ add: (...a) => writes.push(a) }, { ok: false, code: 'runner_bad_signature', consume: null }, NOW);
+    assert.equal(writes.length, 0);
+  });
+});
+
+describe('11439 Q4: pilot limits', () => {
+  test('64 KiB, 50 checks, 500-character detail, 900 s lifetime, 60 s skew, 30 min dispatch window', () => {
+    assert.deepEqual({ ...LIMITS }, { maxBytes: 65536, maxChecks: 50, maxDetail: 500, maxTtlSec: 900, skewSec: 60, dispatchTtlSec: 1800 });
+  });
+});
+
 describe('not wired into any live route (11418 authorizes no live infrastructure)', () => {
   test('no worker module outside worker/runner/ imports the verifier, and index.js has no runner route', () => {
     const dir = new URL('../worker/', import.meta.url);

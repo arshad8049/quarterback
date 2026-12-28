@@ -97,8 +97,10 @@ export function controllerPayload(dispatch, checks, { controllerId, issuedAt, tt
   };
 }
 
+// Consumed runs: one record per run ID, written once with its disposition (senior 11439 Q2).
 export class MemoryReplay {
-  constructor() { this.ids = new Set(); }
+  constructor() { this.ids = new Map(); }
   has(id) { return this.ids.has(id); }
-  add(id) { this.ids.add(id); }
+  get(id) { return this.ids.get(id); }
+  add(id, record = null) { this.ids.set(id, record); }
 }
