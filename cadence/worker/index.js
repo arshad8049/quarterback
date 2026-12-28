@@ -246,12 +246,23 @@ export class Workspace {
   async scheduleAuto(ws) {
     const st = this.ctx.storage;
     if (!this.state || typeof st.setAlarm !== 'function') return;
-    const at = nextAutoAt(this.state);
+    const at = this.state.github && this.state.github.user ? nextAutoAt(this.state) : null; // guests never get jobs or rereview alarms
     if (at == null) { if ((await st.get(AUTO_WS_KEY)) !== undefined) await st.delete(AUTO_WS_KEY); return; } // 11324: e.g. after a reset
     await st.put(AUTO_WS_KEY, ws);
     const cur = await st.getAlarm();
     const when = Math.max(at, this.now());
     if (cur == null || cur > when) await st.setAlarm(when);
+  }
+
+  // KAN-146 11364 item 5: recovery for a lost alarm (e.g. consumed by the previous Worker during a rollback). A
+  // signed-in request that is not GitHub-routed and is a GET (writes already run scheduleAuto) rearms queued jobs
+  // when no alarm is armed. It never runs a job (jobs run only from the alarm) and writes nothing when nothing is
+  // queued or an alarm is already armed.
+  async ensureAutoAlarm(ws) {
+    const st = this.ctx.storage;
+    if (!this.ghUser || !this.state || typeof st.getAlarm !== 'function' || nextAutoAt(this.state) == null) return;
+    if ((await st.getAlarm()) != null) return;
+    await this.scheduleAuto(ws);
   }
 
   async runAuto(ws) {
@@ -327,6 +338,7 @@ export class Workspace {
     if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
     if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(state); this.ghDirty = false; } // persist: ai_failed state
     if (request.method !== 'GET') await this.scheduleAuto(ws);
+    else await this.ensureAutoAlarm(ws);
     if (out.text !== undefined) {
       return new Response(out.text, { status: out.status, headers: { 'Content-Type': out.contentType || 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }
