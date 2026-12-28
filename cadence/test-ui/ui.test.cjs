@@ -2633,6 +2633,26 @@ test('KAN-153 desktop: the active PR, revision, next action and first outstandin
   }
 });
 
+test('KAN-153 brief: the context rail stays 260–300px wherever it sits beside the document (1081–1440 wide), with no sideways scroll', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  for (const width of [1081, 1160, 1240, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [p, q] of [[`/requests/${ids.request_id}`, '.req-rail'], ['/', '.ov-grid > .pg-rail']]) {
+      await go(page, p);
+      const r = await page.locator(q).first().evaluate((e) => {
+        const b = e.getBoundingClientRect(); const main = e.parentElement.firstElementChild.getBoundingClientRect();
+        return { w: b.width, side: b.left > main.right, sx: document.scrollingElement.scrollWidth - window.innerWidth };
+      });
+      assert.ok(r.side, `${q} sits beside the document at ${width}`);
+      assert.ok(r.w >= 260 && r.w <= 300, `${q} is ${r.w}px at ${width}; the brief asks for 260–300px`);
+      assert.ok(r.sx <= 0, `no sideways scroll at ${width} on ${p} (${r.sx}px)`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.assertClean();
+});
+
 test('KAN-153 missing findings are shown as unavailable, never as zero', async (page) => {
   if (REAL) return;
   const ids = await seedStock(page);
