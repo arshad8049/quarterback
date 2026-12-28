@@ -239,7 +239,9 @@ the next re-review sets `superseded_by`.
   the alarm. The job still runs only from the alarm, never inline, and never calls a model; nothing is written when no job
   is queued or an alarm is already armed. Guests never get `auto_ws` or a re-review alarm (a workspace without a GitHub user
   counts as having no jobs; the guest retention alarm is unchanged). Jobs left by an older Worker's reset are cancelled by
-  the alarm ("The request or its link no longer exists."), never revived. Opening the Inbox remains a manual fallback.
+  the alarm ("The request or its link no longer exists."), never revived. Concurrent requests arm it once (single-flight
+  per object); duplicate or concurrent alarm runs still make one review; a job in retry backoff is rearmed at its
+  `run_after`, not earlier. Opening the Inbox remains a manual fallback.
 - **Retries.** `github_unreachable`, `github_error` (5xx), `github_rate_limited` and `head_moved` are retried after 1 and
   5 minutes (3 attempts); any other error, or the third failure, marks the job `failed` with GitHub's plain message.
 - **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, trigger_head_sha, at, review_id, reason, attempts}]`
