@@ -71,8 +71,12 @@ export function handoffStaleReason(review, link, request) {
 // status line), unrequested changes, rule and fixture findings are unchanged. no-evidence-of-violation never had a hand-off.
 export const HANDOFF_CANNOT_TELL = 'Nothing to hand off: AI cannot tell means insufficient evidence, not a defect. Decide this criterion yourself.';
 export const isCannotTell = (f) => !!f && f.kind === 'ai' && f.status === 'cannot-tell';
+// KAN-140 11351: an earlier AI finding carried to this head is not re-checked here; its citation is from an older head.
+export const HANDOFF_NOT_RECHECKED = 'Nothing to hand off: this finding is from an earlier head and has not been re-checked on this head. Run AI review on this head first.';
+export const isNotRechecked = (f) => !!f && f.change === 'pending';
 export function handoffApplies(f) {
   if (!f) return false;
+  if (isNotRechecked(f)) return false;
   if (f.kind === 'ai' && f.status === 'no-evidence-of-violation') return false;
   if (isCannotTell(f)) return false;
   // KAN-143 slice A: a deterministic test check that could not tell (needs-human-review) is for a person, never a fix instruction.
@@ -130,6 +134,7 @@ export function buildHandoff({ review, request, link, finding, criterion, versio
   if (isHandoffStale(review, link)) return { text: '', missing: [], stale: true, reason: handoffStaleReason(review, link, request) };
   // Senior 11227 #1: the producer itself refuses cannot-tell, whatever entry point asked.
   if (isCannotTell(finding)) return { text: '', missing: [], refused: true, reason: HANDOFF_CANNOT_TELL };
+  if (isNotRechecked(finding)) return { text: '', missing: [], refused: true, reason: HANDOFF_NOT_RECHECKED };
   const f = finding || {};
   const v = version || {};
   const pr = (link && link.pr) || {};

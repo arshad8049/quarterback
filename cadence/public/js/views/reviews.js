@@ -253,10 +253,28 @@ function changePill(review, f) {
   const [k, ic, t] = CHANGE_STATUS[f.change] || ['muted', 'info', f.change];
   return statusEl(k, ic, t);
 }
+// KAN-140 11351: one carried item — its prior head and its citation as of that head (plain text, never a link into this diff).
+function pendingItem(f) {
+  const c = f.prior_citation;
+  return h('li', { 'data-testid': 'finding-pending' }, statusEl('muted', 'clock', 'Not re-checked on this head'),
+    f.criterion_id ? h('span', { class: 'crit-id', text: f.criterion_id }) : null,
+    h('span', { class: 'flag-text', text: `${f.label || f.kind}: ${f.text}` }),
+    h('span', { class: 'small muted', 'data-testid': 'pending-prior' }, 'found on head ', h('code', { class: 'sha', text: shortSha(f.prior_head_sha) }),
+      c && c.file ? ` · cited ${c.file}${c.line != null ? ':' + c.line : ''} on that head (not current evidence)` : ''));
+}
+// KAN-140 11365 c: how many carried items the last AI run of this head reassessed, and how many it did not (per-run limit).
+function recheckCounts(review) {
+  const rc = review.ai && review.ai.status === 'done' ? review.ai.recheck : null;
+  if (!rc || typeof rc.assessed !== 'number' || (rc.assessed + (rc.remaining || 0)) === 0) return null;
+  const total = rc.assessed + (rc.remaining || 0);
+  return h('p', { class: 'small muted', 'data-testid': 'recheck-counts', text: `AI reassessed ${rc.assessed} of ${total} earlier finding${total === 1 ? '' : 's'} on this head`
+    + (rc.remaining ? ` (at most ${rc.limit} per run). ${rc.remaining} not sent stay not re-checked; nothing more was spent on them.` : '.') });
+}
 function findingChangesCard(review) {
   if (!review.previous_review_id) return null;
   const open = [...(review.findings || []).filter((f) => f.change === 'still-present'), ...(review.findings || []).filter((f) => f.change === 'new')];
   const resolved = review.resolved_findings || [];
+  const pending = review.pending_findings || []; // KAN-140 11351
   const fc = review.finding_changes || { resolved: 0, still_present: 0, new: 0 };
   const item = (f) => {
     const [k, ic, t] = CHANGE_STATUS[f.change] || ['warn', 'alert', 'New'];
@@ -268,8 +286,13 @@ function findingChangesCard(review) {
   return h('div', { class: 'finding-changes', 'data-testid': 'finding-changes' },
     h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot' }, icon('refresh')),
       h('strong', { text: `Since head ${shortSha(review.previous_head_sha)}` }),
-      h('span', { class: 'muted small', text: ` · ${fc.still_present} still present · ${fc.new} new · ${fc.resolved} resolved` })),
+      h('span', { class: 'muted small', text: ` · ${fc.still_present} still present · ${fc.new} new · ${fc.resolved} resolved${pending.length ? ` · ${pending.length} not re-checked` : ''}` })),
     open.length ? h('ul', { class: 'flags-list' }, open.map(item)) : h('p', { class: 'muted small', text: 'Nothing outstanding from the comparison.' }),
+    recheckCounts(review),
+    pending.length ? h('div', { class: 'not-rechecked', 'data-testid': 'not-rechecked' },
+      h('h3', { class: 'section-label', text: `Not re-checked on this head (${pending.length})` }),
+      h('p', { class: 'small muted', text: 'Earlier AI findings. No AI review of this head has re-checked them, so they are neither new nor resolved. Their citations are from the head they were found on, not this one.' }),
+      h('ul', { class: 'flags-list' }, pending.map(pendingItem))) : null,
     resolved.length ? h('details', { class: 'older' }, h('summary', {}, icon('chevron', 'details-chev'), h('span', { text: `Resolved (${resolved.length})` })),
       h('ul', { class: 'flags-list' }, resolved.map(item))) : null,
     h('p', { class: 'small muted' }, 'A resolved finding is not a verified pass. Earlier decisions show on each criterion as hints; every criterion starts Open on this head. ',
@@ -324,7 +347,9 @@ function criterionCard(review, item, crit, ctx, locked) {
     h('p', { class: 'ev-text', text: f.text }),
     ctx.handoff ? h('div', { class: 'finding-foot' }, ctx.handoff(f)) : null);
   const fxFindings = aiFindings.filter(isFx);
+  const pendingHere = (review.pending_findings || []).filter((p) => p.criterion_id === cid);
   const aiContent = h('div', {},
+    pendingHere.length ? h('ul', { class: 'flags-list crit-pending', 'data-testid': 'crit-not-rechecked' }, pendingHere.map(pendingItem)) : null,
     aiRowContent(item, ctx.aiInfo, lineRef, ctx.handoff), // KAN-139: result + citation chips, or the reasons it is off
     fxFindings.length ? h('div', { class: 'fixture-example' }, h('h4', { class: 'fixture-example-title', text: FIXTURE_EXAMPLE }), fxFindings.map(findingEl)) : null);
   // Rules
@@ -547,7 +572,7 @@ export async function reviewView(ctx) {
   const deepLinked = !!(ctx.query.c || ctx.query.line);
   const stateOf = new Map(items.map((it) => [it.criterion_id, (it.human && it.human.state) || 'open']));
   const citeOf = (cid) => (review.findings || []).find((f) => f.criterion_id === cid && f.file && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'));
-  const isUnresolved = (cid) => { const st = stateOf.get(cid); return st === 'gap' || ((st === 'open') && !!(review.findings || []).some((f) => f.criterion_id === cid && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation'))); };
+  const isUnresolved = (cid) => { const st = stateOf.get(cid); return st === 'gap' || ((st === 'open') && (!!(review.findings || []).some((f) => f.criterion_id === cid && f.change !== 'resolved' && !(f.kind === 'ai' && f.status === 'no-evidence-of-violation')) || (review.pending_findings || []).some((p) => p.criterion_id === cid))); };
   // KAN-153 follow-up 2: a stale or superseded review (head moved, newer head reviewed, requirements changed) no longer
   // counts, so it offers no jump; its stale banner leads to the review or request that does.
   const unresolvedIds = () => (review.stale ? [] : items.map((i) => i.criterion_id).filter(isUnresolved));
