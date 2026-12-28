@@ -199,6 +199,18 @@ test('QB binding problems in plain language for the UI (public/js/text.js qbBind
   const old = qbBindingSummary({ matches_link: true, mismatch: [], binding: { status: 'bound', head_sha: HEAD, problems: [] } }, { superseded: true, headSha: HEAD });
   assert.equal(old.title, 'Applies to old head aaaaaaa');
   assert.equal(old.old_head, true);
+  // KAN-153 11415 ruling 2: binding is three-state; only a proven match is "match", unknown stays unknown, and the
+  // card's binding sentence never repeats the old head (that is metadata by the head).
+  assert.equal(ok.binding, 'match');
+  assert.equal(bad.binding, 'mismatch');
+  assert.equal(old.binding, 'match');
+  assert.doesNotMatch(old.binding_title, /old head/);
+  assert.match(old.binding_title, /Cadence has not run these checks/);
+  assert.equal(ok.binding_title, ok.title);
+  const unk = qbBindingSummary({ mismatch: [], binding: { status: 'bound', problems: [] } });
+  assert.equal(unk.binding, 'unknown');
+  assert.equal(unk.bound, false, 'unknown is never a match');
+  assert.match(unk.binding_title, /^Binding unknown:/);
 });
 
 // KAN-141 closure audit: "Export identifies exact head, criteria version and gaps without local paths or secrets."

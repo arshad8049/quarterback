@@ -606,9 +606,10 @@ test('fixture review: C3 gets the test.skip rule finding; AI row says not enable
   const a = txt.indexOf(AI_ON ? AI_NOT_RUN : AI_OFF); const b = txt.indexOf(FIXTURE_EXAMPLE);
   assert.ok(a >= 0 && b > a, 'disabled notice first, then the example sub-heading:\n' + txt);
   await ai.getByRole('heading', { name: FIXTURE_EXAMPLE }).waitFor();
-  // breadcrumb ends with the request title, not a generic "Request"
+  // KAN-153 11415 ruling 1: the breadcrumb ends with "Request vN" (full title in its accessible name); the H1 is the title
   const crumbs = page.locator('.crumbs .crumb');
-  assert.equal((await crumbs.last().innerText()).trim(), 'Add shipping without changing tax rounding');
+  assert.match((await crumbs.last().innerText()).trim(), /^Request v\d+$/);
+  assert.match(await crumbs.last().getAttribute('aria-label'), /^Request v\d+: Add shipping without changing tax rounding$/);
 });
 
 test('review page: lines wrap by default with a "Wrap lines" toggle; decision notes grow to fit', async (page) => {
@@ -4186,14 +4187,14 @@ test('KAN-140 11365 reassessment counts: the review page shows assessed and rema
 // Brief: "repo + PR number in breadcrumb". The review page named neither the repository nor where it sits: the
 // breadcrumb read "Reviews / <request title>". A review covers exactly one PR, so the crumb names it (senior 11204's
 // "no #1 #2 in the breadcrumb" is about the request page, which can hold several PRs). The last crumb stays the title.
-test('KAN-153 review breadcrumb: Reviews / owner/repo #N / request title; a GitHub PR crumb opens the PR, a fixture one is plain text', async (page) => {
+test('KAN-153 review breadcrumb: Reviews / owner/repo #N / Request vN; a GitHub PR crumb opens the PR, a fixture one is plain text', async (page) => {
   if (REAL) return;
   const ids = await seedStock(page);
   for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: hgt });
     await go(page, `/reviews/${ids.reviews.current}`);
     const texts = (await page.locator('.crumbs .crumb').allInnerTexts()).map((t) => t.trim());
-    assert.deepEqual(texts, ['Reviews', 'arshad8049/cadence-demo-stock #1', 'Add safety stock without changing unit rounding'], `crumbs at ${w}: ${texts.join(' / ')}`);
+    assert.deepEqual(texts, ['Reviews', 'arshad8049/cadence-demo-stock #1', 'Request v2'], `crumbs at ${w}: ${texts.join(' / ')}`); // 11415 ruling 1
     const pr = page.getByTestId('crumb-pr');
     assert.equal(await pr.getAttribute('href'), 'https://github.com/arshad8049/cadence-demo-stock/pull/1');
     assert.equal(await pr.getAttribute('target'), '_blank');
@@ -4211,7 +4212,7 @@ test('KAN-153 review breadcrumb: Reviews / owner/repo #N / request title; a GitH
   const fx = page.getByTestId('crumb-pr');
   assert.match((await fx.innerText()).trim(), /^fixture\/invoice-js #1$/);
   assert.equal(await fx.evaluate((e) => e.tagName), 'SPAN', 'a fixture PR crumb is not a link');
-  assert.equal((await page.locator('.crumbs .crumb').last().innerText()).trim(), 'Add shipping without changing tax rounding');
+  assert.match((await page.locator('.crumbs .crumb').last().innerText()).trim(), /^Request v\d+$/); // 11415 ruling 1
 });
 
 // Brief: "hide fixture suggestions outside sample mode". The signed-in Import page still offered "Or try the labelled
@@ -4230,6 +4231,129 @@ test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no
   await shot(page, 'kan153-import-signed-in');
   await importSample(page); // tests and the owner can still type the fixture URL
   await page.getByTestId('retro-label').getByText(RETRO).waitFor();
+});
+
+// ---------------------------------------------------------------- KAN-153 11415 design rulings
+// Ruling 1: the full request title once, as the H1. Breadcrumb Reviews / owner/repo #N / Request vN: the GitHub link and
+// the internal request link stay, the request crumb's accessible name carries the full title, vN is the version the
+// review was against, and absent parts are omitted.
+test('KAN-153 11415 ruling 1: the review page shows the full request title once, as the H1; breadcrumb Reviews / owner/repo #N / Request vN', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  for (const [rid, w, hgt] of [[ids.reviews.current, 1440, 900], [ids.reviews.head_moved, 1440, 900], [ids.reviews.head_moved, 390, 844]]) {
+    await page.setViewportSize({ width: w, height: hgt });
+    const { review, request } = await apiJson(page, 'GET', `/api/reviews/${rid}`);
+    await go(page, `/reviews/${rid}`);
+    const texts = (await page.locator('.crumbs .crumb').allInnerTexts()).map((t) => t.trim());
+    assert.deepEqual(texts, ['Reviews', 'arshad8049/cadence-demo-stock #1', `Request v${review.version}`], `crumbs at ${w}: ${texts.join(' / ')}`);
+    await page.getByTestId('crumb-pr').getAttribute('href').then((x) => assert.match(x, /^https:\/\/github\.com\/arshad8049\/cadence-demo-stock\/pull\/1$/));
+    const req = page.getByRole('link', { name: `Request v${review.version}: ${request.title}`, exact: true });
+    assert.equal(await req.count(), 1, 'the request crumb names the full title');
+    assert.equal(await req.getAttribute('href'), `/requests/${request.id}`);
+    const head = page.locator('main .page-header');
+    assert.equal((await head.innerText()).split(request.title).length - 1, 1, `the title shows once in the page header at ${w}`);
+    assert.equal((await h1(page).innerText()).trim(), request.title, 'the H1 is the full title');
+    const clip = await h1(page).evaluate((e) => e.scrollWidth - e.clientWidth);
+    assert.ok(clip <= 1, `the H1 is not cut off at ${w} (${clip}px hidden)`);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(sw <= cw, `review overflows at ${w}: ${sw} > ${cw}`);
+  }
+  // Keyboard: Tab from the skip link reaches Reviews, the PR crumb and the request crumb in that order.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { review, request } = await apiJson(page, 'GET', `/api/reviews/${ids.reviews.current}`);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.locator('.crumbs .crumb').first().focus();
+  const order = [];
+  for (let i = 0; i < 3; i++) { order.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim())); await page.keyboard.press('Tab'); }
+  assert.deepEqual(order, ['Reviews', 'Open pull request #1 in arshad8049/cadence-demo-stock on GitHub', `Request v${review.version}: ${request.title}`]);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(new RegExp(`/requests/${request.id}$`));
+  // A fixture PR crumb stays plain text; a review without a PR omits that crumb.
+  await openSeededReview(page);
+  const fx = await apiJson(page, 'GET', `/api/reviews/${page.url().split('/').pop()}`);
+  const t2 = (await page.locator('.crumbs .crumb').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(t2, ['Reviews', 'fixture/invoice-js #1', `Request v${fx.review.version}`]);
+  await page.route(/\/api\/reviews\/rev_[a-z0-9]+$/, async (route) => {
+    const res = await route.fetch(); const j = await res.json();
+    if (j.link) j.link = { ...j.link, pr: {} };
+    route.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  const t3 = (await page.locator('.crumbs .crumb').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(t3, ['Reviews', `Request v${fx.review.version}`], 'no PR crumb when the PR is unknown');
+});
+
+// Ruling 2: QB card. "Imported — unverified" always visible; "Not bound to this PR" as a second warning on mismatch;
+// "Identifiers match" as plain text only on proven matches; unknown stays unknown; "Applies to old head <sha>" as
+// metadata by the head (stale warning, disabled actions kept); file outcome secondary; criterion-level trust visible.
+const qbPills = (qb) => qb.locator('.ev-line .pill').allInnerTexts().then((a) => a.map((t) => t.trim()));
+test('KAN-153 11415 ruling 2: QB card shows Imported — unverified always, Not bound only on mismatch, Identifiers match as plain text only when proven, unknown stays unknown', async (page) => {
+  const { id, review, link } = await seededReviewParts(page);
+  const crit = review.items.map((i) => i.text);
+  const crits = [{ id: 'C1', title: crit[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }];
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, { schema: 'qb-review-evidence/1', outcome: 'VERIFIED', binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: review.head_sha, run_id: 'run-11415', problems: [] }, criteria: crits });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  let qb = page.getByTestId('qb-summary');
+  assert.deepEqual(await qbPills(qb), ['Imported — unverified'], 'proven match: one warning pill');
+  const match = qb.getByTestId('qb-identifiers');
+  assert.equal((await match.innerText()).trim(), 'Identifiers match');
+  assert.equal(await match.evaluate((e) => e.classList.contains('pill') || !!e.closest('.pill')), false, 'Identifiers match is plain text');
+  await qb.getByText(/Cadence has not run these checks/).waitFor(); // never implies the run is verified
+  await qb.getByTestId('qb-outcome').getByText('Reported by the file: verified').waitFor();
+  assert.ok(await qb.getByTestId('qb-outcome').evaluate((e) => e.classList.contains('muted')), 'file outcome stays secondary');
+  const c1 = page.getByTestId('criterion-card').nth(0).locator('[data-evidence="automated"]');
+  await c1.getByText('Imported — unverified', { exact: true }).waitFor();
+  await c1.getByText('Unknown', { exact: true }).waitFor();
+  // Mismatch: both warnings, no match text.
+  await apiJson(page, 'POST', `/api/reviews/${id}/evidence`, { schema: 'qb-review-evidence/1', binding: { status: 'bound', base_sha: link.pr.base_sha, head_sha: 'f'.repeat(40), run_id: 'r2', problems: [] }, criteria: crits });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  qb = page.getByTestId('qb-summary');
+  assert.deepEqual(await qbPills(qb), ['Imported — unverified', 'Not bound to this PR']);
+  assert.equal(await qb.getByText('Identifiers match', { exact: true }).count(), 0, 'no match text on a mismatch');
+  // Unknown (binding not recorded on the stored evidence): neither match nor mismatch is claimed.
+  await page.route(new RegExp(`/api/reviews/${id}$`), async (route) => {
+    const res = await route.fetch(); const j = await res.json();
+    const q = { ...j.review.qb_evidence }; delete q.matches_link; delete q.bound; q.mismatch = [];
+    j.review = { ...j.review, qb_evidence: q };
+    route.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  qb = page.getByTestId('qb-summary');
+  assert.deepEqual(await qbPills(qb), ['Imported — unverified'], 'unknown: only the trust warning');
+  assert.equal(await qb.getByTestId('qb-identifiers').count(), 0, 'unknown is never shown as a match');
+  await qb.getByText(/^Binding unknown:/).waitFor();
+  await page.getByTestId('criterion-card').nth(0).locator('[data-evidence="automated"]').getByText('Unknown', { exact: true }).waitFor();
+});
+
+test('KAN-153 11415 ruling 2: on a superseded review "Applies to old head <sha>" is metadata by the head, not a QB pill; the stale warning and disabled actions stay', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const cur = await apiJson(page, 'GET', `/api/reviews/${ids.reviews.current}`);
+  const old = await apiJson(page, 'GET', `/api/reviews/${ids.reviews.superseded}`);
+  await apiJson(page, 'POST', `/api/reviews/${ids.reviews.current}/evidence`, { schema: 'qb-review-evidence/1', outcome: 'VERIFIED', binding: { status: 'bound', base_sha: cur.link.pr.base_sha, head_sha: cur.review.head_sha, run_id: 'run-old', problems: [] }, criteria: [] });
+  const qbEv = (await apiJson(page, 'GET', `/api/reviews/${ids.reviews.current}`)).review.qb_evidence;
+  await page.route(new RegExp(`/api/reviews/${ids.reviews.superseded}$`), async (route) => {
+    const res = await route.fetch(); const j = await res.json();
+    j.review = { ...j.review, qb_evidence: qbEv };
+    route.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  for (const [w, hgt] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: hgt });
+    await go(page, `/reviews/${ids.reviews.superseded}`);
+    const sha = old.review.head_sha.slice(0, 7);
+    const qb = page.getByTestId('qb-summary');
+    assert.deepEqual(await qbPills(qb), ['Imported — unverified'], 'no old-head pill in the QB card');
+    assert.equal(await qb.getByText(/Applies to old head/).count(), 0, 'old head is not repeated in the QB card');
+    const meta = page.getByTestId('review-head');
+    assert.equal((await meta.innerText()).replace(/\s+/g, ' ').trim(), `Applies to old head ${sha}`);
+    assert.equal(await meta.evaluate((e) => e.classList.contains('pill')), false, 'metadata, not a pill');
+    await page.getByTestId('stale-banner').waitFor();
+    assert.equal(await page.getByTestId('criterion-card').nth(0).getByRole('button', { name: 'Save decision' }).isDisabled(), true, 'actions stay disabled');
+  }
+  // A current review keeps the plain "head <sha>".
+  await go(page, `/reviews/${ids.reviews.current}`);
+  assert.equal((await page.getByTestId('review-head').innerText()).replace(/\s+/g, ' ').trim(), `head ${cur.review.head_sha.slice(0, 7)}`);
 });
 
 // ---------------------------------------------------------------- runner
