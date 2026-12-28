@@ -3790,6 +3790,24 @@ test('KAN-153 review breadcrumb: Reviews / owner/repo #N / request title; a GitH
   assert.equal((await page.locator('.crumbs .crumb').last().innerText()).trim(), 'Add shipping without changing tax rounding');
 });
 
+// Brief: "hide fixture suggestions outside sample mode". The signed-in Import page still offered "Or try the labelled
+// fixture: fixture:invoice-js#1" under the URL field (the request page's link hint already checks sample mode).
+test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no fixture PR (typing one still works); guests keep the sample card', async (page) => {
+  await go(page, '/import');
+  if (!SIGNED_IN) {
+    await page.getByTestId('import-sample').getByRole('button', { name: 'Import sample as retrospective' }).waitFor();
+    return;
+  }
+  await page.getByLabel('Pull request URL').waitFor();
+  const main = page.locator('main');
+  assert.equal(await main.getByRole('button', { name: 'fixture:invoice-js#1' }).count(), 0, 'no fixture button');
+  assert.doesNotMatch(await main.innerText(), /labelled fixture|fixture:invoice-js/, 'no fixture suggestion in the copy');
+  await page.getByText('Public GitHub PRs only.').waitFor();
+  await shot(page, 'kan153-import-signed-in');
+  await importSample(page); // tests and the owner can still type the fixture URL
+  await page.getByTestId('retro-label').getByText(RETRO).waitFor();
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
