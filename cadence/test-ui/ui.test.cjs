@@ -1144,19 +1144,31 @@ test('wrapped diff lines hang under the code column, not under the +/− sign', 
 
 // ---------------------------------------------------------------- QA round 3 (KAN-134)
 const LONG_TITLE = 'Add shipping to invoice totals without changing tax rounding, currency formatting or the PDF layout';
-test('review header at 1440: one-line title with a title attribute; Export menu; Delete in a separate More menu', async (page) => {
+// KAN-153 11446: the review H1 wraps in full at word breaks on every width (overflow-wrap:anywhere for long tokens);
+// no ellipsis, no line clamp, no one-line rule. Replaces the earlier one-line assertion.
+async function reviewWithTitle(page, title) {
   await go(page, '/');
-  const req = (await apiJson(page, 'POST', '/api/requests', { title: LONG_TITLE, description: 'd', criteria: ['Orders over $50 ship free.'], exclusions: [] })).request;
+  const req = (await apiJson(page, 'POST', '/api/requests', { title, description: 'd', criteria: ['Orders over $50 ship free.'], exclusions: [] })).request;
   await apiJson(page, 'POST', `/api/requests/${req.id}/approve`, { version: 1 });
   const link = (await apiJson(page, 'POST', `/api/requests/${req.id}/links`, { pr_url: 'fixture:invoice-js#1' })).link;
-  const rv = (await apiJson(page, 'POST', '/api/reviews', { request_id: req.id, link_id: link.id })).review;
+  return (await apiJson(page, 'POST', '/api/reviews', { request_id: req.id, link_id: link.id })).review;
+}
+async function assertH1Full(page, label) {
+  const t = await h1(page).evaluate((e) => { const cs = getComputedStyle(e); return { ws: cs.whiteSpace, to: cs.textOverflow, ow: cs.overflowWrap, clamp: cs.webkitLineClamp, ox: e.scrollWidth - e.clientWidth, oy: e.scrollHeight - e.clientHeight, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) }; });
+  assert.equal(t.ws, 'normal', `${label}: H1 white-space ${t.ws}`);
+  assert.notEqual(t.to, 'ellipsis', `${label}: H1 is not ellipsised`);
+  assert.equal(t.ow, 'anywhere', `${label}: H1 overflow-wrap ${t.ow}`);
+  assert.equal(t.clamp, 'none', `${label}: H1 is not line-clamped`);
+  assert.ok(t.ox <= 1 && t.oy <= 1, `${label}: H1 is cut off (${t.ox}px wide, ${t.oy}px tall hidden)`);
+  return t;
+}
+test('review header at 1440: the long title wraps in full (no ellipsis, no clamp); Export menu; Delete in a separate More menu', async (page) => {
+  const rv = await reviewWithTitle(page, LONG_TITLE);
   await go(page, `/reviews/${rv.id}`);
   const title = h1(page);
-  assert.equal(await title.getAttribute('title'), LONG_TITLE);
-  const lh = await title.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
-  const box = await title.boundingBox();
-  assert.ok(box.height <= lh * 1.3, `title wraps: ${box.height}px for line-height ${lh}`);
-  assert.equal(await title.evaluate((e) => getComputedStyle(e).textOverflow), 'ellipsis');
+  assert.equal((await title.innerText()).trim(), LONG_TITLE);
+  const t = await assertH1Full(page, '1440');
+  assert.ok(t.h > t.lh * 1.5, `the long title wraps onto a second line at 1440 (${t.h}px for line-height ${t.lh})`);
   const actions = page.locator('.page-actions');
   assert.equal(await actions.getByRole('link', { name: 'Export JSON' }).count(), 0, 'Export JSON is inside the Export menu');
   const exp = actions.getByRole('button', { name: 'Export' });
@@ -4234,8 +4246,7 @@ test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no
 });
 
 // ---------------------------------------------------------------- KAN-153 11415 design rulings
-// Ruling 1: the full request title once, as the H1 (one line with a title attribute on desktop, per the review
-// header test; wrapped in full on phones). Breadcrumb Reviews / owner/repo #N / Request vN: the GitHub link and
+// Ruling 1: the full request title once, as the H1 (wrapped in full at every width, KAN-153 11446). Breadcrumb Reviews / owner/repo #N / Request vN: the GitHub link and
 // the internal request link stay, the request crumb's accessible name carries the full title, vN is the version the
 // review was against, and absent parts are omitted.
 test('KAN-153 11415 ruling 1: the review page shows the full request title once, as the H1; breadcrumb Reviews / owner/repo #N / Request vN', async (page) => {
@@ -4254,10 +4265,8 @@ test('KAN-153 11415 ruling 1: the review page shows the full request title once,
     const head = page.locator('main .page-header');
     assert.equal((await head.innerText()).split(request.title).length - 1, 1, `the title shows once in the page header at ${w}`);
     assert.equal((await h1(page).innerText()).trim(), request.title, 'the H1 is the full title');
-    // At desktop widths the H1 stays one line (review header ruling) with the full title in its text and title
-    // attribute; on phones it wraps and shows in full.
-    assert.equal(await h1(page).getAttribute('title'), request.title);
-    if (w < 640) { const clip = await h1(page).evaluate((e) => e.scrollWidth - e.clientWidth); assert.ok(clip <= 1, `the H1 is not cut off at ${w} (${clip}px hidden)`); }
+    // KAN-153 11446: the H1 wraps in full at every width (no one-line rule on desktop).
+    await assertH1Full(page, `ruling 1 at ${w}`);
     const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     assert.ok(sw <= cw, `review overflows at ${w}: ${sw} > ${cw}`);
   }
@@ -4285,6 +4294,61 @@ test('KAN-153 11415 ruling 1: the review page shows the full request title once,
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   const t3 = (await page.locator('.crumbs .crumb').allInnerTexts()).map((t) => t.trim());
   assert.deepEqual(t3, ['Reviews', `Request v${fx.review.version}`], 'no PR crumb when the PR is unknown');
+});
+
+// KAN-153 11446: the H1 wraps at natural word breaks (overflow-wrap:anywhere for long tokens), never ellipsised or
+// clamped; the header actions stay reachable and move below the title when space runs out. Checked at 390, 1080,
+// 1081, 1240 and 1440, and at 200% zoom (1440x900 window = 720x450 CSS px at device scale 2), with a long sentence
+// title and a title holding an unbroken path: no H1/action overlap, no sideways page scroll, every header control
+// reachable by Tab and inside the viewport when focused.
+const UNBROKEN_TITLE = 'Fix src/billing/invoices/totals/shipping/calculateShippingAndTaxRoundingForMultiCurrencyInvoices.ts without touching the PDF';
+test('KAN-153 11446: the review H1 wraps in full at 390/1080/1081/1240/1440 and 200% zoom; actions reachable, below the title when space runs out; no overlap or sideways scroll', async (page) => {
+  const ids = [];
+  for (const t of [LONG_TITLE, UNBROKEN_TITLE]) ids.push([t, (await reviewWithTitle(page, t)).id]);
+  const run = async (pg, label) => {
+    for (const [title, id] of ids) {
+      await go(pg, `/reviews/${id}`);
+      assert.equal((await h1(pg).innerText()).trim(), title, `${label}: the H1 is the full title`);
+      await assertH1Full(pg, `${label} ${title.slice(0, 12)}`);
+      const [sw, cw] = await pg.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+      assert.ok(sw <= cw, `${label}: sideways page scroll ${sw} > ${cw}`);
+      const hb = await h1(pg).boundingBox();
+      const acts = pg.locator('main .page-header .page-actions > *:visible');
+      const n = await acts.count();
+      assert.ok(n >= 2, `${label}: header actions present (${n})`);
+      let below = true;
+      for (let i = 0; i < n; i++) {
+        const b = await acts.nth(i).boundingBox();
+        const overlap = b.x < hb.x + hb.width - 1 && b.x + b.width > hb.x + 1 && b.y < hb.y + hb.height - 1 && b.y + b.height > hb.y + 1;
+        assert.ok(!overlap, `${label}: header action ${i} overlaps the H1`);
+        assert.ok(b.x >= 0 && b.x + b.width <= cw + 1, `${label}: header action ${i} is off-screen (${Math.round(b.x)}..${Math.round(b.x + b.width)} of ${cw})`);
+        if (b.y < hb.y + hb.height - 1) below = false;
+      }
+      // When the title takes the full width (phones, zoom), the actions sit below it.
+      if (cw < 800) assert.ok(below, `${label}: actions move below the title when space runs out`);
+      // Keyboard: Tab from the request crumb reaches every header action, each inside the viewport when focused.
+      await pg.locator('.crumbs .crumb').last().focus();
+      const seen = new Set();
+      for (let i = 0; i < 12 && seen.size < n; i++) {
+        await pg.keyboard.press('Tab');
+        const f = await pg.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); const act = a.closest('.page-actions'); return { inActions: !!act, key: act ? [...act.querySelectorAll('button, a, input, summary')].indexOf(a) : -1, x0: r.left, x1: r.right, y0: r.top, y1: r.bottom, vw: innerWidth, vh: innerHeight, hidden: a.type === 'file' }; });
+        if (!f.inActions) continue;
+        if (!f.hidden) assert.ok(f.x0 >= 0 && f.x1 <= f.vw + 1 && f.y0 >= 0 && f.y1 <= f.vh + 1, `${label}: focused header control ${f.key} is outside the viewport`);
+        seen.add(f.key);
+      }
+      assert.ok(seen.size >= n - 1, `${label}: Tab reached ${seen.size} of ${n} header actions`);
+    }
+  };
+  for (const w of [390, 1080, 1081, 1240, 1440]) {
+    await page.setViewportSize({ width: w, height: w < 640 ? 844 : 900 });
+    await run(page, `${w}`);
+  }
+  // 200% zoom of a 1440x900 window: layout at 720x450 CSS px, device scale 2.
+  const zctx = await browser.newContext({ viewport: { width: 720, height: 450 }, deviceScaleFactor: 2 });
+  await zctx.addCookies(await page.context().cookies()); // same workspace as the reviews created above
+  const z = await zctx.newPage();
+  await z.addInitScript(() => { try { localStorage.setItem('cadence.guest', '1'); } catch {} });
+  try { await go(z, '/'); await run(z, '200% zoom'); } finally { await zctx.close(); }
 });
 
 // Ruling 2: QB card. "Imported — unverified" always visible; "Not bound to this PR" as a second warning on mismatch;
