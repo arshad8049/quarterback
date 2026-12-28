@@ -11,6 +11,7 @@ const STATUS = {
   removed: ['warn', 'alert', 'Removed from installation'],
   revoked: ['danger', 'lock', 'Access revoked'],
   suspended: ['warn', 'alert', 'Installation suspended'],
+  quarantined: ['danger', 'lock', 'Quarantined — no longer public'], // KAN-149 11440 Q2
 };
 export const APP_PERMISSIONS = ['Contents', 'Metadata', 'Pull requests'];
 const section = (id, title, sub, ...body) => h('section', { class: 'section pg-group', 'aria-labelledby': id },
@@ -99,7 +100,7 @@ export async function reposView(ctx) {
     }));
     const [kind, ic, text] = STATUS[r.status || 'active'] || STATUS.active;
     const status = r.fixture ? fixturePill()
-      : r.source === 'github-app' ? statusEl(kind, ic, text, { 'data-testid': 'repo-status', title: r.status_reason || '' })
+      : r.source === 'github-app' || r.status === 'quarantined' ? statusEl(kind, ic, text, { 'data-testid': 'repo-status', title: r.status_reason || '' })
         : statusEl('muted', 'repo', 'Public, read by name');
     return h('div', { class: 't-row pg-row pg-repos', role: 'listitem', 'data-testid': 'repo-row' },
       h('div', { class: 't-main' },

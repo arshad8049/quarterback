@@ -228,6 +228,27 @@ disclosures, and a **separate activation approval**. No access expansion.
   `test/kan149-11440-visibility.test.js` (14 not-explicitly-public shapes on every ingestion path, normalized records,
   token routing, Q1, Q3).
 
+### 11.1a Loss of public visibility (senior 11440 Q2, built; separate from the classification fix)
+
+- **Confirmed loss** = GitHub says, consistently, `private: true` with `visibility` `private` or `internal`, on the
+  installation recheck (`verifyRepo`, before every protected route, inbox refresh and automatic re-review), a
+  `pull_request` webhook, or the inbox PR list (every PR's `base.repo`, also for repos added by name).
+- On a confirmed loss the repository is **quarantined** at once (status `quarantined`): every review route (read,
+  diff, export, export.json, the model route, decisions, evidence, publish), re-review, new reviews, links, imports,
+  inbox refresh and webhooks are refused with `403 repo_access_revoked`; queued jobs are cancelled and the alarm
+  runs none; the repo's inbox entries are hidden. Deleting a review stays allowed.
+- An **auditable purge** is queued in `github.purge_queue` (trigger `visibility_lost`, `status: queued`,
+  `live_deletion: false`) listing review ids, job ids, inbox keys and request links, and covering diffs, reviews,
+  jobs, inbox entries, request links, `legacy_state_v1` and retained `rollback_state_v1:*` copies. Events
+  `repo.quarantined` and `purge.queued` record it. **No live deletion is approved, so the worker never executes the
+  queue**; `test/kan149-11440-lifecycle.test.js` runs the plan on a copy of fake storage and checks
+  `deletionProof` and that no copy of the code remains.
+- **Not a confirmed loss:** a failed or rate-limited lookup, or an incomplete/contradictory payload. Processing is
+  blocked (`502`/`503`/`422`) and nothing is quarantined, queued or deleted; access returns when GitHub answers
+  with explicit public evidence.
+- Open: reconnecting a quarantined repo that is public again re-activates it; the queued purge entry stays for
+  review. Repos added by name are only re-checked when their PR list is read (no visibility recheck on reads).
+
 ### 11.2 Data handling for the pilot (design)
 
 **Stored for a private repo** (same records as public, plus): `repos[].private = true`, `ingested_at` on every

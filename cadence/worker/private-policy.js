@@ -51,6 +51,24 @@ export function normalizeVisibility(repo) {
   return { private: v !== 'public', visibility: v };
 }
 
+// ---------- 11440 Q2: loss of public visibility (lifecycle) ----------
+// A confirmed loss is GitHub saying, consistently, that the repository is private or internal. An incomplete or
+// contradictory payload, or a failed lookup, is NOT a confirmed loss: it blocks processing but changes nothing.
+export const QUARANTINED = 'quarantined';
+export const QUARANTINE_REASON = 'GitHub reports this repository is no longer public';
+export function confirmedNotPublic(repo) { const v = visibilityOf(repo); return v === 'private' || v === 'internal'; }
+// The auditable purge request queued on quarantine. live_deletion stays false: no live deletion is approved
+// (11440), so the worker never executes it. An approved executor would run privateDeletionPlan(storage keys,
+// { trigger: 'visibility_lost', review_ids, job_ids }) and also drop inbox_keys from m:github and link_refs from
+// their requests, then record deletionProof() before any deletion is promised.
+export function purgeEntry({ id, repo, at, source, review_ids = [], job_ids = [], inbox_keys = [], link_refs = [] }) {
+  return {
+    id, trigger: 'visibility_lost', status: 'queued', live_deletion: false, queued_at: at, detected_by: source,
+    repo_id: repo.id, review_ids: [...review_ids], job_ids: [...job_ids], inbox_keys: [...inbox_keys], link_refs: link_refs.map(x => ({ ...x })),
+    covers: ['diff:<review>', 'rev:<review>', 'job:<job>', 'm:github inbox entries', 'request links', 'legacy_state_v1', 'rollback_state_v1:*'],
+  };
+}
+
 const lc = s => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 const decide = (allowed, rule) => ({ allowed, rule, code: allowed ? null : PRIVATE_REPO_CODE });
 
@@ -101,7 +119,7 @@ export function stripExcerpts(record) {
 }
 
 export const DELETION_TRIGGERS = Object.freeze(['retention_expired', 'review_deleted', 'request_deleted', 'repo_disconnected',
-  'repo_access_revoked', 'workspace_reset', 'account_deleted']);
+  'repo_access_revoked', 'workspace_reset', 'account_deleted', 'visibility_lost']);
 // Keys whose content is known (store.js format 2, github.js, ledger); anything else is unclassified.
 const KNOWN = [/^meta:/, /^m:/, /^ev:\d+$/, /^state$/, /^gh_auth$/, /^guest_expires_at$/, /^ledger/, /^req:/, /^rev:/, /^diff:/, /^job:/,
   /^legacy_state_v1$/, /^rollback_state_v1:/];

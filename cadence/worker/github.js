@@ -7,7 +7,7 @@
 // installation tokens live in memory only.
 
 import { betaNoAi } from './ai/config.js';
-import { isPrivate, privateRefused, visibilityOf, normalizeVisibility } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
+import { isPrivate, privateRefused, visibilityOf, normalizeVisibility, confirmedNotPublic, purgeEntry, QUARANTINED, QUARANTINE_REASON } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -79,6 +79,31 @@ function setRepoStatus(state, deps, repo, status, reason) {
   return true;
 }
 
+// KAN-149 11440 Q2: GitHub confirmed that a connected repository is no longer public. Quarantine it at once: the
+// status leaves 'active', so new ingestion (webhooks, inbox refresh), scheduled work and every protected route stop
+// (quarantineGate covers reads, exports and the model route for repos added by name too); its queued jobs are
+// cancelled; its inbox entries are hidden (inboxView shows active repos only) but not deleted. An auditable purge of
+// its stored content and derived copies is queued, never executed here (no live deletion is approved).
+function quarantineRepo(state, deps, repo, source) {
+  if (repoStatus(repo) === QUARANTINED) return false;
+  const g = ghState(state);
+  const full = repo.full_name.toLowerCase();
+  const link_refs = [];
+  for (const q of state.requests || []) for (const l of q.links || []) if (l.source !== 'fixture' && l.pr && `${l.pr.owner}/${l.pr.repo}`.toLowerCase() === full) link_refs.push({ request_id: q.id, link_id: l.id });
+  const linkIds = new Set(link_refs.map(x => x.link_id));
+  const review_ids = (state.reviews || []).filter(r => linkIds.has(r.link_id)).map(r => r.id);
+  const job_ids = (state.jobs || []).filter(j => j.repo_id === repo.id).map(j => j.id);
+  const inbox_keys = Object.entries(g.inbox).filter(([, e]) => e.repo_id === repo.id).map(([k]) => k);
+  repo.status = QUARANTINED; repo.status_reason = QUARANTINE_REASON; repo.status_at = deps.now();
+  const n = cancelJobs(state, deps, j => j.repo_id === repo.id, 'Cancelled: the repository is quarantined because GitHub reports it is no longer public.');
+  const entry = purgeEntry({ id: 'purge_' + deps.randomId(), repo, at: deps.now(), source, review_ids, job_ids, inbox_keys, link_refs });
+  (g.purge_queue ||= []).push(entry);
+  event(state, deps, 'repo.quarantined', repo.id, `${repo.full_name}: ${QUARANTINE_REASON}. Reads, exports, model use, scheduled work and ingestion stopped${n ? ` (${n} queued job${n === 1 ? '' : 's'} cancelled)` : ''}.`);
+  event(state, deps, 'purge.queued', entry.id, `Deletion queued for review, not executed: ${review_ids.length} review${review_ids.length === 1 ? '' : 's'} with diffs, ${job_ids.length} job${job_ids.length === 1 ? '' : 's'}, ${inbox_keys.length} inbox entr${inbox_keys.length === 1 ? 'y' : 'ies'}, legacy and rollback copies.`);
+  return true;
+}
+const quarantinedMessage = r => `${r.full_name} is quarantined: ${r.status_reason || QUARANTINE_REASON}. Its stored content is held for deletion review.`;
+
 // Fields that make two deliveries of the same PR disagree (KAN-138 11326).
 const INBOX_MATERIAL = ['state', 'head_sha', 'base_sha', 'draft', 'title'];
 function entryFrom(repo, p, source, at) {
@@ -117,7 +142,13 @@ export function applyWebhook(state, deps, msg) {
     // refresh reads the PR list with explicit evidence.
     const vis = visibilityOf(msg.repository);
     if (vis === 'unconfirmed') return noop('visibility_unconfirmed');
-    if (vis !== 'public') return noop('private_repo');
+    if (vis !== 'public') {
+      // 11440 Q2: a confirmed loss of public visibility quarantines the repo; the payload itself is not ingested.
+      g.deliveries.push(msg.delivery);
+      if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
+      quarantineRepo(state, deps, repo, 'webhook');
+      return { ack: 'applied', applied: true, invalidate: true, quarantined: true };
+    }
     pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
     if (!pr) return noop('unusable_pull_request');
     // KAN-138 older deliveries: GitHub does not guarantee order and retries can arrive late. An event older than
@@ -241,7 +272,11 @@ async function listPulls(deps, repo) {
   let j;
   try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
   if (!Array.isArray(j)) fail(502, 'github_error', 'GitHub returned no pull request list.');
-  if (j.some(p => isPrivate(p?.base?.repo))) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (j.some(p => isPrivate(p?.base?.repo))) {
+    const e = new GhError(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+    e.visibility_lost = j.every(p => confirmedNotPublic(p?.base?.repo)); // 11440 Q2: consistent evidence only
+    throw e;
+  }
   return j;
 }
 
@@ -289,6 +324,7 @@ export async function refreshInbox(state, deps, opts) {
       results.push({ repo_id: repo.id, full_name: repo.full_name, status: 'refreshed', open: fresh.filter(e => e.state === 'open').length });
     } catch (e) {
       if (!(e instanceof GhError)) throw e;
+      if (e.visibility_lost && repo.source !== 'fixture') quarantineRepo(state, deps, repo, 'inbox_refresh');
       results.push({ repo_id: repo.id, full_name: repo.full_name, status: 'error', error: { code: e.code, message: e.message } });
     }
   }
@@ -382,7 +418,12 @@ export async function verifyRepo(dobj, repo) {
     dobj.ghDirty = true;
     fail(403, 'repo_access_revoked', `${repo.full_name}: ${reason}.`);
   }
-  if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (confirmedNotPublic(gr)) { // 11440 Q2: confirmed loss of public visibility
+    quarantineRepo(dobj.state, dobj.deps(), repo, 'installation_recheck');
+    dobj.ghDirty = true;
+    fail(403, 'repo_access_revoked', quarantinedMessage(repo));
+  }
+  if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE); // unconfirmed: block, change nothing
 }
 
 async function installationToken(dobj, id) {
@@ -482,6 +523,30 @@ function protectedRepo(state, method, path, body) {
   return null;
 }
 
+// 11440 Q2: the quarantined repository (GitHub-connected or added by name) a request touches, or null. Covers every
+// review route (reads, diff, export, model, decisions, evidence, publish), re-review, new reviews, links and imports.
+// Deleting a review stays allowed (it removes data).
+function quarantinedTarget(state, method, path, body) {
+  const qs = state.repos.filter(r => repoStatus(r) === QUARANTINED);
+  if (!qs.length) return null;
+  const byName = new Map(qs.map(r => [r.full_name.toLowerCase(), r]));
+  const ofLink = l => (l && l.source !== 'fixture' && l.pr ? byName.get(`${l.pr.owner}/${l.pr.repo}`.toLowerCase()) || null : null);
+  const link = (reqId, linkId) => { const q = state.requests.find(x => x.id === reqId); return ofLink(q && q.links.find(x => x.id === linkId)); };
+  if (method === 'POST' && isObj(body) && (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports')) {
+    const p = parsePrUrl(body.pr_url);
+    return p && p.kind === 'github' ? byName.get(`${p.owner}/${p.repo}`.toLowerCase()) || null : null;
+  }
+  if (method === 'POST' && isObj(body) && path === '/api/reviews') return link(body.request_id, body.link_id);
+  let m = path.match(/^\/api\/requests\/([^/]+)\/links\/([^/]+)\//);
+  if (m) return link(m[1], m[2]);
+  m = path.match(/^\/api\/reviews\/([^/]+)(\/.*)?$/);
+  if (m && !(method === 'DELETE' && !m[2])) {
+    const r = state.reviews.find(x => x.id === m[1]);
+    return r ? link(r.request_id, r.link_id) : null;
+  }
+  return null;
+}
+
 const out = (status, json, persist = false) => ({ status, json, persist });
 
 // KAN-146 D6: the install link comes only from this environment's GITHUB_APP_SLUG. There is no cross-environment
@@ -539,6 +604,8 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       // StoreError status, e.g. 413 record_too_large or 503, with no ack).
       return out(200, { ok: true, ...r }, r.ack === 'applied' || r.persist === true); // 11326: a refresh_needed mark is saved
     }
+    const quarantined = quarantinedTarget(s, method, path, body);
+    if (quarantined) fail(403, 'repo_access_revoked', quarantinedMessage(quarantined));
     const guest = !st.enabled || !dobj.ghUser;
     // KAN-150: opt-in Publish to GitHub (flag first, then sign-in, then the review and repo checks).
     const pub = path.match(/^\/api\/reviews\/([^/]+)\/github-check(\/preview)?$/);
