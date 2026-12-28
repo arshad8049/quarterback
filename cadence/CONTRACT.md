@@ -232,6 +232,16 @@ the next re-review sets `superseded_by`.
   `cadence (automatic)`: same result as the button (new link + review on the new head, older reviews superseded, earlier
   decisions as hints, every criterion Open). It runs rules and deterministic checks only and **never calls an AI model or
   reserves AI spend**; AI review stays a manual action on the new review. `auto_ws` is deleted when no job is queued.
+- **Lost alarm recovery (KAN-146 11364 item 5).** If the alarm is lost while a job is queued (e.g. the previous Worker's
+  `alarm()` consumed it during a rollback), the first signed-in workspace request after roll-forward rearms it: a write or a
+  GitHub-routed request runs the scheduling above, and any other signed-in GET (a plain page load such as
+  `GET /api/requests/:id`) checks `getAlarm()` and, only when a job is queued and no alarm is armed, stores `auto_ws` and sets
+  the alarm. The job still runs only from the alarm, never inline, and never calls a model; nothing is written when no job
+  is queued or an alarm is already armed. Guests never get `auto_ws` or a re-review alarm (a workspace without a GitHub user
+  counts as having no jobs; the guest retention alarm is unchanged). Jobs left by an older Worker's reset are cancelled by
+  the alarm ("The request or its link no longer exists."), never revived. Concurrent requests arm it once (single-flight
+  per object); duplicate or concurrent alarm runs still make one review; a job in retry backoff is rearmed at its
+  `run_after`, not earlier. Opening the Inbox remains a manual fallback.
 - **Retries.** `github_unreachable`, `github_error` (5xx), `github_rate_limited` and `head_moved` are retried after 1 and
   5 minutes (3 attempts); any other error, or the third failure, marks the job `failed` with GitHub's plain message.
 - **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, trigger_head_sha, at, review_id, reason, attempts}]`
@@ -331,6 +341,65 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   `finding_changes:{new, still_present, resolved}`. Each finding adds `fingerprint:"fp_<16 hex>"` = SHA-256 of canonical JSON
   `[kind, criterion_id||"", normalized text, file||""]` (text lower-cased, digit runs → `#`, whitespace collapsed; line numbers ignored)
   and `change:"new"|"still-present"` (`"resolved"` in `resolved_findings`). A first review marks every finding `new`.
+- Senior ruling 11351 (KAN-140, additive; no storage format change): a missing assessment cannot establish a fix. At review creation
+  only sources rerun over the whole diff — `rule` (unless the rule analysis failed), `check`, `fixture` — are compared by absence and
+  can be `resolved`. Earlier AI findings, and the previous review's own pending items, are carried instead: `Review` adds
+  `pending_findings:[Pending]` (still not re-checked) and `carried_findings:[Pending]` (the set carried at creation, never edited).
+  `Pending` = the finding's `kind/subkind/criterion_id/status/text/label/fingerprint` plus `id` = `identity` (the id the finding was
+  first recorded with; kept through any number of pushes), `change:"pending"`, `file:null`, `line:null` (the old citation is never a
+  current location), `prior_head_sha`, `prior_review_id`, `prior_run_id`, `prior_citation:{file, line, head_sha}|null`,
+  `prior_citations:[{file, line, quote?, head_sha}]`, `recheck_reason` (`not-rechecked` | `not-assessed` | `uncertain` |
+  `insufficient-coverage` | `no-current-evidence` | `no-linked-evidence` | `no-trustworthy-match` | `ambiguous-match` | `over-limit`; 11365 replaced
+  `still-present-without-current-citation`). `finding_changes` adds `not_rechecked`.
+  A successful AI run on the review (`POST /api/reviews/:id/ai`) reassesses exactly the carried AI items (prompt prior ids = identities)
+  and reconciles by identity, never by criterion alone: a current AI finding with the same fingerprint, or one on the same criterion when
+  the model says `still-present`, is the recurrence (`change:"still-present"`, `prior_finding_id`, `identity`, `prior_head_sha`) — one
+  entry, never resolved and new. `resolved` counts only when supported: the cited file was shown to the model (not in
+  `truncation.dropped`; an uncited item needs an untruncated prompt) and the criterion's current assessment is not cannot-tell /
+  needs-human-review; it moves to `resolved_findings` with `resolution:{source:"ai-reassessment", run_id, head_sha, at, note}`.
+  Everything else (cannot-tell, omitted, unknown outcome) stays pending. Unlinked AI findings get `change:"new"`, `identity:id`.
+  `review.ai.recheck = {still_present, resolved, not_rechecked}`. Each run recomputes from `carried_findings`. AI off, refused (403),
+  failed (502: timeout, provider error, malformed, refusal) leave pending untouched. A result that arrives after the review became
+  stale or superseded is ignored: `409 review_stale`, nothing written, `review.ai` restored, event `review.ai_ignored`.
+  Manual and automatic re-reviews share this path. Pending items appear in `unresolved` (request page and export) with
+  `change:"pending"`, `category:"pending"`, `head_sha` = the current review head, `prior_head_sha`, `prior_citation`; they are never
+  new defects, resolutions, `corrected` (Insights) or passes. `countCategories` / `unresolved_counts` add `not_rechecked`;
+  `categorySummary` reads "N not re-checked on this head". The export adds `criteria[].ai.not_rechecked`, and the text export a
+  "Not re-checked on this head (N)" section ("found on head <short>; cited <file:line> on that head (not current evidence)").
+  Insights adds `not_rechecked` (latest head; not in `raised`) and counts an AI finding as `corrected` only with a `resolution`.
+  The hand-off refuses a pending item (`HANDOFF_NOT_RECHECKED`). Records stored before the ruling (no `pending_findings`) are read
+  through `rereview.js reviewView`: an AI finding in `resolved_findings` without `resolution` reads as pending (prior head =
+  `previous_head_sha`), in the review page, request page, history, export and Insights; deterministic resolutions are unchanged.
+- Senior ruling 11365 (KAN-140, corrects 11351; additive, no storage format change):
+  a. `resolved` needs positive current evidence AND an explicit `"resolved"` outcome. Positive evidence = the prior cited file was
+  shown to the model in full on this head (`rereview.js shownFiles(prompt.index, truncation)`: in the prompt with at least one
+  new-side line, not dropped or cut) and, for an item with a criterion, that criterion's current assessment is definite (not
+  cannot-tell / needs-human-review / missing) and cites this head. Not being listed in `truncation.dropped` is not coverage: omitted,
+  reverted, renamed-away, deleted and truncated files, and a prior item with no cited file, stay pending (`insufficient-coverage`);
+  an uncited current assessment stays pending (`no-current-evidence`). `resolution` adds `evidence:{file_shown, criterion_status,
+  citations:[{file, line}]}`.
+  b. Linking: an identical fingerprint links only when unique on both sides; a `still-present` outcome links only to a current AI
+  finding with the same criterion and subkind AND the prior cited file, one to one. Never by array order or criterion/subkind alone;
+  no candidate (`no-trustworthy-match`) or more than one either way (`ambiguous-match`) stays pending.
+  c. At most `REASSESS_LIMIT` = 30 carried AI items per run (`reassessmentBatch`, the same selection for the prompt and the
+  reconciliation). `review.ai.recheck` adds `assessed`, `remaining`, `limit`; items not sent stay pending (`over-limit`), never
+  resolved; one run = one batch, nothing is spent on the rest. The review page shows "AI reassessed N of M earlier findings on this
+  head (at most 30 per run). K not sent stay not re-checked; nothing more was spent on them."
+  d. Mutation responses return the normalized public view (`reviewView`), as GET does: `POST /api/reviews`, `PUT
+  /api/reviews/:id/items/:cid`, `POST /api/reviews/:id/evidence`, `POST /api/reviews/:id/ai` (200 and the 502 body) and
+  `POST /api/requests/:id/links/:lid/rereview` (new review, or the unchanged-head reply with the existing review). Stored records
+  are not rewritten by reads or by these responses; an AI run on a legacy record rewrites only that record (carried set, and
+  `finding_changes.resolved` / `not_rechecked` recomputed).
+  e. Resolution is refused while the criterion is cannot-tell, needs-human-review or has no assessment (`uncertain`), and when the
+  outcome is missing (`not-assessed`).
+- Senior ruling 11375 (KAN-140, tightens 11365 a; no storage format change): for an item with a criterion, the current evidence must
+  be linked to THAT prior: at least one validated current citation of the criterion (`verified:true`, i.e. checked against this
+  head's diff by `validateOutput`) in the prior's own cited file, which was shown in full. A citation of the same criterion in
+  another file is not linked (prior C2 in `a.js`, C2 now cites only `b.js:4`, explicit `"resolved"` → pending
+  `no-linked-evidence`). `resolution.evidence.citations` lists only the linked citations. The model output format has no
+  cross-file mapping (`prior_findings` items carry `prior_id`, `outcome`, `note`; any other field is dropped by `validateOutput`),
+  so a moved or cross-file resolution is not supported and stays pending. The uncertain (`uncertain`) and over-limit
+  (`over-limit`) protections are unchanged.
 - Each item adds `previous:null|{state, note, by, at, head_sha, review_id}`: the earlier non-Open decision, a hint only. Every item
   starts `human.state:"open"` on the new head; QB evidence never carries over.
 - Re-review on a moved head: a new link binds the new head to the same approved version, a new review runs on it, and older reviews
@@ -434,8 +503,8 @@ free allowance placeholder 5 reviews/month. Settings (KAN-153 follow-up 5): when
 `caps_status:"configured"` the caps read "Caps (in force)"; configured while off reads "configured by the owner; AI review is off";
 the free allowance always reads "5 reviews / month — proposed, not in force" (no pricing). The mock reports `configured` when AI is on, like the Worker. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
 
-**Beta mode, AI off for everyone (KAN-146 C1).** Plain var `CADENCE_BETA_NO_AI` (exactly `"yes"`; set in `[env.production.vars]`,
-absent on staging and dev). When set, the gate is closed whatever the key, `AI_APPROVED` or the caps say: `reasons` is
+**Beta mode, AI off for everyone (KAN-146 C1).** Plain var `CADENCE_BETA_NO_AI` (exactly `"yes"`; set in `[env.production.vars]`
+and, since KAN-146 11364, in `[env.staging.vars]`; absent on dev). When set, the gate is closed whatever the key, `AI_APPROVED` or the caps say: `reasons` is
 `[{code:"beta_off", env:"CADENCE_BETA_NO_AI"}]` (plus `sign_in_required` first for a guest), no provider object is built and no
 model host is fetched. `GET /api/ai` adds `beta_off:true|false`; `/api/session` adds `ai_beta_off:true|false`. The UI then shows,
 for guests and signed-in users alike, the review notice "AI review is off for this beta. No code or diff is sent to an AI model."
@@ -450,7 +519,7 @@ structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https:/
 | Method | Path | Returns |
 |---|---|---|
 | GET | /api/ai | `{ai:{enabled, beta_off, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
-| POST | /api/reviews/:id/ai | `{review}`; 403 `sign_in_required` (guest; +`reasons`), 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running` (+`canonical_review_id`)\|`duplicate_review` (+`canonical_review_id`)\|`ai_retry_limit`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable); 200 `{review, ai_reused:true, canonical_review_id}` when the identity's run is already done (KAN-139 11350, see "Review identity and AI admission") |
+| POST | /api/reviews/:id/ai | `{review}`; 403 `sign_in_required` (guest; +`reasons`), 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running` (+`canonical_review_id`)\|`duplicate_review` (+`canonical_review_id`)\|`ai_incomplete` (+`canonical_review_id`, `incomplete_review_ids`)\|`ai_retry_limit`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `{error:{code:"ai_failed", message, reason, retryable:true}, review}` (`review` = the normalized public view with the stored failure in `review.ai`; the review stays usable; the mock returns the same shape); 200 `{review, ai_reused:true, canonical_review_id}` when the identity holds a valid completed run (KAN-139 11350, senior 11375; see "Review identity and AI admission"). Optional body `{"rerun_incomplete": true}`: the explicit recovery from `ai_incomplete` |
 | DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
 
 **Review identity and AI admission (KAN-139, senior 11350).** Two reviews are "the same current review" when they share
@@ -473,16 +542,29 @@ result. Older duplicates created before this change are kept as they are (no rec
 * `POST /api/reviews/:id/ai` admits at most one run per identity, across duplicate review ids, before any budget
   reservation or provider call (check and "running" mark with no await between them):
   * the canonical review's run is in flight (fresh running) → 409 `ai_running` with `canonical_review_id`, on any id of the group;
-  * the canonical review's run is done (on any id, also when another review of the group holds an expired running mark) → **200** `{review: <canonical>, ai_reused: true, canonical_review_id}`, with no
-    reservation, no ledger charge and no provider call (no implicit paid rerun; `review` may be a different id than the path);
+  * the canonical review holds a valid completed run (on any id, also when another review of the group holds an expired running mark) → **200** `{review: <canonical>, ai_reused: true, canonical_review_id}`, with no
+    reservation, no ledger charge and no provider call (no implicit paid rerun; `review` may be a different id than the path).
+    Senior 11375: "valid completed" is ONE predicate, `domain.js validDone` (`ai.status === "done"` AND a non-empty string
+    `ai.run_id`), used by selection (`canonicalOf`: creation dedupe and AI admission), by reuse and by the prior-findings lookup.
+    The normalized reuse response: `review` = `rereview.js reviewView(<canonical record>)` (the same public view as GET and every
+    mutation response; the stored record is not rewritten), `ai_reused` = `true`, `canonical_review_id` = `review.id`. It is absent
+    (`undefined`) on a fresh run's 200;
+  * no valid completed run, but a record of the group holds a terminal `"done"` without a run id (no provenance) → **409**
+    `ai_incomplete` with `canonical_review_id` and `incomplete_review_ids`, on any id: never reused, never rerun implicitly, no
+    reservation, no ledger charge, no provider call. A valid completed sibling, if one exists, always wins instead (either id
+    order, also after a reload). Recovery is explicit: the same `POST /api/reviews/:id/ai` with body `{"rerun_incomplete": true}`
+    on the canonical review, which then continues through the rules below (duplicate check, retry bound, caps, reservation) like any
+    run and replaces that record's `ai` with the new result; the flag has no effect when nothing is incomplete. The UI shows such a
+    record as "AI result incomplete" (never "runs once per PR head") with a **Rerun AI review** button that sends the flag;
   * `:id` is not the canonical review → 409 `duplicate_review` with `canonical_review_id` (run AI there);
   * a failed attempt (`ai_failed`) may be retried explicitly under the existing gates and caps; at most
     `MAX_RUNS_PER_REVIEW` = 3 admitted runs per identity, then 409 `ai_retry_limit` (+`canonical_review_id`).
-  `review.ai_runs` counts admitted runs. `duplicate_review`, `ai_running` and `ai_retry_limit` are in the log allowlist
+  `review.ai_runs` counts admitted runs. `duplicate_review`, `ai_running`, `ai_incomplete` and `ai_retry_limit` are in the log allowlist
   (`worker/log.js` CODES). The UI hides the run button once a run is done ("AI review runs once per PR head"), opens the
   canonical review on a 200 with another id or on `duplicate_review`, and says so in a toast when "Start another review"
-  returns an existing review. The mock (`test-ui/mock-server.cjs`) mirrors the 201/200 repeat, the reuse of a done run, `duplicate_review` and the
-  retry bound (its diffs are fixed per link and its AI run is synchronous, so it has no changed-diff or in-flight case).
+  returns an existing review. The mock (`test-ui/mock-server.cjs`) mirrors the 201/200 repeat, the reuse of a valid done run, `ai_incomplete` and
+  `rerun_incomplete` (test-only `POST /api/__mock/strip-ai-run-id {review_id}` makes such a record), the 502 `ai_failed` body
+  shape, `duplicate_review` and the retry bound (its diffs are fixed per link and its AI run is synchronous, so it has no changed-diff or in-flight case).
 
 Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
 description are never sent. Every model-bound field is redacted with the shared spec (see "Redaction" below): the diff

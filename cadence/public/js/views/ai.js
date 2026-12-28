@@ -135,14 +135,17 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
   }
   const failed = ai && ai.status === 'ai_failed';
   let runBtn = null;
-  const done = ai && ai.status === 'done';
+  // Senior 11375: completed means done WITH a run id (the Worker's validDone). A done record without one is incomplete:
+  // it is never shown as completed, and rerunning it is an explicit user action (rerun_incomplete) under the normal caps.
+  const done = !!(ai && ai.status === 'done' && ai.run_id);
+  const incomplete = !!(ai && ai.status === 'done' && !ai.run_id);
   // KAN-139 11350: one AI run per PR head; a completed run is never re-run (a new head gets a new review).
   if (info && info.enabled && !locked && !done) {
-    runBtn = button(failed ? 'Retry AI review' : 'Run AI review', { kind: failed ? 'primary' : 'secondary', icon: 'cpu', size: 'sm' });
+    runBtn = button(incomplete ? 'Rerun AI review' : failed ? 'Retry AI review' : 'Run AI review', { kind: failed || incomplete ? 'primary' : 'secondary', icon: 'cpu', size: 'sm' });
     runBtn.addEventListener('click', () => busy(runBtn, async () => {
       const toCanonical = (id, msg) => { toast(msg, 'info'); if (ctx.navigate) ctx.navigate(`/reviews/${id}`); else ctx.rerender(); };
       try {
-        const res = await api.runAi(review.id);
+        const res = await api.runAi(review.id, incomplete ? { rerun_incomplete: true } : undefined);
         if (res && res.review && res.review.id !== review.id) return toCanonical(res.review.id, 'This PR head already has an AI review on another review. Opened it.');
         toast(res && res.ai_reused ? 'This PR head already has an AI review; showing it.' : 'AI review recorded (advisory).', 'success');
       } catch (e) {
@@ -150,6 +153,7 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
         if (e && e.code === 'ai_failed') toast('AI review failed. The review is still usable.', 'error');
         else if (e && e.code === 'duplicate_review' && canon) return toCanonical(canon, 'Another review of this same PR head is the current one. Opened it; run AI review there.');
         else if (e && e.code === 'ai_running') toast('An AI review of this PR head is already running.', 'info');
+        else if (e && e.code === 'ai_incomplete') toast('The stored AI result for this PR head is incomplete; nothing was run. Use Rerun AI review on the current review to run it again.', 'info');
         else throw e;
       }
       ctx.rerender();
@@ -164,6 +168,8 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
       ai && ai.at ? h('span', { class: 'muted small' }, ' · ', time(ai.at)) : null, runBtn ? h('span', { class: 'ai-run' }, runBtn) : null),
     failed ? h('div', { class: 'ai-failed', 'data-testid': 'ai-failed', role: 'status' },
       h('strong', { text: 'AI review failed' }), h('p', { class: 'small', text: `${ai.message || 'The model call failed.'} (${ai.reason}) The review is still usable; decide each criterion yourself or retry.` })) : null,
+    incomplete ? h('div', { class: 'ai-failed', 'data-testid': 'ai-incomplete', role: 'status' },
+      h('strong', { text: 'AI result incomplete' }), h('p', { class: 'small', text: 'The stored AI result has no run id, so it is not treated as a completed review and is never reused. Rerun AI review to run it again; the run counts against your limits.' })) : null,
     info && info.enabled ? capsSummary(info) : null,
     ai && ai.status === 'done' ? h('p', { class: 'small muted', text: `${ai.model} · ${usage || ''} · AI never passes a criterion or completes a review.` }) : null,
     done && info && info.enabled ? h('p', { class: 'small muted', 'data-testid': 'ai-done-once', text: 'AI review runs once per PR head. A new head gets a new review.' }) : null,

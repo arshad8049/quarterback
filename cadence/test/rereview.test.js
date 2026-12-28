@@ -84,7 +84,7 @@ test('re-review after the fixture fix push: new review on the new head, old one 
   const resolved = nv.resolved_findings;
   assert.deepEqual(resolved.map(f => [f.kind, f.criterion_id, f.change]).sort(), [['check', 'C3', 'resolved'], ['fixture', 'C2', 'resolved'], ['rule', 'C3', 'resolved']]);
   for (const f of resolved) assert.match(f.fingerprint, /^fp_[0-9a-f]{16}$/);
-  assert.deepEqual(nv.finding_changes, { new: 0, still_present: 0, resolved: 3 });
+  assert.deepEqual(nv.finding_changes, { new: 0, still_present: 0, resolved: 3, not_rechecked: 0 });
 
   // old review: stale with the superseded reason; evidence and decisions kept
   const old = (await h.call('GET', `/api/reviews/${reviewId}`)).json.review;
@@ -183,7 +183,7 @@ test('GitHub re-review: still-present and new findings; Unresolved list and revi
   const byKind = Object.fromEntries(noCheck(r2.findings).map(f => [f.criterion_id, f.change]));
   assert.deepEqual(r2.findings.filter(f => f.kind === 'check').map(f => [f.criterion_id, f.change]), [['C1', 'still-present']]);
   assert.deepEqual(byKind, { C1: 'still-present', C2: 'new' });
-  assert.deepEqual(r2.finding_changes, { new: 1, still_present: 2, resolved: 0 });
+  assert.deepEqual(r2.finding_changes, { new: 1, still_present: 2, resolved: 0, not_rechecked: 0 });
   const stillFp = noCheck(r2.findings).find(f => f.criterion_id === 'C1').fingerprint;
   assert.equal(stillFp, r1.findings[0].fingerprint ?? h.state.reviews.find(r => r.id === r1.id).findings[0].fingerprint);
   assert.equal(h.state.reviews.find(r => r.id === r1.id).stale_reason, 'superseded by head ccccccc');
@@ -196,7 +196,7 @@ test('GitHub re-review: still-present and new findings; Unresolved list and revi
   assert.equal(page.history[0].superseded_by, r2.id);
   assert.equal(page.history[0].stale, true);
   assert.deepEqual(page.history[0].coverage, { items: 2, supported: 0, gap: 1, open: 1, not_applicable: 0 });
-  assert.deepEqual(page.history[1].finding_changes, { new: 1, still_present: 2, resolved: 0, needs_decision: 0, decided: 0 }); // + 11227 #2 categories; + the test check
+  assert.deepEqual(page.history[1].finding_changes, { new: 1, still_present: 2, resolved: 0, needs_decision: 0, decided: 0, not_rechecked: 0 }); // + 11227 #2 categories; + the test check
   assert.ok(page.history[1].created_at > page.history[0].created_at);
   assert.equal(page.history[1].base_sha, BASE);
 

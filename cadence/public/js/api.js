@@ -72,7 +72,7 @@ export const api = {
   fixturePush: (pr_url) => call('POST', '/api/fixtures/push', { pr_url }),
   // KAN-139/142: advisory AI review (disabled until the owner approves paid inference), usage, deletion
   aiStatus: () => call('GET', '/api/ai'),
-  runAi: (id) => call('POST', `/api/reviews/${enc(id)}/ai`),
+  runAi: (id, body) => call('POST', `/api/reviews/${enc(id)}/ai`, body), // body {rerun_incomplete:true}: explicit recovery (11375)
   deleteReview: (id) => call('DELETE', `/api/reviews/${enc(id)}`),
   githubCheckPreview: (id) => call('GET', `/api/reviews/${enc(id)}/github-check/preview`),
   publishGithubCheck: (id, previewRef) => call('POST', `/api/reviews/${enc(id)}/github-check`, { confirm: true, preview_ref: previewRef }),

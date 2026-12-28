@@ -233,3 +233,17 @@ test('KAN-146 11257: production stores no logs (observability off, no logpush, n
   assert.notEqual(cfg.logpush, true);
   assert.equal(cfg.tail_consumers, undefined);
 });
+
+// KAN-146 senior 11364 (post-release follow-up 1): staging holds an Anthropic key and AI_APPROVED as secrets, so the
+// beta AI-off switch is committed for staging too (no more `--var CADENCE_BETA_NO_AI:yes` on each deploy). Neither
+// environment commits the AI switch, GitHub write-back or the draft model as plain vars.
+test('KAN-146 11364: staging and production both commit CADENCE_BETA_NO_AI = "yes"; no AI/write/draft switches as vars', () => {
+  assert.equal(staging.vars.CADENCE_BETA_NO_AI, 'yes', '[env.staging.vars] must set CADENCE_BETA_NO_AI = "yes"');
+  assert.equal(prod.vars.CADENCE_BETA_NO_AI, 'yes', '[env.production.vars] must set CADENCE_BETA_NO_AI = "yes"');
+  for (const [where, vars] of [['production', prod.vars], ['staging', staging.vars]]) {
+    for (const k of ['AI_APPROVED', 'CADENCE_GITHUB_WRITE', 'CADENCE_DRAFT_MODEL']) {
+      assert.ok(!(k in vars), `${where}: ${k} must not be committed as a var`);
+    }
+  }
+  assert.match(text, /KAN-146 11364/, 'the staging line cites KAN-146 11364');
+});
