@@ -249,8 +249,11 @@ const mockDuplicates = (ws, key) => (key ? ws.reviews.filter((x) => !x.stale && 
 function mockCanonical(ws, group) {
   const oldestFirst = ws.reviews.filter((x) => group.includes(x)).reverse();
   const fresh = (x) => x.ai && x.ai.status === 'running' && Date.now() - Date.parse(x.ai.started_at) < 90000 * 2 + 60000;
-  return oldestFirst.find(fresh) || oldestFirst.find((x) => x.ai && x.ai.status === 'done' && x.ai.run_id) || oldestFirst[0] || null;
+  return oldestFirst.find(fresh) || oldestFirst.find(mockValidDone) || oldestFirst[0] || null;
 }
+// Senior 11375 (as worker/domain.js validDone): the one valid-completion predicate for selection and reuse.
+const mockValidDone = (x) => !!(x && x.ai && x.ai.status === 'done' && typeof x.ai.run_id === 'string' && x.ai.run_id);
+const MOCK_INCOMPLETE_TEXT = 'The stored AI result for this PR head is incomplete (it has no run id), so it cannot be reused. No model was called and nothing was reserved. To run AI review again, send this request with {"rerun_incomplete": true} on the canonical review; the run goes through the normal caps and is charged like any run.';
 
 async function createReview(ws, r, link, opts = {}) {
   await loadShared();
@@ -1027,6 +1030,15 @@ async function api(req, res, url, ws, opts) {
       repeat: !!body.repeat, reassess: body.reassess && typeof body.reassess === 'object' ? body.reassess : null };
     return { ok: true };
   }
+  // KAN-140 senior 11375 tests only, mock server only: drop the run id of a review's done AI record (a terminal record
+  // without provenance), so the ai_incomplete path can be exercised.
+  if (m === 'POST' && p === '/api/__mock/strip-ai-run-id') {
+    const body = await readJson(req);
+    const v = findReview(ws, String(body.review_id || ''));
+    if (!v.ai || v.ai.status !== 'done') throw new HttpError(409, 'not_done', 'That review has no done AI record.');
+    delete v.ai.run_id;
+    return { ok: true };
+  }
   // KAN-140 senior 11351 UI tests only, mock server only (any auth mode): the seeded fixture review gets a recorded AI result
   // (the mock's scripted run; no model), the fixture PR is pushed to its fix head and re-reviewed through the mock's own
   // re-review, which carries the earlier AI findings as "Not re-checked on this head".
@@ -1127,7 +1139,11 @@ async function api(req, res, url, ws, opts) {
     if (!group.includes(v)) group.push(v);
     const canonical = mockCanonical(ws, group) || v;
     // 11365 d (integration): a reused result is returned through the public view too, as the Worker.
-    if (canonical.ai && canonical.ai.status === 'done') { await loadRR(); return { review: RR.reviewView(canonical), ai_reused: true, canonical_review_id: canonical.id }; }
+    if (mockValidDone(canonical)) { await loadRR(); return { review: RR.reviewView(canonical), ai_reused: true, canonical_review_id: canonical.id }; }
+    // Senior 11375 (as the Worker): a done record without a run id and no valid sibling is reported, never reused or rerun implicitly.
+    const incomplete = group.filter((x) => x.ai && x.ai.status === 'done' && !mockValidDone(x));
+    const b = await readJson(req);
+    if (incomplete.length && b.rerun_incomplete !== true) throw Object.assign(new HttpError(409, 'ai_incomplete', MOCK_INCOMPLETE_TEXT), { extra: { canonical_review_id: canonical.id, incomplete_review_ids: incomplete.map((x) => x.id) } });
     if (canonical !== v) throw Object.assign(new HttpError(409, 'duplicate_review', 'Another review of this same request version, PR, base and head already exists; run AI review there.'), { extra: { canonical_review_id: canonical.id } });
     const runs = group.reduce((n, x) => n + (x.ai_runs || 0), 0);
     if (runs >= 3) throw Object.assign(new HttpError(409, 'ai_retry_limit', `AI review was already attempted ${runs} times on this PR head; no further run is admitted. Review the criteria by hand.`), { extra: { canonical_review_id: v.id } });
@@ -1136,7 +1152,9 @@ async function api(req, res, url, ws, opts) {
     if (ws.aiMock.fail) {
       v.ai = { status: 'ai_failed', run_id: runId, model: 'claude-sonnet-5-5', at: now(), attempts: 2, reason: ws.aiMock.fail, message: 'The model returned malformed JSON twice.', retryable: true, usage: { input_tokens: 2000, output_tokens: 400, cost_usd: 0.008, estimated: false }, advisory: true };
       v.ai_status = 'ai_failed';
-      throw Object.assign(new HttpError(502, 'ai_failed', 'The model returned malformed JSON twice. The review is still usable; you can retry.'), { extra: { reason: ws.aiMock.fail, retryable: true } });
+      // Senior 11375: the Worker's 502 shape: {error:{code, message, reason, retryable}, review: <public view>}.
+      await loadRR();
+      return { __status: 502, error: { code: 'ai_failed', message: 'The model returned malformed JSON twice. The review is still usable; you can retry.', reason: ws.aiMock.fail, retryable: true }, review: RR.reviewView(v) };
     }
     if (ws.aiMock.gate === 'dup') ws.aiMock.dupResult = await dupGate(ws.aiMock.claim);
     await mockAiRun(ws, v, runId);

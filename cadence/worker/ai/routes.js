@@ -30,6 +30,7 @@ export function runningFreshFn(deps) {
     return Number.isFinite(ms) && nowMs - ms < config.timeout_ms * MAX_ATTEMPTS + 60000;
   };
 }
+export const INCOMPLETE_TEXT = 'The stored AI result for this PR head is incomplete (it has no run id), so it cannot be reused. No model was called and nothing was reserved. To run AI review again, send this request with {"rerun_incomplete": true} on the canonical review; the run goes through the normal caps and is charged like any run.';
 export const AI_DONE_NOTE = 'AI review is advisory: it never passes a criterion or completes a review.';
 const CAP_TEXT = {
   user_daily_usd: 'your daily AI spending cap', user_daily_reviews: 'your daily AI review cap',
@@ -118,7 +119,7 @@ const prOf = (state, x) => {
   const l = q && q.links.find(y => y.id === x.link_id);
   return l ? `${l.source === 'fixture' ? 'fixture' : 'github'}:${l.pr.owner}/${l.pr.repo}#${l.pr.number}`.toLowerCase() : null;
 };
-function priorFindings(state, r) {
+function priorFindings(state, r, h) {
   const byId = id => (id ? state.reviews.find(x => x.id === id) : null);
   // KAN-140 11351: a re-review carries the earlier AI findings itself (prior head and identity kept through several
   // pushes); exactly those are reassessed, by their stable identity.
@@ -132,7 +133,7 @@ function priorFindings(state, r) {
   }
   const key = prOf(state, r);
   const samePr = x => key !== null && x.request_id === r.request_id && prOf(state, x) === key;
-  const aiDone = x => x && x.head_sha !== r.head_sha && x.ai && x.ai.status === 'done' && samePr(x);
+  const aiDone = x => x && x.head_sha !== r.head_sha && h.validDone(x) && samePr(x); // senior 11375: same predicate
   let prev = null;
   const seen = new Set([r.id]);
   for (let p = byId(r.previous_review_id); p && !seen.has(p.id); p = byId(p.previous_review_id)) {
@@ -175,7 +176,7 @@ async function callModel(ai, prompt, config, perCallUsd) {
   return done({ ok: false, reason: 'provider_error' });
 }
 
-async function runAi(state, deps, h, id) {
+async function runAi(state, deps, h, id, b) {
   const { config, reasons, enabled } = switchState(deps.ai, deps.user);
   if (!enabled && reasons.some(r => r.code === 'sign_in_required')) return errJson(403, 'sign_in_required', SIGN_IN_REASON.message, { reasons });
   if (!enabled) return errJson(403, 'ai_disabled', 'AI review is switched off: ' + reasons.map(r => r.message).join(' '), { reasons });
@@ -193,10 +194,17 @@ async function runAi(state, deps, h, id) {
   const canonical = h.canonicalOf(state, group, deps) || r;
   if (h.runningFreshFn(deps)(canonical)) return errJson(409, 'ai_running', 'An AI review of this PR head is already running.', { canonical_review_id: canonical.id });
   // A completed run is never re-run implicitly: its result is returned (no reservation, no provider call).
-  if (canonical.ai && canonical.ai.status === 'done')
+  // Senior 11375: "completed" is the same predicate selection uses (domain.js validDone: done WITH a run id).
+  if (h.validDone(canonical))
     // Senior 11365 d: the reused result goes through the same normalized public view as every other response
     // (carried items pending/resolved exactly as the done record holds them; the stored record is not rewritten).
     return { status: 200, json: { review: reviewView(canonical), ai_reused: true, canonical_review_id: canonical.id } };
+  // Senior 11375: a terminal "done" record without provenance (no run id) and no valid completed sibling: the state is
+  // incomplete. It is reported, never reused and never rerun implicitly (no reservation, no provider call). The explicit
+  // recovery is the same POST with {"rerun_incomplete": true}, which continues through normal admission and caps below.
+  const incomplete = group.filter(x => x.ai && x.ai.status === 'done' && !h.validDone(x));
+  if (incomplete.length && !(b && typeof b === 'object' && b.rerun_incomplete === true))
+    return errJson(409, 'ai_incomplete', INCOMPLETE_TEXT, { canonical_review_id: canonical.id, incomplete_review_ids: incomplete.map(x => x.id) });
   if (canonical !== r)
     return errJson(409, 'duplicate_review', 'Another review of this same request version, PR, base and head already exists; run AI review there.', { canonical_review_id: canonical.id });
   const runs = group.reduce((n, x) => n + (Number.isInteger(x.ai_runs) ? x.ai_runs : 0), 0);
@@ -205,7 +213,7 @@ async function runAi(state, deps, h, id) {
   const diff = state.diffs[r.id];
   if (!diff) return errJson(409, 'no_diff', 'This review has no stored diff.');
   const version = q.versions[r.version - 1];
-  const { prev, list: prior } = priorFindings(state, r);
+  const { prev, list: prior } = priorFindings(state, r, h);
   const prompt = buildPrompt({ version, diff, prior, maxInputTokens: config.max_input_tokens });
   if (!prompt.budget_ok) return errJson(413, 'prompt_too_large', 'The approved request alone exceeds the AI input budget.');
 
@@ -352,7 +360,7 @@ async function draftRoute(state, deps, h, b) {
 export function aiRoutes(h) {
   return [
     ['GET', /^\/api\/ai$/, (s, d) => status(s, d)],
-    ['POST', /^\/api\/reviews\/([^/]+)\/ai$/, (s, d, b, [id]) => runAi(s, d, h, id)],
+    ['POST', /^\/api\/reviews\/([^/]+)\/ai$/, (s, d, b, [id]) => runAi(s, d, h, id, b)],
     ['POST', /^\/api\/requests\/draft$/, (s, d, b) => draftRoute(s, d, h, b)],
   ];
 }

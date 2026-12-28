@@ -169,7 +169,12 @@ export async function reconcileReassessment(r, { reassessment = [], truncation =
       if (!st || st === 'cannot-tell' || st === 'needs-human-review') { pending.push({ ...p, recheck_reason: 'uncertain' }); continue; }
       const cs = (a.citations || []).filter(c => c && c.file && c.line != null);
       if (!cs.length) { pending.push({ ...p, recheck_reason: 'no-current-evidence' }); continue; }
-      evidence = { file_shown: file, criterion_status: st, citations: cs.map(c => ({ file: c.file, line: c.line })) };
+      // Senior 11375: the evidence must be linked to THIS prior: a validated current citation (verified against this head's
+      // diff by validateOutput) in the prior's own file, shown in full. A citation of the same criterion in another file is
+      // not linked. The model output has no cross-file mapping field, so a cross-file claim is unsupported and stays pending.
+      const linked = cs.filter(c => c.verified === true && c.file === file && Number.isInteger(c.line) && shownSet.has(c.file));
+      if (!linked.length) { pending.push({ ...p, recheck_reason: 'no-linked-evidence' }); continue; }
+      evidence = { file_shown: file, criterion_status: st, citations: linked.map(c => ({ file: c.file, line: c.line })) };
     }
     resolved.push({ ...p, change: 'resolved', resolution: { source: 'ai-reassessment', run_id: runId, head_sha: r.head_sha, at, note: x.note || '', evidence } });
   }

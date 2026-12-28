@@ -3484,6 +3484,32 @@ test('KAN-139 11350: Start another review on an unchanged head opens the same re
   await mockAi(page, { enabled: false });
 });
 
+// KAN-140 senior 11375 (mock): a done AI record without a run id is incomplete: no "done once" note, never reused, and an
+// explicit Rerun AI review button sends rerun_incomplete (normal caps). Same assertions in all four modes.
+test('KAN-140 11375: an AI result without a run id reads as incomplete; Rerun AI review runs it explicitly and then it is done once', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true });
+  assert.equal((await apiStatus(page, 'POST', `/api/reviews/${reviewId}/ai`)).status, 200);
+  await apiJson(page, 'POST', '/api/__mock/strip-ai-run-id', { review_id: reviewId });
+  const inc = await apiStatus(page, 'POST', `/api/reviews/${reviewId}/ai`);
+  assert.equal(inc.status, 409);
+  assert.equal(inc.json.error.code, 'ai_incomplete');
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('ai-incomplete').waitFor();
+  assert.equal(await page.getByTestId('ai-done-once').count(), 0, 'an incomplete record is not shown as completed');
+  await page.getByRole('button', { name: 'Rerun AI review' }).click();
+  await page.getByTestId('ai-done-once').waitFor();
+  assert.equal(await page.getByTestId('ai-incomplete').count(), 0);
+  assert.ok((await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review.ai.run_id, 'the rerun recorded a run id');
+  await mockAi(page, { enabled: false });
+  // the one expected 409 (ai_incomplete, from the API probe) is logged by the browser as a failed resource
+  const i = page.problems.findIndex((x) => /status of 409/.test(x));
+  if (i >= 0) page.problems.splice(i, 1);
+});
+
 // ---------------------------------------------------------------- KAN-153 follow-ups (redesign walk, 24 Dec)
 // Mock only; no model or GitHub calls. AI runs only for signed-in users, so the AI tests sign in first and turn AI on
 // through the mock switch: same assertions in all four modes.

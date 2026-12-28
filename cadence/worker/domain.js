@@ -584,7 +584,9 @@ export const currentDuplicates = (state, key) => (key ? state.reviews.filter(x =
 //   3. else the oldest record (an expired running mark, a failed attempt or no run are all treated alike).
 // state.reviews is newest first (persisted order), so the scan runs oldest first; duplicates created in the same
 // second stay deterministic. Nothing is rewritten: history is preserved.
-const validDone = x => !!(x.ai && x.ai.status === 'done' && x.ai.run_id);
+// Senior 11375: the ONE valid-completion predicate, shared by selection (here) and AI reuse (worker/ai/routes.js runAi).
+// A "done" record without a run id has no provenance: it is never selected as completed and never reused.
+export const validDone = x => !!(x && x.ai && x.ai.status === 'done' && typeof x.ai.run_id === 'string' && x.ai.run_id);
 export function canonicalOf(state, group, deps) {
   if (!group.length) return null;
   const set = new Set(group);
@@ -905,7 +907,7 @@ const ROUTES = [
     event(s, d, 'review.deleted', r.id, 'Review deleted with its diff and AI output');
     return ok({ ok: true });
   }],
-  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf, runningFreshFn }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
+  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf, runningFreshFn, validDone }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
   ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: RR.reviewView(setDecision(s, d, id, cid, b)) })],
   ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: RR.reviewView(addEvidence(s, d, id, b)) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],

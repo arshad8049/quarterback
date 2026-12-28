@@ -29,5 +29,7 @@ const CODES = new Set([
   'preview_changed', 'preview_expired', 'preview_required',
   // KAN-139 senior 11350: idempotent reviews and atomic AI admission
   'ai_retry_limit', 'ai_running', 'duplicate_review',
+  // KAN-140 senior 11375: a done AI record without provenance is reported, never reused
+  'ai_incomplete',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);
