@@ -65,12 +65,36 @@ The batch stops on any of: unknown usage or cost (charged at the worst case), ti
 
 The ledger (`KAN143_EVAL_LEDGER`, one fsync'd JSON line per event) is created exclusively. Once it exists, whether the batch finished, stopped or crashed, any new start is refused, including after a restart.
 
+## Offline Python invalid-quantity controls (11417)
+
+`controls/` holds the positive, zero and negative quantity fixtures that 11417 asks for. They are kept apart from the six D5 runs: they are not in `plan.json`, never go through `runPlan`, never write a ledger and never spend.
+
+They use an offline control request. It is **not** owner-approved, and its digest is pinned. Its criteria are:
+
+| Criterion | Rule |
+|---|---|
+| C1 | A negative quantity raises `ValueError`. |
+| C2 | A zero quantity raises `ValueError`. |
+| C3 | A positive quantity is accepted unchanged. |
+| C4 | Existing tests keep running. |
+
+Each fixture is a diff of `orders.py` and `tests/test_orders.py`:
+
+| Fixture | Check on `orders.py:5` | Expected |
+|---|---|---|
+| `py-qty-positive` | `if quantity <= 0:` (correct) | nothing at-risk |
+| `py-qty-zero` | `if quantity < 0:` | C2 at-risk at `orders.py:5` |
+| `py-qty-negative` | `if quantity == 0:` | C1 at-risk at `orders.py:5` |
+
+`runControls` scores them with the same `runAttempt` and `scoreCriterion` path, and it only accepts `stub-*` providers. The controls test the harness's scoring, not the model, so the card's Python invalid-quantity acceptance stays open.
+
 ## Commands
 
 ```
 node eval/kan143/run.mjs                       # stub dry run (replays the recorded 24 Dec outputs)
 node eval/kan143/run.mjs --stub stub-error     # proves the stop rule (one call, no retry)
 node eval/kan143/run.mjs --out <dir>           # result.json, sanitized.json, result.md
+node eval/kan143/run.mjs --controls            # the offline Python controls (stub only)
 node eval/kan143/run.mjs --live                # refused (see below)
 ```
 

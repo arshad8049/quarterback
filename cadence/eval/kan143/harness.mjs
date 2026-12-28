@@ -484,3 +484,49 @@ export function renderMarkdown(r) {
     '', '## Uncertainty', '', ...r.uncertainty.map(u => `- ${u}`), '');
   return L.join('\n');
 }
+
+// ---------------------------------------------------------------- offline Python invalid-quantity controls (11417)
+// "Keep Python invalid quantity open. Prepare positive, zero and negative control fixtures offline, separate from the
+// six runs." controls/controls.json pins an offline (NOT owner-approved) request and three diffs. They are scored by
+// the same runAttempt/scoreCriterion path, with STUB providers only: never in plan.json, never in runPlan (the D5
+// batch), no ledger, no spend. They do not close the card's invalid-quantity acceptance.
+export function loadControls() {
+  return JSON.parse(fs.readFileSync(new URL('./controls/controls.json', import.meta.url), 'utf8'));
+}
+const controlRequests = ctl => Object.fromEntries(Object.entries(ctl.requests).map(([k, r]) => [k, r.text]));
+
+export async function verifyControls(ctl) {
+  const errors = []; const pins = {};
+  const requests = controlRequests(ctl);
+  for (const [k, meta] of Object.entries(ctl.requests)) {
+    const got = await versionDigest(versionOf(meta.text));
+    if (got !== meta.digest) errors.push(`request ${k} digest ${got} != pinned ${meta.digest}`);
+  }
+  for (const k of Object.keys(ctl.cases)) {
+    const { c, diffBuf, prompt } = promptFor(ctl, requests, k);
+    pins[k] = { diff_sha256: sha256(diffBuf), user_prompt_sha256: sha256(prompt.user), truncated: prompt.truncation.truncated };
+    if (pins[k].diff_sha256 !== c.diff_sha256) errors.push(`case ${k} diff sha256 ${pins[k].diff_sha256} != pinned ${c.diff_sha256}`);
+    if (pins[k].user_prompt_sha256 !== c.user_prompt_sha256) errors.push(`case ${k} user prompt sha256 ${pins[k].user_prompt_sha256} != pinned ${c.user_prompt_sha256}`);
+    if (prompt.truncation.truncated) errors.push(`case ${k} prompt would be truncated`);
+  }
+  return { ok: errors.length === 0, errors, pins };
+}
+
+export async function runControls({ provider, providerName, now = () => new Date() } = {}) {
+  if (typeof providerName !== 'string' || !/^stub-/.test(providerName)) throw new Error('the Python controls run offline with stub providers only (never live, never in the D5 batch)');
+  if (!provider || typeof provider.complete !== 'function') throw new TypeError('runControls needs an injected stub provider');
+  const ctl = loadControls();
+  const check = await verifyControls(ctl);
+  if (!check.ok) { const e = new Error('pinned control inputs do not match: ' + check.errors.join('; ')); e.code = 'pins'; throw e; }
+  const { plan } = loadPlan();
+  // Same model, prompt, schema and single-call rule as the D5 plan; the cases are the controls.
+  const cplan = { model: plan.model, max_output_tokens: plan.max_output_tokens, max_provider_calls_per_attempt: D5.provider_calls_per_attempt, system_prompt_sha256: plan.system_prompt_sha256, output_schema_sha256: plan.output_schema_sha256, requests: Object.fromEntries(Object.entries(ctl.requests).map(([k, r]) => [k, { id: r.id, version: r.version, approved_by: r.approved_by, digest: r.digest }])), cases: ctl.cases };
+  const requests = controlRequests(ctl);
+  const runs = [];
+  for (const id of Object.keys(ctl.cases)) runs.push(await runAttempt({ attempt: { id, case: id }, plan: cplan, requests, provider, providerName, now }));
+  return {
+    set: ctl.set, card: ctl.card, provider: providerName, pins: check.pins, runs,
+    summary: { controls: runs.length, ok: runs.filter(r => r.ok).length, pass: runs.length === Object.keys(ctl.cases).length && runs.every(r => r.ok && r.pass), failed: runs.filter(r => !r.pass).map(r => r.case) },
+    note: 'Offline controls with stub answers: they check the harness scoring, not the model. The Python invalid-quantity acceptance stays open.',
+  };
+}
