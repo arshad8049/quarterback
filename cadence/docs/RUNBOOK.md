@@ -1,9 +1,12 @@
 # Quarterback Cadence — deploy runbook (staging and production)
 
-Status: **production launch NOT approved; production is on hold** (KAN-146). Target: `cadence.quarterbackdev.com`
-(KAN-131/146). Nothing in this file has been run against production. Run the production section only after every
-precondition below is ticked, and log each step on Jira (KAN-131 plus the child card). The go/hold gates are listed in
-the KAN-146 go/hold checklist; this runbook is the procedure.
+Status: **restricted, AI-off production beta is live** (KAN-146 11414): release `bf75d74` (owner go and senior
+clearance 11413) runs as Worker version `bcac427f-fafb-438f-9a1c-772405df11bf` at 100% on
+`cadence.quarterbackdev.com` only. Rollback target: `09a80ac4-6b59-415a-9745-af120a31c95a` (`51ad541`; see B5a).
+Sign-in is restricted to the owner-managed `ALLOWED_GITHUB_LOGINS` secret; AI, drafts and GitHub writes are off.
+**Public signup is NOT approved**, and every further production change needs senior review and the owner's written
+go naming the SHA (KAN-131/146). Log each production step on Jira (KAN-131 plus the child card). The go/hold gates
+are listed in the KAN-146 go/hold checklist; this runbook is the procedure.
 
 All commands run from `cadence/` in a clean checkout of the commit being released. The build is
 reproducible: no bundler and no npm dependencies; wrangler uploads `worker/` and `public/` as committed.
@@ -40,7 +43,7 @@ all (KAN-146 D6: there is no fallback to another environment's App).
 
 | | Staging App | Production App |
 |---|---|---|
-| App slug (`GITHUB_APP_SLUG` var) | `quarterback-cadence` (committed in `[env.staging.vars]`) | **OWNER-TO-FILL**: the new App's slug; added to `[env.production.vars]` in a reviewed commit (never the staging slug; `test/config.test.js` asserts this) |
+| App slug (`GITHUB_APP_SLUG` var) | `quarterback-cadence` (committed in `[env.staging.vars]`) | `qb-cadence` (production App "QB Cadence", committed in `[env.production.vars]`; never the staging slug; `test/config.test.js` asserts this) |
 | Callback URL | `https://cadence-staging.velorallc.workers.dev/auth/github/callback` | `https://cadence.quarterbackdev.com/auth/github/callback` (add `https://cadence.velorallc.workers.dev/auth/github/callback` only if sign-in is tested on workers.dev before the domain) |
 | Webhook URL | `https://cadence-staging.velorallc.workers.dev/api/github/webhook` | `https://cadence.quarterbackdev.com/api/github/webhook` |
 | Install flow | Cadence → "Install on repositories" → `/auth/github/install` → `https://github.com/apps/quarterback-cadence/installations/new` → callback → `/repositories?installed=1` | Cadence → `/auth/github/install` → `https://github.com/apps/<prod-slug>/installations/new` → callback → `/repositories?installed=1` |
@@ -167,7 +170,8 @@ Staging is restricted to invited testers before real data, authentication secret
 - [ ] **Caps written** (KAN-132): the spending caps and who may raise them are written on Jira, and set
       where the provider allows it (Cloudflare usage notifications; Anthropic workspace spend limit
       before any `ANTHROPIC_API_KEY` is set).
-- [ ] **Monitoring & incident owners filled in** (section B7): no placeholder left.
+- [ ] **Monitoring & incident owners filled in** (section B7): no placeholder left; `node --test test/runbook-b7.test.js`
+      passes. Before any public signup, every B7b readiness item is also verified.
 - [ ] **Domain in account**: the `quarterbackdev.com` zone is active in the same Cloudflare account
       as the Worker, and no existing DNS record named `cadence` conflicts.
 - [ ] **Terms and Privacy** (`public/legal/`) approved by the owner, or the launch explicitly accepts
@@ -416,21 +420,51 @@ with that environment's webhook URL):
 
 After any kill switch: confirm with B3, post what was done and when on Jira.
 
-### B7. Monitoring & incident (OWNER-TO-FILL — owner decisions, required before launch)
+### B7. Monitoring & incident (owner decisions, KAN-146 11422)
 
-Every row below is an **owner decision**. Fill in a role address or a Jira mention, never a personal email address.
-Launch is on hold while any row still reads OWNER-TO-FILL.
+Delegated owner decisions recorded in KAN-146 11422 (based on 11389 and 11391). People are named by role and Jira
+identity only; no personal email address, phone number or secret belongs in this file
+(`test/runbook-b7.test.js` fails if a placeholder or a personal address appears here).
 
 | Role | Who | Notes |
 |---|---|---|
-| Support contact (public, for users) | `OWNER-TO-FILL` | role address on quarterbackdev.com (to be created) |
-| Incident contact (first responder) | `OWNER-TO-FILL` | reachable during the beta; decides on kill switches |
-| Who can disable inference (B6 "Stop AI") | `OWNER-TO-FILL` | needs Cloudflare access to `wrangler secret delete`, and the Anthropic console |
-| Who monitors cost | `OWNER-TO-FILL` | watches Anthropic usage vs the global caps and Cloudflare usage notifications; how often: `OWNER-TO-FILL` |
-| Who rolls back (B5) | `OWNER-TO-FILL` | needs Cloudflare account access for the `cadence` Worker |
-| Rollback trigger | `OWNER-TO-FILL` | e.g. any failed B3 check, error spike, cost over cap, data exposure |
-| Senior reviewer | Jira mention on KAN-146 | |
-| Cloudflare account admin | `OWNER-TO-FILL` | |
+| Support contact (public, for users) | `beta@quarterbackdev.com` | the service address already on the legal pages; also takes **deletion requests**. The owner checks it in Resend daily, and continuously during launches |
+| Incident lead (first responder) | Owner (Jira: Arshad Ahmed Shaik) | decides on kill switches (B6) and rollback (B5) |
+| Who can disable inference (B6 "Stop AI") | Owner (Jira: Arshad Ahmed Shaik) | inference kill-switch operator; needs Cloudflare access to `wrangler secret delete`, and the Anthropic console |
+| Who monitors cost | Owner (Jira: Arshad Ahmed Shaik) | provider (Anthropic) and Cloudflare usage: **daily**, **before and after every release**, and **continuously during any paid evaluation** |
+| Who rolls back (B5) | Owner (Jira: Arshad Ahmed Shaik) | rollback operator; needs Cloudflare account access for the `cadence` Worker |
+| Cloudflare account admin | Owner (Jira: Arshad Ahmed Shaik) | |
+| Production allowlist | Owner | owner-managed `ALLOWED_GITHUB_LOGINS` secret (`--env production`); logins are not listed in this repo |
+| Senior reviewer | Senior, via KAN-146 | reviews releases and incident reports on Jira |
+| Junior (agent) | Junior, via KAN-146 | records sanitized evidence on Jira and escalates to the owner and senior; does not operate kill switches, rollback or secrets without the owner's go |
+| Backup / out-of-hours | **None confirmed** | no backup operator and no round-the-clock coverage are assumed. **Hold the launch (and any release) while the owner is unavailable** |
+
+#### B7a. Rollback and containment triggers (11422)
+
+- **Stop the rollout** on any failed B3 check.
+- **Contain immediately** on any of: unauthorized access; data exposure; unexpected billing or any unexpected AI
+  call; GitHub write activation; data loss; a repeatable critical workflow failure.
+- Containment steps, in order:
+  1. Disable the affected capability (B6 kill switch).
+  2. Preserve sanitized evidence (no secrets, tokens or personal data) on KAN-146.
+  3. If the release caused the regression and it is safe, roll back to the verified last good version (B5/B5a).
+  4. Repeat the smoke checks (B3) and document the recovery on Jira.
+
+#### B7b. Readiness verification before public signup (11422)
+
+A role assignment above does **not** certify access. Public signup stays **not authorized** until the owner has
+verified each item below and recorded the evidence (sanitized) on KAN-146, and the senior has reviewed it:
+
+- [ ] **Mailbox delivery**: a test message to `beta@quarterbackdev.com` arrives and is visible in Resend.
+- [ ] **Actual privileges and reachability**: the owner confirms working Cloudflare account access (deploy,
+      rollback, `wrangler secret delete`) and Anthropic console access, and is reachable during the launch window.
+- [ ] **Cost alerts**: Cloudflare usage notifications (and the Anthropic workspace spend limit, before any
+      `ANTHROPIC_API_KEY` is set) are configured and their recipient is confirmed.
+- [ ] **Rollback coverage**: the current 100% version and the B5a rollback target are rechecked with
+      `npx wrangler deployments status --env production`, and the rollback command is ready.
+- [ ] **Owner available** for the launch window; otherwise hold.
+
+This section authorizes no public signup and no production change.
 
 Monitoring available today: `npx wrangler tail --env production` (live logs), the Cloudflare dashboard metrics for
 the `cadence` Worker, `/api/health`, and `/api/ai` (`usage.global` for signed-in users). No alerting is configured
