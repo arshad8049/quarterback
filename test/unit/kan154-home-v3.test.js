@@ -72,9 +72,10 @@ describe('KAN-155 hero', () => {
   test('the exact copy', () => {
     // owner 2026-12-26: simple, more technical copy; Cadence named as a new product; Quarterback kept as its own thing
     // KAN-162: the "New" badge became the atx/founders directory link (pinned in kan162-atx-founders.test.js)
+    // owner 2026-12-28 (hero declutter): one short line under the H1; the kicker already names Quarterback Cadence
     assert.match(hero, /<p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence<\/span>/);
     assert.equal(inner(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'Check the code against the plan.');
-    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Cadence is a new tool from Quarterback. Write down what a change must do, connect its GitHub pull request, and review the code against each requirement, one by one.');
+    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Write the requirements, link the pull request, and review the code against each one.');
   });
   test('actions: Open Cadence ↗ (login, same tab), See how it works ↓ (#cadence), then the beta notice outside the H1', () => {
     const actions = hero.match(/<div class="qbh-actions">[\s\S]*?<\/div>/)[0];
@@ -82,7 +83,7 @@ describe('KAN-155 hero', () => {
     assert.deepEqual(a.map(([h, t]) => [h, t]), [[CAD, 'Open Cadence ↗'], ['#cadence', 'See how it works ↓']]);
     assert.doesNotMatch(a[0][2], /target=/);
     const after = hero.slice(hero.indexOf(actions) + actions.length);
-    assert.match(after, /<p class="qbh-beta-note">Private beta · Invited GitHub accounts only<\/p>/);
+    assert.match(after, /<p class="qbh-beta-note">Private beta · invited GitHub accounts · <a href="#open-run">built on the Quarterback CLI ↓<\/a><\/p>/);
     assert.doesNotMatch(hero.match(/<h1[\s\S]*?<\/h1>/)[0], /beta/i);
   });
   test('the coil is kept: markup and data hooks unchanged', () => {
@@ -346,7 +347,7 @@ describe('KAN-160 truth and scope', () => {
     for (const f of NEW) assert.doesNotMatch(text(read(f)), BAD, f);
   });
   test('no public-signup claim: the restricted-beta notice stays', () => {
-    assert.match(text(read('index.html')), /Private beta · Invited GitHub accounts only/);
+    assert.match(text(read('index.html')), /Private beta · invited GitHub accounts/);
   });
   test('no new third-party scripts, remote fonts or autoplay media on the homepage', () => {
     const idx = noComments(read('index.html'));
@@ -513,11 +514,13 @@ describe('owner 2026-12-26: revolving tiles, no dotted lines, Cadence as a new p
     assert.doesNotMatch((HC.match(/\.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{[^}]*\}/) || ['x'])[0], /animation|background|box-shadow|border-radius: 999/);
     assert.match(HC, /\.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{/);
   });
-  test('Quarterback keeps its own identity: one quiet line in the hero points to Quarterback, separate from Cadence', () => {
-    const fam = HE.match(/<p class="qbh-hero-family">([\s\S]*?)<\/p>/);
-    assert.ok(fam);
-    assert.equal(inner(fam[0]), 'Built on Quarterback, our original CLI. See Quarterback ↓');
-    assert.match(fam[1], /<a href="#open-run">See Quarterback ↓<\/a>/);
+  test('Quarterback keeps its own identity: the one quiet hero footnote points to the Quarterback CLI, separate from Cadence', () => {
+    // owner 2026-12-28 (hero declutter): the beta notice and the Quarterback line share one footnote
+    assert.doesNotMatch(HE, /qbh-hero-family/);
+    const note = HE.match(/<p class="qbh-beta-note">([\s\S]*?)<\/p>/);
+    assert.ok(note);
+    assert.equal(inner(note[0]), 'Private beta · invited GitHub accounts · built on the Quarterback CLI ↓');
+    assert.match(note[1], /<a href="#open-run">built on the Quarterback CLI ↓<\/a>/);
     assert.doesNotMatch(inner(HE.match(/<h1[\s\S]*?<\/h1>/)[0]), /Quarterback/, 'the headline is about the job, not a merged brand');
   });
 });

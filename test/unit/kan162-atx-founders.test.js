@@ -51,12 +51,12 @@ describe('KAN-162 Option A: atx/founders link in the hero', () => {
     assert.doesNotMatch(body, /<img|<svg|<picture/, 'no borrowed logo or screenshot');
   });
 
-  test('the link sits above the H1, so it shows from first paint; H1, lead, actions and beta notice unchanged', () => {
+  test('the link sits above the H1, so it shows from first paint; H1, actions and beta notice kept', () => {
     assert.ok(hero.indexOf('class="qbh-atx"') < hero.indexOf('<h1'), 'above the H1');
     assert.equal(text((hero.match(/<h1[\s\S]*?<\/h1>/) || [''])[0]), 'Check the code against the plan.');
     assert.match(hero, new RegExp(`<a href="${CAD}" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>`));
     assert.match(hero, /<a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓<\/a>/);
-    assert.match(hero, /<p class="qbh-beta-note">Private beta · Invited GitHub accounts only<\/p>/);
+    assert.match(hero, /<p class="qbh-beta-note">Private beta · invited GitHub accounts · /);
     assert.equal((hero.match(/<canvas class="qbh-coil" data-qbh-coil/g) || []).length, 1, 'the coil');
     assert.equal((hero.match(/<svg class="qbh-hint-tile"/g) || []).length, 7, 'its seven tiles');
   });
