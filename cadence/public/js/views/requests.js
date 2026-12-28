@@ -422,6 +422,8 @@ export async function requestDetailView(ctx) {
   // ---- one row per live PR, each with its own head and action
   const startReview = (l, btn) => busy(btn, async () => {
     const res = await api.startReview(r.id, l.id);
+    // KAN-139 11350: a repeat for the same head, base and diff returns the existing review (200, created: false).
+    if (res.created === false) toast('This PR head already has a review. Opened it; your decisions are kept.', 'info');
     state.invalidateSearch();
     ctx.navigate(`/reviews/${res.review.id}`);
   });

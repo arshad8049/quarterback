@@ -135,14 +135,21 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
   }
   const failed = ai && ai.status === 'ai_failed';
   let runBtn = null;
-  if (info && info.enabled && !locked) {
-    runBtn = button(failed ? 'Retry AI review' : ai && ai.status === 'done' ? 'Re-run AI review' : 'Run AI review', { kind: failed ? 'primary' : 'secondary', icon: 'cpu', size: 'sm' });
+  const done = ai && ai.status === 'done';
+  // KAN-139 11350: one AI run per PR head; a completed run is never re-run (a new head gets a new review).
+  if (info && info.enabled && !locked && !done) {
+    runBtn = button(failed ? 'Retry AI review' : 'Run AI review', { kind: failed ? 'primary' : 'secondary', icon: 'cpu', size: 'sm' });
     runBtn.addEventListener('click', () => busy(runBtn, async () => {
+      const toCanonical = (id, msg) => { toast(msg, 'info'); if (ctx.navigate) ctx.navigate(`/reviews/${id}`); else ctx.rerender(); };
       try {
-        await api.runAi(review.id);
-        toast('AI review recorded (advisory).', 'success');
+        const res = await api.runAi(review.id);
+        if (res && res.review && res.review.id !== review.id) return toCanonical(res.review.id, 'This PR head already has an AI review on another review. Opened it.');
+        toast(res && res.ai_reused ? 'This PR head already has an AI review; showing it.' : 'AI review recorded (advisory).', 'success');
       } catch (e) {
+        const canon = e && e.details && e.details.canonical_review_id;
         if (e && e.code === 'ai_failed') toast('AI review failed. The review is still usable.', 'error');
+        else if (e && e.code === 'duplicate_review' && canon) return toCanonical(canon, 'Another review of this same PR head is the current one. Opened it; run AI review there.');
+        else if (e && e.code === 'ai_running') toast('An AI review of this PR head is already running.', 'info');
         else throw e;
       }
       ctx.rerender();
@@ -159,6 +166,7 @@ export function aiPanel(review, info, ctx, lineRef, locked) {
       h('strong', { text: 'AI review failed' }), h('p', { class: 'small', text: `${ai.message || 'The model call failed.'} (${ai.reason}) The review is still usable; decide each criterion yourself or retry.` })) : null,
     info && info.enabled ? capsSummary(info) : null,
     ai && ai.status === 'done' ? h('p', { class: 'small muted', text: `${ai.model} · ${usage || ''} · AI never passes a criterion or completes a review.` }) : null,
+    done && info && info.enabled ? h('p', { class: 'small muted', 'data-testid': 'ai-done-once', text: 'AI review runs once per PR head. A new head gets a new review.' }) : null,
     tr && tr.truncated ? h('p', { class: 'small ai-trunc', 'data-testid': 'ai-truncation', text: tr.notice }) : null,
     ai && ai.status === 'done' ? h('div', { class: 'ai-unrequested', 'data-testid': 'ai-unrequested' },
       h('h3', { class: 'section-label', text: 'Unrequested changes (no criterion asked for these)' }),

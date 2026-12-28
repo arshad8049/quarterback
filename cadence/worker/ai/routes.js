@@ -15,6 +15,8 @@ import { createReviewModel } from './model.js';
 import { draftCriteria, buildDraftPrompt, DRAFT_NOTE, MAX_INTENT } from './draft.js'; // KAN-152 M3 (flag off everywhere) // KAN-152: providers are built through the ReviewModel factory (Anthropic only today)
 
 export const MAX_ATTEMPTS = 2; // one retry, shared by malformed output and 429/5xx
+// KAN-139 11350: admitted runs per review identity (the first run plus explicit retries of failed attempts).
+export const MAX_RUNS_PER_REVIEW = 3;
 export const BACKOFF_MS = 2000;
 export const AI_DONE_NOTE = 'AI review is advisory: it never passes a criterion or completes a review.';
 const CAP_TEXT = {
@@ -159,9 +161,27 @@ async function runAi(state, deps, h, id) {
   const { r, q, link } = h.reviewParts(state, id);
   if (r.stale) return errJson(409, 'review_stale', 'This review is stale: ' + r.stale_reason + ' Start a new review.');
   if (!q || !link) return errJson(409, 'link_missing', 'The request or link for this review no longer exists.');
-  const startedMs = r.ai && r.ai.status === 'running' ? Date.parse(r.ai.started_at) : NaN;
-  if (Number.isFinite(startedMs) && Date.parse(deps.now()) - startedMs < config.timeout_ms * MAX_ATTEMPTS + 60000)
-    return errJson(409, 'ai_running', 'An AI review of this PR head is already running.');
+  // KAN-139 11350: atomic provider admission across every current review of the same identity (legacy duplicates
+  // included). From here to the "running" mark below there is no await, so within one Durable Object a concurrent
+  // call always sees the mark: one admitted run, before any budget reservation or provider call.
+  const group = h.currentDuplicates(state, h.reviewIdentity(state, r));
+  if (!group.includes(r)) group.push(r);
+  const nowMs = Date.parse(deps.now());
+  const runningFresh = x => {
+    const ms = x.ai && x.ai.status === 'running' ? Date.parse(x.ai.started_at) : NaN;
+    return Number.isFinite(ms) && nowMs - ms < config.timeout_ms * MAX_ATTEMPTS + 60000;
+  };
+  const running = group.find(runningFresh);
+  if (running) return errJson(409, 'ai_running', 'An AI review of this PR head is already running.', { canonical_review_id: running.id });
+  const canonical = h.canonicalOf(state, group) || r;
+  // A completed run is never re-run implicitly: its result is returned (no reservation, no provider call).
+  if (canonical.ai && canonical.ai.status === 'done')
+    return { status: 200, json: { review: canonical, ai_reused: true, canonical_review_id: canonical.id } };
+  if (canonical !== r)
+    return errJson(409, 'duplicate_review', 'Another review of this same request version, PR, base and head already exists; run AI review there.', { canonical_review_id: canonical.id });
+  const runs = group.reduce((n, x) => n + (Number.isInteger(x.ai_runs) ? x.ai_runs : 0), 0);
+  if (runs >= MAX_RUNS_PER_REVIEW)
+    return errJson(409, 'ai_retry_limit', `AI review was already attempted ${runs} times on this PR head; no further run is admitted. Review the criteria by hand.`, { canonical_review_id: r.id });
   const diff = state.diffs[r.id];
   if (!diff) return errJson(409, 'no_diff', 'This review has no stored diff.');
   const version = q.versions[r.version - 1];
@@ -175,17 +195,21 @@ async function runAi(state, deps, h, id) {
   const reserveUsd = round6(perCallUsd * MAX_ATTEMPTS);
   const u = userReserve(state, { run_id: runId, review_id: r.id, usd: reserveUsd, at, user_id: who }, config.caps);
   if (!u.ok) return errJson(402, 'cap_reached', `AI review blocked: ${CAP_TEXT[u.cap]} is reached.`, { cap: u.cap, limit: u.limit ?? null });
+  // Admission mark (still no await since the group check): concurrent calls now see "running".
+  const before = { ai: r.ai, ai_status: r.ai_status };
+  const unadmit = () => { r.ai = before.ai; r.ai_status = before.ai_status; };
+  r.ai = { status: 'running', run_id: runId, started_at: at };
+  r.ai_status = 'running';
   let g;
   try { g = await deps.ai.ledger.reserve({ id: runId, usd: reserveUsd, at, user: who }); }
-  catch { userSettle(state, runId, { release: true }); console.warn('cadence ai failed', r.id, runId, 'ledger_unavailable'); return errJson(503, 'ledger_unavailable', 'The usage ledger is unavailable; no model was called.'); }
+  catch { unadmit(); userSettle(state, runId, { release: true }); console.warn('cadence ai failed', r.id, runId, 'ledger_unavailable'); return errJson(503, 'ledger_unavailable', 'The usage ledger is unavailable; no model was called.'); }
   if (!g || !g.ok) {
+    unadmit();
     userSettle(state, runId, { release: true });
     const cap = (g && g.cap) || 'invalid';
     return errJson(402, 'cap_reached', `AI review blocked: ${CAP_TEXT[cap] || CAP_TEXT.invalid} is reached.`, { cap, limit: g?.limit ?? null });
   }
-
-  r.ai = { status: 'running', run_id: runId, started_at: at };
-  r.ai_status = 'running';
+  r.ai_runs = (Number.isInteger(r.ai_runs) ? r.ai_runs : 0) + 1; // admitted: the provider is called next
   let result;
   try { result = await callModel(deps.ai, prompt, config, perCallUsd); }
   catch { result = { ok: false, reason: 'provider_error', usage: {}, attempts: 1, estimatedUsd: perCallUsd }; }

@@ -27,5 +27,7 @@ const CODES = new Set([
   'already_posted', 'finding_not_found', 'line_not_in_diff', 'old_side_citation',
   // KAN-150 senior 11323: confirms are bound to a fresh preview
   'preview_changed', 'preview_expired', 'preview_required',
+  // KAN-139 senior 11350: idempotent reviews and atomic AI admission
+  'ai_retry_limit', 'ai_running', 'duplicate_review',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);

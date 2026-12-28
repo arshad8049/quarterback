@@ -513,7 +513,7 @@ async function loadDiff(deps, state, link) {
     if (!FIXTURE_PRS[key]) fail(404, 'fixture_not_found', 'Fixture pull request not found.');
     const cur = fixtureRevision(state, key);
     if (cur.head_sha !== link.pr.head_sha) headMoved(cur.head_sha);
-    return cur.diff;
+    return { diff: cur.diff, base: link.pr.base_sha };
   }
   const p = { owner: link.pr.owner, repo: link.pr.repo, number: link.pr.number, url: link.pr.url };
   const before = await fetchGitHubPr(deps, p);
@@ -522,7 +522,7 @@ async function loadDiff(deps, state, link) {
   const after = await fetchGitHubPr(deps, p);
   if (after.pr.head_sha !== link.pr.head_sha) headMoved(after.pr.head_sha);
   if (!diff) fail(422, 'empty_diff', 'GitHub returned an empty diff for this pull request.');
-  return diff;
+  return { diff, base: after.pr.base_sha }; // KAN-139 11350: the base GitHub reports now (part of the review identity)
 }
 
 function fixtureFinding(deps, diff, items) {
@@ -566,12 +566,35 @@ function analyzeLines(diff, path, re) {
   } catch { return null; }
 }
 
-async function createReview(state, deps, b, { previous = null } = {}) {
+// ---------- review identity (KAN-139 senior 11350) ----------
+// "The same current review": one workspace (one state), one request and version, one immutable PR (source +
+// owner/repo#number), one base and head, and the same diff digest. Link ids are not part of it, so equivalent
+// links (a re-review chain that returns to a head, a re-link) converge. Stale reviews are never "current".
+export function reviewIdentity(state, r) {
+  const q = state.requests.find(x => x.id === r.request_id);
+  const l = q && q.links.find(x => x.id === r.link_id);
+  if (!l || !r.head_sha || !r.diff_sha256) return null;
+  return [r.request_id, 'v' + r.version, (l.source === 'fixture' ? 'fixture:' : 'github:') + prKey(l.pr), r.observed_base_sha || r.base_sha || '', r.head_sha, r.diff_sha256].join('|');
+}
+export const currentDuplicates = (state, key) => (key ? state.reviews.filter(x => !x.stale && reviewIdentity(state, x) === key) : []);
+// The canonical review of a group: the one holding an AI run (done or running), else the oldest. state.reviews is
+// newest first, so the scan runs oldest first; legacy duplicates created in the same second stay deterministic.
+export function canonicalOf(state, group) {
+  if (!group.length) return null;
+  const set = new Set(group);
+  const oldestFirst = state.reviews.filter(x => set.has(x)).reverse();
+  const hasRun = x => x.ai && (x.ai.status === 'done' || x.ai.status === 'running');
+  return oldestFirst.find(hasRun) || oldestFirst[0];
+}
+
+async function createReview(state, deps, b, { previous = null, dedupe = false } = {}) {
   b = body(b);
   let q = findOr404(state.requests, b.request_id, 'req', 'request');
   let link = q.links.find(l => l.id === b.link_id);
   if (!link || !ID_RE.lnk.test(String(b.link_id))) fail(404, 'link_not_found', 'No such link on this request.');
-  const diff = await loadDiff(deps, state, link);
+  // Every call (a repeat included) re-fetches the PR with this workspace's credentials: access and freshness are
+  // revalidated before an existing review is returned (a moved head marks it stale and fails head_moved).
+  const { diff, base: observedBase } = await loadDiff(deps, state, link);
   if (new TextEncoder().encode(diff).length > DIFF_LIMIT) fail(413, 'diff_too_large', 'The diff is larger than 1 MiB.');
   const diffSha = await sha256Hex(diff);
   q = findOr404(state.requests, b.request_id, 'req', 'request');
@@ -596,6 +619,7 @@ async function createReview(state, deps, b, { previous = null } = {}) {
     previous_review_id: previous ? previous.id : null, previous_head_sha: previous ? previous.head_sha : null, superseded_by: null,
     scope: SC.scopeReport(SC.changedPaths(diff), version.allowed_paths || []), // ruling 11175: compared separately from rule hints
   };
+  if (observedBase && observedBase !== r.base_sha) r.observed_base_sha = observedBase;
   r.findings.push(...ruleFindings(deps, r.flags, items));
   // KAN-143 slice A: the deterministic C4 test check runs in every review (AI off included); no model, no network.
   const tc = TC.testCheckFindings(TC.runTestCheck(diff), items, () => newId(deps, 'fnd'));
@@ -610,10 +634,24 @@ async function createReview(state, deps, b, { previous = null } = {}) {
   const cmp = await RR.compareFindings(previous ? previous.findings : null, r.findings);
   r.resolved_findings = cmp.resolved;
   r.finding_changes = cmp.counts;
+  if (dedupe) {
+    // KAN-139 11350: check and insert with no await in between (one Durable Object; concurrent repeats converge).
+    q = findOr404(state.requests, b.request_id, 'req', 'request');
+    if (!q.links.some(l => l.id === link.id)) fail(404, 'link_not_found', 'No such link on this request.');
+    const key = reviewIdentity(state, r);
+    const existing = canonicalOf(state, currentDuplicates(state, key));
+    if (existing) return { review: existing, created: false };
+    // Same request, version, PR and head but another diff or base: the older review's evidence is stale. It is kept
+    // (history) and marked, never silently reused.
+    const pk = prKey(link.pr);
+    const prOfReview = x => { const l2 = q.links.find(y => y.id === x.link_id); return l2 ? prKey(l2.pr) : null; };
+    markStale(state, deps, x => x.request_id === q.id && x.version === r.version && x.head_sha === r.head_sha && prOfReview(x) === pk && reviewIdentity(state, x) !== key,
+      x => `PR diff changed at head ${short(r.head_sha)} (base or content); this review covered diff ${String(x.diff_sha256 || '').slice(7, 19)}. A new review covers the current diff.`);
+  }
   state.reviews.unshift(r);
   state.diffs[r.id] = diff;
   event(state, deps, 'review.created', r.id, `${link.pr.url} against version ${link.version}`);
-  return r;
+  return dedupe ? { review: r, created: true } : r;
 }
 
 function reviewParts(state, id) {
@@ -817,7 +855,8 @@ const ROUTES = [
   ['POST', /^\/api\/imports$/, async (s, d, b) => ok(await importPr(s, d, b), 201)],
   ['GET', /^\/api\/reviews$/, (s, d, b, m, query) => { const p = pageOf(s.reviews, query, r => r.id, fail); return ok({ reviews: p.items.map(r => reviewSummary(s, r)), next_cursor: p.next_cursor }); }],
   ['GET', /^\/api\/events$/, (s, d, b, m, query) => { const p = pageOf(s.events, query, e => `${e.at}|${e.type}|${e.ref}|${e.detail}`, fail); return ok({ events: p.items, next_cursor: p.next_cursor }); }],
-  ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: await createReview(s, d, b) }, 201)],
+  // KAN-139 11350: idempotent for the same current review: 201 on creation, 200 with the canonical review on repeat.
+  ['POST', /^\/api\/reviews$/, async (s, d, b) => { const { review, created } = await createReview(s, d, b, { dedupe: true }); return ok({ review, created }, created ? 201 : 200); }],
   // KAN-148: the review carries its repository's rule policy; the page hides muted rule hints (the review is unchanged).
   ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
     const { r, q, link } = reviewParts(s, id);
@@ -849,7 +888,7 @@ const ROUTES = [
     event(s, d, 'review.deleted', r.id, 'Review deleted with its diff and AI output');
     return ok({ ok: true });
   }],
-  ...aiRoutes({ reviewParts, event }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
+  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
   ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
   ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],

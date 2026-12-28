@@ -1,7 +1,7 @@
 // Same-origin client for /api/* (cadence/CONTRACT.md, schema v1).
 
 export class ApiError extends Error {
-  constructor(message, code, status) { super(message); this.code = code; this.status = status; }
+  constructor(message, code, status, details = null) { super(message); this.code = code; this.status = status; this.details = details; }
 }
 
 async function call(method, path, body, { text = false } = {}) {
@@ -19,11 +19,12 @@ async function call(method, path, body, { text = false } = {}) {
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     let code = 'http_' + res.status;
+    let details = null;
     try {
       const j = await res.json();
-      if (j && j.error) { message = j.error.message || message; code = j.error.code || code; }
+      if (j && j.error) { message = j.error.message || message; code = j.error.code || code; details = j.error; }
     } catch { /* non-JSON error body */ }
-    throw new ApiError(message, code, res.status);
+    throw new ApiError(message, code, res.status, details);
   }
   if (text) return res.text();
   if (res.status === 204) return {};
