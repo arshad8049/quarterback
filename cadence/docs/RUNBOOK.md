@@ -203,7 +203,9 @@ npx wrangler secret list --env production      # exactly the expected names
 ### B3. Smoke checks (production)
 
 ```
-H=https://cadence.velorallc.workers.dev          # then repeat with https://cadence.quarterbackdev.com after B4
+H=https://cadence.quarterbackdev.com             # production serves only the custom domain (workers.dev retired 2026-12-28)
+curl -s -o /dev/null -w '%{http_code}\n' https://cadence.velorallc.workers.dev/api/health
+#   expect 404: workers.dev is retired (workers_dev = false); it must not serve Cadence
 curl -s $H/api/health
 #   expect {"ok":true,"service":"quarterback-cadence","env":"production","revision":"<released short sha>","schema_version":1,"storage_schema_version":2}
 curl -si $H/api/session
@@ -221,8 +223,7 @@ curl -s $H/api/ai
 #   expect "enabled":false for a guest (and for everyone unless the owner approved AI for production)
 curl -s -o /dev/null -D - "$H/auth/github/login?next=/" | grep -i '^location'
 #   expect Location host github.com (https://github.com/login/oauth/authorize?client_id=<PRODUCTION App client id>...)
-#   and redirect_uri host = the host being tested, e.g. redirect_uri=https%3A%2F%2Fcadence.quarterbackdev.com%2Fauth%2Fgithub%2Fcallback
-#   (on workers.dev it is cadence.velorallc.workers.dev, which works only if that callback is registered on the production App)
+#   and redirect_uri=https%3A%2F%2Fcadence.quarterbackdev.com%2Fauth%2Fgithub%2Fcallback (the custom domain only)
 curl -sIL $H/legal/terms.html | grep -iE '^HTTP|content-type'
 #   expect a final 200 text/html (static assets may redirect to /legal/terms first)
 ```
@@ -380,7 +381,9 @@ with that environment's webhook URL):
    ```
    URL='<url>'
    B='{"zen":"rotation check","hook_id":0}'
-   SIG=$(printf '%s' "$B" | openssl dgst -sha256 -hmac "$(pbpaste)" | awk '{print $NF}')
+   # The secret goes to the signer on stdin only, never as a command-line argument (arguments are visible to other
+   # processes, e.g. in `ps`). The body is not secret, so it is passed as the argument.
+   SIG=$(pbpaste | node -e 'const c=require("crypto");let k="";process.stdin.setEncoding("utf8").on("data",d=>k+=d).on("end",()=>process.stdout.write(c.createHmac("sha256",k).update(process.argv[1]).digest("hex")))' "$B")
    curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL" \
      -H 'content-type: application/json' -H 'x-github-event: ping' \
      -H "x-github-delivery: rotation-check-$(date +%s)" \
