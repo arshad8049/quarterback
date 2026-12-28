@@ -31,6 +31,8 @@ const CODES = new Set([
   'ai_retry_limit', 'ai_running', 'duplicate_review',
   // KAN-140 senior 11375: a done AI record without provenance is reported, never reused
   'ai_incomplete',
+  // KAN-148 11419 team roles (worker/teams.js; model only, not routed yet)
+  'last_owner', 'not_a_member', 'personal_workspace', 'repo_not_assigned', 'role_forbidden', 'wrong_workspace',
   // KAN-152 D3 trusted runner verification (the CODES list of the runner attestation module; not wired to a route yet)
   'runner_bad_signature', 'runner_binding_mismatch', 'runner_malformed', 'runner_replay', 'runner_run_unknown', 'runner_stale',
   'runner_too_large', 'runner_unknown_identity', 'runner_unsigned',
