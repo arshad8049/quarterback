@@ -268,6 +268,9 @@ test('QB evidence provenance: file-reported run details and the Cadence-recorded
   assert.notEqual(stored.received_at, '1999-01-01T00:00:00Z', 'the receipt time is recorded by Cadence, not taken from the file');
   const x = (await h.call('GET', `/api/reviews/${rid}/export.json`)).json;
   assert.deepEqual(x.qb_evidence.provenance, {
+    // Senior 11416: the #111 flat keys stay as deprecated aliases of the two blocks (cadence-review-export/1 is additive).
+    run_id: 'run-prov-1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
+    received_at: stored.received_at, uploaded_by: 'guest',
     reported_by_file: {
       label: 'reported by the uploaded file (unverified)',
       run_id: 'run-prov-1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
@@ -279,7 +282,7 @@ test('QB evidence provenance: file-reported run details and the Cadence-recorded
   const t = (await h.call('GET', `/api/reviews/${rid}/export`)).text;
   assert.ok(t.includes('  Reported by the uploaded file (unverified): run run-prov-1, QB revision abc1234, agent demo-agent 1.0, run 2026-12-01T00:00:00Z → 2026-12-01T00:10:00Z\n'), t);
   assert.ok(t.includes(`  Recorded by Cadence: received at ${stored.received_at}, attached by guest\n`), t);
-  assert.ok(!t.includes('Provenance: run'), 'the old mixed line is gone');
+  assert.ok(t.includes(`  Provenance: run run-prov-1, QB revision abc1234, agent demo-agent 1.0, run 2026-12-01T00:00:00Z → 2026-12-01T00:10:00Z; attached by guest at ${stored.received_at}\n`), 'senior 11416: the legacy line is kept for #111 readers');
   assert.ok(!t.includes('file-claimed-uploader') && !t.includes('1999-01-01'), 'file-claimed receipt fields never reach the export');
   assert.equal((await verifyExportText(t)).ok, true);
   assert.equal((await verifyExportJson(x)).ok, true);
