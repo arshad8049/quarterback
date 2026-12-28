@@ -275,7 +275,11 @@ test('KAN-150 11323 a reference is bound to its review: another review\'s refere
   const t = await setup(ON);
   try {
     const { a, q, link, rev } = await aliceWithReview(t);
-    const other = (await a.json('/api/reviews', { method: 'POST', body: { request_id: q.id, link_id: link.id } })).json.review;
+    // KAN-139 11350: a repeat POST /api/reviews returns the same review, so the other review belongs to a second request.
+    const q2 = (await a.json('/api/requests', { method: 'POST', body: { title: 'Ship it too', description: '', criteria: ['works', 'keeps the tests running'], repo_id: q.repo_id } })).json.request;
+    await a.json(`/api/requests/${q2.id}/approve`, { method: 'POST', body: { version: 1 } });
+    const link2 = (await a.json(`/api/requests/${q2.id}/links`, { method: 'POST', body: { pr_url: link.pr.url } })).json.link;
+    const other = (await a.json('/api/reviews', { method: 'POST', body: { request_id: q2.id, link_id: link2.id } })).json.review;
     assert.ok(other && other.id !== rev.id);
     const p = await previewOf(a, other.id);
     const since = t.world.calls.length;

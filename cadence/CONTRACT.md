@@ -171,7 +171,7 @@ IDs: `req_`, `rev_`, `lnk_`, `repo_` + 12 base32 chars.
 | POST | /api/requests/:id/retro-link | `{head_sha?}` | 11175 B. `{request, link, retro_link}`: with `head_sha` confirms a moved head (201; 409 `head_changed` if the PR is no longer at it); without it re-checks after an error (201 when linked). 409 `not_retrospective` / `not_approved` |
 | POST | /api/requests/:id/links | `{pr_url}` | `{request, link}` (409 `not_approved` if no approved version; guests: github.com URL → 401 `sign_in_required`) |
 | POST | /api/imports | `{pr_url, title?}` | `{request, link}` (mode retrospective, version 1 empty criteria; PR body returned as `pr_description`, never stored as the request; guests: github.com URL → 401 `sign_in_required`) |
-| POST | /api/reviews | `{request_id, link_id}` | `{review}` (runs rule flags on the diff; AI marked disabled) |
+| POST | /api/reviews | `{request_id, link_id}` | `{review, created}` (runs rule flags on the diff; AI marked disabled). KAN-139 11350: idempotent for the same current review: **201** `created:true` on creation, **200** `created:false` with the canonical review on repeat (decisions and notes untouched). See "Review identity" below |
 | GET | /api/reviews | `?limit`, `?cursor` | `{reviews:[summary], next_cursor}` (newest first) |
 | GET | /api/events | `?limit`, `?cursor` | `{events:[Event], next_cursor}` (newest first, cap 200; KAN-142) |
 | GET | /api/reviews/:id | – | `{review, request, link}` |
@@ -501,8 +501,39 @@ structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https:/
 | Method | Path | Returns |
 |---|---|---|
 | GET | /api/ai | `{ai:{enabled, beta_off, reasons:[{code,message,env?}], model, advisory:true, pricing, caps, caps_status:"proposed"\|"configured", caps_label, proposed_caps, free_allowance, limits, usage:{user:{today_usd,today_reviews,month_usd}, global:{today_usd,month_usd,pending_usd}\|null}}}` |
-| POST | /api/reviews/:id/ai | `{review}`; 403 `sign_in_required` (guest; +`reasons`), 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable) |
+| POST | /api/reviews/:id/ai | `{review}`; 403 `sign_in_required` (guest; +`reasons`), 403 `ai_disabled` (+`reasons`), 402 `cap_reached` (+`cap`: user_daily_usd\|user_daily_reviews\|global_daily_usd\|global_monthly_usd, `limit`), 409 `review_stale`\|`ai_running` (+`canonical_review_id`)\|`duplicate_review` (+`canonical_review_id`)\|`ai_retry_limit`\|`no_diff`, 413 `prompt_too_large`, 503 `ledger_unavailable`, 502 `ai_failed` (+`reason`, `retryable:true`, and `review`; the failure is stored and the review stays usable); 200 `{review, ai_reused:true, canonical_review_id}` when the identity's run is already done (KAN-139 11350, see "Review identity and AI admission") |
 | DELETE | /api/reviews/:id | `{ok:true}`: removes the review, its stored diff and all AI output |
+
+**Review identity and AI admission (KAN-139, senior 11350).** Two reviews are "the same current review" when they share
+the workspace (one Durable Object), request, request version, immutable PR (source + `owner/repo#number`, case-insensitive),
+base SHA (the base GitHub reports at review time, stored as `observed_base_sha` when it differs from the link's), head SHA
+and diff digest (`diff_sha256`). Link ids are not part of it, so equivalent links (a re-link, or a re-review chain that returns
+to a head) converge. Stale reviews are never current. The canonical review of a group is chosen by one deterministic rule
+shared by `POST /api/reviews` and AI admission (`canonicalOf`, KAN-139 senior 11363), across the whole current group,
+scanning oldest first: (1) a review whose AI run is running and **fresh** (started within the provider window,
+`timeout_ms` × attempts + 60 s), else (2) a review holding a valid completed result (`ai.status` done with a run id), else
+(3) the oldest. A running mark older than the window is expired: it never blocks a run and never wins over a completed
+result. Older duplicates created before this change are kept as they are (no record is rewritten).
+
+* `POST /api/reviews` always re-fetches the PR with the workspace's credentials first (access and freshness are
+  revalidated: a moved head still marks the reviews of that link stale and fails 409 `head_moved`; an unreadable PR fails as
+  before). If a current review of the same identity exists it is returned (200). If the request, version, PR and head match
+  but the diff or base changed, the older review is marked stale ("PR diff changed at head …") and kept, and a new review is
+  created (201). Returning to an old head never reuses that head's stale review. The identity check and the insert run with
+  no await between them, so concurrent repeats converge on one review.
+* `POST /api/reviews/:id/ai` admits at most one run per identity, across duplicate review ids, before any budget
+  reservation or provider call (check and "running" mark with no await between them):
+  * the canonical review's run is in flight (fresh running) → 409 `ai_running` with `canonical_review_id`, on any id of the group;
+  * the canonical review's run is done (on any id, also when another review of the group holds an expired running mark) → **200** `{review: <canonical>, ai_reused: true, canonical_review_id}`, with no
+    reservation, no ledger charge and no provider call (no implicit paid rerun; `review` may be a different id than the path);
+  * `:id` is not the canonical review → 409 `duplicate_review` with `canonical_review_id` (run AI there);
+  * a failed attempt (`ai_failed`) may be retried explicitly under the existing gates and caps; at most
+    `MAX_RUNS_PER_REVIEW` = 3 admitted runs per identity, then 409 `ai_retry_limit` (+`canonical_review_id`).
+  `review.ai_runs` counts admitted runs. `duplicate_review`, `ai_running` and `ai_retry_limit` are in the log allowlist
+  (`worker/log.js` CODES). The UI hides the run button once a run is done ("AI review runs once per PR head"), opens the
+  canonical review on a 200 with another id or on `duplicate_review`, and says so in a toast when "Start another review"
+  returns an existing review. The mock (`test-ui/mock-server.cjs`) mirrors the 201/200 repeat, the reuse of a done run, `duplicate_review` and the
+  retry bound (its diffs are fixed per link and its AI run is synchronous, so it has no changed-diff or in-flight case).
 
 Prompt: built only from the **approved request version** (description, criteria, exclusions) and the PR diff. The PR title and
 description are never sent. Every model-bound field is redacted with the shared spec (see "Redaction" below): the diff

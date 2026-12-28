@@ -3153,7 +3153,7 @@ test('KAN-153 11212 AI states: guest sees the sign-in notice; signed-in with AI 
   await mockAi(page, { enabled: true });
   await go(page, rev);
   assert.equal(await page.getByTestId('ai-notice').count(), 0);
-  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  await page.getByTestId('ai-done-once').waitFor(); // KAN-139 11350: a completed run has no re-run button
   await page.getByTestId('ai-caps').waitFor();
   await mockAi(page, { enabled: false });
   // Guest: the switch never enables AI.
@@ -3449,6 +3449,41 @@ test('11216 dup (UI): no citation -> needs human review (ambiguous name); math l
   await mockAi(page, { enabled: false });
 });
 
+// KAN-139 senior 11350 (mock): POST /api/reviews is idempotent for the same current review, and a completed AI run
+// is never re-run. Same assertions in all four modes (signed in through the mock cookie).
+test('KAN-139 11350: Start another review on an unchanged head opens the same review with decisions kept; after one AI run there is no re-run and a repeat returns the same run', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
+  await apiJson(page, 'PUT', `/api/reviews/${reviewId}/items/C1`, { state: 'supported', note: 'Checked the shipping rule by hand.' });
+  await go(page, `/requests/${rv.request_id}`);
+  const pr = page.getByTestId('linked-pr').first();
+  await pr.getByRole('button', { name: 'More actions' }).click();
+  await pr.getByRole('menuitem', { name: 'Start another review' }).click();
+  await page.locator('.toast').filter({ hasText: 'This PR head already has a review' }).waitFor();
+  await page.waitForURL((u) => u.pathname.endsWith(`/reviews/${reviewId}`));
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('criterion-card').first().getAttribute('data-state'), 'supported', 'the decision is kept');
+  const repeat = await apiStatus(page, 'POST', '/api/reviews', { request_id: rv.request_id, link_id: rv.link_id });
+  assert.equal(repeat.status, 200);
+  assert.equal(repeat.json.created, false);
+  assert.equal(repeat.json.review.id, reviewId);
+  assert.equal((await apiJson(page, 'GET', '/api/reviews')).reviews.filter((x) => x.link_id === rv.link_id).length, 1, 'no second review');
+  await mockAi(page, { enabled: true });
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByRole('button', { name: 'Run AI review' }).click();
+  await page.getByTestId('ai-done-once').waitFor();
+  assert.equal(await page.getByRole('button', { name: /(Re-run|Run|Retry) AI review/ }).count(), 0, 'no re-run of a completed AI review');
+  const runId = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review.ai.run_id;
+  const again = await apiStatus(page, 'POST', `/api/reviews/${reviewId}/ai`);
+  assert.equal(again.status, 200);
+  assert.equal(again.json.ai_reused, true);
+  assert.equal(again.json.review.ai.run_id, runId, 'the same run, no new one');
+  await mockAi(page, { enabled: false });
+});
+
 // ---------------------------------------------------------------- KAN-153 follow-ups (redesign walk, 24 Dec)
 // Mock only; no model or GitHub calls. AI runs only for signed-in users, so the AI tests sign in first and turn AI on
 // through the mock switch: same assertions in all four modes.
@@ -3459,7 +3494,7 @@ async function aiRunOnFixture(page) {
   await mockAi(page, { enabled: true });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   await page.getByRole('button', { name: 'Run AI review' }).click();
-  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  await page.getByTestId('ai-done-once').waitFor(); // KAN-139 11350: a completed run has no re-run button
   return reviewId;
 }
 
@@ -3537,7 +3572,7 @@ async function aiRunCitedCt(page) {
   await mockAi(page, { enabled: true, citedCannotTell: true });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   await page.getByRole('button', { name: 'Run AI review' }).click();
-  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  await page.getByTestId('ai-done-once').waitFor(); // KAN-139 11350: a completed run has no re-run button
   return reviewId;
 }
 test('KAN-153 senior 11227 #1: a cited cannot-tell offers no hand-off (AI row, request list, keyboard); View line and the decision stay', async (page) => {
@@ -3620,7 +3655,7 @@ test('KAN-153 senior 11227 #3: the request page labels an AI finding with no sto
   await mockAi(page, { enabled: true, legacyStatus: true });
   await page.reload(); await page.waitForSelector('[data-ready="true"]');
   await page.getByRole('button', { name: 'Run AI review' }).click();
-  await page.getByRole('button', { name: 'Re-run AI review' }).waitFor();
+  await page.getByTestId('ai-done-once').waitFor(); // KAN-139 11350: a completed run has no re-run button
   const rv = (await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review;
   const unres = (await apiJson(page, 'GET', `/api/requests/${rv.request_id}`)).unresolved;
   const legacy = unres.find((f) => f.kind === 'ai' && /Tax is now floored/.test(f.text));
