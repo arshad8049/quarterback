@@ -139,22 +139,27 @@ test('KAN-143 11417: the eval adapter refuses by default and without every owner
     assert.ok(bare.some(r => /code clearance/.test(r)));
     assert.ok(bare.some(r => /KAN143_EVAL_LIVE/.test(r)));
     // every owner switch set, inside the D5 window: still refused for want of code clearance only
-    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'qb36-kan143-'));
+    // 11438: the D5 ledger is fixed in code (never chosen by env); if it was already used on this machine, that reason is expected too
+    const harness = await import(pathToFileURL(path.join(ROOT, 'cadence', 'eval', 'kan143', 'harness.mjs')).href);
+    const LEDGER = harness.d5LedgerPath(); const ledgerBefore = fs.existsSync(LEDGER);
     const env = {
       KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
       KAN143_EVAL_WINDOW_START: '2026-12-30T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-30T17:00:00Z',
-      KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30', KAN143_EVAL_LEDGER: path.join(dir, 'l.jsonl'),
+      KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
     };
-    assert.deepEqual(refusedWith(env, new Date('2026-12-30T16:10:00Z')).filter(r => !/code clearance/.test(r)), []);
+    const other = r => !/code clearance/.test(r) && !(ledgerBefore && /already used/.test(r));
+    assert.deepEqual(refusedWith(env, new Date('2026-12-30T16:10:00Z')).filter(other), []);
+    // 11438: a caller-chosen ledger path is refused (path substitution)
+    assert.ok(refusedWith({ ...env, KAN143_EVAL_LEDGER: path.join(require('os').tmpdir(), 'qb36-other.jsonl') }, new Date('2026-12-30T16:10:00Z')).some(r => /substitution/.test(r)));
     // each owner switch missing is named, independently of the clearance
     for (const k of Object.keys(env)) {
       const { [k]: _, ...rest } = env;
       const reasons = refusedWith(rest, new Date('2026-12-30T16:10:00Z'));
-      assert.ok(reasons.some(r => !/code clearance/.test(r)), `${k} missing must be refused on its own`);
+      assert.ok(reasons.some(other), `${k} missing must be refused on its own`);
     }
     // outside the window (no rollover)
     assert.ok(refusedWith(env, new Date('2026-12-31T16:10:00Z')).some(r => /D5 window/.test(r)));
-    assert.equal(fs.existsSync(env.KAN143_EVAL_LEDGER), false, 'a refused start writes no ledger');
+    assert.equal(fs.existsSync(LEDGER), ledgerBefore, 'a refused start writes no ledger');
     assert.equal(fetched, 0, 'no request left the process');
   } finally { globalThis.fetch = realFetch; }
 });
