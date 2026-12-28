@@ -160,7 +160,7 @@ lifetime, 60 s skew, 30 min dispatch window. Ed25519 with public verification ke
 
 Missing, mismatched or manual evidence stays unverified (11416). Model output can never be turned into an executed check.
 
-## Slice 1 (this change)
+## Slice 1
 
 - `worker/runner/attest.js`: `newRunId`, `newDispatch`, `verifyAttestation`, `commitRun`, `runnerEvidence`. Pure, no I/O.
 - `test/runner-fakes.js`: fake controller (per-run Ed25519 key via WebCrypto, never written to disk) and fake VM (evaluates the
@@ -178,11 +178,37 @@ Missing, mismatched or manual evidence stays unverified (11416). Model output ca
 - A guard test: nothing outside `worker/runner/` imports the verifier, `index.js` has no runner route, `wrangler.toml` sets no
   runner switch or key.
 
-## Deferred (not in this slice)
+## Slice 2: dispatch and consumed-run storage (senior 11439; fakes only, not wired)
+
+`worker/runner/store.js` (`RunnerStore`) is the Durable-Object-side storage. It is tested only against the in-memory DO
+storage fake (`test/runner-store.test.js`); no route, alarm, Durable Object or UI uses it.
+
+- **Keys** (one workspace = one DO): `runner:dispatch:<run_id>` holds the dispatch record exactly as `newDispatch` built
+  it; `runner:consumed:<run_id>` holds `{run_id, disposition, code, fields, at, retain_until}` — minimal metadata only
+  (Q3), never SHAs, digests, checks, details or the attestation. The prefix does not overlap the record store's keys.
+- **Dispatch once.** `putDispatch` refuses a malformed record (`runner_malformed`) and a run ID that already has a
+  dispatch or consumed record (`runner_replay`).
+- **Verify then consume.** `check` loads only that run's two records and calls `verifyAttestation`; `commit` consumes in
+  **one transaction**: it re-checks that the run is not consumed (else `runner_replay`) and still dispatched (else
+  `runner_run_unknown`), writes the consumed record with its disposition and deletes the dispatch. A stale snapshot,
+  a reload, or a reset between verify and commit therefore cannot double-consume or revive a run. `verify` = check +
+  commit and reports `committed`.
+- **Retention.** `prune(now)` deletes a dispatch once `expires_at + 60 s` has passed and a consumed record once
+  `retain_until` (= dispatch `expires_at + 60 s`) has passed. Inside that window a replay is `runner_replay`; after it,
+  the run is unknown, so an old attestation is still rejected.
+- **Reset.** `reset()` deletes every `runner:` key (paged list, 128-key delete chunks) in one transaction, all or
+  nothing, and leaves other workspace keys alone. After a reset an old attestation is `runner_run_unknown` and nothing
+  is written.
+- **Storage errors** (get, put, delete, list) fail closed as `storage_failed` (HTTP 503) and leave storage unchanged.
+
+Not yet done: calling `RunnerStore.reset()` from `POST /api/workspace/reset` and `prune` from the DO alarm. Both are
+wiring and wait for the senior's go-ahead.
+
+## Deferred
 
 - Any route, Durable Object storage, alarm or UI for dispatch or ingest; the controller→Cadence authentication channel
   beyond the signature (e.g. mTLS or a pull model like the 11229 local worker).
-- Persistent dispatch and consumed-run storage (format, retention, reset cleanup per 11324), and per-workspace caps.
+- Wiring the slice 2 store into the reset route and alarm; per-workspace caps on open dispatches.
 - Key registry management: where public keys live (Worker config), rotation, revocation workflow, owner-only change process.
 - The real controller and VM: image build and pinning, network isolation proof, resource limits, teardown evidence. **No
   provisioning, live execution or spend is authorized** (11416, 11418).
