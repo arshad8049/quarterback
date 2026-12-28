@@ -216,6 +216,11 @@ function buildExportRaw({ review: r, request: q, link, version: v, latestN, appr
       problems: [...(qb.mismatch || [])], reported_problems: [...(qb.binding?.problems || [])],
       mapping: (qb.mapping || []).map(m => ({ evidence_id: m.evidence_id ?? null, title: m.title ?? null, criterion_id: m.criterion_id ?? null, status: m.status, reason: m.reason ?? null, problem: m.problem ?? null, reported: m.reported ?? null })),
       outcome: qb.outcome ?? null, outcome_label: 'reported by the file', negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
+      // KAN-141 provenance (additive): where the file says it came from, and who attached it when.
+      provenance: {
+        run_id: qb.binding?.run_id ?? qb.run_id ?? null, qb_revision: qb.qb_revision ?? null, agent: qb.agent ?? null,
+        started_at: qb.started_at ?? null, finished_at: qb.finished_at ?? null, received_at: qb.received_at ?? null, uploaded_by: qb.uploaded_by ?? null,
+      },
     } : null,
     criteria: (r.items || []).map(i => ({
       id: i.criterion_id,
@@ -300,6 +305,8 @@ export async function exportText(x) {
   else {
     L.push(`QB evidence: ${qb.trust_label} (verified status: ${qb.verified})`);
     L.push(`  run ${qb.run_id ?? '-'}, file binding status ${qb.status ?? '-'}${qb.outcome ? `, outcome ${qb.outcome} (reported by the file)` : ''}; ${qb.identifiers_match ? `identifiers match this PR head ${short(qb.head_sha || p.head_sha)}` : 'identifiers do NOT match this PR'}`);
+    const pv = qb.provenance;
+    if (pv) L.push(`  Provenance: run ${pv.run_id ?? '-'}, QB revision ${pv.qb_revision ?? '-'}, agent ${pv.agent ?? '-'}, run ${pv.started_at ?? '-'} → ${pv.finished_at ?? '-'}; attached by ${pv.uploaded_by ?? 'unknown'} at ${pv.received_at ?? '-'}`);
     for (const i of qb.identifiers || []) L.push(`  ${i.name}: ${i.status}${i.asserted ? ` (file ${short(i.asserted)}${i.expected ? `, PR ${short(i.expected)}` : ''})` : ''}`);
     for (const s of qb.problems) L.push('  Problem: ' + s);
     for (const s of qb.reported_problems) L.push('  QB reported: ' + s);
