@@ -457,8 +457,17 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   Nothing under `reported_by_file` is verified: a run ID from the uploaded file cannot authenticate itself, and `verified` stays
   `"unknown"` until a trusted source independently matches run ID, base, head and patch digest (deferred, KAN-141). The text export
   prints `  Reported by the uploaded file (unverified): run …, QB revision …, agent …, run <start> → <finish>` and
-  `  Recorded by Cadence: received at <time>, attached by <user|unknown>`. This replaces the flat provenance object and the single
-  `Provenance:` line added in #111; consumers of that shape must read the two nested blocks.
+  `  Recorded by Cadence: received at <time>, attached by <user|unknown>`.
+- Compatibility (senior 11416): `cadence-review-export/1` stays additive. The seven flat keys shipped in #111 (production
+  51ad541 / bf75d74) — `qb_evidence.provenance.{run_id, qb_revision, agent, started_at, finished_at, received_at, uploaded_by}` —
+  are kept as **deprecated aliases** next to the two blocks. They are copied from the same canonical values (`run_id` …
+  `finished_at` = `reported_by_file.*`, `received_at`, `uploaded_by` = `recorded_by_cadence.*`), so they are equal in every
+  export, also after redaction, and null where the block is null. The text export keeps the #111 line
+  `  Provenance: run …, QB revision …, agent …, run <start> → <finish>; attached by <user|unknown> at <time>` (deprecated) and
+  prints the two labelled lines after it. Exports made before this change (flat keys only, one `Provenance:` line) still verify
+  unchanged (fixture `test/fixtures/exports/export-111-provenance.*`). Transition: new consumers read `reported_by_file` /
+  `recorded_by_cadence`; existing #111 readers keep working unchanged. The aliases and the legacy line are removed only together
+  with a new schema version (an export `schema_version` greater than 1 or a new `cadence-review-export/N` id), never within /1.
 - KAN-143 (senior 11205): a gated AI result keeps the model's answer in both forms. JSON: `criteria[].ai.model_status` + `criteria[].ai.gate`,
   and `model_status`, `status`, `gate` on that criterion's AI finding (also in `unresolved`). Text: after `AI (advisory): <status> — <model text>`
   the lines `    Model said: at-risk (model text kept as recorded above)`, `    Cadence test check: needs human review|kept at-risk — <message>` and

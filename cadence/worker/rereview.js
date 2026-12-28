@@ -328,6 +328,23 @@ function redactDeep(v) {
   return v;
 }
 
+// KAN-141 provenance (senior 11349 split, senior 11416 compatibility). The two labelled blocks are canonical; the seven
+// flat keys shipped in #111 (run_id, qb_revision, agent, started_at, finished_at, received_at, uploaded_by) stay as
+// deprecated aliases copied from those same values, so cadence-review-export/1 remains additive for #111 readers.
+// received_at and uploaded_by come only from what Cadence stored at upload (evidence.js / domain.js addEvidence).
+function provenanceOf(qb) {
+  const file = {
+    run_id: qb.binding?.run_id ?? qb.run_id ?? null, qb_revision: qb.qb_revision ?? null, agent: qb.agent ?? null,
+    started_at: qb.started_at ?? null, finished_at: qb.finished_at ?? null,
+  };
+  const server = { received_at: qb.received_at ?? null, uploaded_by: qb.uploaded_by ?? null };
+  return {
+    ...file, ...server, // deprecated aliases (#111 shape)
+    reported_by_file: { label: PROV_FILE_LABEL, ...file },
+    recorded_by_cadence: { label: PROV_SERVER_LABEL, ...server },
+  };
+}
+
 // Builds the export object (without export_sha256). Inputs are plain stored records.
 export function buildExport(args) {
   return redactDeep(buildExportRaw(args));
@@ -374,14 +391,7 @@ function buildExportRaw({ review, request: q, link, version: v, latestN, approve
       outcome: qb.outcome ?? null, outcome_label: 'reported by the file', negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
       // KAN-141 provenance. Senior 11349: what the uploaded file says about its run is kept apart from what Cadence itself
       // recorded (receipt time, uploader). A run ID from the same file cannot authenticate itself, so it stays unverified.
-      provenance: {
-        reported_by_file: {
-          label: PROV_FILE_LABEL,
-          run_id: qb.binding?.run_id ?? qb.run_id ?? null, qb_revision: qb.qb_revision ?? null, agent: qb.agent ?? null,
-          started_at: qb.started_at ?? null, finished_at: qb.finished_at ?? null,
-        },
-        recorded_by_cadence: { label: PROV_SERVER_LABEL, received_at: qb.received_at ?? null, uploaded_by: qb.uploaded_by ?? null },
-      },
+      provenance: provenanceOf(qb),
     } : null,
     criteria: (r.items || []).map(i => ({
       id: i.criterion_id,
@@ -470,7 +480,9 @@ export async function exportText(x) {
   else {
     L.push(`QB evidence: ${qb.trust_label} (verified status: ${qb.verified})`);
     L.push(`  run ${qb.run_id ?? '-'}, file binding status ${qb.status ?? '-'}${qb.outcome ? `, outcome ${qb.outcome} (reported by the file)` : ''}; ${qb.identifiers_match ? `identifiers match this PR head ${short(qb.head_sha || p.head_sha)}` : 'identifiers do NOT match this PR'}`);
-    const pf = qb.provenance?.reported_by_file, pc = qb.provenance?.recorded_by_cadence;
+    const pv = qb.provenance, pf = pv?.reported_by_file, pc = pv?.recorded_by_cadence;
+    // Senior 11416: the #111 line stays (deprecated, for existing readers); the two labelled lines follow it.
+    if (pv) L.push(`  Provenance: run ${pv.run_id ?? '-'}, QB revision ${pv.qb_revision ?? '-'}, agent ${pv.agent ?? '-'}, run ${pv.started_at ?? '-'} → ${pv.finished_at ?? '-'}; attached by ${pv.uploaded_by ?? 'unknown'} at ${pv.received_at ?? '-'}`);
     if (pf) L.push(`  Reported by the uploaded file (unverified): run ${pf.run_id ?? '-'}, QB revision ${pf.qb_revision ?? '-'}, agent ${pf.agent ?? '-'}, run ${pf.started_at ?? '-'} → ${pf.finished_at ?? '-'}`);
     if (pc) L.push(`  Recorded by Cadence: received at ${pc.received_at ?? '-'}, attached by ${pc.uploaded_by ?? 'unknown'}`);
     for (const i of qb.identifiers || []) L.push(`  ${i.name}: ${i.status}${i.asserted ? ` (file ${short(i.asserted)}${i.expected ? `, PR ${short(i.expected)}` : ''})` : ''}`);
