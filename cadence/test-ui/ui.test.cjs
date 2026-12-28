@@ -4036,6 +4036,56 @@ test('KAN-143 test check: a test moved to another file needs a decision (not a d
   assert.equal(await page.getByTestId('check-finding').count(), 0);
 });
 
+// ---------------------------------------------------------------- KAN-153 next (brief audit 27 Dec)
+// Brief: "repo + PR number in breadcrumb". The review page named neither the repository nor where it sits: the
+// breadcrumb read "Reviews / <request title>". A review covers exactly one PR, so the crumb names it (senior 11204's
+// "no #1 #2 in the breadcrumb" is about the request page, which can hold several PRs). The last crumb stays the title.
+test('KAN-153 review breadcrumb: Reviews / owner/repo #N / request title; a GitHub PR crumb opens the PR, a fixture one is plain text', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  for (const [w, hgt] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: hgt });
+    await go(page, `/reviews/${ids.reviews.current}`);
+    const texts = (await page.locator('.crumbs .crumb').allInnerTexts()).map((t) => t.trim());
+    assert.deepEqual(texts, ['Reviews', 'arshad8049/cadence-demo-stock #1', 'Add safety stock without changing unit rounding'], `crumbs at ${w}: ${texts.join(' / ')}`);
+    const pr = page.getByTestId('crumb-pr');
+    assert.equal(await pr.getAttribute('href'), 'https://github.com/arshad8049/cadence-demo-stock/pull/1');
+    assert.equal(await pr.getAttribute('target'), '_blank');
+    assert.match(await pr.getAttribute('rel'), /noopener/);
+    assert.match(await pr.getAttribute('aria-label'), /Open pull request #1 in arshad8049\/cadence-demo-stock on GitHub/);
+    const b = await pr.boundingBox();
+    assert.ok(b && b.y + b.height <= hgt, `repository crumb below the fold at ${w}`);
+    const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(sw <= cw, `review overflows at ${w}: ${sw} > ${cw}`);
+    await shot(page, 'kan153-review-crumbs');
+  }
+  // A review of a fixture PR names it too, but there is no GitHub page to open.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSeededReview(page);
+  const fx = page.getByTestId('crumb-pr');
+  assert.match((await fx.innerText()).trim(), /^fixture\/invoice-js #1$/);
+  assert.equal(await fx.evaluate((e) => e.tagName), 'SPAN', 'a fixture PR crumb is not a link');
+  assert.equal((await page.locator('.crumbs .crumb').last().innerText()).trim(), 'Add shipping without changing tax rounding');
+});
+
+// Brief: "hide fixture suggestions outside sample mode". The signed-in Import page still offered "Or try the labelled
+// fixture: fixture:invoice-js#1" under the URL field (the request page's link hint already checks sample mode).
+test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no fixture PR (typing one still works); guests keep the sample card', async (page) => {
+  await go(page, '/import');
+  if (!SIGNED_IN) {
+    await page.getByTestId('import-sample').getByRole('button', { name: 'Import sample as retrospective' }).waitFor();
+    return;
+  }
+  await page.getByLabel('Pull request URL').waitFor();
+  const main = page.locator('main');
+  assert.equal(await main.getByRole('button', { name: 'fixture:invoice-js#1' }).count(), 0, 'no fixture button');
+  assert.doesNotMatch(await main.innerText(), /labelled fixture|fixture:invoice-js/, 'no fixture suggestion in the copy');
+  await page.getByText('Public GitHub PRs only.').waitFor();
+  await shot(page, 'kan153-import-signed-in');
+  await importSample(page); // tests and the owner can still type the fixture URL
+  await page.getByTestId('retro-label').getByText(RETRO).waitFor();
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });

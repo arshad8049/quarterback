@@ -45,7 +45,9 @@ export async function importView(ctx) {
   const submit = button('Import as retrospective', { kind: 'primary', type: 'submit', icon: 'import' });
   const form = h('form', { class: 'editor', novalidate: true },
     field({ label: 'Pull request URL', id: urlId, input: url, error: err,
-      hint: h('span', {}, 'Public GitHub PRs only.', fixturesOn ? [' Or try the labelled fixture: ', h('button', { type: 'button', class: 'link-btn mono', onclick: () => { url.value = 'fixture:invoice-js#1'; url.focus(); } }, 'fixture:invoice-js#1')] : null) }),
+      // KAN-153 brief: no fixture suggestion outside sample mode. Only signed-in users reach this form (guests get the
+      // sample card above), so the hint names real PRs only; a fixture URL typed by hand is still accepted.
+      hint: h('span', { text: 'Public GitHub PRs only.' }) }),
     field({ label: 'Title (optional)', id: titleId, input: title }),
     h('div', { class: 'form-actions' }, linkButton('Cancel', '/requests', { kind: 'ghost' }), submit));
   form.addEventListener('submit', (e) => {
