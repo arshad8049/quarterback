@@ -4295,6 +4295,53 @@ test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no
   await page.getByTestId('retro-label').getByText(RETRO).waitFor();
 });
 
+// ---------------------------------------------------------------- KAN-149 senior 11459 (b)
+// A repository GitHub reports is no longer public is quarantined (mock switch below; the Worker detects it). Pages
+// loaded before, direct links, lists and search stop showing its content; a generic "unavailable" message stands in.
+const UNAVAILABLE = 'This content is unavailable';
+test('KAN-149 11459 b: quarantined content leaves previously loaded pages, direct links, lists and search; cached PR text is cleared', async (page) => {
+  await seed(page);
+  await importSample(page); // a retrospective request from the sample PR; its PR text sits in sessionStorage
+  const importedId = page.url().split('/').pop();
+  assert.ok(await page.evaluate((id) => !!sessionStorage.getItem(`cadence.prdesc.${id}`), importedId), 'precondition: PR text cached');
+  await go(page, '/reviews');
+  await page.getByTestId('review-row').first().click();
+  await page.waitForURL(/\/reviews\/rev_/);
+  await page.waitForSelector('[data-ready="true"]');
+  const reviewPath = new URL(page.url()).pathname;
+  const reqs = await apiJson(page, 'GET', '/api/requests');
+  const seeded = reqs.requests.find((r) => r.title === 'Add shipping without changing tax rounding');
+  await go(page, `/requests/${seeded.id}`); // a page loaded before the quarantine
+  await h1(page).filter({ hasText: 'Add shipping without changing tax rounding' }).waitFor();
+  const repo = (await apiJson(page, 'GET', '/api/repos')).repos.find((r) => r.full_name === 'fixture/invoice-js');
+  const q = await apiStatus(page, 'POST', '/api/__mock/quarantine', { repo_id: repo.id });
+  assert.equal(q.status, 200, JSON.stringify(q.json));
+  // Lists: neither request nor the review is listed any more.
+  await page.locator('nav').getByRole('link', { name: 'Requests', exact: true }).first().click();
+  await page.waitForURL(/\/requests$/);
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('request-row').filter({ hasText: 'Add shipping without changing tax rounding' }).count(), 0, 'request list');
+  // Back to the previously loaded request page: it reloads from the API and shows the placeholder, not the content.
+  await page.goBack();
+  await page.waitForURL(new RegExp(`/requests/${seeded.id}$`));
+  await page.getByText(UNAVAILABLE).first().waitFor();
+  assert.ok(!(await page.locator('main').innerText()).includes('Add shipping without changing tax rounding'), 'no title on the placeholder');
+  // Direct links.
+  for (const p of [reviewPath, `/requests/${importedId}`]) {
+    await go(page, p);
+    await page.getByText(UNAVAILABLE).first().waitFor();
+    assert.ok(!/invoice|shipping/i.test(await page.locator('main').innerText()), `${p}: no restricted text`);
+  }
+  assert.equal(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('cadence.prdesc.')).length), 0, 'cached PR text cleared');
+  // Search (built from the lists).
+  await go(page, '/');
+  await page.locator('#global-search').fill('shipping');
+  await page.locator('#search-results').getByText('No matches').waitFor();
+  await go(page, '/reviews');
+  assert.equal(await page.getByTestId('review-row').count(), 0, 'review list');
+  page.problems.splice(0, page.problems.length, ...page.problems.filter((p) => !/status of 403/.test(p))); // the 403s above are expected
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });

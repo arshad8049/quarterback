@@ -76,6 +76,11 @@ export function ghWorld() {
     prReviews: [],
     reviewStatus: 200,
     diffText: null, // overrides DIFF for every PR diff request
+    // KAN-149 11459 c: GET /repos/:o/:r for a repository added by name. repoIds gives its immutable GitHub id;
+    // repoMeta[full] overrides the answer: { status } answers that HTTP status, other fields replace the repository's
+    // (e.g. { private: true, visibility: 'private', _owner_readable: true } = now private, still readable by its owner).
+    repoIds: { 'octo/pub': 31 },
+    repoMeta: {},
     jwts: [],
     publicKey: null,
   };
@@ -148,13 +153,16 @@ export function ghWorld() {
     }
     if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)(\/pulls(?:\/(\d+))?)?$/))) {
       const full = `${m[1]}/${m[2]}`;
-      const repoDef = Object.values(w.installs).flatMap(i => i.repos).find(r => r.full_name === full) || (w.pulls[full] ? { full_name: full, private: false, visibility: 'public', default_branch: 'main' } : null);
+      let repoDef = Object.values(w.installs).flatMap(i => i.repos).find(r => r.full_name === full) || (w.pulls[full] ? { ...(w.repoIds[full] ? { id: w.repoIds[full] } : {}), full_name: full, private: false, visibility: 'public', default_branch: 'main' } : null);
+      const meta = !m[3] ? w.repoMeta[full] : null;
+      if (meta && meta.status) return res(meta.status, { message: 'Fake status' });
+      if (meta) repoDef = { ...(repoDef || { full_name: full }), ...meta };
       if (!repoDef) return res(404, { message: 'Not Found' });
-      if (repoDef.private) {
+      if (repoDef.private && !repoDef._owner_readable) {
         const inst = bearer && w.instTokens[bearer];
         if (!inst || !w.installs[inst].repos.includes(repoDef)) return res(404, { message: 'Not Found' });
       }
-      if (!m[3]) return res(200, { ...repoDef, html_url: `https://github.com/${full}` });
+      if (!m[3]) return res(200, { ...Object.fromEntries(Object.entries(repoDef).filter(([k]) => !k.startsWith('_'))), html_url: `https://github.com/${full}` });
       const list = w.pulls[full] || [];
       if (!m[4]) return res(200, list.filter(x => x.state === 'open'));
       const pr = list.find(x => x.number === Number(m[4]));
