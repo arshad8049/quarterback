@@ -102,7 +102,7 @@ async function handleApi(request, env, url) {
   const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(doName));
   const fwd = new Request('https://workspace.internal' + url.pathname + url.search, {
     method,
-    headers: { 'x-cadence-workspace': ws, ...(session ? { 'x-cadence-gh-user': session.uid } : {}), ...(text ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-cadence-workspace': ws, 'x-cadence-origin': url.origin, ...(session ? { 'x-cadence-gh-user': session.uid } : {}), ...(text ? { 'content-type': 'application/json' } : {}) },
     body: text || undefined,
   });
   const res = await stub.fetch(fwd);
@@ -160,7 +160,7 @@ async function fetchGitHub(url, accept) {
 // and each save writes only what changed, in one transaction.
 // Guest workspaces (no GitHub user) also keep GUEST_TTL_KEY and a DO alarm 24 h after their last write;
 // the alarm deletes the whole workspace (ruling E). Signed-in workspaces never get either.
-const DIFF_ROUTE = /^\/api\/reviews\/([^/]+)\/(?:diff|export|export\.json|ai|evidence)$/;
+const DIFF_ROUTE = /^\/api\/reviews\/([^/]+)\/(?:diff|export|export\.json|ai|evidence|github-comments(?:\/preview)?)$/;
 export class Workspace {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -314,6 +314,8 @@ export class Workspace {
     try { body = text ? JSON.parse(text) : undefined; } catch { return apiError(400, 'bad_json', 'The body is not valid JSON.'); }
     const gh = request.headers.get('x-cadence-gh-user');
     this.ghUser = gh && /^[1-9]\d{0,15}$/.test(gh) ? gh : null;
+    const og = request.headers.get('x-cadence-origin'); // KAN-150: links back to Cadence in a published check
+    this.origin = og && /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(og) ? og : null;
     const pre = await handleWorkspaceGithub(this, { method: request.method, path: url.pathname, query: url.searchParams, body });
     if (pre) {
       if (pre.persist || this.ghDirty) { await this.persist(state); this.ghDirty = false; }

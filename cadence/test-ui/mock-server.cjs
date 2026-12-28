@@ -644,7 +644,7 @@ async function api(req, res, url, ws, opts) {
   const access = { draft_enabled: draftOn, access: restricted ? 'restricted' : 'open', access_label: restricted ? copy.access_label : null, access_message: copy.access_message, ai_beta_off: !!opts.betaNoAi };
   if (m === 'GET' && p === '/api/session') {
     if (mode === 'signed_in') {
-      return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
+      return { ...access, workspace: { ...ws.workspace, name: `${MOCK_USER.login} (GitHub)`, kind: 'github' }, user: { ...MOCK_USER }, fixtures_enabled: opts.fixtures, github_write: opts.githubWrite !== false, auth: { github: 'on', signed_in: true, login_url: null, install_url: opts.installUrl === false ? null : '/auth/github/install', logout_url: '/auth/logout' } };
     }
     // KAN-146 (#87): like the Worker, a production guest with fixtures off is not a sample-data demo.
     const prodGuest = prod && !opts.fixtures;
@@ -969,6 +969,71 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode, opts.betaNoAi) };
+  // KAN-150 opt-in Publish to GitHub (mock): the real payload builder; signed-in, non-fixture, current head only.
+  if ((mm = /^\/api\/reviews\/(\w+)\/github-check(\/preview)?$/.exec(p))) {
+    if (mode !== 'signed_in' || opts.githubWrite === false) throw new HttpError(mode !== 'signed_in' ? 401 : 403, mode !== 'signed_in' ? 'not_signed_in' : 'github_write_disabled', 'Publishing to GitHub is not available.');
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    const link = r.links.find((l) => l.id === v.link_id);
+    if (v.fixture || !link || link.fixture) throw new HttpError(409, 'fixture_not_publishable', 'Sample (fixture) reviews cannot be published to GitHub.');
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason);
+    const { checkRunPayload } = await import('../worker/publish.js');
+    const PV = await workerModule('preview-ref.js'); // senior 11323: the Worker's own preview-reference code
+    const check = checkRunPayload({ review: v, request: r, origin: `http://${req.headers.host}` });
+    const published = v.github_check && v.github_check.head_sha === v.head_sha ? v.github_check : null;
+    const repoName = link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '');
+    const binding = PV.previewBinding({ kind: 'check', workspace: ws.workspace.id, actor: String(MOCK_USER.login), repo: { full_name: repoName }, review_id: v.id, head_sha: v.head_sha, payload: check });
+    ws.previewRefs ||= new Map();
+    if (mm[2]) return { check, published, repo: repoName, preview: await PV.issuePreview(ws.previewRefs, Date.now(), binding) };
+    if (m !== 'POST') throw new HttpError(405, 'method_not_allowed', 'POST only');
+    const b = await readJson(req);
+    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true, "preview_ref": "..."}.');
+    const taken = PV.takePreview(ws.previewRefs, Date.now(), b.preview_ref, { kind: 'check', review_id: v.id });
+    if (!taken.ok) throw new HttpError(409, taken.code, taken.message);
+    const changed = await PV.previewMismatch(taken.rec, binding);
+    if (changed) throw new HttpError(409, changed.code, changed.message);
+    if (published) return { published, duplicate: true };
+    ws.checkRunSeq = (ws.checkRunSeq || 5000) + 1;
+    v.github_check = { id: ws.checkRunSeq, html_url: `${link.pr.url.replace(/\/pull\/.*$/, '')}/runs/${ws.checkRunSeq}`, head_sha: v.head_sha, conclusion: 'neutral', published_at: now(), by: MOCK_USER.login };
+    event(ws, 'review.published', v.id, `Neutral check ${ws.checkRunSeq}`);
+    return { published: v.github_check, duplicate: false };
+  }
+  // KAN-150 slice 2 inline review comments (mock): the real payload builder on the stored diff; same gates as the check.
+  if ((mm = /^\/api\/reviews\/(\w+)\/github-comments(\/preview)?$/.exec(p))) {
+    if (mode !== 'signed_in' || opts.githubWrite === false) throw new HttpError(mode !== 'signed_in' ? 401 : 403, mode !== 'signed_in' ? 'not_signed_in' : 'github_write_disabled', 'Posting to GitHub is not available.');
+    if (m !== 'POST') throw new HttpError(405, 'method_not_allowed', 'POST only');
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    const link = r.links.find((l) => l.id === v.link_id);
+    if (v.fixture || !link || link.fixture) throw new HttpError(409, 'fixture_not_publishable', 'Sample (fixture) reviews cannot be published to GitHub.');
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason);
+    const b = await readJson(req);
+    const asked = b && Array.isArray(b.comments) ? b.comments : [];
+    const done = new Map((v.github_comments || []).filter((c) => c.head_sha === v.head_sha).map((c) => [c.finding_id, c]));
+    const skipped = asked.filter((c) => done.has(c.finding_id)).map((c) => ({ finding_id: c.finding_id, comment_id: done.get(c.finding_id).comment_id, reason: 'already_posted' }));
+    const fresh = asked.filter((c) => !done.has(c.finding_id));
+    const { reviewCommentsPayload } = await import('../worker/comments.js');
+    let payload = null;
+    try { if (fresh.length) payload = reviewCommentsPayload({ review: v, request: r, diff: DIFFS.get(v.link_id) || '', comments: fresh, origin: `http://${req.headers.host}` }); }
+    catch (e) { throw new HttpError(e.status || 400, e.code || 'invalid_input', e.message); }
+    const repo = link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '');
+    const outbound = payload && { commit_id: payload.commit_id, event: payload.event, body: payload.body, comments: payload.comments };
+    const PV = await workerModule('preview-ref.js'); // senior 11323: the Worker's own preview-reference code
+    const binding = PV.previewBinding({ kind: 'comments', workspace: ws.workspace.id, actor: String(MOCK_USER.login), repo: { full_name: repo }, review_id: v.id, head_sha: v.head_sha, payload: { review: outbound, skipped } });
+    ws.previewRefs ||= new Map();
+    if (mm[2]) return { review: outbound, skipped, repo, preview: await PV.issuePreview(ws.previewRefs, Date.now(), binding) };
+    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true, "preview_ref": "..."}.');
+    const taken = PV.takePreview(ws.previewRefs, Date.now(), b.preview_ref, { kind: 'comments', review_id: v.id });
+    if (!taken.ok) throw new HttpError(409, taken.code, taken.message);
+    const changed = await PV.previewMismatch(taken.rec, binding);
+    if (changed) throw new HttpError(409, changed.code, changed.message);
+    if (!payload) return { posted: [], skipped, duplicate: true };
+    ws.reviewSeq = (ws.reviewSeq || 7000) + 1;
+    const rows = payload.comments.map((c, i) => ({ fingerprint: fresh[i].finding_id, finding_id: fresh[i].finding_id, head_sha: v.head_sha, review_id: ws.reviewSeq, comment_id: ws.reviewSeq * 10 + i + 1, html_url: `${link.pr.url}#discussion_r${ws.reviewSeq * 10 + i + 1}`, path: c.path, line: c.line, suggestion: /```suggestion/.test(c.body), posted_at: now(), by: MOCK_USER.login }));
+    v.github_comments = [...(v.github_comments || []), ...rows];
+    event(ws, 'review.commented', v.id, `${rows.length} inline comments (review ${ws.reviewSeq}, event COMMENT)`);
+    return { posted: rows, skipped, review_id: ws.reviewSeq, duplicate: false };
+  }
   if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
     const st = aiStatus(ws, opts.authMode, opts.betaNoAi);
