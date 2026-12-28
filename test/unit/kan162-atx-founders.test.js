@@ -85,6 +85,8 @@ describe('KAN-162 Option A: atx/founders link in the hero', () => {
     assert.ok(two, 'two left-aligned lines on phones and narrow desktops, no separator');
     // From 1200px the desktop line never wraps (it may use the copy column's right padding, never the coil's column)
     assert.match(css, /@media \(min-width: 1200px\) \{ \.qbh-kicker \{ white-space: nowrap; \} \}/);
+    // Phones: the link line is set at 14px (the spec's 14-15px range) so it stays one line at 390px (measured: 15px wrapped "directory")
+    assert.match(css, /@media \(max-width: 767px\) \{ \.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{ font-size: 14px;[^}]*\} \}/);
   });
 
   test('built homepage: one listing link with the exact href, no remote asset, developers.html has none', () => {
