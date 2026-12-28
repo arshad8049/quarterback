@@ -189,9 +189,9 @@ describe('retention and expiry', () => {
   test('prune drops a dispatch only after its window (plus skew) has closed', async () => {
     const w = await world();
     await w.store.putDispatch(w.dispatch);
-    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec), { dispatches: 0, consumed: 0 });
+    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec), { dispatches: 0, consumed: 0, next_at: w.dispatch.expires_at + LIMITS.skewSec + 1 });
     assert.equal(runnerEntries(w.storage).length, 1);
-    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec + 1), { dispatches: 1, consumed: 0 });
+    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec + 1), { dispatches: 1, consumed: 0, next_at: null });
     assert.deepEqual(runnerEntries(w.storage), []);
   });
 
@@ -201,9 +201,9 @@ describe('retention and expiry', () => {
     const raw = await w.sign();
     await w.store.verify(raw, w.ctx());
     const until = w.dispatch.expires_at + LIMITS.skewSec;
-    assert.deepEqual(await w.store.prune(until), { dispatches: 0, consumed: 0 });
+    assert.deepEqual(await w.store.prune(until), { dispatches: 0, consumed: 0, next_at: until + 1 });
     rejects(await w.store.verify(raw, w.ctx()), 'runner_replay');
-    assert.deepEqual(await w.store.prune(until + 1), { dispatches: 0, consumed: 1 });
+    assert.deepEqual(await w.store.prune(until + 1), { dispatches: 0, consumed: 1, next_at: null });
     assert.deepEqual(runnerEntries(w.storage), []);
   });
 

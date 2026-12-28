@@ -187,10 +187,10 @@ describe('alarm: the workspace alarm prunes expired runner records', () => {
     await fire(storage, (d.expires_at + SKEW + 1) * 1000);
     assert.equal(storage.map.has(runnerKeys.dispatch(d.run_id)), false, 'dispatch pruned after its window plus skew');
     assert.ok(storage.map.has(runnerKeys.consumed(c.run_id)), 'consumed record still protects against replay');
-    assert.equal(storage.alarm, (c.retain_until + 1) * 1000, 'rearmed for the consumed record');
-    await fire(storage, c.retain_until * 1000);
+    assert.equal(storage.alarm, (c.expires_at + SKEW + 1) * 1000, 'rearmed for the consumed record');
+    await fire(storage, (c.expires_at + SKEW) * 1000);
     assert.ok(storage.map.has(runnerKeys.consumed(c.run_id)), 'kept at retain_until');
-    await fire(storage, (c.retain_until + 1) * 1000);
+    await fire(storage, (c.expires_at + SKEW + 1) * 1000);
     assert.deepEqual(runnerKeysIn(storage), []);
     assert.equal(storage.alarm, null, 'no empty periodic wakeup once nothing is left');
     for (const [k, v] of before) assert.deepEqual(storage.map.get(k), v, k);
