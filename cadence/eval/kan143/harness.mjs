@@ -530,3 +530,10 @@ export async function runControls({ provider, providerName, now = () => new Date
     note: 'Offline controls with stub answers: they check the harness scoring, not the model. The Python invalid-quantity acceptance stays open.',
   };
 }
+
+// ---------------------------------------------------------------- senior 11438 (RED: stubs only, not implemented)
+const notYet = name => () => { throw new Error(`${name}: not implemented (11438 red)`); };
+export const strictEvalProvider = notYet('strictEvalProvider');
+export const d5LedgerPath = notYet('d5LedgerPath');
+export const prepareOutput = notYet('prepareOutput');
+export async function executeBatch() { throw new Error('executeBatch: not implemented (11438 red)'); }
