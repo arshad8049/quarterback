@@ -14,8 +14,9 @@ const DAY = 86400000;
 const T0 = Date.parse('2026-12-28T00:00:00Z');
 const ME = { id: 9001, account_type: 'User', account_login: 'alice', suspended: false };
 const ORG = { id: 9100, account_type: 'Organization', account_login: 'acme', suspended: false };
-const SECRET = { id: 12, full_name: 'alice/secret', private: true };
-const PUB = { id: 11, full_name: 'alice/app', private: false };
+// KAN-149 11440: fixtures carry both fields, as GitHub's REST and webhook repository objects do.
+const SECRET = { id: 12, full_name: 'alice/secret', private: true, visibility: 'private' };
+const PUB = { id: 11, full_name: 'alice/app', private: false, visibility: 'public' };
 // A fixture of an approved pilot (P1): invite-only, explicitly selected repositories. Never used by the worker.
 const PILOT = Object.freeze({ enabled: true, invited: ['alice'], selected: { alice: [12] } });
 
@@ -29,12 +30,11 @@ test('pilot is disabled by default and no environment variable enables it', () =
   assert.equal(PRIVATE_REPO_CODE, 'private_repo_unsupported');
 });
 
-test('isPrivate fails closed: private:true, any non-false private value, or private/internal visibility', () => {
+test('isPrivate fails closed (senior 11440): only explicit public evidence (private === false AND visibility "public") is public', () => {
   for (const r of [{ private: true }, { private: 'true' }, { private: 1 }, { visibility: 'private' }, { visibility: 'internal' },
-    { private: false, visibility: 'private' }, { private: false, visibility: 'Internal' }]) assert.equal(isPrivate(r), true, JSON.stringify(r));
-  for (const r of [undefined, null, {}, { private: false }, { private: null }, { visibility: 'public' }, { private: false, visibility: 'public' }]) {
-    assert.equal(isPrivate(r), false, JSON.stringify(r));
-  }
+    { private: false, visibility: 'private' }, { private: false, visibility: 'Internal' },
+    undefined, null, {}, { private: false }, { private: null }, { visibility: 'public' }, { visibility: 'unknown' }]) assert.equal(isPrivate(r), true, JSON.stringify(r));
+  assert.equal(isPrivate({ private: false, visibility: 'public' }), false);
 });
 
 test('today (disabled pilot): every private repo is refused with the existing closed-set code; public repos are untouched', () => {

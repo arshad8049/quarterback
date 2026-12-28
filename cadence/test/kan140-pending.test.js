@@ -357,7 +357,7 @@ test('KAN-140 11351 automatic re-review through the DO alarm carries an earlier 
     old.findings.push({ id: 'fnd_dummyai00001', kind: 'ai', criterion_id: 'C1', status: 'at-risk', text: 'Dummy at-risk finding.', file: 'src/a.js', line: 2, citations: [{ file: 'src/a.js', line: 2, quote: 'x', verified: true }], fixture: false, label: 'AI (advisory) — never a pass', run_id: 'run_dummy000001' });
     old.ai = { status: 'done', run_id: 'run_dummy000001' };
     t.world.pulls['alice/app'][0].head.sha = HEAD2;
-    await sendWebhook(t, 'pull_request', { action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(7, { head: { sha: HEAD2 }, updated_at: '2026-12-23T09:30:00Z' }) });
+    await sendWebhook(t, 'pull_request', { action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(7, { head: { sha: HEAD2 }, updated_at: '2026-12-23T09:30:00Z' }) });
     await ws.alarm();
     const fresh = ws.state.reviews.find(r => r.head_sha === HEAD2);
     assert.ok(fresh, 'automatic review created');

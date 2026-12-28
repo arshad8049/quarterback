@@ -128,7 +128,7 @@ test('signed-in: a PR in a repo the user can see privately through the user toke
   const t = await setup();
   try {
     const a = await alice(t);
-    t.world.pulls['octo/pub'] = [pull(3, { base: { sha: BASE, repo: { private: true } } })];
+    t.world.pulls['octo/pub'] = [pull(3, { base: { sha: BASE, repo: { private: true, visibility: 'private' } } })];
     const imp = await a.json('/api/imports', { method: 'POST', body: { pr_url: 'https://github.com/octo/pub/pull/3' } });
     assert.equal(imp.status, 422);
     assert.equal(imp.json.error.code, 'private_repo_unsupported');

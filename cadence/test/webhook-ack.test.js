@@ -38,7 +38,7 @@ function captureErrors() {
   console.error = (...a) => { lines.push(a.map(String).join(' ')); };
   return { lines, restore: () => { console.error = prev; } };
 }
-const opened = (n, title) => ({ action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(n, { head: { sha: HEAD2 }, title }) });
+const opened = (n, title) => ({ action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(n, { head: { sha: HEAD2 }, title }) });
 const inboxHas = async (jar, n, title) => (await jar.json('/api/inbox')).json.entries.some(e => e.number === n && (!title || e.title === title));
 
 async function alice(t) {
@@ -131,7 +131,7 @@ test('intentional no-op (event for an unconnected or private repo): 200 with noo
   try {
     await alice(t);
     const before = map(t, 'gh:101');
-    for (const [delivery, repository] of [['noop-unconnected', { id: 99, full_name: 'alice/other', private: false }], ['noop-private', { id: 12, full_name: 'alice/secret', private: true }]]) {
+    for (const [delivery, repository] of [['noop-unconnected', { id: 99, full_name: 'alice/other', private: false, visibility: 'public' }], ['noop-private', { id: 12, full_name: 'alice/secret', private: true, visibility: 'private' }]]) {
       const r = await sendWebhook(t, 'pull_request', { ...opened(30, 'x'), repository }, { delivery });
       assert.equal(r.status, 200, delivery);
       assert.equal(r.json.noop, 1, delivery);

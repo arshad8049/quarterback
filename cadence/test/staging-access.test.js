@@ -179,7 +179,7 @@ test('webhook delivery failure: storage fails mid-processing -> 503 delivery_fai
     const a = t.jar();
     await t.signIn(a, 'code-alice');
     assert.ok((await a.json('/api/github/repos', { method: 'POST', body: { installation_id: 9001, repo_id: 11 } })).status < 300);
-    const payload = { action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(8, { head: { sha: HEAD2 }, title: 'Retried' }) };
+    const payload = { action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(8, { head: { sha: HEAD2 }, title: 'Retried' }) };
     const before = storage.snapshot();
     storage.setFailOn(op => op === 'put');
     const r1 = await sendWebhook(t, 'pull_request', payload, { delivery: 'retry-1' });
