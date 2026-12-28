@@ -37,6 +37,7 @@ export function recordedAnswer(id, k = 0) {
 export function scriptedStub(answer, picker = pick) {
   const used = {};
   const p = {
+    usage_fidelity: 'raw', // stubs report their own (synthetic) counts uncoerced (11438)
     calls: 0, fail: null, stopReason: 'end_turn', usage: null,
     async complete(req) {
       p.calls++;
@@ -56,10 +57,10 @@ export function scriptedStub(answer, picker = pick) {
 export function recordedStub() { return scriptedStub((id, k) => recordedAnswer(id, k)); }
 
 // Always errors like a 5xx: proves the stop rule (one call, no automatic retry under D5).
-export function errorStub() { let calls = 0; return { get calls() { return calls; }, async complete() { calls++; throw new ProviderError('server', 503); } }; }
+export function errorStub() { let calls = 0; return { usage_fidelity: 'raw', get calls() { return calls; }, async complete() { calls++; throw new ProviderError('server', 503); } }; }
 
 // Counts calls and returns a fixed answer with no assessments (invalid: every criterion is missing).
-export function fixedStub() { let calls = 0; return { get calls() { return calls; }, async complete(req) { calls++; const text = JSON.stringify({ criteria: [], unrequested_changes: [], prior_findings: [] }); return { text, usage: usageFor(req, text), stop_reason: 'end_turn' }; } }; }
+export function fixedStub() { let calls = 0; return { usage_fidelity: 'raw', get calls() { return calls; }, async complete(req) { calls++; const text = JSON.stringify({ criteria: [], unrequested_changes: [], prior_findings: [] }); return { text, usage: usageFor(req, text), stop_reason: 'end_turn' }; } }; }
 
 export const STUBS = { 'stub-recorded': recordedStub, 'stub-error': errorStub, 'stub-fixed': fixedStub };
 

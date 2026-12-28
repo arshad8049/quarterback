@@ -6,21 +6,21 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { assertLiveAllowed, verifyInputs, loadPlan, runPlan, sanitize, scoreCriterion, attemptReserveUsd, memoryLedger, D5 } from '../eval/kan143/harness.mjs';
+import { assertLiveAllowed, verifyInputs, loadPlan, runPlan, sanitize, scoreCriterion, attemptReserveUsd, memoryLedger, d5LedgerPath, D5 } from '../eval/kan143/harness.mjs';
 import { recordedStub, errorStub, fixedStub } from '../eval/kan143/stubs.mjs';
 
 const DIR = new URL('../eval/kan143/', import.meta.url);
 // 11417: the delegated D5 window (Dec 30 2026, 16:00-17:00 UTC), $0.50 total, first-failure, a dedicated key.
 const NOW = new Date('2026-12-30T16:10:00Z');
-const LEDGER = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kan143-h-')), 'ledger.jsonl');
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kan143-h-')); // 11438: temporary owner home for the fixed D5 ledger
 const OK_ENV = Object.freeze({
   KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
   KAN143_EVAL_WINDOW_START: '2026-12-30T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-30T17:00:00Z',
-  KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_LEDGER: LEDGER, KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
+  KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
 });
 const BATCH = Object.freeze({ max_usd: D5.max_total_usd, window: D5.window, stop: 'first-failure' });
 const plan6 = (provider, providerName, extra = {}) => runPlan({ provider, providerName, batch: BATCH, ledger: memoryLedger(), now: () => NOW, ...extra });
-const refused = (env, now = NOW) => { try { assertLiveAllowed(env, now); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
+const refused = (env, now = NOW) => { try { assertLiveAllowed(env, now, { home: HOME }); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
 
 function withFetchSpy(fn) {
   const real = globalThis.fetch; let n = 0;
@@ -58,7 +58,7 @@ test('live mode is refused outside the owner window, without a stop rule, or wit
 });
 
 test('with every owner switch set, the guard passes and returns no key material', () => {
-  const ok = assertLiveAllowed(OK_ENV, NOW);
+  const ok = assertLiveAllowed(OK_ENV, NOW, { home: HOME });
   assert.deepEqual(Object.keys(ok).sort(), ['ledger_path', 'max_usd', 'stop', 'window']);
   assert.equal(ok.max_usd, 0.5);
   assert.doesNotMatch(JSON.stringify(ok), /placeholder-not-a-key/);
@@ -71,6 +71,7 @@ test('the guard refuses any Cadence staging/production host in the eval env', ()
 });
 
 test('the CLI --live exits non-zero and sends nothing, with and without the owner env', () => {
+  const LEDGER = d5LedgerPath(); const before = fs.existsSync(LEDGER);
   const run = env => { try { execFileSync(process.execPath, [new URL('run.mjs', DIR).pathname, '--live'], { env: { PATH: process.env.PATH, ...env }, stdio: 'pipe' }); return { code: 0, err: '' }; } catch (e) { return { code: e.status, err: String(e.stderr) }; } };
   const bare = run({});
   assert.equal(bare.code, 3); assert.match(bare.err, /live evaluation refused/);
@@ -79,7 +80,7 @@ test('the CLI --live exits non-zero and sends nothing, with and without the owne
   // Every other switch set: outside the fixed D5 window (and before code clearance) it is still refused.
   const all = run({ ...OK_ENV });
   assert.equal(all.code, 3); assert.match(all.err, /live evaluation refused|not wired/); assert.doesNotMatch(all.err, /placeholder-not-a-key/);
-  assert.equal(fs.existsSync(LEDGER), false, 'a refused start writes no ledger');
+  assert.equal(fs.existsSync(LEDGER), before, 'a refused start writes no ledger');
 });
 
 test('harness sources name no network host and never call fetch; ONLY live-provider.mjs imports the paid provider (QB-36, 11417)', () => {

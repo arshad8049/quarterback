@@ -14,8 +14,16 @@
 // USD 0.50 total including retries, no top-up, first-failure, NO automatic retry, a dedicated owner-controlled key,
 // a durable single-use batch ledger, and before EVERY call: window, remaining time, worst-case reserve, pins and
 // pricing. A stopped or lapsed batch never rolls over into another batch or window.
+//
+// Senior 11438: billing is read from the provider's RAW usage, never from coerced counts. Only a provider that
+// declares usage_fidelity 'raw' (the stubs, and strictEvalProvider around the Worker's provider) is trusted; any
+// missing, partial, non-numeric, fractional, negative, implausibly zero or overflowing usage, and any sent call that
+// fails, is billed at the attempt's FULL reservation (billing 'estimated') and stops the batch. The ledger never
+// under-records. The D5 ledger lives at one fixed owner-local path (d5LedgerPath), independent of the output
+// directory, the checkout and the environment; output is verified writable before anything is spent.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, verifyCitation, findingClaimsTestRemoval, SYSTEM_PROMPT, OUTPUT_SCHEMA, PROMPT_VERSION, AI_STATUSES, CONFIDENCE } from '../../worker/ai/review.js';
 import { costUsd, maxCallCostUsd, round6, PRICING } from '../../worker/ai/pricing.js';
@@ -96,11 +104,12 @@ export async function verifyInputs({ plan, requests }) {
 // Refuses unless ALL hold: KAN143_EVAL_LIVE === "yes"; KAN143_EVAL_MAX_USD positive and <= the D5 maximum; an owner
 // window inside the D5 window that contains `now`; KAN143_EVAL_STOP=first-failure; the dedicated evaluation key in
 // KAN143_EVAL_API_KEY, equal to no other variable in the environment (no shared secrets); the owner re-read the pricing
-// page on the D5 date; an absolute KAN143_EVAL_LEDGER path that does not exist yet (single use). The key value is never
-// returned, logged or recorded.
+// page on the D5 date; the fixed owner-local D5 ledger (d5LedgerPath, 11438) unused and free of symlinks. A caller may
+// not choose the ledger: KAN143_EVAL_LEDGER naming any other path is refused. The key value is never returned, logged
+// or recorded. `home` is a test seam only; the CLI never passes it.
 const FORBIDDEN_HOST = /cadence\.quarterbackdev\.com|cadence-staging|workers\.dev|quarterbackdev\.com/i;
 
-export function assertLiveAllowed(env = {}, now = new Date()) {
+export function assertLiveAllowed(env = {}, now = new Date(), { home } = {}) {
   const reasons = [];
   if (env.KAN143_EVAL_LIVE !== 'yes') reasons.push('KAN143_EVAL_LIVE is not "yes"');
   const max = /^\d+(\.\d+)?$/.test(String(env.KAN143_EVAL_MAX_USD ?? '').trim()) ? Number(env.KAN143_EVAL_MAX_USD) : NaN;
@@ -117,9 +126,12 @@ export function assertLiveAllowed(env = {}, now = new Date()) {
   if (typeof key !== 'string' || !key.trim()) reasons.push("KAN143_EVAL_API_KEY (the dedicated evaluation key) is not set in the owner's shell");
   else if (Object.entries(env).some(([k, v]) => k !== 'KAN143_EVAL_API_KEY' && v === key)) reasons.push('KAN143_EVAL_API_KEY is shared with another variable (a dedicated key is required)');
   if (env.KAN143_EVAL_PRICING_CONFIRMED !== D5.date) reasons.push(`KAN143_EVAL_PRICING_CONFIRMED must be ${D5.date} (the owner re-read the pricing page on the day)`);
-  const L = env.KAN143_EVAL_LEDGER || '';
-  if (!L || !path.isAbsolute(L)) reasons.push('KAN143_EVAL_LEDGER must be an absolute path for the durable batch ledger');
-  else if (fs.existsSync(L)) reasons.push('KAN143_EVAL_LEDGER already used: the batch is single-use (no rollover)');
+  const L = d5LedgerPath({ home });
+  const asked = env.KAN143_EVAL_LEDGER;
+  if (asked !== undefined && asked !== '' && path.resolve(String(asked)) !== L) reasons.push(`KAN143_EVAL_LEDGER may not choose the ledger: the D5 ledger location is fixed in code at ${L} (path substitution refused)`);
+  const links = ledgerSymlinks(L);
+  if (links.length) reasons.push(`the D5 ledger location contains a symlink (${links.join(', ')}): path substitution refused`);
+  else if (lexists(L)) reasons.push(`the D5 ledger ${L} already used: the batch is single-use (no rollover)`);
   for (const [k, v] of Object.entries(env)) if (/^(KAN143_|CADENCE_|AI_)/.test(k) && FORBIDDEN_HOST.test(String(v))) reasons.push(`${k} names a Cadence staging/production host`);
   if (reasons.length) { const e = new Error('live evaluation refused: ' + reasons.join('; ')); e.code = 'live_refused'; e.reasons = reasons; throw e; }
   return { max_usd: max, window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() }, stop: D5.stop, ledger_path: L };
@@ -129,6 +141,22 @@ export function assertLiveAllowed(env = {}, now = new Date()) {
 // One line of JSON per event, fsync'd: open, reserve (before a call), settle (after it), close. The file is created
 // exclusively: if it exists (a finished, stopped or crashed batch, before or after a restart) the batch is refused.
 // It records ids, amounts and token-count flags only, never provider text.
+// The D5 batch ledger: ONE persistent owner-local location, fixed in code (11438). It is under the home directory of the
+// OS account running the batch (from the password database, not $HOME), so it does not move with the output
+// directory, the checkout, the working directory or the environment. `home` is a test seam; the CLI never passes it.
+export const D5_LEDGER = Object.freeze({ dir: Object.freeze(['.quarterback', 'kan143-d5']), file: `kan143-d5-${D5.date}.ledger.jsonl` });
+export function d5LedgerPath({ home } = {}) {
+  const h = home ?? os.userInfo().homedir;
+  if (typeof h !== 'string' || !path.isAbsolute(h)) throw new Error('the D5 ledger needs an absolute owner home directory');
+  return path.join(h, ...D5_LEDGER.dir, D5_LEDGER.file);
+}
+const lexists = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
+// The ledger file and the two directories above it must not be symlinks (no path substitution).
+function ledgerSymlinks(file) {
+  const dir = path.dirname(file);
+  return [path.dirname(dir), dir, file].filter(p => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } });
+}
+const symlinkError = (file, links) => { const e = new Error(`batch ledger ${file} refused: symlink in its path (${links.join(', ')}); path substitution refused`); e.code = 'ledger_symlink'; return e; };
 const usedError = where => { const e = new Error(`batch ledger${where ? ' ' + where : ''} already used: the batch is single-use (no rollover)`); e.code = 'ledger_used'; return e; };
 function ledgerCore(write) {
   let state = 'new'; let spent = 0; const open = new Map();
@@ -136,7 +164,7 @@ function ledgerCore(write) {
     spent: () => round6(spent + [...open.values()].reduce((n, v) => n + v, 0)),
     open(meta, doOpen) { if (state !== 'new') throw usedError(''); doOpen(); state = 'open'; write({ type: 'open', ...meta }); },
     reserve(attempt, usd) { if (state !== 'open') throw new Error('batch ledger is not open'); open.set(attempt, usd); write({ type: 'reserve', attempt, reserve_usd: usd }); },
-    settle(attempt, usd, usage_known) { open.delete(attempt); spent = round6(spent + usd); write({ type: 'settle', attempt, cost_usd: usd, usage_known }); },
+    settle(attempt, usd, usage_known, billing) { open.delete(attempt); spent = round6(spent + usd); write({ type: 'settle', attempt, cost_usd: usd, usage_known, billing }); },
     close(meta) { state = 'closed'; write({ type: 'close', ...meta }); },
   };
 }
@@ -151,7 +179,14 @@ export function fileLedger(file) {
   return {
     kind: 'file', path: file, get spent() { return core.spent(); },
     open: m => core.open(m, () => {
-      try { fd = fs.openSync(file, 'wx'); } catch (e) { if (e.code === 'EEXIST') throw usedError(file); throw e; }
+      let links = ledgerSymlinks(file);
+      if (links.length) throw symlinkError(file, links);
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      links = ledgerSymlinks(file);
+      if (links.length) throw symlinkError(file, links);
+      const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW = 0 } = fs.constants; // exclusive: one winner across processes
+      try { fd = fs.openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600); }
+      catch (e) { if (e.code === 'EEXIST') throw usedError(file); if (e.code === 'ELOOP') throw symlinkError(file, [file]); throw e; }
     }),
     reserve: core.reserve, settle: core.settle,
     close: m => { core.close(m); fs.closeSync(fd); },
@@ -193,16 +228,70 @@ export function validateRawOutput(o, version) {
 const ERROR_KINDS = ['rate_limited', 'server', 'timeout', 'auth', 'bad_request', 'bad_response'];
 const STOP_REASONS = ['end_turn', 'max_tokens', 'stop_sequence', 'refusal', 'tool_use', 'pause_turn'];
 const USAGE_KEYS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
-const count = v => (Number.isInteger(v) && v >= 0 ? v : null);
-function readUsage(u) {
-  if (!u || typeof u !== 'object' || count(u.input_tokens) == null || count(u.output_tokens) == null) return null;
+// Strict reading of RAW provider usage (11438). Billing is known only if input and output are present, are numbers,
+// whole, positive (a billed answer with text is never 0 tokens either way), safe integers, and within what this
+// request can bill: input + cache counts <= the reserve's input basis (one token per prompt character) and output <=
+// max_tokens. Cache counts may be absent or null (0). Anything else is unknown billing, with a fixed problem code.
+export const USAGE_PROBLEMS = ['unverified_provider', 'not_object', 'missing', 'not_integer', 'negative', 'zero', 'overflow'];
+export function strictUsage(u, { max_input_tokens, max_output_tokens }) {
+  if (u === undefined || u === null) return { problem: 'missing' };
+  if (typeof u !== 'object' || Array.isArray(u)) return { problem: 'not_object' };
   const out = {};
-  for (const k of USAGE_KEYS) { if (u[k] === undefined) { out[k] = 0; continue; } if (count(u[k]) == null) return null; out[k] = u[k]; }
-  return out;
+  for (const k of USAGE_KEYS) {
+    const v = u[k];
+    const required = k === 'input_tokens' || k === 'output_tokens';
+    if (v === undefined || v === null) { if (required) return { problem: 'missing' }; out[k] = 0; continue; }
+    if (typeof v !== 'number' || Number.isNaN(v)) return { problem: 'not_integer' };
+    if (v < 0) return { problem: 'negative' };
+    if (!Number.isFinite(v) || v > Number.MAX_SAFE_INTEGER) return { problem: 'overflow' };
+    if (!Number.isInteger(v)) return { problem: 'not_integer' };
+    out[k] = v;
+  }
+  if (out.input_tokens === 0 || out.output_tokens === 0) return { problem: 'zero' };
+  if (out.input_tokens + out.cache_creation_input_tokens + out.cache_read_input_tokens > max_input_tokens || out.output_tokens > max_output_tokens) return { problem: 'overflow' };
+  return { usage: out };
+}
+
+// Eval-only strict boundary around the Worker's provider factory (11438). The Worker's anthropicProvider is used
+// unchanged (same request shape, same error mapping): `makeProvider` is passed in, so this module still imports no
+// paid provider. The fetch handed to it reads the WHOLE response body under one deadline that starts when complete()
+// is called (a stalled body is a timeout), keeps the body's raw `usage` exactly as parsed, before any coercion, and
+// gives the provider an already-buffered copy. complete() returns that raw usage, never the provider's coerced counts.
+// worker/ai/provider.js is not changed (a shared provider change needs separate runtime review).
+const raceAbort = (p, signal, onAbort) => new Promise((resolve, reject) => {
+  const fail = () => { try { onAbort?.(); } catch {} reject(signal.reason); };
+  if (signal.aborted) return fail();
+  signal.addEventListener('abort', fail, { once: true });
+  Promise.resolve(p).then(v => { signal.removeEventListener('abort', fail); resolve(v); }, e => { signal.removeEventListener('abort', fail); reject(e); });
+});
+export function strictEvalProvider(makeProvider, { apiKey, send, timeoutMs } = {}) {
+  if (typeof makeProvider !== 'function' || typeof send !== 'function') throw new TypeError('strictEvalProvider needs a provider factory and a send function');
+  if (!(timeoutMs > 0)) throw new TypeError('strictEvalProvider needs a positive timeoutMs');
+  return {
+    usage_fidelity: 'raw',
+    async complete(req) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(new DOMException('timeout', 'TimeoutError')), timeoutMs);
+      let captured = { state: 'none' };
+      const buffered = async (url, init = {}) => {
+        if (init.signal) { if (init.signal.aborted) ctl.abort(init.signal.reason); else init.signal.addEventListener('abort', () => ctl.abort(init.signal.reason), { once: true }); }
+        const res = await raceAbort(send(url, { ...init, signal: ctl.signal }), ctl.signal);
+        if (!res.ok) return res; // the provider maps the status; the harness bills it at the full reservation
+        const body = await raceAbort(res.text(), ctl.signal, () => { res.body?.cancel?.().catch?.(() => {}); });
+        let j = null; try { j = JSON.parse(body); } catch { j = null; }
+        captured = j && typeof j === 'object' ? { state: 'parsed', usage: Object.prototype.hasOwnProperty.call(j, 'usage') ? j.usage : undefined } : { state: 'unreadable' };
+        return new Response(body, { status: res.status, headers: { 'content-type': 'application/json' } });
+      };
+      try {
+        const out = await makeProvider({ apiKey, fetch: buffered, timeoutMs }).complete(req);
+        return { text: out.text, stop_reason: out.stop_reason, usage: captured.state === 'parsed' ? captured.usage : undefined };
+      } finally { clearTimeout(timer); }
+    },
+  };
 }
 
 // preflight(): null to proceed, or a stop reason. Runs immediately before the provider call.
-async function callOnce(provider, req, preflight, calls) {
+async function callOnce(provider, req, preflight, calls, bounds) {
   const why = preflight();
   if (why) return { ok: false, reason: why, sent: false };
   const t0 = Date.now();
@@ -215,8 +304,10 @@ async function callOnce(provider, req, preflight, calls) {
     return { ok: false, reason: kind, sent: true, timed_out: kind === 'timeout' };
   }
   const stop_reason = res && STOP_REASONS.includes(res.stop_reason) ? res.stop_reason : (res?.stop_reason == null ? null : 'other');
-  const usage = readUsage(res?.usage);
-  calls.push({ n: calls.length + 1, ms: Date.now() - t0, stop_reason, usage_known: !!usage });
+  // Only RAW usage is billing evidence (11438): a provider that may have coerced its counts is never trusted.
+  const su = provider.usage_fidelity === 'raw' ? strictUsage(res?.usage, bounds) : { problem: 'unverified_provider' };
+  const usage = su.usage || null;
+  calls.push({ n: calls.length + 1, ms: Date.now() - t0, stop_reason, usage_known: !!usage, ...(usage ? {} : { usage_problem: su.problem }) });
   if (!usage) return { ok: false, reason: 'unknown_usage', sent: true };
   if (stop_reason === 'refusal') return { ok: false, reason: 'refused', sent: true, usage };
   const parsed = parseModelJson(res.text);
@@ -296,21 +387,24 @@ export async function runAttempt({ attempt, plan, requests, provider, providerNa
     || sha256(req.user) !== c.user_prompt_sha256 || sha256(diffBuf) !== c.diff_sha256) ? 'input_drift' : null;
   const preflight = () => drift() || guard(reserve) || (ledger ? (ledger.reserve(attempt.id, reserve), null) : null);
   const t0 = Date.now();
-  const r = await callOnce(provider, req, preflight, calls); // a thrown bug leaves the durable reservation open
+  const bounds = { max_input_tokens: promptChars(prompt), max_output_tokens: plan.max_output_tokens };
+  const r = await callOnce(provider, req, preflight, calls, bounds); // a thrown bug leaves the durable reservation open
   const latency_ms = Date.now() - t0;
-  let cost = 0;
+  // 11438: a sent call is billed from strictly valid raw usage, or else at the attempt's FULL reservation (estimated):
+  // unknown usage, timeout, refusal without usage, unreadable body, any provider error. Never $0, never under-recorded.
+  let cost = 0; let billing = null;
   if (r.sent) {
-    if (r.reason === 'unknown_usage' || r.timed_out) cost = perCallMaxUsd; // worst case for this call
-    else if (r.usage) cost = costUsd(MODEL, r.usage);
+    if (r.usage) { cost = costUsd(MODEL, r.usage); billing = 'measured'; }
+    else { cost = Math.max(reserve, perCallMaxUsd); billing = 'estimated'; }
     cost = round6(cost);
-    if (ledger) ledger.settle(attempt.id, cost, !!r.usage);
+    if (ledger) ledger.settle(attempt.id, cost, !!r.usage, billing);
   }
   const rec = {
     run_id: `kan143-${attempt.id}-${crypto.randomUUID().slice(0, 8)}`, attempt: attempt.id, case: attempt.case, provider: providerName,
     started_at: started.toISOString(), model: plan.model, prompt_version: PROMPT_VERSION,
     inputs: { repo: c.repo, pr: c.pr, base: c.base, head: c.head, diff_sha256: sha256(diffBuf), request: plan.requests[c.request], user_prompt_sha256: sha256(prompt.user), system_prompt_sha256: sha256(prompt.system), output_schema_sha256: schemaSha(prompt.schema) },
     isolation: { prior_findings: 0, workspace: 'none (in-memory)', ai_reused: false },
-    latency_ms, calls, usage: r.usage || Object.fromEntries(USAGE_KEYS.map(k => [k, 0])), cost_usd: cost, per_call_max_usd: perCallMaxUsd, reserve_usd: reserve,
+    latency_ms, calls, usage: r.usage || null, usage_known: !!r.usage, billing, cost_usd: cost, per_call_max_usd: perCallMaxUsd, reserve_usd: reserve,
     sent: r.sent, ok: r.ok, failure: r.ok ? null : r.reason,
   };
   if (!r.ok) { rec.pass = false; return rec; }
@@ -372,6 +466,8 @@ export async function runPlan({ provider, providerName, batch, ledger, only = nu
   const ws = Date.parse(batch.window?.start); const we = Date.parse(batch.window?.end);
   if (!Number.isFinite(ws) || !Number.isFinite(we) || we <= ws) throw new Error('runPlan needs a valid batch.window');
   if (!ledger || typeof ledger.open !== 'function') throw new TypeError('runPlan needs a batch ledger');
+  // 11438: a batch from the live guard is bound to the fixed D5 ledger; no other ledger may stand in for it.
+  if (batch.ledger_path !== undefined && (ledger.kind !== 'file' || path.resolve(String(ledger.path)) !== path.resolve(String(batch.ledger_path)))) throw new Error(`runPlan: the ledger is not the D5 ledger the live guard bound (${batch.ledger_path})`);
   const { plan, requests } = loadPlan();
   if (plan.max_provider_calls_per_attempt !== D5.provider_calls_per_attempt) throw new Error('plan allows automatic retries; D5 allows none');
   const check = await verifyInputs({ plan, requests });
@@ -394,7 +490,9 @@ export async function runPlan({ provider, providerName, batch, ledger, only = nu
   }
   const spent = ledger.spent;
   ledger.close({ attempts_run: runs.length, spent_usd: spent, stopped: stopped ? stopped.reason : null });
-  return { plan: plan.plan, card: plan.card, provider: providerName, model: plan.model, prompt_version: PROMPT_VERSION, pins: check.pins, max_usd: batch.max_usd, window: batch.window, stop_rule: batch.stop, stopped, spent_usd: spent, runs, summary: summarize(plan, runs), uncertainty: UNCERTAINTY };
+  const summary = summarize(plan, runs);
+  const billing = { ...summary.billing, spent_usd: spent, ledger_never_under_records: spent >= round6(summary.billing.measured_usd + summary.billing.estimated_usd) };
+  return { plan: plan.plan, card: plan.card, provider: providerName, model: plan.model, prompt_version: PROMPT_VERSION, pins: check.pins, max_usd: batch.max_usd, window: batch.window, stop_rule: batch.stop, stopped, spent_usd: spent, billing, runs, summary, uncertainty: UNCERTAINTY };
 }
 
 const UNCERTAINTY = [
@@ -428,7 +526,12 @@ function summarize(plan, runs) {
     raw: { pass: rawPass, misses: list('miss', 'raw_outcome'), false_positives: list('false_positive', 'raw_outcome'), abstentions: list('abstained', 'raw_outcome') },
     raw_improvement_shown: rawPass, // only the raw rows can show it; never inferred from a gated pass
     operational_failures: runs.filter(r => !r.ok).map(r => `${r.attempt}:${r.failure}`),
-    tokens: { input: runs.reduce((n, r) => n + r.usage.input_tokens, 0), output: runs.reduce((n, r) => n + r.usage.output_tokens, 0) },
+    tokens: { input: runs.reduce((n, r) => n + (r.usage?.input_tokens || 0), 0), output: runs.reduce((n, r) => n + (r.usage?.output_tokens || 0), 0), unknown_attempts: runs.filter(r => r.sent && !r.usage).map(r => r.attempt) },
+    billing: {
+      measured_usd: round6(runs.filter(r => r.billing === 'measured').reduce((n, r) => n + r.cost_usd, 0)),
+      estimated_usd: round6(runs.filter(r => r.billing === 'estimated').reduce((n, r) => n + r.cost_usd, 0)),
+      estimated_attempts: runs.filter(r => r.billing === 'estimated').map(r => r.attempt),
+    },
     latency_ms: runs.map(r => r.latency_ms),
   };
 }
@@ -443,8 +546,9 @@ export function sanitize(result) {
     const base = {
       run_id: r.run_id, attempt: r.attempt, case: r.case, provider: r.provider, started_at: r.started_at, model: r.model, prompt_version: r.prompt_version,
       inputs: r.inputs, isolation: r.isolation, latency_ms: r.latency_ms,
-      calls: r.calls.map(c => ({ n: c.n, ms: c.ms, ...(c.error ? { error: c.error } : { stop_reason: c.stop_reason, usage_known: c.usage_known }) })),
-      usage: Object.fromEntries(USAGE_KEYS.map(k => [k, r.usage[k] | 0])), cost_usd: r.cost_usd, per_call_max_usd: r.per_call_max_usd, reserve_usd: r.reserve_usd,
+      calls: r.calls.map(c => ({ n: c.n, ms: c.ms, ...(c.error ? { error: c.error } : { stop_reason: c.stop_reason, usage_known: c.usage_known, ...(USAGE_PROBLEMS.includes(c.usage_problem) ? { usage_problem: c.usage_problem } : {}) }) })),
+      usage: r.usage ? Object.fromEntries(USAGE_KEYS.map(k => [k, r.usage[k]])) : null, usage_known: !!r.usage, billing: r.billing ?? null,
+      cost_usd: r.cost_usd, per_call_max_usd: r.per_call_max_usd, reserve_usd: r.reserve_usd,
       ok: r.ok, failure: r.failure, pass: r.pass,
     };
     if (r.problems) base.problems = r.problems.map(p => ({ code: p.code, ...(p.criterion_id ? { criterion_id: p.criterion_id } : {}), ...(p.count ? { count: p.count } : {}) }));
@@ -463,7 +567,7 @@ export function sanitize(result) {
       raw_test_loss_claim: r.raw_test_loss_claim, negative_case: r.negative_case, visible_test_loss_claims: r.visible_test_loss_claims, no_false_test_loss_claim: r.no_false_test_loss_claim, raw_pass: r.raw_pass,
     };
   });
-  const s = { plan: result.plan, card: result.card, provider: result.provider, model: result.model, prompt_version: result.prompt_version, pins: result.pins, max_usd: result.max_usd, window: result.window, stop_rule: result.stop_rule, stopped: result.stopped, spent_usd: result.spent_usd, runs, summary: result.summary, uncertainty: result.uncertainty };
+  const s = { plan: result.plan, card: result.card, provider: result.provider, model: result.model, prompt_version: result.prompt_version, pins: result.pins, max_usd: result.max_usd, window: result.window, stop_rule: result.stop_rule, stopped: result.stopped, spent_usd: result.spent_usd, billing: result.billing, runs, summary: result.summary, uncertainty: result.uncertainty };
   const text = JSON.stringify(s);
   if (/sk-ant-|x-api-key|ANTHROPIC_API_KEY=|KAN143_EVAL_API_KEY=|Bearer\s/i.test(text)) throw new Error('sanitized export would contain a credential marker');
   return s;
@@ -474,7 +578,7 @@ export function renderMarkdown(r) {
   L.push('| Attempt | Case | OK | Raw → gated: outcome (per criterion) | Raw test-loss claim | Visible false test-loss claim | Tokens in/out | Cost | Gated | Raw rows |', '|---|---|---|---|---|---|---|---|---|---|');
   for (const x of r.runs) {
     const crit = x.score ? Object.entries(x.score).map(([k, s]) => `${k} ${s.raw_status}→${s.gated_status}: ${s.outcome}`).join('; ') : x.failure;
-    L.push(`| ${x.attempt} | ${x.case} | ${x.ok ? 'yes' : 'no'} | ${crit} | ${x.raw_test_loss_claim ? 'yes' : 'no'} | ${!x.score ? '—' : !x.negative_case ? 'n/a (loss expected)' : x.visible_test_loss_claims.length ? 'yes' : 'no'} | ${x.usage.input_tokens}/${x.usage.output_tokens} | $${x.cost_usd} | ${x.pass ? 'PASS' : 'FAIL'} | ${x.raw_pass ? 'hold' : 'fail'} |`);
+    L.push(`| ${x.attempt} | ${x.case} | ${x.ok ? 'yes' : 'no'} | ${crit} | ${x.raw_test_loss_claim ? 'yes' : 'no'} | ${!x.score ? '—' : !x.negative_case ? 'n/a (loss expected)' : x.visible_test_loss_claims.length ? 'yes' : 'no'} | ${x.usage ? `${x.usage.input_tokens}/${x.usage.output_tokens}` : 'unknown'} | $${x.cost_usd}${x.billing === 'estimated' ? ' (estimated: full reservation)' : ''} | ${x.pass ? 'PASS' : 'FAIL'} | ${x.raw_pass ? 'hold' : 'fail'} |`);
   }
   const g = r.summary.gated; const w = r.summary.raw; const j = xs => xs.join(', ') || '—';
   L.push('', `Overall (gated rows): **${r.summary.pass ? 'PASS' : 'FAIL'}**${r.stopped ? ` (stopped: ${r.stopped.reason})` : ''}`,
@@ -529,4 +633,41 @@ export async function runControls({ provider, providerName, now = () => new Date
     summary: { controls: runs.length, ok: runs.filter(r => r.ok).length, pass: runs.length === Object.keys(ctl.cases).length && runs.every(r => r.ok && r.pass), failed: runs.filter(r => !r.pass).map(r => r.case) },
     note: 'Offline controls with stub answers: they check the harness scoring, not the model. The Python invalid-quantity acceptance stays open.',
   };
+}
+
+
+// ---------------------------------------------------------------- the D5 batch end to end (11438)
+// Output is verified writable BEFORE anything is spent: the directory is created (or must be a directory), no earlier
+// result may be overwritten, it may not sit inside the ledger directory, and a probe file is written, fsync'd and
+// removed. Then the batch runs on the fixed D5 ledger only, and the three files are written exclusively.
+// result.json is LOCAL ONLY (it keeps the model's text); sanitized.json is the only file to attach.
+export const OUTPUT_FILES = Object.freeze(['result.json', 'sanitized.json', 'result.md']);
+export function prepareOutput(out, { ledgerPath } = {}) {
+  if (typeof out !== 'string' || !out.trim()) throw new Error('output directory is required (--out <dir>); nothing was sent');
+  const dir = path.resolve(out);
+  if (ledgerPath) {
+    const ld = path.dirname(path.resolve(ledgerPath));
+    if (dir === ld || dir.startsWith(ld + path.sep)) throw new Error(`output directory ${dir} may not be inside the D5 ledger directory; nothing was sent`);
+  }
+  try {
+    if (lexists(dir) && !fs.statSync(dir).isDirectory()) throw new Error('it exists and is not a directory');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of OUTPUT_FILES) if (lexists(path.join(dir, f))) throw new Error(`${f} already exists (a previous result would be overwritten)`);
+    const probe = path.join(dir, `.kan143-write-probe-${process.pid}-${crypto.randomUUID().slice(0, 8)}`);
+    const fd = fs.openSync(probe, 'wx');
+    try { fs.writeSync(fd, 'probe\n'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.unlinkSync(probe);
+  } catch (e) { throw new Error(`output directory ${dir} is not writable for this batch: ${e.message}; nothing was sent`); }
+  return dir;
+}
+
+export async function executeBatch({ provider, providerName, allowed, out, now } = {}) {
+  if (!allowed || typeof allowed.ledger_path !== 'string') throw new Error('executeBatch needs the live guard result (assertLiveAllowed)');
+  const dir = prepareOutput(out, { ledgerPath: allowed.ledger_path });
+  const result = await runPlan({ provider, providerName, batch: allowed, ledger: fileLedger(allowed.ledger_path), ...(now ? { now } : {}) });
+  const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, { flag: 'wx' });
+  write('result.json', JSON.stringify(result, null, 2) + '\n'); // local only: contains model text, never attach
+  write('sanitized.json', JSON.stringify(sanitize(result), null, 2) + '\n');
+  write('result.md', renderMarkdown(result));
+  return result;
 }

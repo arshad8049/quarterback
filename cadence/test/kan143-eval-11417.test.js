@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   D5, assertLiveAllowed, verifyInputs, loadPlan, runPlan, runAttempt, sanitize, scoreCriterion, validateRawOutput,
-  attemptReserveUsd, memoryLedger, fileLedger,
+  attemptReserveUsd, memoryLedger, fileLedger, d5LedgerPath,
 } from '../eval/kan143/harness.mjs';
 import { recordedAnswer, scriptedStub } from '../eval/kan143/stubs.mjs';
 import { MODEL } from '../worker/ai/config.js';
@@ -262,18 +262,18 @@ const LIVE_ENV = Object.freeze({
   KAN143_EVAL_WINDOW_START: W.start, KAN143_EVAL_WINDOW_END: W.end,
   KAN143_EVAL_API_KEY: 'placeholder-eval-key-not-real', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
 });
-const refused = (env, now = AT(60e3)()) => { try { assertLiveAllowed(env, now); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
+const HOME = tmp(); // 11438: the D5 ledger is fixed under the owner home; tests use a temporary one
+const refused = (env, now = AT(60e3)()) => { try { assertLiveAllowed(env, now, { home: HOME }); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
 
 test('D5: with every owner switch in the window, the guard passes and returns no key material', () => {
-  const dir = tmp();
-  const ok = assertLiveAllowed({ ...LIVE_ENV, KAN143_EVAL_LEDGER: path.join(dir, 'ledger.jsonl') }, AT(60e3)());
+  const ok = assertLiveAllowed(LIVE_ENV, AT(60e3)(), { home: tmp() });
   assert.equal(ok.max_usd, 0.5); assert.equal(ok.stop, 'first-failure');
   assert.doesNotMatch(JSON.stringify(ok), /placeholder-eval-key/);
 });
 
 test('D5: the live guard refuses every departure from the delegated decision', () => {
-  const dir = tmp(); const L = path.join(dir, 'ledger.jsonl');
-  const env = { ...LIVE_ENV, KAN143_EVAL_LEDGER: L };
+  const L = d5LedgerPath({ home: HOME });
+  const env = { ...LIVE_ENV };
   const has = (reasons, re) => reasons && reasons.some(r => re.test(r));
   assert.ok(has(refused({ ...env, KAN143_EVAL_MAX_USD: '0.51' }), /MAX_USD/));
   assert.ok(has(refused({ ...env, KAN143_EVAL_STOP: 'cap-only' }), /STOP/));
@@ -283,8 +283,9 @@ test('D5: the live guard refuses every departure from the delegated decision', (
   assert.ok(has(refused(env, new Date('2026-12-30T17:00:01Z')), /outside/), 'the window lapses');
   assert.ok(has(refused({ ...env, KAN143_EVAL_API_KEY: '' }), /KAN143_EVAL_API_KEY/));
   assert.ok(has(refused({ ...env, ANTHROPIC_API_KEY: env.KAN143_EVAL_API_KEY }), /shared/), 'the dedicated key must not be a shared secret');
-  assert.ok(has(refused({ ...env, KAN143_EVAL_LEDGER: '' }), /LEDGER/));
-  assert.ok(has(refused({ ...env, KAN143_EVAL_LEDGER: 'relative/ledger.jsonl' }), /LEDGER/));
+  assert.ok(has(refused({ ...env, KAN143_EVAL_LEDGER: path.join(tmp(), 'ledger.jsonl') }), /substitution/), '11438: the caller cannot choose the ledger');
+  assert.ok(has(refused({ ...env, KAN143_EVAL_LEDGER: 'relative/ledger.jsonl' }), /substitution/));
+  fs.mkdirSync(path.dirname(L), { recursive: true });
   fs.writeFileSync(L, '{}\n');
   assert.ok(has(refused(env), /already used/), 'single-use: an existing ledger refuses');
   fs.rmSync(L);
@@ -318,13 +319,14 @@ test('D5: the worst-case reserve is checked before each call (exhausted reserve 
   assert.equal(p.calls, 0); assert.equal(r.stopped.reason, 'reserve_exhausted'); assert.equal(r.stopped.before, 'A1');
 });
 
-test('D5: unknown usage stops the batch and is charged at the worst case', async () => {
+test('D5: unknown usage stops the batch and is charged the full attempt reservation (11438)', async () => {
   const p = scriptedStub((id, k) => recordedAnswer(id, k));
   p.usage = () => ({ input_tokens: undefined, output_tokens: 12 });
   const r = await run(p);
   assert.equal(p.calls, 1); assert.equal(r.runs.length, 1);
   assert.equal(r.runs[0].failure, 'unknown_usage');
-  assert.equal(r.runs[0].cost_usd, r.runs[0].per_call_max_usd);
+  assert.equal(r.runs[0].cost_usd, r.runs[0].reserve_usd);
+  assert.equal(r.runs[0].billing, 'estimated');
   assert.match(r.stopped.reason, /unknown_usage/);
 });
 
@@ -336,7 +338,7 @@ test('D5: timeout, refusal and provider errors each stop after ONE call, with no
     assert.equal(p.calls, 1, kind); assert.equal(r.runs.length, 1, kind);
     assert.equal(r.runs[0].failure, want, kind);
     assert.ok(r.stopped, kind);
-    if (kind === 'timeout') assert.equal(r.runs[0].cost_usd, r.runs[0].per_call_max_usd, 'a timeout is charged at the per-call maximum');
+    if (kind !== 'refusal') assert.equal(r.runs[0].cost_usd, r.runs[0].reserve_usd, `${kind} is billed at the full reservation (11438)`);
   }
 });
 
