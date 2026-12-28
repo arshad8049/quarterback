@@ -92,7 +92,8 @@ describe('KAN-162 Option A: atx/founders link in the hero', () => {
   test('built homepage: one listing link with the exact href, no remote asset, developers.html has none', () => {
     const idx = noComments(read('index.html'));
     const hrefs = [...idx.matchAll(/href="(https:\/\/www\.atxfc\.org[^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(hrefs, [URL]);
+    // Option B branch: the strip adds the second link (kan162-atx-strip.test.js)
+    assert.deepEqual(hrefs, [URL, URL]);
     assert.doesNotMatch(idx, /(src|srcset|poster|data)="https?:\/\/(?!quarterbackdev\.com)/, 'no remote asset');
     assert.doesNotMatch(idx, /<link [^>]*href="https?:\/\/[^"]*atxfc/, 'no prefetch/preconnect to the listing');
     assert.doesNotMatch(read('developers.html'), /atxfc|atx\/founders/);

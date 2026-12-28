@@ -29,7 +29,7 @@ const text = (s) => noComments(s).replace(/<script[\s\S]*?<\/script>/g, ' ').rep
 const inner = (html) => text(html);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-const ORDER = ['home-nav', 'home-hero', 'home-cadence-blueprint', 'home-cadence', 'home-logos', 'home-under-hood', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'home-final', 'beta-cta', 'footer'];
+const ORDER = ['home-nav', 'home-hero', 'home-atx-strip', 'home-cadence-blueprint', 'home-cadence', 'home-logos', 'home-under-hood', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'home-final', 'beta-cta', 'footer'];
 
 /* ───────────────────────── KAN-155: navigation ───────────────────────── */
 describe('KAN-155 navigation', () => {
