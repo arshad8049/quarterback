@@ -113,7 +113,7 @@ test('C1 Workspace DO: /api/ai and /api/session report the beta flag; a review r
   assert.deepEqual(spy.calls, []);
 });
 
-test('C1 wrangler.toml: production sets CADENCE_BETA_NO_AI = "yes"; staging and dev do not', () => {
+test('C1 wrangler.toml: production and staging set CADENCE_BETA_NO_AI = "yes" (KAN-146 11364); dev does not', () => {
   const text = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   const section = (name) => {
     const lines = text.split('\n');
@@ -123,6 +123,6 @@ test('C1 wrangler.toml: production sets CADENCE_BETA_NO_AI = "yes"; staging and 
     return lines.slice(i + 1, j < 0 ? undefined : j).filter(l => !l.trim().startsWith('#')).join('\n');
   };
   assert.match(section('env.production.vars'), /^CADENCE_BETA_NO_AI\s*=\s*"yes"/m);
-  assert.doesNotMatch(section('env.staging.vars'), /CADENCE_BETA_NO_AI/);
+  assert.match(section('env.staging.vars'), /^CADENCE_BETA_NO_AI\s*=\s*"yes"/m);
   assert.doesNotMatch(section('vars'), /CADENCE_BETA_NO_AI/);
 });
