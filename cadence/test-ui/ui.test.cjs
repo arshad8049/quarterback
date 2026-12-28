@@ -1298,6 +1298,39 @@ test('11175 C: keyword rule links are labelled advisory hints; the diff-wide fla
   await page.locator('.review-meta').getByText('0 supported · 0 gap · 3 open').waitFor();
 });
 
+// KAN-152 automatic re-review (mock mirrors the Worker: a webhook push queues a job, the DO alarm runs rereview()).
+test('KAN-152 auto re-review (mock): the PR card says "Re-reviewed automatically on <head>" with a time; the new review is open', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  const ok = await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'ok' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  const note = card.getByTestId('auto-rereview');
+  await note.getByText(`Re-reviewed automatically on ${ok.head_sha.slice(0, 7)}`).waitFor();
+  assert.ok(await note.locator('time').count() >= 1, 'shows when it ran');
+  assert.equal(await card.getAttribute('data-state'), 'current', 'the automatic review is the current one');
+  await card.getByRole('link', { name: 'Open review' }).click();
+  await page.waitForURL(new RegExp(`/reviews/${ok.review_id}$`));
+  await shot(page, 'auto-rereview-review');
+});
+
+test('KAN-152 auto re-review (mock): a failed automatic re-review shows the plain reason and the manual Re-review still works', async (page) => {
+  if (REAL) return;
+  await seed(page);
+  const reqId = (await apiJson(page, 'GET', '/api/requests')).requests[0].id;
+  const r = (await apiJson(page, 'GET', `/api/requests/${reqId}`)).request;
+  await apiJson(page, 'POST', '/api/__mock/auto-rereview', { request_id: reqId, link_id: r.links[0].id, outcome: 'fail' });
+  await go(page, `/requests/${reqId}`);
+  const card = page.getByTestId('linked-pr').first();
+  await card.getByTestId('auto-rereview').getByText('Automatic re-review failed: GitHub returned 502 for the pull request. Press Re-review to try again.').waitFor();
+  assert.equal(await card.getAttribute('data-state'), 'changed');
+  await shot(page, 'auto-rereview-failed');
+  await card.getByRole('button', { name: 'Re-review', exact: true }).click();
+  await page.waitForURL(/\/reviews\/rev_/);
+});
+
 test('11175 B: a retrospective import whose PR moved shows the new revision on approval and links it only after "Link new head"', async (page) => {
   await importSample(page);
   const id = page.url().split('/').pop();
@@ -2273,6 +2306,176 @@ test('KAN-150 11323 Post comments: old-side citations are not offered; a suggest
   await page.locator('.toast').filter({ hasText: /Posted 1 comment to GitHub/ }).waitFor();
 });
 
+// KAN-148: Insights shows counts as "n of N" from what reviewers recorded (never a bare percentage), reachable from the
+// nav and G then N; a repository's rule policy mutes only the noisy rule kinds and persists.
+test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-repository rule muting persists; 390px fits', async (page) => {
+  await seed(page);
+  await go(page, '/');
+  await page.keyboard.press('g'); await page.keyboard.press('n');
+  await page.waitForURL(BASE + '/insights');
+  await h1(page).filter({ hasText: 'Insights' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Insights' }).getAttribute('aria-current'), 'page');
+  await page.getByText('What reviewers recorded').first().waitFor();
+  await page.getByText(/not an accuracy measure/).first().waitFor();
+  const total = page.getByTestId('insights-total');
+  await total.getByTestId('ins-undecided').filter({ hasText: '3 of 3' }).waitFor(); // rule + test check + sample (#98)
+  await total.getByTestId('ins-criteria-open').filter({ hasText: '3 of 3' }).waitFor();
+  assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
+  await page.getByTestId('insights-repo').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  await page.getByText(/Includes 1 sample review/).waitFor();
+  const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });
+  // Slice 2 adds a separate "Show first" group (ordering only), which may list these kinds; muting never may.
+  const muteGroup = pol.getByRole('group', { name: /Muted rule hints/ });
+  assert.equal(await muteGroup.getByRole('checkbox', { name: /disabled|focused|scope/i }).count(), 0, 'safety rules are not offered for muting');
+  const cb = muteGroup.getByRole('checkbox', { name: 'No test changes' });
+  assert.equal(await cb.isChecked(), false);
+  await cb.check();
+  await page.getByText('Policy saved for fixture/invoice-js.').waitFor();
+  await page.reload();
+  await h1(page).filter({ hasText: 'Insights' }).waitFor();
+  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('group', { name: /Muted rule hints/ }).getByRole('checkbox', { name: 'No test changes' }).isChecked(), true);
+  await shot(page, 'insights-1440');
+  // The sample review's only rule hint is a disabled test: a policy never hides it.
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  await go(page, `/reviews/${revId}`);
+  await page.getByText('Review Desk flags').waitFor();
+  await page.getByText(/Potential disabled or focused test/).first().waitFor();
+  assert.equal(await page.getByTestId('policy-muted').count(), 0, 'nothing muted: disabled-test is not mutable');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/insights');
+  await page.getByTestId('insights-total').waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `/insights overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'insights-390');
+});
+
+// KAN-148 slice 2: weekly trends (a table is the source of truth; n of N per week; empty weeks say "No reviews") and a
+// per-repository "Show first" severity preference (ordering only) that persists.
+test('KAN-148 Insights trends and severity: 8 ISO weeks as a table with n of N, empty weeks say No reviews; Show first persists; 390px fits', async (page) => {
+  await seed(page);
+  await go(page, '/insights');
+  const tbl = page.getByRole('table', { name: /Last 8 weeks/ });
+  await tbl.waitFor();
+  const rows = tbl.locator('tbody tr');
+  assert.equal(await rows.count(), 8);
+  assert.ok((await tbl.locator('tbody tr', { hasText: 'No reviews' }).count()) >= 1, 'empty weeks say No reviews');
+  const cur = rows.last();
+  assert.match(await cur.innerText(), /\b1\b/, 'the sample review is in the current week');
+  await cur.getByText('0 of 3').first().waitFor(); // gap recorded 0 of 3 new findings (rule, test check, sample; #98)
+  assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
+  for (const bar of await tbl.locator('.ins-bar').all()) assert.equal(await bar.getAttribute('aria-hidden'), 'true', 'bars are decorative');
+  const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });
+  const first = pol.getByRole('group', { name: /Show first for fixture\/invoice-js/ });
+  await first.waitFor();
+  const cb = first.getByRole('checkbox', { name: 'Potential disabled or focused test' });
+  assert.equal(await cb.isChecked(), false);
+  await cb.check();
+  await page.getByText('Severity saved for fixture/invoice-js.').waitFor();
+  await page.reload();
+  await page.getByRole('table', { name: /Last 8 weeks/ }).waitFor();
+  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('group', { name: /Show first/ }).getByRole('checkbox', { name: 'Potential disabled or focused test' }).isChecked(), true);
+  await shot(page, 'insights-trends-1440');
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  await go(page, `/reviews/${revId}`);
+  await page.getByText(/Potential disabled or focused test/).first().waitFor(); // ordering never hides anything
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/insights');
+  await page.getByRole('table', { name: /Last 8 weeks/ }).waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `/insights overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'insights-trends-390');
+});
+
+// KAN-148 11328: "Show first" only changes order on #109's final review view; Insights counts stay; A and ? still work.
+test('KAN-148 11328 Show first: same findings, flags and criteria on the review (order only); Insights counts unchanged; A and ? still work', async (page) => {
+  await seed(page);
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  const snapshot = async () => {
+    await go(page, `/reviews/${revId}`);
+    await page.getByText('Review Desk flags').waitFor();
+    const texts = async (loc) => (await loc.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    return {
+      cards: await texts(page.getByTestId('criterion-card')),
+      findings: await texts(page.getByTestId('finding')),
+      flags: await texts(page.locator('.flags-list > li')),
+      muted: await page.getByTestId('policy-muted').count(),
+    };
+  };
+  const insightsCounts = async () => {
+    await go(page, '/insights');
+    const total = page.getByTestId('insights-total');
+    await total.waitFor();
+    await page.getByRole('table', { name: /Last 8 weeks/ }).waitFor();
+    return { total: await total.innerText(), weeks: await page.getByRole('table', { name: /Last 8 weeks/ }).locator('tbody').innerText() };
+  };
+  const before = await snapshot();
+  const insBefore = await insightsCounts();
+  assert.ok(before.findings.length >= 2, JSON.stringify(before));
+  assert.ok(before.flags.length >= 1, JSON.stringify(before));
+  const put = await apiJson(page, 'PUT', '/api/policies/fixture/invoice-js/severity', { high_kinds: ['ai', 'disabled-test', 'deleted'] });
+  assert.deepEqual(put.policy && put.policy.high_kinds, ['disabled-test', 'deleted', 'ai'], JSON.stringify(put));
+  const after = await snapshot();
+  assert.equal(after.cards.length, before.cards.length, 'same criteria');
+  assert.deepEqual([...after.cards].sort(), [...before.cards].sort(), 'same criterion cards');
+  assert.equal(after.findings.length, before.findings.length, 'same number of findings');
+  assert.deepEqual([...after.findings].sort(), [...before.findings].sort(), 'same findings');
+  assert.deepEqual([...after.flags].sort(), [...before.flags].sort(), 'same flags');
+  assert.equal(after.muted, before.muted, 'Show first never mutes');
+  const insAfter = await insightsCounts();
+  assert.equal(insAfter.total, insBefore.total, 'Insights totals unchanged by Show first');
+  assert.equal(insAfter.weeks, insBefore.weeks, 'weekly table unchanged by Show first');
+  // #109's review keyboard on the reordered review: A opens the approved version; ? lists A and G then N.
+  await go(page, `/reviews/${revId}`);
+  const href = await page.getByTestId('approved-version-link').getAttribute('href');
+  assert.match(href, /^\/requests\/[^?]+\?v=\d+$/);
+  await page.keyboard.press('a');
+  await page.waitForURL((u) => u.pathname + u.search === href);
+  await page.waitForSelector('[data-ready="true"]');
+  await go(page, `/reviews/${revId}`);
+  await page.keyboard.press('?');
+  const dlg = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await dlg.getByText('Open the approved request version').waitFor();
+  await dlg.getByText('Insights').waitFor();
+  assert.equal(await dlg.locator('kbd', { hasText: /^A$/ }).count(), 1);
+});
+
+// KAN-138 "Filter by repo and status": with pull requests from two or more repositories the inbox offers a
+// repository filter next to the status filter; each keeps the other in its links.
+test('KAN-138 inbox: filter by repository (with counts) and by status together; the selection survives a reload', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  await apiJson(page, 'POST', '/api/fixtures/seed');
+  await go(page, '/inbox');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByTestId('inbox-row').filter({ hasText: 'fixture/invoice-js#1' }).waitFor();
+  const rows = page.getByTestId('inbox-row');
+  const total = await rows.count();
+  const stockRows = await rows.filter({ hasText: 'arshad8049/cadence-demo-stock#' }).count();
+  assert.ok(stockRows >= 1 && total === stockRows + 1, `stock ${stockRows} + 1 fixture = ${total}`);
+  const nav = page.getByRole('navigation', { name: 'Filter by repository' });
+  await nav.waitFor();
+  assert.equal(await nav.getByRole('link', { name: /All repositories/ }).getAttribute('aria-current'), 'page');
+  const fx = nav.getByRole('link', { name: /fixture\/invoice-js/ });
+  assert.match(await fx.innerText(), /1\s*$/, 'count per repository');
+  await fx.click();
+  await page.waitForURL(/\/inbox\?repo=/);
+  await page.getByTestId('inbox-row').first().waitFor();
+  assert.equal(await rows.count(), 1, 'only the selected repository');
+  assert.equal(await rows.filter({ hasText: 'fixture/invoice-js#1' }).count(), 1);
+  assert.equal(await fx.getAttribute('aria-current'), 'page');
+  // The status filter keeps the repository selection, and its counts are for that repository.
+  const status = page.getByRole('navigation', { name: 'Filter pull requests' });
+  assert.match(await status.getByRole('link', { name: /^All/ }).innerText(), /1\s*$/);
+  await status.getByRole('link', { name: /Not linked/ }).click();
+  await page.waitForURL(/repo=.*filter=unlinked|filter=unlinked.*repo=/);
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Filter by repository' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /fixture\/invoice-js/ }).getAttribute('aria-current'), 'page');
+  // Back to all repositories keeps the status filter.
+  await page.getByRole('navigation', { name: 'Filter by repository' }).getByRole('link', { name: /All repositories/ }).click();
+  await page.waitForURL((u) => !u.search.includes('repo=') && u.search.includes('filter=unlinked'));
+});
+
 // KAN-152 M3: "Draft criteria from a sentence" (flag CADENCE_DRAFT_MODEL, off everywhere; mock_draft=on stands for it).
 // The draft fills the editor, labelled; nothing is saved until Save; the saved v1 is unapproved and marked drafted.
 test('KAN-152 M3 draft: hidden when the flag is off; with it on, a sentence fills editable rows, nothing saves until Save, never auto-approved', async (page) => {
@@ -2566,7 +2769,7 @@ test('KAN-153 keyboard only: skip link first, shell then page in reading order, 
   await go(page, `/requests/${ids.request_id}`);
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   const stops = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 27; i++) { // KAN-148: 27 = 26 + the Insights nav link
     await page.keyboard.press('Tab');
     stops.push(await page.evaluate(() => { const e = document.activeElement; const cs = getComputedStyle(e); return { t: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' '), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; }));
   }

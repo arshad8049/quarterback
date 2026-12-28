@@ -11,6 +11,7 @@ import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
 import { markHeadMoved } from './rereview.js';
+import { enqueueAutoRereview, dueAutoJobs, settleAutoJob, cancelAutoJob, AUTO_ACTOR } from './autoreview.js'; // KAN-152
 import { guestGate, signInRequiredError, DEMO_LABEL, PROD_GUEST_LABEL, GUEST_TTL_HOURS } from './guest.js';
 import { publishRoute, PublishError, writeEnabled } from './publish.js';
 import { commentsRoute } from './comments.js';
@@ -77,6 +78,8 @@ function setRepoStatus(state, deps, repo, status, reason) {
   return true;
 }
 
+// Fields that make two deliveries of the same PR disagree (KAN-138 11326).
+const INBOX_MATERIAL = ['state', 'head_sha', 'base_sha', 'draft', 'title'];
 function entryFrom(repo, p, source, at) {
   const head = p?.head?.sha ?? p?.head_sha, base = p?.base?.sha ?? p?.base_sha;
   if (!posInt(p?.number) || !SHA40.test(head || '') || !SHA40.test(base || '')) return null;
@@ -87,6 +90,7 @@ function entryFrom(repo, p, source, at) {
     state: p.merged || p.merged_at ? 'merged' : p.state === 'closed' ? 'closed' : 'open', draft: !!p.draft,
     head_sha: head, base_sha: base, author_login: typeof login === 'string' ? login.slice(0, 100) : null,
     updated_at: typeof p.updated_at === 'string' ? p.updated_at.slice(0, 40) : at, seen_at: at, source, fixture: false,
+    refresh_needed: false, refresh_needed_at: null, // KAN-138 11326: an applied delivery or a refresh is authoritative
   };
 }
 
@@ -110,6 +114,27 @@ export function applyWebhook(state, deps, msg) {
     if (msg.repository?.private) return noop('private_repo');
     pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
     if (!pr) return noop('unusable_pull_request');
+    // KAN-138 older deliveries: GitHub does not guarantee order and retries can arrive late. An event older than
+    // the stored entry (by pull_request.updated_at) must not roll the head back, reopen a closed PR or re-stale
+    // reviews. It is acknowledged as a no-op so GitHub stops redelivering it.
+    // Senior 11326: equal or unusable timestamps never guess an order. If the delivery agrees with the stored entry
+    // it is a same-state duplicate (no-op, nothing written). If it disagrees, the entry keeps its state, head and
+    // staleness and is marked refresh_needed (the next inbox refresh reconciles against the PR GitHub lists); no
+    // event, no stale marking, and nothing downstream (e.g. an automatic re-review) is queued. Only a strictly newer
+    // delivery or a refresh applies, and either clears the mark.
+    const prev = g.inbox[pr.key];
+    if (prev) {
+      const tNew = Date.parse(msg.pull_request?.updated_at), tOld = Date.parse(prev.updated_at);
+      const ordered = Number.isFinite(tNew) && Number.isFinite(tOld);
+      if (ordered && tNew < tOld) return noop('older_delivery');
+      if (!ordered || tNew === tOld) {
+        if (INBOX_MATERIAL.every(f => prev[f] === pr[f])) return noop('same_state_delivery');
+        const r = noop('conflicting_delivery');
+        if (prev.refresh_needed !== true) { prev.refresh_needed = true; prev.refresh_needed_at = deps.now(); r.persist = true; }
+        r.refresh_needed = true;
+        return r;
+      }
+    }
   } else if (msg.event !== 'installation' && msg.event !== 'installation_repositories') return noop('irrelevant_event');
   g.deliveries.push(msg.delivery);
   if (g.deliveries.length > DELIVERIES_CAP) g.deliveries.splice(0, g.deliveries.length - DELIVERIES_CAP);
@@ -140,6 +165,7 @@ export function applyWebhook(state, deps, msg) {
       for (const q of state.requests) for (const l of q.links) if (linkKey(l) === e.key && l.pr.head_sha !== e.head_sha) links.set(l.id, l);
       for (const r of markHeadMoved(state.reviews, rv => links.has(rv.link_id), e.head_sha)) event(state, deps, 'review.stale', r.id, r.stale_reason);
     }
+    enqueueAutoRereview(state, deps, e, msg.action); // KAN-152: queued here, run by the workspace DO alarm
     event(state, deps, 'inbox.' + msg.action, e.key, `${e.full_name}#${e.number} ${msg.action} @ ${short(e.head_sha)}`);
   }
   return { ack: 'applied', applied: true, invalidate };
@@ -505,7 +531,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       if (r.invalidate) dobj.instCache = null;
       // "applied" is answered only after the save succeeds (the caller persists first; a failed save answers the
       // StoreError status, e.g. 413 record_too_large or 503, with no ack).
-      return out(200, { ok: true, ...r }, r.ack === 'applied');
+      return out(200, { ok: true, ...r }, r.ack === 'applied' || r.persist === true); // 11326: a refresh_needed mark is saved
     }
     const guest = !st.enabled || !dobj.ghUser;
     // KAN-150: opt-in Publish to GitHub (flag first, then sign-in, then the review and repo checks).
@@ -569,6 +595,40 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     if (e instanceof GhError || e instanceof PublishError) return { ...errOut(e), persist: !!dobj.ghDirty };
     throw e;
   }
+}
+
+// KAN-152: runs due automatic re-reviews (called from the workspace DO alarm, never from a page load). Each job
+// runs the same re-review as the button, as a synthetic actor, after the same repo/account check. It never runs
+// AI review. Returns true when state changed.
+export async function runAutoJobs(dobj) {
+  const s = dobj.state;
+  let changed = false;
+  for (const job of dueAutoJobs(s, dobj.now())) {
+    changed = true;
+    const base = dobj.deps();
+    const q = s.requests.find(x => x.id === job.request_id);
+    const cur = q && [...q.links].reverse().find(l => l.pr && linkKey(l) === job.pr_key);
+    if (!q || !cur) { cancelAutoJob(s, base, job, 'The request or its link no longer exists.'); continue; }
+    // 11283: recheck the approved version and the link before running; a change since queueing cancels the job.
+    if (q.approved_version !== job.version) { cancelAutoJob(s, base, job, `v${q.approved_version} is approved now (queued against v${job.version}). Link the PR again to review it against v${q.approved_version}.`); continue; }
+    if (cur.version !== job.version) { cancelAutoJob(s, base, job, `The PR is now linked to v${cur.version} (queued against v${job.version}).`); continue; }
+    const repo = s.repos.find(r => r.id === job.repo_id);
+    let result;
+    try {
+      if (!repo || repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', 'The repository is no longer connected. Reconnect it from Repositories.');
+      await verifyRepo(dobj, repo);
+      const deps = { ...dobj.deps(), user: { id: AUTO_ACTOR, name: 'Cadence (automatic)' } };
+      const res = await route(s, { method: 'POST', path: `/api/requests/${q.id}/links/${cur.id}/rereview`, body: {}, query: new URLSearchParams() }, deps);
+      if (res.status === 201) result = { review: s.reviews.find(r => r.id === res.json.review.id), head_sha: res.json.head_sha };
+      else if (res.status === 200) result = { unchanged: true, review_id: res.json.review ? res.json.review.id : null, head_sha: res.json.head_sha };
+      else result = { error: { status: res.status, code: res.json?.error?.code, message: res.json?.error?.message } };
+    } catch (e) {
+      if (e && Number.isInteger(e.status) && typeof e.code === 'string') result = { error: { status: e.status, code: e.code, message: e.message } };
+      else result = { error: { status: 500, code: 'internal', message: 'Unexpected error while re-reviewing.' } };
+    }
+    settleAutoJob(s, base, job, result, dobj.now());
+  }
+  return changed;
 }
 
 // /api/session additions (the domain answers the rest).

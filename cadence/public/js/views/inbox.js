@@ -4,7 +4,7 @@ import { h, icon, time, shortSha, nextId } from '../dom.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { pageHeader, emptyState, button, linkButton, busy, toast, toastError, fixturePill, callout, modal, closeModal, field, inlineError, menuButton } from '../ui.js';
-import { tableHead, filterNav, listError, filteredEmpty } from './overview.js';
+import { tableHead, listError, filteredEmpty } from './overview.js';
 
 export const COMING_SOON = 'Sign in with GitHub — coming soon';
 export const authInfo = () => (state.session && state.session.auth) || { github: 'off', signed_in: false };
@@ -55,6 +55,17 @@ function linkModal(ctx, entry) {
 const INBOX_FILTERS = [['all', 'All'], ['unlinked', 'Not linked'], ['linked', 'Linked']];
 const INBOX_TEST = { all: () => true, unlinked: (e) => !(e.linked || []).length, linked: (e) => (e.linked || []).length > 0 };
 const INBOX_COLS = ['Pull request', 'Linked request', ['Updated', 't-hide-md'], ['', 't-end']];
+// KAN-138 "Filter by repo and status": both filters live in the URL (?repo=<id>&filter=<k>); each link keeps the other.
+const inboxHref = (repo, filter) => {
+  const q = new URLSearchParams();
+  if (repo) q.set('repo', repo);
+  if (filter && filter !== 'all') q.set('filter', filter);
+  const s = q.toString();
+  return s ? `/inbox?${s}` : '/inbox';
+};
+const inboxNav = (label, items, active) => h('nav', { class: 'pg-filters', 'aria-label': label },
+  items.map(({ key, text, href, n }) => h('a', { class: ['pg-filter', key === active && 'is-active'], href, 'data-link': '', 'aria-current': key === active ? 'page' : null },
+    h('span', { text }), h('span', { class: 'pg-filter-n', text: String(n) }))));
 
 async function importPr(ctx, e) {
   const res = await api.importPr(e.url);
@@ -133,9 +144,16 @@ export async function inboxView(ctx) {
   } else if (!entries.length) {
     list = emptyState({ title: 'No open pull requests', body: 'Press Refresh to check GitHub for open pull requests in the repositories below.' });
   } else {
+    const names = new Map(entries.map((e) => [e.repo_id, e.full_name]));
+    const repoIds = [...names.keys()].sort((x, y) => String(names.get(x)).localeCompare(String(names.get(y))));
+    const repo = repoIds.length > 1 && names.has(ctx.query.repo) ? ctx.query.repo : '';
+    const inRepo = repo ? entries.filter((e) => e.repo_id === repo) : entries;
     const filter = INBOX_TEST[ctx.query.filter] ? ctx.query.filter : 'all';
-    const shown = entries.filter(INBOX_TEST[filter]);
-    list = [filterNav('Filter pull requests', '/inbox', INBOX_FILTERS, filter, (k) => entries.filter(INBOX_TEST[k]).length),
+    const shown = inRepo.filter(INBOX_TEST[filter]);
+    list = [
+      repoIds.length > 1 ? inboxNav('Filter by repository', [{ key: '', text: 'All repositories', href: inboxHref('', filter), n: entries.length },
+        ...repoIds.map((id) => ({ key: id, text: names.get(id), href: inboxHref(id, filter), n: entries.filter((e) => e.repo_id === id).length }))], repo) : null,
+      inboxNav('Filter pull requests', INBOX_FILTERS.map(([k, text]) => ({ key: k, text, href: inboxHref(repo, k), n: inRepo.filter(INBOX_TEST[k]).length })), filter),
       shown.length
         ? h('div', { class: 'table pg-table', role: 'list', 'aria-label': 'Open pull requests' }, tableHead('pg-inbox', INBOX_COLS), shown.map((e) => entryRow(ctx, e)))
         : filteredEmpty('pull requests', '/inbox')];

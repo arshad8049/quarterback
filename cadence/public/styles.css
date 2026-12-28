@@ -460,6 +460,10 @@ a.row:hover { background: var(--hover); }
 .pr-meta .sha { font-size: var(--fs-small); }
 .pr-actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; justify-content: flex-end; min-width: 0; max-width: 100%; }
 .pr-note { font-size: var(--fs-small); color: var(--warn); }
+/* KAN-152: automatic re-review line on a PR card */
+.auto-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.auto-note .icon { width: 14px; height: 14px; flex: none; }
+.auto-note-warn { color: var(--warn); }
 .pr-empty { color: var(--text-3); font-size: var(--fs-meta); }
 .pr-earlier > summary { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-small); color: var(--text-3); padding: 2px 0; border-radius: 3px; }
 .pr-earlier > summary:hover { color: var(--text); }
@@ -965,3 +969,28 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .comment-pick-head { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 .comment-pick-text { margin: 0; overflow-wrap: anywhere; }
 .publish-summary { max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; padding: var(--s3); border: 1px solid var(--line, currentColor); border-radius: 6px; margin: 0; }
+/* KAN-148 Insights: "n of N" values and the per-repository rule policy. */
+.ins-intro { margin: 0 0 var(--s2); }
+.ins-value { font-size: var(--fs-body); white-space: nowrap; color: var(--text-2); }
+.ins-policy { align-items: start; }
+.ins-rules { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); justify-content: flex-end; }
+.ins-rule { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text-2); cursor: pointer; min-height: 32px; }
+.ins-rule input { width: 16px; height: 16px; accent-color: var(--accent, currentColor); }
+.limit-title.mono { overflow-wrap: anywhere; }
+/* KAN-148 slice 2: weekly trends (table first; the bar is decorative) and the Show first group. */
+.ins-groups { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-end; }
+.ins-group-label { font-size: var(--fs-meta); color: var(--text-3, var(--text-2)); min-width: 72px; }
+.ins-trends-wrap { overflow-x: auto; max-width: 100%; }
+.ins-trends-wrap:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.ins-trends { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); }
+.ins-trends th, .ins-trends td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+.ins-trends thead th { color: var(--text-2); font-weight: 500; }
+.ins-trends tbody th { font-weight: 500; }
+.ins-week { display: block; color: var(--text-2); font-size: 11px; }
+.ins-bar { display: block; height: 3px; margin-top: 4px; width: var(--w, 0%); min-width: 0; background: var(--accent, currentColor); opacity: .6; }
+.ins-trends-note { margin-top: var(--s2); }
+@media (max-width: 640px) {
+  .ins-policy { grid-template-columns: minmax(0, 1fr); }
+  .ins-rules { justify-content: flex-start; }
+  .ins-groups { align-items: flex-start; }
+}
