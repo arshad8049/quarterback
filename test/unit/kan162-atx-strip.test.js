@@ -52,7 +52,7 @@ describe('KAN-162 Option B: atx/founders editorial strip', () => {
   });
 
   test('CSS: warm paper, charcoal, one thin orange underline, 80-104px on desktop, wraps on phones, never overflows', () => {
-    const base = (CSS.match(/(?:^|\n)\.qbh-atx-strip \{[^}]*\}/) || [''])[0];
+    const base = (CSS.match(/(?:^|\n)\.qbh-atx-strip \{ display[^}]*\}/) || [''])[0];
     assert.match(base, /background: var\(--atx-paper\)/);
     assert.match(base, /color: var\(--atx-ink\)/);
     assert.match(base, /overflow: hidden/);

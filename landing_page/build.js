@@ -15,9 +15,10 @@ const PAGES = [
     file: 'index.html',
     path: '/',
     // KAN-154 homepage V3 (KAN-158): Cadence leads; the technical run follows under "Under the hood of Quarterback"
+    // KAN-162 Option B (preview): home-atx-strip, the atx/founders directory row, sits between the hero and the Cadence story
     title: 'Quarterback Cadence | Review GitHub pull requests against requirements',
     description: 'Write down what a change should do. Link a public GitHub pull request and compare its diff with your approved requirements in Cadence.',
-    sections: ['home-nav', 'home-hero', 'home-cadence-blueprint', 'home-cadence', 'home-logos', 'home-under-hood', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'home-final', 'beta-cta', 'footer'],
+    sections: ['home-nav', 'home-hero', 'home-atx-strip', 'home-cadence-blueprint', 'home-cadence', 'home-logos', 'home-under-hood', 'home-blueprint', 'home-inspect', 'home-result', 'home-progress', 'home-final', 'beta-cta', 'footer'],
     ogImage: 'og-cadence.png',
     ogAlt: 'Quarterback Cadence shows an approved requirement beside a pull request.',
     // Cadence is a web app: no CLI-only operating-system requirement in the homepage's structured data
@@ -35,9 +36,9 @@ const PAGES = [
     shell: 'class="qbh"',
     themeColor: '#f7f7f7',
     preloads: ['src/fonts/inter/inter-latin-wght.woff2'],
-    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/home-v3.css', 'src/styles/cadence-blueprint.css', 'src/styles/results.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
+    styles: ['src/styles/fonts.css', 'src/styles/main.css', 'src/styles/home.css', 'src/styles/home-v3.css', 'src/styles/cadence-blueprint.css', 'src/styles/atx-strip.css', 'src/styles/results.css', 'src/styles/evidence.css', 'src/styles/blueprint.css', 'src/styles/footer.css', 'src/styles/signup.css'],
     // collapse.js (KAN-120): closes the long evidence <details> below 768px before the other scripts measure
-    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js', 'src/scripts/cadence-blueprint.js', 'src/scripts/hero-tiles.js'],
+    scripts: ['src/scripts/collapse.js', 'src/scripts/evidence.js', 'src/scripts/blueprint.js', 'src/scripts/top.js', 'src/scripts/cadence-blueprint.js', 'src/scripts/hero-tiles.js', 'src/scripts/atx-strip.js'],
   },
   {
     file: 'developers.html',
