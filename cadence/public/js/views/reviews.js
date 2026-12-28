@@ -11,7 +11,7 @@ import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
 import { handoffFactory } from './handoff.js';
 import { headMoved, newestInChain } from '../next-action.js';
-import { splitMuted, RULE_LABELS } from '../policy.js';
+import { splitMuted, RULE_LABELS, orderBySeverity } from '../policy.js';
 import { CHECK_LABEL, CHECK_STATUS_TEXT, testCheckLine } from '../testcheck-text.js';
 
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
@@ -382,7 +382,9 @@ export async function reviewView(ctx) {
   const mutedKinds = (policy && policy.muted_rules) || [];
   const mutedFindings = splitMuted(review.findings, mutedKinds);
   const mutedFlags = splitMuted(review.flags, mutedKinds, (f) => f.kind);
-  review.findings = mutedFindings.shown; review.flags = mutedFlags.shown;
+  // KAN-148 slice 2: the repository's severity preference orders findings and flags (high kinds first); never hides any.
+  const highKinds = (policy && policy.high_kinds) || [];
+  review.findings = orderBySeverity(mutedFindings.shown, highKinds); review.flags = orderBySeverity(mutedFlags.shown, highKinds, (f) => f.kind);
   const policyMuted = { findings: mutedFindings.muted, flags: mutedFlags.muted, kinds: mutedKinds, repo: policy && policy.repo };
   ctx.aiInfo = aiInfo;
   ctx.setTitle(`Review · ${request.title}`);

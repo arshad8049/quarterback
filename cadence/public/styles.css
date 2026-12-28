@@ -967,7 +967,20 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .ins-rule { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text-2); cursor: pointer; min-height: 32px; }
 .ins-rule input { width: 16px; height: 16px; accent-color: var(--accent, currentColor); }
 .limit-title.mono { overflow-wrap: anywhere; }
+/* KAN-148 slice 2: weekly trends (table first; the bar is decorative) and the Show first group. */
+.ins-groups { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-end; }
+.ins-group-label { font-size: var(--fs-meta); color: var(--text-3, var(--text-2)); min-width: 72px; }
+.ins-trends-wrap { overflow-x: auto; max-width: 100%; }
+.ins-trends-wrap:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.ins-trends { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); }
+.ins-trends th, .ins-trends td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+.ins-trends thead th { color: var(--text-2); font-weight: 500; }
+.ins-trends tbody th { font-weight: 500; }
+.ins-week { display: block; color: var(--text-2); font-size: 11px; }
+.ins-bar { display: block; height: 3px; margin-top: 4px; width: var(--w, 0%); min-width: 0; background: var(--accent, currentColor); opacity: .6; }
+.ins-trends-note { margin-top: var(--s2); }
 @media (max-width: 640px) {
   .ins-policy { grid-template-columns: minmax(0, 1fr); }
   .ins-rules { justify-content: flex-start; }
+  .ins-groups { align-items: flex-start; }
 }

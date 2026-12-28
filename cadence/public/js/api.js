@@ -78,6 +78,7 @@ export const api = {
   insights: () => call('GET', '/api/insights'),
   policies: () => call('GET', '/api/policies'),
   setPolicy: (repo, muted_rules) => { const [o, n] = String(repo).split('/'); return call('PUT', `/api/policies/${enc(o)}/${enc(n)}`, { muted_rules }); },
+  setSeverity: (repo, high_kinds) => { const [o, n] = String(repo).split('/'); return call('PUT', `/api/policies/${enc(o)}/${enc(n)}/severity`, { high_kinds }); },
   // KAN-135/138: GitHub sign-in, installations and the PR inbox
   inbox: (all = false) => call('GET', all ? '/api/inbox?state=all' : '/api/inbox'),
   refreshInbox: (repo_id) => call('POST', '/api/inbox/refresh', repo_id ? { repo_id } : {}),
