@@ -9,11 +9,12 @@
 //
 // --live checks the owner's switches (assertLiveAllowed, D5 fixed in code) and the pinned inputs, then loads the one
 // QB-36 eval exception (live-provider.mjs), which also refuses until SENIOR_CODE_CLEARANCE is recorded. Only then does
-// it run the single D5 batch with the durable ledger and write result.json (local) and sanitized.json (to attach).
+// it run the single D5 batch on the fixed owner-local D5 ledger (11438) and write result.json (local only) and
+// sanitized.json (the only file to attach). The output directory is verified writable before anything is spent.
 // Stub dry runs use an in-memory ledger and a one-hour window starting now, under the same $0.50 D5 maximum.
 import fs from 'node:fs';
 import path from 'node:path';
-import { runPlan, assertLiveAllowed, verifyInputs, loadPlan, sanitize, renderMarkdown, memoryLedger, fileLedger, D5 } from './harness.mjs';
+import { runPlan, assertLiveAllowed, verifyInputs, loadPlan, sanitize, renderMarkdown, memoryLedger, prepareOutput, executeBatch, D5 } from './harness.mjs';
 import { STUBS, controlStub, controlAnswer } from './stubs.mjs';
 import { runControls } from './harness.mjs';
 
@@ -22,21 +23,18 @@ const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null
 
 if (args.includes('--live')) {
   try {
-    assertLiveAllowed(process.env);
+    const allowed = assertLiveAllowed(process.env);
     const { plan, requests } = loadPlan();
     const v = await verifyInputs({ plan, requests });
     if (!v.ok) throw new Error('pinned inputs do not match: ' + v.errors.join('; '));
+    // 11438: the output directory is verified writable BEFORE the adapter is loaded or anything is spent.
+    const out = prepareOutput(opt('--out'), { ledgerPath: allowed.ledger_path });
     const { createLiveProvider } = await import('./live-provider.mjs'); // refuses without code clearance + switches
     const live = createLiveProvider(process.env);
-    const out = opt('--out');
-    if (!out) throw new Error('--live needs --out <dir> for result.json and sanitized.json; nothing was sent');
-    const result = await runPlan({ provider: live.provider, providerName: 'live', batch: live.allowed, ledger: fileLedger(live.allowed.ledger_path) });
-    fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 2) + '\n'); // local only: contains model text
-    fs.writeFileSync(path.join(out, 'sanitized.json'), JSON.stringify(sanitize(result), null, 2) + '\n');
-    const md = renderMarkdown(result);
-    fs.writeFileSync(path.join(out, 'result.md'), md);
-    process.stdout.write(md);
+    // The fixed D5 ledger only (single use across restarts, output paths and processes); sanitized.json is the only
+    // file to attach, result.json stays local (it keeps model text).
+    const result = await executeBatch({ provider: live.provider, providerName: 'live', allowed: live.allowed, out });
+    process.stdout.write(renderMarkdown(result));
     process.exit(result.stopped ? 4 : 0);
   } catch (e) { console.error(e.message); process.exit(3); }
 }
