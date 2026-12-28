@@ -128,6 +128,24 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 @media (max-width: 767px), (min-width: 900px) and (max-width: 1199px) { .qbh-kicker-name, .qbh .qbh-hero a.qbh-atx:not(#qbh-none) { display: block; width: fit-content; } .qbh-kicker-sep { display: none; } }
 @media (min-width: 1200px) { .qbh-kicker { white-space: nowrap; } }
 @media (max-width: 767px) { .qbh .qbh-hero a.qbh-atx:not(#qbh-none) { font-size: 14px; letter-spacing: -0.01em; } }
+/* Owner 2026-12-27: Option A + a subtle hover reveal. A small static card under the link, shown on hover (only where the
+   pointer is fine and can hover, so touch-only devices and phones never see it) and on keyboard focus (focus-visible, any
+   device). WCAG 1.4.13: hoverable (the ::before bridge spans the gap, so the pointer can move onto the card), persistent
+   (stays while hovered or focused), dismissible (Escape adds .is-dismissed; src/scripts/atx-card.js). Out of flow
+   (absolute) so nothing moves; hidden cards take no pointer input. Opacity-only fade, 120ms; none under reduced motion.
+   The kicker is lifted (z-index 1): the hero copy's settle animation makes each line its own stacking context, so without
+   it the H1 below would paint over the card. Width: up to 340px so each line stays whole, never wider than the screen. */
+.qbh-kicker { position: relative; z-index: 1; }
+.qbh-atx-wrap { position: relative; display: inline-block; }
+.qbh-atx-card { position: absolute; top: 100%; left: 0; z-index: 5; display: block; width: max-content; max-width: min(340px, calc(100vw - 72px)); margin-top: 12px; padding: 10px 12px; border: 1px solid #2a2a2a; border-radius: 8px; background: #111; font-size: 13px; font-weight: 400; line-height: 1.5; letter-spacing: 0; color: #a8a8a8; white-space: normal; text-align: left; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 120ms ease, visibility 0s linear 120ms; }
+.qbh-atx-card::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: 100%; height: 14px; }
+.qbh-atx-card-l { display: block; }
+.qbh-atx-card-t { font-weight: 500; color: #f2f2f2; }
+@media (hover: hover) and (pointer: fine) { .qbh-atx-wrap:hover:not(.is-dismissed) .qbh-atx-card { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; } }
+.qbh-atx-wrap:not(.is-dismissed) .qbh-atx:focus-visible + .qbh-atx-card { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
+@media (max-width: 767px), (min-width: 900px) and (max-width: 1199px) { .qbh-atx-wrap { display: block; width: fit-content; } }
+@media (prefers-reduced-motion: reduce) { .qbh-atx-card { transition: none; } }
+.qb-motion-off .qbh-atx-card { transition: none; }
 .qbh-hero-family { margin: 10px 0 0; font-size: 14px; color: var(--on-ink-muted); }
 .qbh main .qbh-hero-family a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: #f2f2f2; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .qbh-coil { display: block; width: min(380px, 34vw); height: auto; aspect-ratio: 380 / 600; }

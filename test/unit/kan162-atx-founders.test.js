@@ -132,6 +132,8 @@ describe('KAN-162 Option A + hover reveal: the atx/founders card', () => {
   test('CSS: hidden by default (no layout space), dark grey card, Inter 13px, max ~300px, no glow', () => {
     const w = rule('.qbh-atx-wrap');
     assert.match(w, /position: relative/);
+    // the hero copy's settle animation makes each line a stacking context: the kicker is lifted so the H1 never paints over the card
+    assert.match(css, /(?:^|\n)\.qbh-kicker \{ position: relative; z-index: 1; \}/);
     const c = rule('.qbh-atx-card');
     assert.ok(c, 'card rule');
     assert.match(c, /position: absolute/, 'out of flow: no layout shift');
@@ -143,7 +145,9 @@ describe('KAN-162 Option A + hover reveal: the atx/founders card', () => {
     assert.match(c, /border: 1px solid #2a2a2a/);
     assert.match(c, /border-radius: 8px/);
     assert.match(c, /font-size: 13px/);
-    assert.match(c, /max-width: 300px/);
+    // QA: at 300px the third line wrapped and at 320px the card ran past the hero's edge; each line stays whole, and the
+    // card never runs wider than the screen allows
+    assert.match(c, /max-width: min\(340px, calc\(100vw - 72px\)\)/);
     assert.match(c, /white-space: normal/, 'the desktop kicker is nowrap; the card wraps');
     assert.match(c, /transition: opacity 120ms ease, visibility 0s linear 120ms/, 'opacity-only fade, at most 120ms');
     assert.doesNotMatch(c, /box-shadow|text-shadow|filter|transform|animation/, 'no glow, no motion');
