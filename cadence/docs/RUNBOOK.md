@@ -203,7 +203,9 @@ npx wrangler secret list --env production      # exactly the expected names
 ### B3. Smoke checks (production)
 
 ```
-H=https://cadence.velorallc.workers.dev          # then repeat with https://cadence.quarterbackdev.com after B4
+H=https://cadence.quarterbackdev.com             # production serves only the custom domain (workers.dev retired 2026-12-28)
+curl -s -o /dev/null -w '%{http_code}\n' https://cadence.velorallc.workers.dev/api/health
+#   expect 404: workers.dev is retired (workers_dev = false); it must not serve Cadence
 curl -s $H/api/health
 #   expect {"ok":true,"service":"quarterback-cadence","env":"production","revision":"<released short sha>","schema_version":1,"storage_schema_version":2}
 curl -si $H/api/session
@@ -221,8 +223,7 @@ curl -s $H/api/ai
 #   expect "enabled":false for a guest (and for everyone unless the owner approved AI for production)
 curl -s -o /dev/null -D - "$H/auth/github/login?next=/" | grep -i '^location'
 #   expect Location host github.com (https://github.com/login/oauth/authorize?client_id=<PRODUCTION App client id>...)
-#   and redirect_uri host = the host being tested, e.g. redirect_uri=https%3A%2F%2Fcadence.quarterbackdev.com%2Fauth%2Fgithub%2Fcallback
-#   (on workers.dev it is cadence.velorallc.workers.dev, which works only if that callback is registered on the production App)
+#   and redirect_uri=https%3A%2F%2Fcadence.quarterbackdev.com%2Fauth%2Fgithub%2Fcallback (the custom domain only)
 curl -sIL $H/legal/terms.html | grep -iE '^HTTP|content-type'
 #   expect a final 200 text/html (static assets may redirect to /legal/terms first)
 ```
@@ -302,13 +303,23 @@ those it was deployed with) and whether it restores plain vars has **not been te
 rollback, check `npx wrangler secret list --env production` and `/api/ai` before declaring it done.
 **Never run `wrangler delete` on production**: it removes the Worker and its Durable Object data.
 
-#### B5a. Rollback addendum (KAN-146 11358, accepted in 11364 and 11389)
+#### B5a. Rollback addendum (KAN-146 11358, accepted in 11364 and 11389; refreshed per KAN-146 11398)
 
 **Rollback target.** Always roll back to a **version id**, never a deployment id. Reconfirm the previous version id
 with `npx wrangler deployments status --env production` right before rolling back.
-- Current verified baseline: version `ae57c8d1-b8d7-455d-9354-ca5e0a106377` (the signed webhook baseline, commit `4211b7d`).
+
+*Dated baseline for the `51ad541` release only (KAN-146 11398: B5a is a dated baseline for the current release only):*
+- Verified baseline for that release: version `ae57c8d1-b8d7-455d-9354-ca5e0a106377` (the signed webhook baseline, commit `4211b7d`).
 - Never roll back to `ca544f35` (it has no webhook secret) or `4c52d36f`.
-- Release now live: version `09a80ac4-6b59-415a-9745-af120a31c95a` (commit `51ad541`).
+- Release live after it: version `09a80ac4-6b59-415a-9745-af120a31c95a` (commit `51ad541`).
+
+*Every later release (starting with the release after `51ad541`):*
+1. Before deploying, run `npx wrangler deployments status --env production` and record the version that is then
+   active at **100%**. That version is the **first rollback target** for the new release. For the release after
+   `51ad541` it is expected to be `09a80ac4-6b59-415a-9745-af120a31c95a` (commit `51ad541`); if the status shows any
+   other version at 100%, stop and ask before deploying.
+2. After the deploy, update this list: the new release is "live", the version reconfirmed in step 1 is the first
+   rollback target, and older baselines move down. The never-targets above stay never-targets.
 
 **Reset is incomplete on the old code.** On `4211b7d`, a workspace reset does **not** clear `job:*` records, `auto_ws`,
 policies, the inbox or legacy blobs. During a rollback window:
@@ -317,12 +328,19 @@ policies, the inbox or legacy blobs. During a rollback window:
 - If the window is long, or resets cannot be tracked, restrict the affected operations or put the service in maintenance.
 - Never blindly reset a workspace that holds newly created data. No destructive repair.
 
-**Automatic review alarms after a roll-forward.** The old `alarm()` returns without rearming. After rolling forward,
-for each affected workspace:
-1. Have its authorized user open Inbox. A GitHub-routed request runs `scheduleAuto` and rearms the alarm.
-2. Check that each job reaches `done` or `cancelled`, and that no review is duplicated or revived.
-3. Do not rely on a homepage visit or on a future webhook to rearm it.
-4. If recovery cannot be confirmed, keep the incident open.
+**Automatic review alarms after a roll-forward.** The old `alarm()` (`4211b7d`, `51ad541`) returns without
+rearming. Releases that include the KAN-146 auto rearm (PR #119) recover on their own after a roll-forward:
+1. Any signed-in request, including a plain page load of Inbox, a request or a review, rearms stranded automatic
+   re-review jobs: the Worker reads the workspace alarm and, only when a job is queued and no alarm is armed, arms it
+   once (concurrent requests arm it once). The page load never runs the job and makes no model call. Guests never get
+   a re-review alarm. Jobs left over from a workspace reset, or for an expired guest or a removed repository, are
+   cancelled, not revived.
+2. Ask each affected workspace's authorized user to sign in and open any page, then check that each job reaches
+   `done` or `cancelled`, and that no review is duplicated or revived.
+3. **Manual fallback:** if a job has not moved, have the user open **Inbox**. A GitHub-routed request runs
+   `scheduleAuto` and rearms the alarm. This is the only recovery when rolling forward to a version without #119.
+4. Do not rely on a homepage visit (signed out) or on a future webhook to rearm it.
+5. If recovery cannot be confirmed, keep the incident open.
 
 **Reverify after any rollback or roll-forward:**
 - `/api/health` revision is the expected one.
@@ -331,20 +349,59 @@ for each affected workspace:
 - `workers_dev` is still off. A rollback does not recreate workers.dev; check it is not serving.
 - Logs and observability are still off.
 - AI is still off (`/api/ai` lists `beta_off`).
-- Webhook signing: the owner runs `qb-worktrees/_tools/check-production-webhook-secret.sh` (owner only; it needs the
-  secret on the clipboard), or confirm with the next real delivery.
+- Webhook signing: the owner runs the signed-ping check in B5b (owner only; it needs the secret on the clipboard),
+  or confirm with the next fresh delivery (not a redelivery).
 
-#### B5b. Webhook secret rotation (owner only)
+#### B5b. Webhook secret rotation (owner only; portable procedure per KAN-146 11398)
+
+This procedure uses only standard tools (`openssl`, `curl`, `tr`, `awk`, `npx wrangler`, and the clipboard: `pbcopy`
+/ `pbpaste` on macOS; on Linux use `xclip -selection clipboard` / `xclip -selection clipboard -o`). Owner-local helper
+scripts are optional conveniences and are **not** part of the approved procedure.
 
 - One secret value per environment. Never reuse a value across staging and production.
-- Use `qb-worktrees/_tools/pair-webhook-secret.sh staging` or `qb-worktrees/_tools/pair-webhook-secret.sh production`.
-  It pipes the new value into the Worker, proves the Worker with a signed ping, and leaves the value on the clipboard
-  so the owner can paste it into the named GitHub App:
-  - staging: App `quarterback-cadence`;
+- Never paste the value into the interactive `wrangler secret put` prompt. Never put it in chat, Jira, logs or a file.
+- Environments:
+  - staging: App `quarterback-cadence`, webhook URL `https://cadence-staging.velorallc.workers.dev/api/github/webhook`;
   - production: App `qb-cadence`, webhook URL `https://cadence.quarterbackdev.com/api/github/webhook`.
-- Never paste the value into the interactive `wrangler secret put` prompt.
-- Never put the value in chat, Jira or logs.
-- GitHub redelivery reuses the old signature, so it cannot prove a new secret. Use a fresh event for proof.
+
+Steps (from `cadence/`, with `CLOUDFLARE_ACCOUNT_ID` set; replace `<env>` with `staging` or `production` and `<url>`
+with that environment's webhook URL):
+
+1. Generate one new value straight onto the clipboard (nothing is printed):
+   ```
+   openssl rand -hex 32 | tr -d '\n' | pbcopy
+   ```
+2. Store it in the Worker, piped (never typed):
+   ```
+   pbpaste | npx wrangler secret put GITHUB_WEBHOOK_SECRET --env <env>
+   ```
+3. Prove the Worker holds it with a locally signed ping. It prints only the HTTP status; `200` means the Worker
+   accepted the signature (`401` means it did not; the new secret can take a few seconds to propagate, so retry a
+   few times before concluding):
+   ```
+   URL='<url>'
+   B='{"zen":"rotation check","hook_id":0}'
+   # The secret goes to the signer on stdin only, never as a command-line argument (arguments are visible to other
+   # processes, e.g. in `ps`). The body is not secret, so it is passed as the argument.
+   SIG=$(pbpaste | node -e 'const c=require("crypto");let k="";process.stdin.setEncoding("utf8").on("data",d=>k+=d).on("end",()=>process.stdout.write(c.createHmac("sha256",k).update(process.argv[1]).digest("hex")))' "$B")
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL" \
+     -H 'content-type: application/json' -H 'x-github-event: ping' \
+     -H "x-github-delivery: rotation-check-$(date +%s)" \
+     -H "x-hub-signature-256: sha256=$SIG" --data-binary "$B"
+   ```
+   Stop if it is not `200` after retries; the old value is gone from the Worker, so either repeat steps 1–3 or
+   finish steps 4–5 quickly so GitHub and the Worker agree.
+4. Paste the value into the matching GitHub App: `https://github.com/settings/apps/<app>` → **Webhook** →
+   **Secret** (or **Change secret**) → paste → **Save changes**. Then reload the page and **verify the settings were
+   saved**: the page shows "There is currently a secret configured", the **Webhook URL** is exactly the URL above
+   for this environment, and **Active** is ticked.
+5. Clear the clipboard: `pbcopy < /dev/null`.
+6. **Verify a fresh delivery end to end.** Trigger a new event (e.g. a push or a pull request update on a repository
+   the App is installed on, within the approved test environment). In the App → **Advanced** → **Recent
+   Deliveries**, the **new** delivery shows **200**; in Cadence, the affected workspace shows the update.
+   **Do not use Redeliver as proof:** GitHub redelivery reuses the original signature computed with the old secret,
+   so a redelivered event fails after a rotation even when the new secret is correct (observed in the KAN-146
+   incident). Only a fresh event proves the pairing.
 
 ### B6. Kill switches
 
