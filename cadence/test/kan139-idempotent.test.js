@@ -364,3 +364,118 @@ test('KAN-139 11350: distinct workspaces each run their own AI review (identity 
     assert.equal(w.ai.provider.calls.length, 1);
   }
 });
+
+// ---------------------------------------------------------------- KAN-139 senior 11363: canonical selection
+// Senior reproduction: an older review whose AI run is "running" but expired (started 2020-01-01) plus an equivalent
+// newer duplicate whose run is done. A valid completed result is canonical across the whole current identity group;
+// an expired running record never is; a fresh running record still excludes a new run. Creation and AI admission share
+// the same selection. Fakes only (scripted provider that would be charged if called, in-memory ledgers, fake GitHub).
+const EXPIRED_AT = '2020-01-01T00:00:00.000Z';
+const doneAi = (at) => ({ status: 'done', run_id: 'run_legacydoneaa', model: 'm', at, attempts: 1, advisory: true, usage: { input_tokens: 1, output_tokens: 1, cost_usd: 0, estimated: false } });
+async function seniorGroup(order, { runningAt = EXPIRED_AT } = {}) {
+  const { h, ai } = setup({ steps: [reply(ans()), reply(ans())] });
+  const { id, linkId } = await approvedLinked(h);
+  const a = (await post(h, id, linkId)).json.review;
+  const older = h.state.reviews.find(r => r.id === a.id);
+  const newer = legacyDuplicate(h, older);
+  const [runRec, doneRec] = order === 'older-running' ? [older, newer] : [newer, older];
+  runRec.ai = { status: 'running', run_id: 'run_legacyrunaaa', started_at: runningAt };
+  runRec.ai_status = 'running';
+  runRec.ai_runs = 1;
+  if (doneRec) {
+    doneRec.ai = doneAi(doneRec.created_at);
+    doneRec.ai_status = 'done';
+    doneRec.ai_runs = 1;
+  }
+  const snapshot = structuredClone(h.state.reviews.map(r => ({ id: r.id, ai: r.ai, ai_status: r.ai_status, ai_runs: r.ai_runs, stale: r.stale })));
+  return { h, ai, id, linkId, older, newer, runRec, doneRec, snapshot };
+}
+const historyOf = h => h.state.reviews.map(r => ({ id: r.id, ai: r.ai, ai_status: r.ai_status, ai_runs: r.ai_runs, stale: r.stale }));
+function assertReused(res, g, label) {
+  assert.equal(res.status, 200, label + ' ' + JSON.stringify(res.json));
+  assert.equal(res.json.ai_reused, true, label + ': reuse marker');
+  assert.equal(res.json.review.id, g.doneRec.id, label + ': the completed record is returned');
+  assert.equal(res.json.canonical_review_id, g.doneRec.id, label);
+  assert.equal(res.json.review.ai.status, 'done', label);
+  assert.equal(res.json.review.ai.run_id, 'run_legacydoneaa', label + ': the existing completed result');
+}
+
+for (const order of ['older-running', 'older-done']) {
+  for (const which of ['older', 'newer']) {
+    test(`KAN-139 11363: ${order} (expired running + equivalent done): POST AI on the ${which} id returns the canonical completed result; zero reservations, zero provider calls, history preserved`, async () => {
+      const g = await seniorGroup(order);
+      const res = await g.h.call('POST', `/api/reviews/${g[which].id}/ai`);
+      assertReused(res, g, `${order}/${which}`);
+      assert.equal(g.ai.provider.calls.length, 0, 'no provider call');
+      assert.equal(reserved(g.h).length, 0, 'no reservation');
+      assert.equal(committed(g.h).length, 0, 'no charge');
+      assert.deepEqual(historyOf(g.h), g.snapshot, 'no record deleted or rewritten');
+    });
+  }
+
+  test(`KAN-139 11363: ${order}: creation (POST /api/reviews) and AI admission choose the same canonical completed record`, async () => {
+    const g = await seniorGroup(order);
+    const c = await post(g.h, g.id, g.linkId);
+    assert.equal(c.status, 200, JSON.stringify(c.json));
+    assert.equal(c.json.created, false);
+    assert.equal(c.json.review.id, g.doneRec.id, 'creation returns the completed record');
+    const a = await g.h.call('POST', `/api/reviews/${g.runRec.id}/ai`);
+    assert.equal(a.json.canonical_review_id, c.json.review.id, 'same selection');
+    assert.equal(g.h.state.reviews.length, 2, 'no new review record');
+    assert.equal(g.ai.provider.calls.length, 0);
+    assert.deepEqual(historyOf(g.h), g.snapshot);
+  });
+
+  test(`KAN-139 11363: ${order}: after a reload from storage both ids still return the canonical completed result; zero reservations and provider calls`, async () => {
+    const g = await seniorGroup(order);
+    const storage = countingStorage();
+    await new WorkspaceStore(storage).persist(g.h.state);
+    const loaded = await new WorkspaceStore(storage).load('ws_test', '2026-12-23T09:00:00.000Z');
+    const call = (method, path, body) => route(loaded, { method, path, body }, g.h.deps);
+    for (const which of ['older', 'newer']) assertReused(await call('POST', `/api/reviews/${g[which].id}/ai`), g, `reload/${which}`);
+    const c = await call('POST', '/api/reviews', { request_id: g.id, link_id: g.linkId });
+    assert.equal(c.status, 200);
+    assert.equal(c.json.review.id, g.doneRec.id);
+    assert.equal(g.ai.provider.calls.length, 0);
+    assert.equal((loaded.usage?.runs || []).filter(r => !r.kind).length, 0, 'no reservation after reload');
+    assert.deepEqual(historyOf({ state: loaded }), g.snapshot, 'history preserved after reload');
+  });
+}
+
+for (const order of ['older-running', 'newer-running']) {
+  test(`KAN-139 11363: a FRESH running record (${order}) still excludes a new run on either id (409 ai_running, canonical id); creation returns it; nothing reserved`, async () => {
+    const { h, ai } = setup({ steps: [reply(ans())] });
+    const { id, linkId } = await approvedLinked(h);
+    const a = (await post(h, id, linkId)).json.review;
+    const older = h.state.reviews.find(r => r.id === a.id);
+    const newer = legacyDuplicate(h, older);
+    const runRec = order === 'older-running' ? older : newer;
+    runRec.ai = { status: 'running', run_id: 'run_freshrunaaaa', started_at: h.deps.now() };
+    runRec.ai_status = 'running';
+    runRec.ai_runs = 1;
+    for (const rec of [older, newer]) {
+      const r = await h.call('POST', `/api/reviews/${rec.id}/ai`);
+      assert.equal(r.status, 409, JSON.stringify(r.json));
+      assert.equal(r.json.error.code, 'ai_running');
+      assert.equal(r.json.error.canonical_review_id, runRec.id);
+    }
+    const c = await post(h, id, linkId);
+    assert.equal(c.status, 200);
+    assert.equal(c.json.review.id, runRec.id, 'creation selects the in-flight record');
+    assert.equal(ai.provider.calls.length, 0);
+    assert.equal(reserved(h).length, 0);
+  });
+}
+
+test('KAN-139 11363: expired running alone (no completed result) is not in flight: the oldest record is canonical and an explicit run is admitted there', async () => {
+  const g = await seniorGroup('older-running');
+  g.doneRec.ai = null; g.doneRec.ai_status = 'disabled'; g.doneRec.ai_runs = 0;
+  const dup = await g.h.call('POST', `/api/reviews/${g.newer.id}/ai`);
+  assert.equal(dup.status, 409);
+  assert.equal(dup.json.error.code, 'duplicate_review');
+  assert.equal(dup.json.error.canonical_review_id, g.older.id);
+  const run = await g.h.call('POST', `/api/reviews/${g.older.id}/ai`);
+  assert.equal(run.status, 200, JSON.stringify(run.json));
+  assert.equal(run.json.ai_reused, undefined);
+  assert.equal(g.ai.provider.calls.length, 1);
+});
