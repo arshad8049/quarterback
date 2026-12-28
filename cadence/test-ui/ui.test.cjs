@@ -3905,6 +3905,69 @@ test('KAN-143 test check: a test moved to another file needs a decision (not a d
   assert.equal(await page.getByTestId('check-finding').count(), 0);
 });
 
+// KAN-140 senior 11351: a missing assessment cannot establish a fix. Mock only: POST /api/__mock/seed-pending records the
+// mock's scripted AI result on the seeded fixture review, pushes the fixture PR to its fix head and re-reviews it (any mode).
+test('KAN-140 11351 not re-checked: earlier AI findings show "Not re-checked on this head" with the prior head and citation; never new, never resolved, no hand-off', async (page) => {
+  if (REAL) return;
+  await go(page, '/');
+  const ids = await apiJson(page, 'POST', '/api/__mock/seed-pending', {});
+  const prior = ids.prior_head_sha.slice(0, 7);
+  await go(page, `/reviews/${ids.review_id}`);
+  const box = page.getByTestId('not-rechecked');
+  await box.getByText(/^Not re-checked on this head \(\d+\)$/).waitFor();
+  const items = box.getByTestId('finding-pending');
+  const n = await items.count();
+  assert.ok(n >= 3, `carried AI findings listed: ${n}`);
+  for (let i = 0; i < n; i++) assert.match(await items.nth(i).innerText(), new RegExp(`found on head ${prior}`), 'each names the head it was found on');
+  const c2 = items.filter({ hasText: 'Tax is now floored with Math.floor' });
+  assert.equal(await c2.count(), 1);
+  assert.match(await c2.innerText(), /cited src\/invoice\.js:6 on that head \(not current evidence\)/);
+  assert.equal(await c2.locator('a').count(), 0, 'the old citation is not a link into the current diff');
+  assert.equal(await box.getByTestId('handoff-button').count(), 0, 'no hand-off for an item not re-checked');
+  const card = page.getByTestId('finding-changes');
+  const resolved = card.locator('details.older');
+  if (await resolved.count()) {
+    await resolved.locator('summary').click();
+    assert.equal(await resolved.getByText(/AI \(advisory\)/).count(), 0, 'no AI finding listed as resolved');
+  }
+  assert.equal(await card.getByTestId('finding-change').filter({ hasText: 'Tax is now floored with Math.floor' }).count(), 0, 'not listed as new or still present');
+  await page.locator('#crit-C2').getByTestId('crit-not-rechecked').getByText(`found on head ${prior}`, { exact: false }).first().waitFor();
+  await go(page, `/requests/${ids.request_id}`);
+  const rows = page.locator('[data-testid="unresolved-item"][data-status="not-rechecked"]');
+  assert.equal(await rows.count(), n, 'the decision queue lists each carried item once');
+  const row2 = rows.filter({ hasText: 'Tax is now floored with Math.floor' });
+  await row2.getByTestId('finding-not-rechecked').waitFor();
+  assert.match(await row2.getByTestId('prior-head').innerText(), new RegExp(`found on head ${prior}`));
+  assert.match(await row2.getByTestId('prior-citation').innerText(), /src\/invoice\.js:6 on that head \(not current evidence\)/);
+  assert.equal(await row2.getByText('New on this head').count(), 0);
+  assert.match(await page.getByTestId('unresolved-summary').innerText(), new RegExp(`${n} not re-checked on this head`));
+  await go(page, '/insights');
+  assert.match(await page.getByTestId('ins-not-rechecked').first().innerText(), new RegExp(`Not re-checked on the latest head[\\s\\S]*${n}`));
+});
+
+test('KAN-140 11351 never resolved and new: after an AI reassessment of the new head re-reports C2, it shows once as still present', async (page) => {
+  if (REAL) return;
+  await go(page, '/');
+  const ids = await apiJson(page, 'POST', '/api/__mock/seed-pending', { rerun: { repeat: true, reassess: { C2: 'still-present' } } });
+  await go(page, `/reviews/${ids.review_id}`);
+  const card = page.getByTestId('finding-changes');
+  const c2 = card.getByTestId('finding-change').filter({ hasText: 'Tax is now floored with Math.floor' });
+  assert.equal(await c2.count(), 1, 'the issue appears once');
+  await c2.getByText('Still present').waitFor();
+  assert.equal(await c2.getByText('New', { exact: true }).count(), 0);
+  const resolved = card.locator('details.older');
+  if (await resolved.count()) {
+    await resolved.locator('summary').click();
+    assert.equal(await resolved.getByText('Tax is now floored with Math.floor').count(), 0, 'not also resolved');
+  }
+  assert.equal(await page.getByTestId('not-rechecked').getByText('Tax is now floored with Math.floor').count(), 0, 'not also pending');
+  await go(page, `/requests/${ids.request_id}`);
+  const rows = page.getByTestId('unresolved-item').filter({ hasText: 'Tax is now floored with Math.floor' });
+  assert.equal(await rows.count(), 1);
+  await rows.getByText('Still present').waitFor();
+  assert.equal(await rows.getByText('New on this head').count(), 0);
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
