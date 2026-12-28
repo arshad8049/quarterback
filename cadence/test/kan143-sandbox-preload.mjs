@@ -6,7 +6,7 @@
 //      OS temp directory), so the fixed D5 ledger path (harness d5LedgerPath) resolves inside it. The owner's real
 //      ledger cannot be created from a sandboxed process, even inside the D5 window and even with clearance set.
 //   2. offline: globalThis.fetch, net.Socket#connect (every http, https, tls and fetch-over-net connection) and DNS
-//      lookups throw before anything leaves the process; each attempt is recorded in QBTEST_LOG (URL or host only,
+//      lookups throw before anything leaves the process (loopback only is allowed, for a test's own mock server); each attempt is recorded in QBTEST_LOG (URL or host only,
 //      never headers or bodies, so a key is never written).
 //   3. children: a node child (or a shell command line) started WITHOUT this sandbox is refused and recorded as
 //      `unsandboxed_spawn`; other programs (e.g. git) run normally.
@@ -49,14 +49,29 @@ const refuse = (kind, target) => {
   e.code = 'QBTEST_OFFLINE';
   return e;
 };
-globalThis.fetch = async (input) => { throw refuse('fetch', input?.url ?? input); };
+// Loopback only (a test's own in-process mock server), as in the repo's root preload-offline.js; nothing else.
+const LOOPBACK = h => h === undefined || h === null || h === '' || h === 'localhost' || /^127\.\d+\.\d+\.\d+$/.test(h) || h === '::1' || h === '::ffff:127.0.0.1';
+const realConnect = net.Socket.prototype.connect;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const u = String(input?.url ?? input);
+  let host = null; try { host = new URL(u).hostname.replace(/^\[|\]$/g, ''); } catch {}
+  if (host && LOOPBACK(host) && /^https?:/.test(u)) return realFetch(input, init);
+  throw refuse('fetch', u);
+};
 net.Socket.prototype.connect = function (...a) {
-  const o = a[0] && typeof a[0] === 'object' ? a[0] : { port: a[0], host: a[1] };
-  throw refuse('socket', o.path || `${o.host ?? 'localhost'}:${o.port}`);
+  const o = Array.isArray(a[0]) ? (a[0][0] || {}) : a[0] && typeof a[0] === 'object' ? a[0] : { port: a[0], host: typeof a[1] === 'string' ? a[1] : undefined };
+  if (o.path) throw refuse('socket', o.path); // no IPC sockets (e.g. a Docker socket)
+  if (!LOOPBACK(o.host)) throw refuse('socket', `${o.host}:${o.port}`);
+  return realConnect.apply(this, a);
 };
 for (const fn of ['lookup', 'resolve', 'resolve4', 'resolve6', 'resolveAny']) {
-  dns[fn] = (host, ...rest) => { const cb = rest.at(-1); const e = refuse('dns', host); if (typeof cb === 'function') process.nextTick(cb, e); else throw e; };
-  if (dns.promises?.[fn]) dns.promises[fn] = async host => { throw refuse('dns', host); };
+  const orig = dns[fn]; const origP = dns.promises?.[fn];
+  dns[fn] = function (host, ...rest) {
+    if (fn === 'lookup' && LOOPBACK(host)) return orig.call(this, host, ...rest);
+    const cb = rest.at(-1); const e = refuse('dns', host); if (typeof cb === 'function') process.nextTick(cb, e); else throw e;
+  };
+  if (origP) dns.promises[fn] = async function (host, ...rest) { if (fn === 'lookup' && LOOPBACK(host)) return origP.call(this, host, ...rest); throw refuse('dns', host); };
 }
 delete globalThis.WebSocket;
 
@@ -64,13 +79,15 @@ delete globalThis.WebSocket;
 const IMPORT = `--import=${pathToFileURL(SELF).href}`;
 if (!String(process.env.NODE_OPTIONS || '').includes(SELF)) process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, IMPORT].filter(Boolean).join(' ');
 const sandboxed = env => { const e = env || process.env; return String(e.NODE_OPTIONS || '').includes(SELF) && !!e.QBTEST_HOME && !!e.QBTEST_LOG; };
+// a child that loads this preload itself (`--import <this file>`) is sandboxed or exits 97 before running anything
+const selfLoading = args => args.some(x => String(x).includes(SELF) || String(x).includes(pathToFileURL(SELF).href));
 const isNode = f => f === process.execPath || /(^|[\\/])node(\.exe)?$/.test(String(f));
 const optsOf = rest => rest.find(x => x && typeof x === 'object' && !Array.isArray(x)) || null;
 const argsOf = rest => (Array.isArray(rest[0]) ? rest[0] : []);
 function check(kind, file, rest) {
   const opts = optsOf(rest);
   const shell = kind === 'shell' || !!opts?.shell;
-  if (shell || ((isNode(file) || kind === 'fork') && !sandboxed(opts?.env))) {
+  if (shell || ((isNode(file) || kind === 'fork') && !sandboxed(opts?.env) && !selfLoading(argsOf(rest)))) {
     log({ type: 'unsandboxed_spawn', kind, file: String(file), args: argsOf(rest).map(String).slice(0, 6) });
     const e = new Error(`kan143 sandbox: refused to start ${kind === 'shell' ? 'a shell command' : file} outside the sandbox (temporary home, offline, simulated clock)`);
     e.code = 'QBTEST_UNSANDBOXED';
