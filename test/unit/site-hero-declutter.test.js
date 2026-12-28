@@ -21,7 +21,7 @@ const words = (s) => s.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
 
 const URL = 'https://www.atxfc.org/startups/quarterback';
 const CAD = 'https://cadence.quarterbackdev.com/login';
-const BUDGET = 45; // was 63 before the declutter
+const BUDGET = 36; // was 63 before the declutter (Option 1: 44)
 
 describe('homepage hero: less text in the first viewport', () => {
   const hero = read('src/home-hero.html');
@@ -32,11 +32,11 @@ describe('homepage hero: less text in the first viewport', () => {
     assert.ok(n > 0 && n <= BUDGET, `${n} words: ${visible(copy)}`);
   });
 
-  test('the lead is one short sentence (at most 16 words)', () => {
+  test('the lead is one short sentence (at most 12 words)', () => {
     const lead = text((hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/) || [''])[0]);
     assert.ok(lead, 'a lead');
     assert.equal((lead.match(/[.!?](\s|$)/g) || []).length, 1, lead);
-    assert.ok(words(lead) <= 16, `${words(lead)} words`);
+    assert.ok(words(lead) <= 12, `${words(lead)} words`);
   });
 
   test('no more than one footnote line under the actions', () => {
@@ -53,6 +53,16 @@ describe('homepage hero: less text in the first viewport', () => {
     assert.match(text((hero.match(/<p class="qbh-beta-note">[\s\S]*?<\/p>/) || [''])[0]), /^Private beta · invited (GitHub )?accounts/);
     assert.equal((hero.match(/<canvas class="qbh-coil" data-qbh-coil/g) || []).length, 1, 'the coil');
     assert.equal((hero.match(/<svg class="qbh-hint-tile"/g) || []).length, 7, 'its seven tiles');
+  });
+
+  test('Option 2: one button; "See how it works" is a quiet text link, greys only, a 44px target', () => {
+    assert.equal((copy.match(/class="qbh-btn[ "]/g) || []).length, 1);
+    assert.match(copy, /<a href="#cadence" class="qbh-textlink">See how it works ↓<\/a>/);
+    const css = read('src/styles/home.css');
+    const rule = (css.match(/\.qbh main a\.qbh-textlink[^{]*\{[^}]*\}/) || [''])[0];
+    assert.match(rule, /min-height: 44px/);
+    assert.doesNotMatch(rule, /background|border:|box-shadow|var\(--(hi|accent)/);
+    assert.equal(text((hero.match(/<p class="qbh-beta-note">[\s\S]*?<\/p>/) || [''])[0]), 'Private beta · invited accounts only');
   });
 
   test('no new badge, pill or accent colour in the hero copy', () => {

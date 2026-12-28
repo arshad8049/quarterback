@@ -75,15 +75,19 @@ describe('KAN-155 hero', () => {
     // owner 2026-12-28 (hero declutter): one short line under the H1; the kicker already names Quarterback Cadence
     assert.match(hero, /<p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence<\/span>/);
     assert.equal(inner(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'Check the code against the plan.');
-    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Write the requirements, link the pull request, and review the code against each one.');
+    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Write the requirements, then review the pull request against each one.');
   });
   test('actions: Open Cadence ↗ (login, same tab), See how it works ↓ (#cadence), then the beta notice outside the H1', () => {
     const actions = hero.match(/<div class="qbh-actions">[\s\S]*?<\/div>/)[0];
     const a = [...actions.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, at, t]) => [at.match(/href="([^"]*)"/)[1], inner(t), at]);
     assert.deepEqual(a.map(([h, t]) => [h, t]), [[CAD, 'Open Cadence ↗'], ['#cadence', 'See how it works ↓']]);
     assert.doesNotMatch(a[0][2], /target=/);
+    // owner 2026-12-28 (hero declutter, Option 2): one primary button; "See how it works" is a quiet text link
+    assert.match(a[0][2], /class="qbh-btn qbh-btn-light"/);
+    assert.match(a[1][2], /class="qbh-textlink"/);
+    assert.doesNotMatch(a[1][2], /qbh-btn/);
     const after = hero.slice(hero.indexOf(actions) + actions.length);
-    assert.match(after, /<p class="qbh-beta-note">Private beta · invited GitHub accounts · <a href="#open-run">built on the Quarterback CLI ↓<\/a><\/p>/);
+    assert.match(after, /<p class="qbh-beta-note">Private beta · invited accounts only<\/p>/);
     assert.doesNotMatch(hero.match(/<h1[\s\S]*?<\/h1>/)[0], /beta/i);
   });
   test('the coil is kept: markup and data hooks unchanged', () => {
@@ -347,7 +351,7 @@ describe('KAN-160 truth and scope', () => {
     for (const f of NEW) assert.doesNotMatch(text(read(f)), BAD, f);
   });
   test('no public-signup claim: the restricted-beta notice stays', () => {
-    assert.match(text(read('index.html')), /Private beta · invited GitHub accounts/);
+    assert.match(text(read('index.html')), /Private beta · invited accounts only/);
   });
   test('no new third-party scripts, remote fonts or autoplay media on the homepage', () => {
     const idx = noComments(read('index.html'));
@@ -514,13 +518,12 @@ describe('owner 2026-12-26: revolving tiles, no dotted lines, Cadence as a new p
     assert.doesNotMatch((HC.match(/\.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{[^}]*\}/) || ['x'])[0], /animation|background|box-shadow|border-radius: 999/);
     assert.match(HC, /\.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{/);
   });
-  test('Quarterback keeps its own identity: the one quiet hero footnote points to the Quarterback CLI, separate from Cadence', () => {
-    // owner 2026-12-28 (hero declutter): the beta notice and the Quarterback line share one footnote
-    assert.doesNotMatch(HE, /qbh-hero-family/);
-    const note = HE.match(/<p class="qbh-beta-note">([\s\S]*?)<\/p>/);
-    assert.ok(note);
-    assert.equal(inner(note[0]), 'Private beta · invited GitHub accounts · built on the Quarterback CLI ↓');
-    assert.match(note[1], /<a href="#open-run">built on the Quarterback CLI ↓<\/a>/);
+  test('Quarterback keeps its own identity: the Quarterback CLI has its own section below the hero, reached from the nav', () => {
+    // owner 2026-12-28 (hero declutter, Option 2): the hero's Quarterback line moved below the fold, where the
+    // "Under the hood" section already introduces the original Quarterback CLI; the nav's Technology link goes there
+    assert.doesNotMatch(HE, /qbh-hero-family|href="#open-run"/);
+    assert.match(read('src/home-under-hood.html'), /the original Quarterback CLI/);
+    assert.match(read('src/home-nav.html'), /href="#open-run"[^>]*>Technology</);
     assert.doesNotMatch(inner(HE.match(/<h1[\s\S]*?<\/h1>/)[0]), /Quarterback/, 'the headline is about the job, not a merged brand');
   });
 });
