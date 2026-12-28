@@ -82,12 +82,15 @@ test('the CLI --live exits non-zero and sends nothing, with and without the owne
   assert.equal(fs.existsSync(LEDGER), false, 'a refused start writes no ledger');
 });
 
-test('harness sources name no network host and never call fetch or import the paid provider', () => {
-  for (const f of fs.readdirSync(DIR).filter(f => /\.(mjs|js)$/.test(f))) {
+test('harness sources name no network host and never call fetch; ONLY live-provider.mjs imports the paid provider (QB-36, 11417)', () => {
+  const files = fs.readdirSync(DIR).filter(f => /\.(mjs|js|cjs)$/.test(f));
+  assert.ok(files.includes('live-provider.mjs'));
+  for (const f of files) {
     const src = fs.readFileSync(new URL(f, DIR), 'utf8');
     assert.doesNotMatch(src, /https?:\/\//, `${f} contains a URL`);
     assert.doesNotMatch(src, /\bfetch\s*\(/, `${f} calls fetch`);
-    assert.doesNotMatch(src, /['"][^'"]*\/provider(?:\.js)?['"]/, `${f} imports the paid provider`);
+    const imports = [...src.matchAll(/['"]([^'"]*\/provider(?:\.m?js)?)['"]/g)].map(m => m[1]);
+    assert.deepEqual(imports, f === 'live-provider.mjs' ? ['../../worker/ai/provider.js'] : [], `${f} provider imports`);
   }
 });
 
