@@ -4,16 +4,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { assertLiveAllowed, verifyInputs, loadPlan, runPlan, sanitize, scoreCriterion, attemptReserveUsd, HARD_CEILING_USD } from '../eval/kan143/harness.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { assertLiveAllowed, verifyInputs, loadPlan, runPlan, sanitize, scoreCriterion, attemptReserveUsd, memoryLedger, D5 } from '../eval/kan143/harness.mjs';
 import { recordedStub, errorStub, fixedStub } from '../eval/kan143/stubs.mjs';
 
 const DIR = new URL('../eval/kan143/', import.meta.url);
-const NOW = new Date('2027-01-05T10:00:00Z');
+// 11417: the delegated D5 window (Dec 30 2026, 16:00-17:00 UTC), $0.50 total, first-failure, a dedicated key.
+const NOW = new Date('2026-12-30T16:10:00Z');
+const LEDGER = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kan143-h-')), 'ledger.jsonl');
 const OK_ENV = Object.freeze({
   KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
-  KAN143_EVAL_WINDOW_START: '2027-01-05T09:00:00Z', KAN143_EVAL_WINDOW_END: '2027-01-05T11:00:00Z',
-  ANTHROPIC_API_KEY: 'placeholder-not-a-key',
+  KAN143_EVAL_WINDOW_START: '2026-12-30T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-30T17:00:00Z',
+  KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_LEDGER: LEDGER, KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
 });
+const BATCH = Object.freeze({ max_usd: D5.max_total_usd, window: D5.window, stop: 'first-failure' });
+const plan6 = (provider, providerName, extra = {}) => runPlan({ provider, providerName, batch: BATCH, ledger: memoryLedger(), now: () => NOW, ...extra });
 const refused = (env, now = NOW) => { try { assertLiveAllowed(env, now); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
 
 function withFetchSpy(fn) {
@@ -29,12 +35,12 @@ test('live mode is refused without the explicit flag', () => {
   }
 });
 
-test('live mode is refused without a positive max-spend value, and above the harness ceiling', () => {
+test('live mode is refused without a positive max-spend value, and above the D5 maximum', () => {
   for (const v of [undefined, '', '0', '-1', 'abc', '1e3', ' ']) {
     const reasons = refused({ ...OK_ENV, KAN143_EVAL_MAX_USD: v });
     assert.ok(reasons && reasons.some(r => /KAN143_EVAL_MAX_USD/.test(r)), String(v));
   }
-  assert.ok(refused({ ...OK_ENV, KAN143_EVAL_MAX_USD: String(HARD_CEILING_USD + 1) }).some(r => /ceiling/.test(r)));
+  assert.ok(refused({ ...OK_ENV, KAN143_EVAL_MAX_USD: '0.6' }).some(r => /D5 maximum/.test(r)));
 });
 
 test('live mode needs BOTH the flag and max spend (either alone is refused)', () => {
@@ -45,15 +51,15 @@ test('live mode needs BOTH the flag and max spend (either alone is refused)', ()
 });
 
 test('live mode is refused outside the owner window, without a stop rule, or without a key', () => {
-  assert.ok(refused(OK_ENV, new Date('2027-01-05T12:00:00Z')).some(r => /window/.test(r)));
+  assert.ok(refused(OK_ENV, new Date('2026-12-30T18:00:00Z')).some(r => /window/.test(r)));
   assert.ok(refused({ ...OK_ENV, KAN143_EVAL_WINDOW_END: '' }).some(r => /window/.test(r)));
   assert.ok(refused({ ...OK_ENV, KAN143_EVAL_STOP: 'never' }).some(r => /STOP/.test(r)));
-  assert.ok(refused({ ...OK_ENV, ANTHROPIC_API_KEY: '' }).some(r => /ANTHROPIC_API_KEY/.test(r)));
+  assert.ok(refused({ ...OK_ENV, KAN143_EVAL_API_KEY: '' }).some(r => /KAN143_EVAL_API_KEY/.test(r)));
 });
 
 test('with every owner switch set, the guard passes and returns no key material', () => {
   const ok = assertLiveAllowed(OK_ENV, NOW);
-  assert.deepEqual(Object.keys(ok).sort(), ['max_usd', 'stop', 'window']);
+  assert.deepEqual(Object.keys(ok).sort(), ['ledger_path', 'max_usd', 'stop', 'window']);
   assert.equal(ok.max_usd, 0.5);
   assert.doesNotMatch(JSON.stringify(ok), /placeholder-not-a-key/);
 });
@@ -70,10 +76,10 @@ test('the CLI --live exits non-zero and sends nothing, with and without the owne
   assert.equal(bare.code, 3); assert.match(bare.err, /live evaluation refused/);
   const flagOnly = run({ KAN143_EVAL_LIVE: 'yes' });
   assert.equal(flagOnly.code, 3); assert.match(flagOnly.err, /KAN143_EVAL_MAX_USD/);
-  // Even with every switch set (window = now), this PR's harness is not wired to a paid provider.
-  const start = new Date(Date.now() - 60e3).toISOString(); const end = new Date(Date.now() + 60e3).toISOString();
-  const all = run({ ...OK_ENV, KAN143_EVAL_WINDOW_START: start, KAN143_EVAL_WINDOW_END: end });
-  assert.equal(all.code, 3); assert.match(all.err, /not wired/); assert.doesNotMatch(all.err, /placeholder-not-a-key/);
+  // Every other switch set: outside the fixed D5 window (and before code clearance) it is still refused.
+  const all = run({ ...OK_ENV });
+  assert.equal(all.code, 3); assert.match(all.err, /live evaluation refused|not wired/); assert.doesNotMatch(all.err, /placeholder-not-a-key/);
+  assert.equal(fs.existsSync(LEDGER), false, 'a refused start writes no ledger');
 });
 
 test('harness sources name no network host and never call fetch or import the paid provider', () => {
@@ -106,10 +112,13 @@ test('pinned inputs: a changed diff or prompt is detected (live would refuse to 
   const v = await verifyInputs({ plan: bad, requests });
   assert.equal(v.ok, false);
   assert.equal(v.errors.length, 3);
+  // 11417: a changed user prompt digest is refused too (enforced, not just calculated)
+  const bad2 = JSON.parse(JSON.stringify(plan)); bad2.cases.pr5.user_prompt_sha256 = '0'.repeat(64);
+  assert.equal((await verifyInputs({ plan: bad2, requests })).ok, false);
 });
 
 test('stub dry run: six independent attempts, fresh context, no fetch, raw vs gated recorded, within max spend', async () => {
-  const { r, fetched } = await withFetchSpy(() => runPlan({ provider: recordedStub(), providerName: 'stub-recorded', maxUsd: 1.5 }));
+  const { r, fetched } = await withFetchSpy(() => plan6(recordedStub(), 'stub-recorded'));
   assert.equal(fetched, 0);
   assert.equal(r.runs.length, 6);
   assert.equal(new Set(r.runs.map(x => x.run_id)).size, 6);
@@ -120,13 +129,13 @@ test('stub dry run: six independent attempts, fresh context, no fetch, raw vs ga
   }
   // The recorded (prompt /1) outputs: the raw model claimed test loss on #3 and #2; the gate sent those to a person.
   assert.deepEqual(r.summary.raw_test_loss_claims_on_negative_cases, ['A1', 'A2', 'A3', 'A4']);
-  assert.deepEqual(r.summary.false_alarms_raw, ['A1:C4', 'A2:C4', 'A3:C4', 'A4:C4']);
-  assert.deepEqual(r.summary.false_alarms_gated, []);
-  assert.deepEqual(r.summary.pr3_real_catches_retained, [true, true]);
-  assert.deepEqual(r.summary.pr5_real_catch_retained, [true]);
-  assert.deepEqual(r.summary.misses, []);
+  assert.deepEqual(r.summary.raw.false_positives, ['A1:C4', 'A2:C4', 'A3:C4', 'A4:C4']);
+  assert.deepEqual(r.summary.gated.false_positives, []);
+  assert.equal(r.summary.pr3_both_catches_twice, true);
+  assert.equal(r.summary.pr5_catch_with_evidence, true);
+  assert.deepEqual(r.summary.gated.misses, []);
   assert.equal(r.summary.pass, true);
-  assert.ok(r.spent_usd <= 1.5);
+  assert.ok(r.spent_usd <= 0.5);
 });
 
 test('spend control: the harness stops BEFORE an attempt whose worst case would exceed max spend', async () => {
@@ -134,36 +143,37 @@ test('spend control: the harness stops BEFORE an attempt whose worst case would 
   const pins = (await verifyInputs({ plan, requests })).pins;
   const first = attemptReserveUsd(plan, pins.cases.pr3);
   const p = fixedStub();
-  const r = await runPlan({ provider: p, providerName: 'stub-fixed', maxUsd: first * 0.99 });
-  assert.equal(p.calls, 0); assert.equal(r.runs.length, 0); assert.equal(r.stopped.reason, 'cap'); assert.equal(r.stopped.before, 'A1');
+  const r = await plan6(p, 'stub-fixed', { batch: { ...BATCH, max_usd: first * 0.99 } });
+  assert.equal(p.calls, 0); assert.equal(r.runs.length, 0); assert.equal(r.stopped.reason, 'reserve_exhausted'); assert.equal(r.stopped.before, 'A1');
   const p2 = fixedStub();
-  const r2 = await runPlan({ provider: p2, providerName: 'stub-fixed', maxUsd: first * 1.0001 });
-  assert.equal(r2.runs.length, 1); assert.equal(r2.stopped.before, 'A2');
+  const r2 = await plan6(p2, 'stub-fixed', { batch: { ...BATCH, max_usd: first * 1.0001 } });
+  // the fixed all-clear answer omits every criterion: invalid output, so first-failure stops after A1
+  assert.equal(r2.runs.length, 1); assert.equal(p2.calls, 1);
   assert.ok(r2.spent_usd <= first * 1.0001);
 });
 
-test('stop rule first-failure: one provider error stops the plan after the Worker-equivalent single retry', async () => {
+test('stop rule first-failure: one provider error stops the plan with NO automatic retry (11417)', async () => {
   const p = errorStub();
-  const r = await runPlan({ provider: p, providerName: 'stub-error', maxUsd: 1.5, stop: 'first-failure' });
-  assert.equal(r.runs.length, 1); assert.equal(p.calls, 2); assert.equal(r.runs[0].ok, false); assert.match(r.stopped.reason, /provider failure/);
+  const r = await plan6(p, 'stub-error');
+  assert.equal(r.runs.length, 1); assert.equal(p.calls, 1); assert.equal(r.runs[0].ok, false); assert.match(r.stopped.reason, /provider failure/);
   assert.equal(r.summary.pass, false);
 });
 
 test('scoring: a miss, a gated false alarm and a dropped real catch all fail', () => {
-  assert.equal(scoreCriterion({ status: 'at-risk', cite: 'src/invoice.js:12' }, { status: 'at-risk' }, { status: 'at-risk', citations: [{ file: 'src/invoice.js', line: 12 }] }).pass, true);
+  assert.equal(scoreCriterion({ status: 'at-risk', cite: 'src/invoice.js:12' }, { status: 'at-risk', citations: [] }, { status: 'at-risk', citations: [{ file: 'src/invoice.js', line: 12 }] }).pass, true);
   assert.equal(scoreCriterion({ status: 'at-risk', cite: 'src/invoice.js:12' }, { status: 'at-risk' }, { status: 'at-risk', citations: [{ file: 'src/invoice.js', line: 13 }] }).pass, false);
   const miss = scoreCriterion({ status: 'at-risk' }, { status: 'no-evidence-of-violation' }, { status: 'no-evidence-of-violation', citations: [] });
   assert.equal(miss.miss, true); assert.equal(miss.pass, false);
   const fa = scoreCriterion({ not: ['at-risk'] }, { status: 'at-risk' }, { status: 'at-risk', citations: [] });
-  assert.equal(fa.false_alarm_gated, true); assert.equal(fa.pass, false);
+  assert.equal(fa.outcome, 'false_positive'); assert.equal(fa.raw_outcome, 'false_positive'); assert.equal(fa.pass, false);
   const kept = scoreCriterion({ status: 'at-risk', cite_file: 'test/invoice.test.js', gate: 'kept' }, { status: 'at-risk' }, { status: 'at-risk', citations: [{ file: 'test/invoice.test.js', line: 9 }], gate: { decision: 'needs-human-review' } });
   assert.equal(kept.pass, false);
 });
 
 test('sanitized export drops model free text and refuses credential markers', async () => {
-  const r = await runPlan({ provider: recordedStub(), providerName: 'stub-recorded', maxUsd: 1.5 });
+  const r = await plan6(recordedStub(), 'stub-recorded');
   const s = sanitize(r);
-  for (const x of s.runs) for (const a of x.raw_claims) { assert.equal('finding' in a, false); assert.match(a.finding_sha256, /^[0-9a-f]{64}$/); }
+  for (const x of s.runs) for (const a of x.raw_claims) { assert.equal('finding' in a, false); assert.match(a.finding_sha256, /^[0-9a-f]{64}$/); for (const c of a.citations) assert.equal('quote' in c, false); }
   const poisoned = JSON.parse(JSON.stringify(r)); poisoned.runs[0].failure = 'sk-ant-abcdefgh12345';
   assert.throws(() => sanitize(poisoned), /credential/);
 });
