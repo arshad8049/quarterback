@@ -80,8 +80,11 @@ describe('KAN-162 Option A: atx/founders link in the hero', () => {
     assert.match(rule('.qbh-atx-name'), /text-decoration: underline;[^}]*text-decoration-thickness: 1px/);
     assert.match(rule('.qbh .qbh-hero a.qbh-atx:not(#qbh-none):focus-visible'), /outline: 2px solid/);
     assert.match(rule('.qbh-sr'), /clip: rect\(0 0 0 0\)/);
-    const phone = (css.match(/@media \(max-width: 767px\) \{ \.qbh-kicker-name, \.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{ display: (?:block|flex)[^}]*\} \.qbh-kicker-sep \{ display: none; \} \}/) || [''])[0];
-    assert.ok(phone, 'phones: two left-aligned lines, no separator');
+    // Phones, and the narrow two-column hero (900-1199px) where one line would not fit: two left-aligned lines, no separator
+    const two = (css.match(/@media \(max-width: 767px\), \(min-width: 900px\) and \(max-width: 1199px\) \{ \.qbh-kicker-name, \.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{ display: (?:block|flex)[^}]*\} \.qbh-kicker-sep \{ display: none; \} \}/) || [''])[0];
+    assert.ok(two, 'two left-aligned lines on phones and narrow desktops, no separator');
+    // From 1200px the desktop line never wraps (it may use the copy column's right padding, never the coil's column)
+    assert.match(css, /@media \(min-width: 1200px\) \{ \.qbh-kicker \{ white-space: nowrap; \} \}/);
   });
 
   test('built homepage: one listing link with the exact href, no remote asset, developers.html has none', () => {
