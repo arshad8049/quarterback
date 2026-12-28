@@ -84,6 +84,13 @@ full width with the diff and the criteria pane scrolling independently.
   every row keeps its own action; only the most urgent row's action is primary.
 - **State = icon + text.** `.status` (icon, text, semantic colour). Labels (`.pill`) are rectangular
   hairline tags kept for Fixture, Retrospective, Advisory and evidence trust; never colour alone.
+- **Review page header** (KAN-153 11415): the full request title once, as the H1. Breadcrumb
+  Reviews / owner/repo #N (opens the PR on GitHub) / Request vN (the reviewed version, linking to the
+  request; its accessible name carries the full title); absent parts are left out.
+- **QB evidence card** (KAN-153 11415): "Imported — unverified" always shows; "Not bound to this PR"
+  is a second warning only on mismatch; "Identifiers match" is plain text and only for a proven match;
+  an unrecorded binding stays unknown. A superseded review says "Applies to old head <sha>" by the
+  head in the review meta line, not as a pill. Matching identifiers never mean the run is verified.
 - **Tables** are CSS-grid rows with hairlines; title + secondary line in the first column, aligned
   columns after, one action at the end. Loading uses skeleton rows; empty, filtered and error states
   are a sentence plus the next action.

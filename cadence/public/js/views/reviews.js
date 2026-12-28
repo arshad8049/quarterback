@@ -425,6 +425,7 @@ export async function reviewView(ctx) {
   const prCrumb = !prLabel ? null : /^https:\/\/github\.com\//.test(pr.url || '')
     ? h('a', { class: 'crumb crumb-pr mono', 'data-testid': 'crumb-pr', href: pr.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open pull request ${pr.number != null ? `#${pr.number} ` : ''}in ${prRepo} on GitHub`, title: pr.url, text: prLabel })
     : h('span', { class: 'crumb crumb-pr mono', 'data-testid': 'crumb-pr', text: prLabel });
+  const reqCrumb = review.version != null ? `Request v${review.version}` : 'Request';
   const latestN = (request.versions || []).length ? request.versions[request.versions.length - 1].n : review.version;
   // A superseded review links to the newest review of the chain (history comes with the request).
   let latestReviewId = null;
@@ -500,7 +501,8 @@ export async function reviewView(ctx) {
   const c = counts(review);
   const summary = h('div', { class: 'review-meta' },
     h('span', { class: 'meta-chip' }, icon('pr'), h('span', { class: 'meta-strong', text: pr.title || pr.url || 'Pull request' }), pr.number != null ? h('span', { class: 'muted', text: ` #${pr.number}` }) : null),
-    h('span', { class: 'meta-chip' }, 'head ', h('code', { class: 'sha', title: review.head_sha || '', text: shortSha(review.head_sha) })),
+    // KAN-153 11415 ruling 2: a superseded review says which head it applies to here, by the head, not as a pill.
+    h('span', { class: 'meta-chip', 'data-testid': 'review-head' }, review.superseded_by ? 'Applies to old head ' : 'head ', h('code', { class: 'sha', title: review.head_sha || '', text: shortSha(review.head_sha) })),
     h('a', { class: 'meta-chip req-version-link', href: `/requests/${request.id}?v=${review.version}`, 'data-link': '', 'data-testid': 'approved-version-link', title: `Read v${review.version} of the request` }, icon('requests'), 'Against ', h('strong', { class: 'mono', text: `v${review.version}` }), h('span', { class: 'mono muted', title: version.digest || '', text: ` ${shortDigest(version.digest)}` })),
     pr.additions != null ? h('span', { class: 'meta-chip diffstat' }, h('span', { class: 'add', text: `+${pr.additions}` }), ' ', h('span', { class: 'del', text: `−${pr.deletions}` })) : null,
     coverageBar(c, reviewStaleKind(review)));
@@ -517,16 +519,16 @@ export async function reviewView(ctx) {
 
   const qb = review.qb_evidence;
   const qbSum = qbBindingSummary(qb, { superseded: !!review.superseded_by, headSha: review.head_sha });
-  const qbBound = qb ? qbSum.bound : null;
   const qbRun = qb ? (qb.run_id || (qb.binding && qb.binding.run_id)) : null;
-  const qbCard = qb ? h('div', { class: ['qb-summary', qbBound === false ? 'is-unbound' : 'is-bound'], 'data-testid': 'qb-summary' },
+  const qbCard = qb ? h('div', { class: ['qb-summary', qbSum.binding === 'match' ? 'is-bound' : 'is-unbound'], 'data-testid': 'qb-summary' },
     h('div', { class: 'ev-line' }, h('span', { class: 'ev-dot ev-automated' }, icon('bolt')), h('strong', { text: 'QB evidence' }),
       pill(QB_TRUST_LABEL, 'warn', { class: 'pill pill-warn pill-sm', title: 'Uploaded file; until trusted ingestion exists its results stay Unknown' }),
-      qbBound === false ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : pill('Identifiers match', 'neutral', { class: 'pill pill-neutral pill-sm' }),
-      review.superseded_by ? pill(`Applies to old head ${shortSha(review.head_sha)}`, 'neutral', { class: 'pill pill-neutral pill-sm' }) : null),
+      // KAN-153 11415 ruling 2: a second warning only on mismatch; a proven match is plain text; unknown claims nothing.
+      qbSum.binding === 'mismatch' ? pill('Not bound to this PR', 'warn', { class: 'pill pill-warn pill-sm' }) : null,
+      qbSum.binding === 'match' ? h('span', { class: 'small muted', 'data-testid': 'qb-identifiers', text: 'Identifiers match' }) : null),
     // QA round 4: the file's own outcome is secondary, shown muted under the Imported — unverified badge.
     qb.outcome ? h('p', { class: 'small muted qb-outcome', 'data-testid': 'qb-outcome', text: `Reported by the file: ${String(qb.outcome).toLowerCase()}` }) : null,
-    h('p', { class: 'qb-title small', text: qbSum.title }),
+    h('p', { class: 'qb-title small', text: qbSum.binding_title }),
     qbSum.reasons.length ? h('ul', { class: 'qb-problems' }, qbSum.reasons.map((p) => h('li', { text: p }))) : null,
     (qb.mapping || []).length ? h('ul', { class: 'qb-problems', 'data-testid': 'qb-mapping' }, qb.mapping.map((m) => h('li', {
       text: `${m.evidence_id || '(no id)'} "${m.title || ''}": ${m.status === 'mapped' ? `mapped to ${m.criterion_id}` : m.status === 'rejected' ? `rejected — ${m.problem}` : 'unmapped (unrelated check)'}${m.reported ? ` · reported by the file: ${REPORTED_TEXT[m.reported.status] || m.reported.status}` : ''}`,
@@ -682,7 +684,10 @@ export async function reviewView(ctx) {
   };
   return h('div', { class: 'page page-review' },
     pageHeader({
-      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), prCrumb ? [prCrumb, h('span', { class: 'crumb-sep', text: '/' })] : null, h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', title: request.title }, request.title.length > 60 ? request.title.slice(0, 59) + '…' : request.title)),
+      // KAN-153 11415 ruling 1: the full title once, as the H1; the last crumb is "Request vN" (the reviewed version)
+      // with the full title in its accessible name; absent parts are omitted.
+      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), prCrumb ? [prCrumb, h('span', { class: 'crumb-sep', text: '/' })] : null,
+        h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', 'aria-label': `${reqCrumb}: ${request.title}`, title: request.title, text: reqCrumb })),
       title: request.title,
       truncate: true,
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null, reviewStatePill(review)],

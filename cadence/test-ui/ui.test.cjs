@@ -4234,7 +4234,8 @@ test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no
 });
 
 // ---------------------------------------------------------------- KAN-153 11415 design rulings
-// Ruling 1: the full request title once, as the H1. Breadcrumb Reviews / owner/repo #N / Request vN: the GitHub link and
+// Ruling 1: the full request title once, as the H1 (one line with a title attribute on desktop, per the review
+// header test; wrapped in full on phones). Breadcrumb Reviews / owner/repo #N / Request vN: the GitHub link and
 // the internal request link stay, the request crumb's accessible name carries the full title, vN is the version the
 // review was against, and absent parts are omitted.
 test('KAN-153 11415 ruling 1: the review page shows the full request title once, as the H1; breadcrumb Reviews / owner/repo #N / Request vN', async (page) => {
@@ -4253,8 +4254,10 @@ test('KAN-153 11415 ruling 1: the review page shows the full request title once,
     const head = page.locator('main .page-header');
     assert.equal((await head.innerText()).split(request.title).length - 1, 1, `the title shows once in the page header at ${w}`);
     assert.equal((await h1(page).innerText()).trim(), request.title, 'the H1 is the full title');
-    const clip = await h1(page).evaluate((e) => e.scrollWidth - e.clientWidth);
-    assert.ok(clip <= 1, `the H1 is not cut off at ${w} (${clip}px hidden)`);
+    // At desktop widths the H1 stays one line (review header ruling) with the full title in its text and title
+    // attribute; on phones it wraps and shows in full.
+    assert.equal(await h1(page).getAttribute('title'), request.title);
+    if (w < 640) { const clip = await h1(page).evaluate((e) => e.scrollWidth - e.clientWidth); assert.ok(clip <= 1, `the H1 is not cut off at ${w} (${clip}px hidden)`); }
     const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     assert.ok(sw <= cw, `review overflows at ${w}: ${sw} > ${cw}`);
   }
