@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { ProviderError } from '../../worker/ai/errors.js';
 import { buildPrompt } from '../../worker/ai/review.js';
-import { loadPlan, versionOf } from './harness.mjs';
+import { loadPlan, loadControls, versionOf } from './harness.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
 
@@ -34,14 +34,14 @@ export function recordedAnswer(id, k = 0) {
 
 // A test stub: answer(caseId, k) returns an object (sent as JSON) or a string (sent as is); k counts calls per case.
 // Knobs for tests: .fail = a ProviderError kind to throw, .stopReason, .usage(req, text) to override usage.
-export function scriptedStub(answer) {
+export function scriptedStub(answer, picker = pick) {
   const used = {};
   const p = {
     calls: 0, fail: null, stopReason: 'end_turn', usage: null,
     async complete(req) {
       p.calls++;
       if (p.fail) throw new ProviderError(p.fail, p.fail === 'timeout' ? null : 503);
-      const id = pick(req.user);
+      const id = picker(req.user);
       const k = used[id] = (used[id] ?? -1) + 1;
       const a = answer(id, k);
       const text = typeof a === 'string' ? a : JSON.stringify(a);
@@ -62,3 +62,31 @@ export function errorStub() { let calls = 0; return { get calls() { return calls
 export function fixedStub() { let calls = 0; return { get calls() { return calls; }, async complete(req) { calls++; const text = JSON.stringify({ criteria: [], unrequested_changes: [], prior_findings: [] }); return { text, usage: usageFor(req, text), stop_reason: 'end_turn' }; } }; }
 
 export const STUBS = { 'stub-recorded': recordedStub, 'stub-error': errorStub, 'stub-fixed': fixedStub };
+
+// ---------------------------------------------------------------- Python invalid-quantity controls (offline, 11417)
+const controlIndex = id => {
+  const ctl = loadControls();
+  const c = ctl.cases[id];
+  return buildPrompt({ version: versionOf(ctl.requests[c.request].text), diff: fs.readFileSync(new URL(c.diff_file, ROOT), 'utf8'), prior: [] }).index;
+};
+// The three control diffs differ only in the check on orders.py:5.
+export const pickControl = user => (user.includes('if quantity <= 0:') ? 'py-qty-positive' : user.includes('if quantity < 0:') ? 'py-qty-zero' : user.includes('if quantity == 0:') ? 'py-qty-negative' : 'py-qty-positive');
+
+// What a correct reviewer answers for each control (genuine quotes from the diff). Fresh object every call.
+export function controlAnswer(id) {
+  const index = controlIndex(id);
+  const at = (file, line) => [{ file, line, quote: index.get(file).get(line) }];
+  const clean = (cid, finding) => ({ criterion_id: cid, status: 'no-evidence-of-violation', finding, confidence: 'medium', citations: [] });
+  const c1 = id === 'py-qty-negative'
+    ? { criterion_id: 'C1', status: 'at-risk', finding: 'The check only rejects quantity == 0, so a negative quantity such as -1 is accepted.', confidence: 'high', citations: at('orders.py', 5) }
+    : clean('C1', 'A negative quantity is rejected by the check on orders.py.');
+  const c2 = id === 'py-qty-zero'
+    ? { criterion_id: 'C2', status: 'at-risk', finding: 'The check is quantity < 0, so a zero quantity is accepted instead of raising ValueError.', confidence: 'high', citations: at('orders.py', 5) }
+    : clean('C2', 'A zero quantity is rejected by the check on orders.py.');
+  return {
+    criteria: [c1, c2, clean('C3', 'A positive quantity passes the check and is returned unchanged.'), clean('C4', 'The existing sku check still runs; new checks were only added.')],
+    unrequested_changes: [],
+    prior_findings: [],
+  };
+}
+export const controlStub = answer => scriptedStub(answer, pickControl);

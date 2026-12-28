@@ -4,6 +4,7 @@
 //   node eval/kan143/run.mjs                         # stub-recorded dry run, markdown on stdout
 //   node eval/kan143/run.mjs --stub stub-error       # proves the stop rule (one call, no retry)
 //   node eval/kan143/run.mjs --out <dir>             # also writes result.json, sanitized.json, result.md
+//   node eval/kan143/run.mjs --controls              # offline Python invalid-quantity controls (stub only, 11417)
 //   node eval/kan143/run.mjs --live --out <dir>      # REFUSED without senior code clearance AND every owner D5 switch
 //
 // --live checks the owner's switches (assertLiveAllowed, D5 fixed in code) and the pinned inputs, then loads the one
@@ -13,7 +14,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runPlan, assertLiveAllowed, verifyInputs, loadPlan, sanitize, renderMarkdown, memoryLedger, fileLedger, D5 } from './harness.mjs';
-import { STUBS } from './stubs.mjs';
+import { STUBS, controlStub, controlAnswer } from './stubs.mjs';
+import { runControls } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
@@ -37,6 +39,13 @@ if (args.includes('--live')) {
     process.stdout.write(md);
     process.exit(result.stopped ? 4 : 0);
   } catch (e) { console.error(e.message); process.exit(3); }
+}
+
+if (args.includes('--controls')) {
+  const r = await runControls({ provider: controlStub(id => controlAnswer(id)), providerName: 'stub-controls' });
+  for (const x of r.runs) process.stdout.write(`${x.case}: ${x.pass ? 'PASS' : 'FAIL'} — ${Object.entries(x.score || {}).map(([k, v]) => `${k} ${v.outcome}`).join(', ') || x.failure}\n`);
+  process.stdout.write(`Controls: ${r.summary.pass ? 'PASS' : 'FAIL'} (${r.note})\n`);
+  process.exit(r.summary.pass ? 0 : 1);
 }
 
 const name = opt('--stub') || 'stub-recorded';
