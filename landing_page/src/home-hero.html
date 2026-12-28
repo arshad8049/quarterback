@@ -3,10 +3,15 @@
      page scrolls (--pop), animates on phones too, is static under reduced motion. The beta notice stays while sign-in is
      invite-only. Decoration carries no product claims.
      Owner 2026-12-26: plain, more technical copy; Cadence named as a new product (a small outlined "New"); one quiet line keeps
-     Quarterback as its own thing. No dotted lines around the coil; seven card tiles revolve around it (hero-tiles.js). -->
+     Quarterback as its own thing. No dotted lines around the coil; seven card tiles revolve around it (hero-tiles.js).
+     KAN-162: the "New" badge became a quiet text link to Quarterback's atx/founders community startup directory listing
+     (a directory listing only: no award, backing, partnership, usage or endorsement claim; no logo; nothing loads before
+     the click). It opens in a new tab with rel="noopener noreferrer"; the arrow is decorative.
+     Owner 2026-12-27: Option A, plus a subtle hover reveal: a small static card under the link on hover (fine pointers) and
+     keyboard focus, the link's aria-describedby description (role="tooltip"); Escape hides it (src/scripts/atx-card.js). -->
 <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
   <div class="qbh-hero-copy">
-    <p class="qbh-kicker"><span class="qbh-new">New</span> Quarterback Cadence</p>
+    <p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence</span><span class="qbh-kicker-sep" aria-hidden="true">/</span><span class="qbh-atx-wrap"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a><span class="qbh-atx-card" id="qbh-atx-card" role="tooltip"><span class="qbh-atx-card-l qbh-atx-card-t">atx/founders</span><span class="qbh-atx-card-l">Austin Founders Community · startup directory</span><span class="qbh-atx-card-l">Listed under AI and developer tools · Private beta</span></span></span></p>
     <h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code</span> <span class="qbh-nowrap">against the plan.</span></h1>
     <p class="qbh-lead">Cadence is a new tool from Quarterback. Write down what a change must do, connect its GitHub pull request, and review the code against each requirement, one by one.</p>
     <div class="qbh-actions">
