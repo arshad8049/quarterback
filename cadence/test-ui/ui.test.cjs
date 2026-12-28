@@ -3484,6 +3484,32 @@ test('KAN-139 11350: Start another review on an unchanged head opens the same re
   await mockAi(page, { enabled: false });
 });
 
+// KAN-140 senior 11375 (mock): a done AI record without a run id is incomplete: no "done once" note, never reused, and an
+// explicit Rerun AI review button sends rerun_incomplete (normal caps). Same assertions in all four modes.
+test('KAN-140 11375: an AI result without a run id reads as incomplete; Rerun AI review runs it explicitly and then it is done once', async (page) => {
+  if (REAL) return;
+  await mockAuth(page, 'signed_in');
+  await openSeededReview(page);
+  const reviewId = page.url().match(/\/reviews\/(rev_[^?#/]+)/)[1];
+  await mockAi(page, { enabled: true });
+  assert.equal((await apiStatus(page, 'POST', `/api/reviews/${reviewId}/ai`)).status, 200);
+  await apiJson(page, 'POST', '/api/__mock/strip-ai-run-id', { review_id: reviewId });
+  const inc = await apiStatus(page, 'POST', `/api/reviews/${reviewId}/ai`);
+  assert.equal(inc.status, 409);
+  assert.equal(inc.json.error.code, 'ai_incomplete');
+  await page.reload(); await page.waitForSelector('[data-ready="true"]');
+  await page.getByTestId('ai-incomplete').waitFor();
+  assert.equal(await page.getByTestId('ai-done-once').count(), 0, 'an incomplete record is not shown as completed');
+  await page.getByRole('button', { name: 'Rerun AI review' }).click();
+  await page.getByTestId('ai-done-once').waitFor();
+  assert.equal(await page.getByTestId('ai-incomplete').count(), 0);
+  assert.ok((await apiJson(page, 'GET', `/api/reviews/${reviewId}`)).review.ai.run_id, 'the rerun recorded a run id');
+  await mockAi(page, { enabled: false });
+  // the one expected 409 (ai_incomplete, from the API probe) is logged by the browser as a failed resource
+  const i = page.problems.findIndex((x) => /status of 409/.test(x));
+  if (i >= 0) page.problems.splice(i, 1);
+});
+
 // ---------------------------------------------------------------- KAN-153 follow-ups (redesign walk, 24 Dec)
 // Mock only; no model or GitHub calls. AI runs only for signed-in users, so the AI tests sign in first and turn AI on
 // through the mock switch: same assertions in all four modes.
@@ -4069,6 +4095,91 @@ test('KAN-143 test check: a test moved to another file needs a decision (not a d
   const card2 = page.getByTestId('test-check');
   await card2.getByText(/no removed, skipped or focused test and no removed assertion found/).waitFor();
   assert.equal(await page.getByTestId('check-finding').count(), 0);
+});
+
+// KAN-140 senior 11351: a missing assessment cannot establish a fix. Mock only: POST /api/__mock/seed-pending records the
+// mock's scripted AI result on the seeded fixture review, pushes the fixture PR to its fix head and re-reviews it (any mode).
+test('KAN-140 11351 not re-checked: earlier AI findings show "Not re-checked on this head" with the prior head and citation; never new, never resolved, no hand-off', async (page) => {
+  if (REAL) return;
+  await go(page, '/');
+  const ids = await apiJson(page, 'POST', '/api/__mock/seed-pending', {});
+  const prior = ids.prior_head_sha.slice(0, 7);
+  await go(page, `/reviews/${ids.review_id}`);
+  const box = page.getByTestId('not-rechecked');
+  await box.getByText(/^Not re-checked on this head \(\d+\)$/).waitFor();
+  const items = box.getByTestId('finding-pending');
+  const n = await items.count();
+  assert.ok(n >= 3, `carried AI findings listed: ${n}`);
+  for (let i = 0; i < n; i++) assert.match(await items.nth(i).innerText(), new RegExp(`found on head ${prior}`), 'each names the head it was found on');
+  const c2 = items.filter({ hasText: 'Tax is now floored with Math.floor' });
+  assert.equal(await c2.count(), 1);
+  assert.match(await c2.innerText(), /cited src\/invoice\.js:6 on that head \(not current evidence\)/);
+  assert.equal(await c2.locator('a').count(), 0, 'the old citation is not a link into the current diff');
+  assert.equal(await box.getByTestId('handoff-button').count(), 0, 'no hand-off for an item not re-checked');
+  const card = page.getByTestId('finding-changes');
+  const resolved = card.locator('details.older');
+  if (await resolved.count()) {
+    await resolved.locator('summary').click();
+    assert.equal(await resolved.getByText(/AI \(advisory\)/).count(), 0, 'no AI finding listed as resolved');
+  }
+  assert.equal(await card.getByTestId('finding-change').filter({ hasText: 'Tax is now floored with Math.floor' }).count(), 0, 'not listed as new or still present');
+  await page.locator('#crit-C2').getByTestId('crit-not-rechecked').getByText(`found on head ${prior}`, { exact: false }).first().waitFor();
+  await go(page, `/requests/${ids.request_id}`);
+  const rows = page.locator('[data-testid="unresolved-item"][data-status="not-rechecked"]');
+  assert.equal(await rows.count(), n, 'the decision queue lists each carried item once');
+  const row2 = rows.filter({ hasText: 'Tax is now floored with Math.floor' });
+  await row2.getByTestId('finding-not-rechecked').waitFor();
+  assert.match(await row2.getByTestId('prior-head').innerText(), new RegExp(`found on head ${prior}`));
+  assert.match(await row2.getByTestId('prior-citation').innerText(), /src\/invoice\.js:6 on that head \(not current evidence\)/);
+  assert.equal(await row2.getByText('New on this head').count(), 0);
+  assert.match(await page.getByTestId('unresolved-summary').innerText(), new RegExp(`${n} not re-checked on this head`));
+  await go(page, '/insights');
+  assert.match(await page.getByTestId('ins-not-rechecked').first().innerText(), new RegExp(`Not re-checked on the latest head[\\s\\S]*${n}`));
+});
+
+test('KAN-140 11351 never resolved and new: after an AI reassessment of the new head re-reports C2, it shows once as still present', async (page) => {
+  if (REAL) return;
+  await go(page, '/');
+  const ids = await apiJson(page, 'POST', '/api/__mock/seed-pending', { rerun: { repeat: true, reassess: { C2: 'still-present' } } });
+  await go(page, `/reviews/${ids.review_id}`);
+  const card = page.getByTestId('finding-changes');
+  const c2 = card.getByTestId('finding-change').filter({ hasText: 'Tax is now floored with Math.floor' });
+  assert.equal(await c2.count(), 1, 'the issue appears once');
+  await c2.getByText('Still present').waitFor();
+  assert.equal(await c2.getByText('New', { exact: true }).count(), 0);
+  const resolved = card.locator('details.older');
+  if (await resolved.count()) {
+    await resolved.locator('summary').click();
+    assert.equal(await resolved.getByText('Tax is now floored with Math.floor').count(), 0, 'not also resolved');
+  }
+  assert.equal(await page.getByTestId('not-rechecked').getByText('Tax is now floored with Math.floor').count(), 0, 'not also pending');
+  await go(page, `/requests/${ids.request_id}`);
+  const rows = page.getByTestId('unresolved-item').filter({ hasText: 'Tax is now floored with Math.floor' });
+  assert.equal(await rows.count(), 1);
+  await rows.getByText('Still present').waitFor();
+  assert.equal(await rows.getByText('New on this head').count(), 0);
+});
+
+// KAN-140 senior 11365 c: a run reassesses a bounded batch of carried items; the review page says how many were assessed and
+// how many were not sent. Mock only: {rerun:{limit:2}} lowers the per-run limit (30 in the Worker) so the overflow shows.
+test('KAN-140 11365 reassessment counts: the review page shows assessed and remaining; items not sent stay not re-checked', async (page) => {
+  if (REAL) return;
+  await go(page, '/');
+  const ids = await apiJson(page, 'POST', '/api/__mock/seed-pending', { rerun: { limit: 2 } });
+  await go(page, `/reviews/${ids.review_id}`);
+  const counts = page.getByTestId('recheck-counts');
+  await counts.waitFor();
+  const t = await counts.innerText();
+  const m = /AI reassessed 2 of (\d+) earlier findings on this head \(at most 2 per run\)\. (\d+) not sent stay not re-checked; nothing more was spent on them\./.exec(t);
+  assert.ok(m, t);
+  assert.equal(Number(m[2]), Number(m[1]) - 2);
+  const pending = page.getByTestId('not-rechecked').getByTestId('finding-pending');
+  assert.ok(await pending.count() >= Number(m[2]), 'the items not sent are listed as not re-checked');
+  const resolved = page.getByTestId('finding-changes').locator('details.older');
+  if (await resolved.count()) {
+    await resolved.locator('summary').click();
+    assert.equal(await resolved.getByText(/AI \(advisory\)/).count(), 0, 'nothing AI resolved');
+  }
 });
 
 // ---------------------------------------------------------------- KAN-153 next (brief audit 27 Dec)

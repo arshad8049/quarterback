@@ -146,8 +146,10 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 @media (max-width: 767px), (min-width: 900px) and (max-width: 1199px) { .qbh-atx-wrap { display: block; width: fit-content; } }
 @media (prefers-reduced-motion: reduce) { .qbh-atx-card { transition: none; } }
 .qb-motion-off .qbh-atx-card { transition: none; }
-.qbh-hero-family { margin: 10px 0 0; font-size: 14px; color: var(--on-ink-muted); }
-.qbh main .qbh-hero-family a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: #f2f2f2; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+/* Owner 2026-12-28 (declutter): the Quarterback line joined the beta notice; its link keeps the same quiet underline
+   and moves to its own line as a whole when the footnote wraps (inline-block; it still wraps inside if it alone is too wide) */
+.qbh-beta-note a { display: inline-block; min-height: 0; }   /* inline-block would pick up main.css' a { min-height: 44px } */
+.qbh main .qbh-beta-note a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: #f2f2f2; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .qbh-coil { display: block; width: min(380px, 34vw); height: auto; aspect-ratio: 380 / 600; }
 
 /* ── Page-wide pointer light (revision 4, owner decision 2026-11-10). interactions.js adds 640px discs on

@@ -47,6 +47,10 @@ GITHUB_APP_SLUG = "quarterback-cadence"   # public app slug (github.com/apps/qua
 # case-insensitive) can sign in; an empty or missing list on staging lets nobody in (fails closed).
 # Add a tester: append their login here and redeploy (docs/RUNBOOK.md "Staging access").
 ALLOWED_GITHUB_LOGINS = "arshad8049"
+# KAN-146 11364: staging holds ANTHROPIC_API_KEY and AI_APPROVED as secrets, so AI review is switched off here for the beta
+# (signed-in testers cannot run manual AI review; /api/ai reports beta_off). No `--var CADENCE_BETA_NO_AI:yes` is needed
+# on deploy any more. Only the owner removes this line (and redeploys) to turn AI review back on for staging.
+CADENCE_BETA_NO_AI = "yes"
 # GitHub sign-in (KAN-135) stays OFF until the owner sets all six secrets with `wrangler secret put --env staging`:
 # GITHUB_APP_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_PRIVATE_KEY (PKCS#8 PEM), GITHUB_WEBHOOK_SECRET,
 # SESSION_SECRET (>= 32 chars). Optional plain var for the "Install the GitHub App" button:
