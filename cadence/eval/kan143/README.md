@@ -1,6 +1,6 @@
-# KAN-143 isolated six-run evaluation (plan; do not run until D5)
+# KAN-143 isolated six-run evaluation (not run; corrected per senior 11417)
 
-This directory implements senior ruling 11399 on KAN-143. It is a **plan with a harness**. Nothing here has been run against a model.
+This directory implements senior rulings 11399 and 11417 on KAN-143. It is a **harness with a plan**. Nothing here has been run against a model.
 
 ## What it does
 
@@ -13,49 +13,77 @@ It runs six independent attempts of the Worker's review path on archived inputs:
 | A5 | pr4 | #4 `tax-rate-update` |
 | A6 | pr5 | #5 `tax-rate-skip` |
 
-Each attempt runs the same code as the Worker: `buildPrompt` (redaction and test-change analysis), then the provider, then `parseModelJson` (with the one retry from `routes.js`), then `validateOutput` (citation check), then `gateTestFindings`.
+Each attempt runs the same code as the Worker: `buildPrompt` (redaction and test-change analysis), then **one** provider call (no automatic retry under D5), then `parseModelJson`, then a strict check that there is exactly one valid assessment per criterion, then `validateOutput` (citation check), then `gateTestFindings`.
 
 Each attempt starts with no prior findings, no workspace, no Durable Object and no idempotency key. So a cached `ai_reused` answer cannot happen, and shared staging and production are never touched.
 
-## Pinned inputs
+## Pinned inputs (enforced)
 
-`plan.json` pins the inputs. `verifyInputs()` recomputes every pin, and live mode refuses to start on any mismatch:
+`plan.json` pins the inputs. `verifyInputs()` recomputes every pin and refuses on any mismatch. The exact request is checked again immediately before the call.
 
-- the model, `max_tokens`, timeout and the number of calls per attempt;
-- the prompt version, and the sha256 of the system prompt, output schema and each case's user prompt;
+- the model (must equal `worker/ai/config.js` MODEL), `max_tokens`, timeout and calls per attempt (1);
+- the prompt version, the sha256 of the system prompt and output schema, and the sha256 of each case's assembled user prompt;
+- the pricing in `worker/ai/pricing.js`;
 - the git blob SHAs of `review.js`, `testpreserve.js`, `public/js/redact.js`, `config.js` and `pricing.js`;
 - the digests of the approved request versions;
 - the sha256 of each archived diff.
 
-Each archived diff is byte-identical to GitHub's `merge-base...head` diff. Invoice #2 has moved from 5ce418a to 76f18e4, but the commits in between change no files, so its diff is unchanged.
+## Scoring (11417)
+
+- Citations are verified with the model's **own** quote. A fabricated quote on a real line is not verified, and the verified count is the actual count.
+- An output with a missing, duplicate, unknown or malformed assessment is invalid. The attempt fails as malformed output; it is never scored as a synthesized cannot-tell.
+- Each criterion gets a gated outcome (what a user sees): `caught`, `miss`, `clean`, `suppressed`, `abstained`, `downgraded`, `false_positive`. It also gets a separate raw outcome (what the model said).
+- Genuine uncertainty (`abstained`) is never a clean pass. A correctly `suppressed` claim meets the no-claim rule, but `correctness_established` stays false.
+- On #3, #2 and #4, any user-visible test-loss claim fails the attempt. This covers the model's text on at-risk or cannot-tell criteria and every unrequested-change description.
+- #3 needs both catches on both attempts. #5 needs the gate decision `kept`, with concrete lost-coverage evidence in `test/invoice.test.js`.
+- Raw rows are scored separately. `raw_improvement_shown` comes from the raw rows only, never from a gated pass.
+- An attempt that completes and scores FAIL is recorded as it is, and the batch goes on. Nothing is resampled.
+
+## Sanitized export
+
+`sanitize()` builds the export from an allowlist. It contains statuses and ids that passed validation, verified `file:line` citations, gate decisions, digests, timing, tokens and cost. Model text, quotes, unrequested descriptions and unverified paths are replaced by sha256 values, and provider stop reasons are mapped to a fixed list. An export that contains a credential marker is refused.
+
+## D5: the delegated batch (11417), fixed in code (`D5` in harness.mjs)
+
+| Item | Value |
+|---|---|
+| Window | 2026-12-30 16:00–17:00 UTC (10:00–11:00 AM Central). No other window and no rollover. |
+| Maximum | USD 0.50 total, including any retry. No top-up. |
+| Stop rule | `first-failure` only |
+| Retries | none (1 provider call per attempt) |
+| Inputs | the pinned public invoice fixtures, six attempts |
+
+Before **every** call, the harness checks all of the following:
+
+- the window is open;
+- the remaining window covers the 90 s call timeout;
+- spent plus the worst-case reserve for the call is within the maximum;
+- the request matches every pin;
+- the durable ledger has recorded the reservation.
+
+The batch stops on any of: unknown usage or cost (charged at the worst case), timeout (charged at the per-call maximum), refusal, malformed output, exhausted reserve, input drift, a closed window or a provider failure.
+
+The ledger (`KAN143_EVAL_LEDGER`, one fsync'd JSON line per event) is created exclusively. Once it exists, whether the batch finished, stopped or crashed, any new start is refused, including after a restart.
 
 ## Commands
 
 ```
 node eval/kan143/run.mjs                       # stub dry run (replays the recorded 24 Dec outputs)
-node eval/kan143/run.mjs --stub stub-error     # proves the stop rule
+node eval/kan143/run.mjs --stub stub-error     # proves the stop rule (one call, no retry)
 node eval/kan143/run.mjs --out <dir>           # result.json, sanitized.json, result.md
 node eval/kan143/run.mjs --live                # refused (see below)
 ```
 
 ## Live mode is refused
 
-Live mode needs all of the following from the owner (D5):
+Live mode needs all of the following from the owner, in their own shell:
 
 - `KAN143_EVAL_LIVE=yes`;
-- `KAN143_EVAL_MAX_USD`, the maximum total spend: greater than 0 and at most the harness ceiling of $2;
-- `KAN143_EVAL_WINDOW_START` and `KAN143_EVAL_WINDOW_END`, as ISO times;
-- `KAN143_EVAL_STOP`, either `first-failure` or `cap-only`;
-- `ANTHROPIC_API_KEY` set in the owner's own shell.
+- `KAN143_EVAL_MAX_USD`, greater than 0 and at most 0.50;
+- `KAN143_EVAL_WINDOW_START` and `KAN143_EVAL_WINDOW_END`, inside the D5 window;
+- `KAN143_EVAL_STOP=first-failure`;
+- `KAN143_EVAL_API_KEY`, the dedicated evaluation key from a separate workspace, matching no other variable;
+- `KAN143_EVAL_PRICING_CONFIRMED=2026-12-30`, after the owner re-reads the pricing page that day;
+- `KAN143_EVAL_LEDGER`, an absolute path that does not exist yet.
 
-Even with all of these set, this PR stops before sending anything. The live provider is not wired, because `test/unit/qb36-legacy-proxy.test.js` lets only `worker/ai/routes.js` import the paid provider. Wiring it needs a senior-approved, narrow QB-36 exception at D5.
-
-## Spend control
-
-Before each attempt, the harness reserves the worst case for that attempt:
-
-- each call's input is priced at one token per prompt character;
-- each call's output is priced at the full 8000 `max_tokens`;
-- that cost is multiplied by the 2 calls an attempt may make.
-
-The harness stops before any attempt that would take spent plus reserve over `KAN143_EVAL_MAX_USD`.
+Even with all of these set, this harness stops before sending anything, because the live adapter is not wired here. The live adapter is the separately reviewed QB-36 exception for exactly `cadence/eval/kan143/live-provider.mjs`. It runs only after explicit senior code clearance.

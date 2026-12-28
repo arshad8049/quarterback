@@ -312,7 +312,7 @@ test('D5: the worst-case reserve is checked before each call (exhausted reserve 
   const { plan, requests } = loadPlan();
   const pins = (await verifyInputs({ plan, requests })).pins;
   const first = attemptReserveUsd(plan, pins.cases.pr3);
-  assert.ok(first < 0.5 && first * 3 > 0.5, 'sanity');
+  assert.ok(first > 0 && first < 0.5, 'sanity');
   const p = scriptedStub((id, k) => recordedAnswer(id, k));
   const r = await run(p, { batch: { ...BATCH, max_usd: first * 0.99 } });
   assert.equal(p.calls, 0); assert.equal(r.stopped.reason, 'reserve_exhausted'); assert.equal(r.stopped.before, 'A1');

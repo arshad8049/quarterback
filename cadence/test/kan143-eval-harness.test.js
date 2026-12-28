@@ -125,7 +125,7 @@ test('stub dry run: six independent attempts, fresh context, no fetch, raw vs ga
   for (const x of r.runs) {
     assert.deepEqual(x.isolation, { prior_findings: 0, workspace: 'none (in-memory)', ai_reused: false });
     assert.equal(x.calls.length, 1);
-    for (const k of ['run_id', 'started_at', 'model', 'prompt_version', 'inputs', 'latency_ms', 'usage', 'cost_usd', 'raw_claims', 'gated', 'score', 'misses', 'false_alarms']) assert.ok(k in x, k);
+    for (const k of ['run_id', 'started_at', 'model', 'prompt_version', 'inputs', 'latency_ms', 'usage', 'cost_usd', 'raw_claims', 'gated', 'score', 'visible_test_loss_claims', 'raw_pass']) assert.ok(k in x, k);
   }
   // The recorded (prompt /1) outputs: the raw model claimed test loss on #3 and #2; the gate sent those to a person.
   assert.deepEqual(r.summary.raw_test_loss_claims_on_negative_cases, ['A1', 'A2', 'A3', 'A4']);
@@ -155,7 +155,7 @@ test('spend control: the harness stops BEFORE an attempt whose worst case would 
 test('stop rule first-failure: one provider error stops the plan with NO automatic retry (11417)', async () => {
   const p = errorStub();
   const r = await plan6(p, 'stub-error');
-  assert.equal(r.runs.length, 1); assert.equal(p.calls, 1); assert.equal(r.runs[0].ok, false); assert.match(r.stopped.reason, /provider failure/);
+  assert.equal(r.runs.length, 1); assert.equal(p.calls, 1); assert.equal(r.runs[0].ok, false); assert.match(r.stopped.reason, /operational failure: server/);
   assert.equal(r.summary.pass, false);
 });
 
@@ -163,7 +163,7 @@ test('scoring: a miss, a gated false alarm and a dropped real catch all fail', (
   assert.equal(scoreCriterion({ status: 'at-risk', cite: 'src/invoice.js:12' }, { status: 'at-risk', citations: [] }, { status: 'at-risk', citations: [{ file: 'src/invoice.js', line: 12 }] }).pass, true);
   assert.equal(scoreCriterion({ status: 'at-risk', cite: 'src/invoice.js:12' }, { status: 'at-risk' }, { status: 'at-risk', citations: [{ file: 'src/invoice.js', line: 13 }] }).pass, false);
   const miss = scoreCriterion({ status: 'at-risk' }, { status: 'no-evidence-of-violation' }, { status: 'no-evidence-of-violation', citations: [] });
-  assert.equal(miss.miss, true); assert.equal(miss.pass, false);
+  assert.equal(miss.outcome, 'miss'); assert.equal(miss.raw_outcome, 'miss'); assert.equal(miss.pass, false);
   const fa = scoreCriterion({ not: ['at-risk'] }, { status: 'at-risk' }, { status: 'at-risk', citations: [] });
   assert.equal(fa.outcome, 'false_positive'); assert.equal(fa.raw_outcome, 'false_positive'); assert.equal(fa.pass, false);
   const kept = scoreCriterion({ status: 'at-risk', cite_file: 'test/invoice.test.js', gate: 'kept' }, { status: 'at-risk' }, { status: 'at-risk', citations: [{ file: 'test/invoice.test.js', line: 9 }], gate: { decision: 'needs-human-review' } });
