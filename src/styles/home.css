@@ -114,7 +114,38 @@ body:has(> .qbh) .qb-skip { font-family: "Inter", ui-sans-serif, system-ui, sans
 .qbh-hint-tile { position: absolute; top: 0; left: 0; width: 40px; height: 40px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); opacity: 0; will-change: transform, opacity; }
 @media (max-width: 899px) { .qbh-coil-hints.is-on { display: none; } }
 /* owner 2026-12-26: Cadence is new, quietly: a small outlined badge; and one line that keeps Quarterback as its own thing */
-.qbh-new { display: inline-block; margin-right: 8px; padding: 1px 8px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; vertical-align: 1px; }
+/* KAN-162: the "New" badge became a quiet text link to the atx/founders directory listing, beside the kicker. Same Inter
+   15px medium, warm white, a fine underline on atx/founders only, a small decorative arrow; no pill, no glow. The 8px/6px
+   padding widens the hit area and the matching negative margin keeps the line where it was. Phones and the narrow two-column hero (900-1199px): two lines; from 1200px one line
+   that never wraps (at most ~40px into the copy column's own right padding, never into the coil's column). */
+.qbh-kicker-sep { margin: 0 14px; color: var(--on-ink-muted); }
+.qbh .qbh-hero a.qbh-atx:not(#qbh-none) { display: inline-block; padding: 8px 6px; margin: -8px -6px; font-size: 15px; font-weight: 500; color: #f2f2f2; text-decoration: none; }
+.qbh-atx-name { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(242, 242, 242, 0.5); text-underline-offset: 3px; transition: text-decoration-color 140ms ease; }
+.qbh-atx-arrow { display: inline-block; margin-left: 2px; font-size: 13px; }
+.qbh .qbh-hero a.qbh-atx:not(#qbh-none):hover .qbh-atx-name { text-decoration-color: #f2f2f2; }
+.qbh .qbh-hero a.qbh-atx:not(#qbh-none):focus-visible { outline: 2px solid #f7f7f7; outline-offset: 0; border-radius: 6px; }
+.qbh-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 767px), (min-width: 900px) and (max-width: 1199px) { .qbh-kicker-name, .qbh .qbh-hero a.qbh-atx:not(#qbh-none) { display: block; width: fit-content; } .qbh-kicker-sep { display: none; } }
+@media (min-width: 1200px) { .qbh-kicker { white-space: nowrap; } }
+@media (max-width: 767px) { .qbh .qbh-hero a.qbh-atx:not(#qbh-none) { font-size: 14px; letter-spacing: -0.01em; } }
+/* Owner 2026-12-27: Option A + a subtle hover reveal. A small static card under the link, shown on hover (only where the
+   pointer is fine and can hover, so touch-only devices and phones never see it) and on keyboard focus (focus-visible, any
+   device). WCAG 1.4.13: hoverable (the ::before bridge spans the gap, so the pointer can move onto the card), persistent
+   (stays while hovered or focused), dismissible (Escape adds .is-dismissed; src/scripts/atx-card.js). Out of flow
+   (absolute) so nothing moves; hidden cards take no pointer input. Opacity-only fade, 120ms; none under reduced motion.
+   The kicker is lifted (z-index 1): the hero copy's settle animation makes each line its own stacking context, so without
+   it the H1 below would paint over the card. Width: up to 340px so each line stays whole, never wider than the screen. */
+.qbh-kicker { position: relative; z-index: 1; }
+.qbh-atx-wrap { position: relative; display: inline-block; }
+.qbh-atx-card { position: absolute; top: 100%; left: 0; z-index: 5; display: block; width: max-content; max-width: min(340px, calc(100vw - 72px)); margin-top: 12px; padding: 10px 12px; border: 1px solid #2a2a2a; border-radius: 8px; background: #111; font-size: 13px; font-weight: 400; line-height: 1.5; letter-spacing: 0; color: #a8a8a8; white-space: normal; text-align: left; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 120ms ease, visibility 0s linear 120ms; }
+.qbh-atx-card::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: 100%; height: 14px; }
+.qbh-atx-card-l { display: block; }
+.qbh-atx-card-t { font-weight: 500; color: #f2f2f2; }
+@media (hover: hover) and (pointer: fine) { .qbh-atx-wrap:hover:not(.is-dismissed) .qbh-atx-card { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; } }
+.qbh-atx-wrap:not(.is-dismissed) .qbh-atx:focus-visible + .qbh-atx-card { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
+@media (max-width: 767px), (min-width: 900px) and (max-width: 1199px) { .qbh-atx-wrap { display: block; width: fit-content; } }
+@media (prefers-reduced-motion: reduce) { .qbh-atx-card { transition: none; } }
+.qb-motion-off .qbh-atx-card { transition: none; }
 .qbh-hero-family { margin: 10px 0 0; font-size: 14px; color: var(--on-ink-muted); }
 .qbh main .qbh-hero-family a:not(.qbh-btn):not(.qbh-brand):not(.qbh-link):not(.qbh-logo-link) { color: #f2f2f2; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .qbh-coil { display: block; width: min(380px, 34vw); height: auto; aspect-ratio: 380 / 600; }
