@@ -429,11 +429,11 @@ identity only; no personal email address, phone number or secret belongs in this
 | Role | Who | Notes |
 |---|---|---|
 | Support contact (public, for users) | `beta@quarterbackdev.com` | the service address already on the legal pages; also takes **deletion requests**. The owner checks it in Resend daily, and continuously during launches |
-| Incident lead (first responder) | Owner (Jira: Arshad Ahmed Shaik) | decides on kill switches (B6) and rollback (B5) |
-| Who can disable inference (B6 "Stop AI") | Owner (Jira: Arshad Ahmed Shaik) | inference kill-switch operator; needs Cloudflare access to `wrangler secret delete`, and the Anthropic console |
-| Who monitors cost | Owner (Jira: Arshad Ahmed Shaik) | provider (Anthropic) and Cloudflare usage: **daily**, **before and after every release**, and **continuously during any paid evaluation** |
-| Who rolls back (B5) | Owner (Jira: Arshad Ahmed Shaik) | rollback operator; needs Cloudflare account access for the `cadence` Worker |
-| Cloudflare account admin | Owner (Jira: Arshad Ahmed Shaik) | |
+| Incident lead (first responder) | Owner (KAN-146 assignee) | decides on kill switches (B6) and rollback (B5) |
+| Who can disable inference (B6 "Stop AI") | Owner (KAN-146 assignee) | inference kill-switch operator; needs Cloudflare access to `wrangler secret delete`, and the Anthropic console |
+| Who monitors cost | Owner (KAN-146 assignee) | provider (Anthropic) and Cloudflare usage: **daily**, **before and after every release**, and **continuously during any paid evaluation** |
+| Who rolls back (B5) | Owner (KAN-146 assignee) | rollback operator; needs Cloudflare account access for the `cadence` Worker |
+| Cloudflare account admin | Owner (KAN-146 assignee) | |
 | Production allowlist | Owner | owner-managed `ALLOWED_GITHUB_LOGINS` secret (`--env production`); logins are not listed in this repo |
 | Senior reviewer | Senior, via KAN-146 | reviews releases and incident reports on Jira |
 | Junior (agent) | Junior, via KAN-146 | records sanitized evidence on Jira and escalates to the owner and senior; does not operate kill switches, rollback or secrets without the owner's go |

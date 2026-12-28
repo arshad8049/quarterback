@@ -35,7 +35,7 @@ test('B7: every 11422 role is filled', () => {
   assert.match(row('Support contact'), /deletion requests/);
   assert.match(row('Support contact'), /Resend daily/);
   for (const r of ['Incident lead', 'Who can disable inference', 'Who monitors cost', 'Who rolls back', 'Cloudflare account admin'])
-    assert.match(row(r), /Owner \(Jira: Arshad Ahmed Shaik\)/, r);
+    assert.match(row(r), /Owner \(KAN-146 assignee\)/, r);
   assert.match(row('Who monitors cost'), /daily.*before and after every release.*continuously during any paid evaluation/);
   assert.match(row('Production allowlist'), /ALLOWED_GITHUB_LOGINS/);
   assert.match(row('Senior reviewer'), /KAN-146/);
