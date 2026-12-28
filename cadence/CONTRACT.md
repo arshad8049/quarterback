@@ -339,7 +339,8 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   first recorded with; kept through any number of pushes), `change:"pending"`, `file:null`, `line:null` (the old citation is never a
   current location), `prior_head_sha`, `prior_review_id`, `prior_run_id`, `prior_citation:{file, line, head_sha}|null`,
   `prior_citations:[{file, line, quote?, head_sha}]`, `recheck_reason` (`not-rechecked` | `not-assessed` | `uncertain` |
-  `insufficient-coverage` | `still-present-without-current-citation`). `finding_changes` adds `not_rechecked`.
+  `insufficient-coverage` | `no-current-evidence` | `no-trustworthy-match` | `ambiguous-match` | `over-limit`; 11365 replaced
+  `still-present-without-current-citation`). `finding_changes` adds `not_rechecked`.
   A successful AI run on the review (`POST /api/reviews/:id/ai`) reassesses exactly the carried AI items (prompt prior ids = identities)
   and reconciles by identity, never by criterion alone: a current AI finding with the same fingerprint, or one on the same criterion when
   the model says `still-present`, is the recurrence (`change:"still-present"`, `prior_finding_id`, `identity`, `prior_head_sha`) — one
@@ -359,6 +360,28 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   The hand-off refuses a pending item (`HANDOFF_NOT_RECHECKED`). Records stored before the ruling (no `pending_findings`) are read
   through `rereview.js reviewView`: an AI finding in `resolved_findings` without `resolution` reads as pending (prior head =
   `previous_head_sha`), in the review page, request page, history, export and Insights; deterministic resolutions are unchanged.
+- Senior ruling 11365 (KAN-140, corrects 11351; additive, no storage format change):
+  a. `resolved` needs positive current evidence AND an explicit `"resolved"` outcome. Positive evidence = the prior cited file was
+  shown to the model in full on this head (`rereview.js shownFiles(prompt.index, truncation)`: in the prompt with at least one
+  new-side line, not dropped or cut) and, for an item with a criterion, that criterion's current assessment is definite (not
+  cannot-tell / needs-human-review / missing) and cites this head. Not being listed in `truncation.dropped` is not coverage: omitted,
+  reverted, renamed-away, deleted and truncated files, and a prior item with no cited file, stay pending (`insufficient-coverage`);
+  an uncited current assessment stays pending (`no-current-evidence`). `resolution` adds `evidence:{file_shown, criterion_status,
+  citations:[{file, line}]}`.
+  b. Linking: an identical fingerprint links only when unique on both sides; a `still-present` outcome links only to a current AI
+  finding with the same criterion and subkind AND the prior cited file, one to one. Never by array order or criterion/subkind alone;
+  no candidate (`no-trustworthy-match`) or more than one either way (`ambiguous-match`) stays pending.
+  c. At most `REASSESS_LIMIT` = 30 carried AI items per run (`reassessmentBatch`, the same selection for the prompt and the
+  reconciliation). `review.ai.recheck` adds `assessed`, `remaining`, `limit`; items not sent stay pending (`over-limit`), never
+  resolved; one run = one batch, nothing is spent on the rest. The review page shows "AI reassessed N of M earlier findings on this
+  head (at most 30 per run). K not sent stay not re-checked; nothing more was spent on them."
+  d. Mutation responses return the normalized public view (`reviewView`), as GET does: `POST /api/reviews`, `PUT
+  /api/reviews/:id/items/:cid`, `POST /api/reviews/:id/evidence`, `POST /api/reviews/:id/ai` (200 and the 502 body) and
+  `POST /api/requests/:id/links/:lid/rereview` (new review, or the unchanged-head reply with the existing review). Stored records
+  are not rewritten by reads or by these responses; an AI run on a legacy record rewrites only that record (carried set, and
+  `finding_changes.resolved` / `not_rechecked` recomputed).
+  e. Resolution is refused while the criterion is cannot-tell, needs-human-review or has no assessment (`uncertain`), and when the
+  outcome is missing (`not-assessed`).
 - Each item adds `previous:null|{state, note, by, at, head_sha, review_id}`: the earlier non-Open decision, a hint only. Every item
   starts `human.state:"open"` on the new head; QB evidence never carries over.
 - Re-review on a moved head: a new link binds the new head to the same approved version, a new review runs on it, and older reviews

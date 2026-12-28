@@ -38,6 +38,9 @@ const loadAR = async () => (AR ||= await import(require('node:url').pathToFileUR
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
 let EV = null; let SC = null; let TC = null; // TC: worker/testcheck.js (KAN-143 slice A), the same code as the Worker
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
+// Senior 11365 a (as worker/ai/routes.js): the files the (mock) model was shown in full — text files of the stored diff with a
+// new-side line. The mock sends the whole diff (no budget), so only binary/deleted/absent files are not shown.
+const mockShown = async (diff) => { const { splitFiles } = await workerModule('ai/review.js'); return splitFiles(diff).filter((f) => !f.binary && f.hunks.some((h) => h.lines.some((l) => l.new != null))).map((f) => f.path); };
 let INS = null; // KAN-148: worker/insights.js, the same Insights and policy code as the Worker
 const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); INS ||= await workerModule('insights.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
@@ -453,7 +456,7 @@ async function seedStock(ws) {
   rv3.ai.reassessment = rv3.carried_findings.map((x) => ({ prior_finding_id: x.identity, prior_review_id: rv2.id, prior_head_sha: STOCK.head1, criterion_id: x.criterion_id, outcome: (NOTE[x.criterion_id] || ['not-assessed'])[0], note: (NOTE[x.criterion_id] || [null, ''])[1] }));
   RR.carryDecisions(rv2, rv3.items);
   // The head-2 AI run reconciles the carried head-1 findings exactly as the Worker does (C2 resolved, C3 still present).
-  rv3.ai.recheck = await RR.reconcileReassessment(rv3, { reassessment: rv3.ai.reassessment, truncation: rv3.ai.truncation, runId: 'run_stockdemo', at: ago(26) });
+  rv3.ai.recheck = await RR.reconcileReassessment(rv3, { reassessment: rv3.ai.reassessment, truncation: rv3.ai.truncation, shown: await mockShown(DIFFS.get(l3.id) || ''), runId: 'run_stockdemo', at: ago(26) });
   rv3.finding_changes = { new: rv3.findings.filter((f) => f.change === 'new').length, still_present: rv3.findings.filter((f) => f.change === 'still-present').length, resolved: rv3.resolved_findings.length, not_rechecked: rv3.pending_findings.length };
   rv2.stale = true; rv2.stale_reason = `superseded by head ${short(STOCK.head2)}`; rv2.superseded_by = rv3.id;
   mkLink(r, 2, pr2, 3);
@@ -582,7 +585,9 @@ async function mockAiRun(ws, v, runId) {
   const usage = { input_tokens: 2300, output_tokens: 600, cost_usd: 0.0106, estimated: false };
   // Senior 11351 (mock only, {repeat:true}): the run re-reports each carried at-risk item with the same text and file (the
   // same issue: the Worker links it as still present by fingerprint).
-  const carried = (Array.isArray(v.carried_findings) ? v.carried_findings : []).filter((x) => x.kind === 'ai');
+  await loadRR();
+  const limit = ws.aiMock.limit || RR.REASSESS_LIMIT; // test-only smaller limit ({rerun:{limit}}) to exercise the overflow in the UI
+  const carried = RR.reassessmentBatch(Array.isArray(v.carried_findings) ? v.carried_findings : [], limit); // 11365 c: as the Worker
   if (ws.aiMock.repeat) {
     for (const x of carried.filter((c) => c.status === 'at-risk' && c.criterion_id)) {
       const it = v.items.find((i) => i.criterion_id === x.criterion_id);
@@ -596,8 +601,7 @@ async function mockAiRun(ws, v, runId) {
   // As in the Worker: a scripted reassessment of the carried items ({reassess: {C2: 'resolved', ...}}; default not assessed).
   const reassessment = carried.map((x) => ({ prior_finding_id: x.identity, prior_review_id: x.prior_review_id, prior_head_sha: x.prior_head_sha, criterion_id: x.criterion_id, outcome: (ws.aiMock.reassess || {})[x.criterion_id || 'unrequested'] || 'not-assessed', note: '' }));
   v.ai = { status: 'done', run_id: runId, model: 'claude-sonnet-5-5', prompt_version: 'cadence-ai-review/1', at, attempts: 1, advisory: true, note: 'AI review is advisory: it never passes a criterion or completes a review.', usage, truncation: { truncated: false, dropped: [], notice: '', budget_tokens: 60000, redactions: 0 }, unrequested, reassessment, prior_review_id: v.previous_review_id || null };
-  await loadRR();
-  v.ai.recheck = await RR.reconcileReassessment(v, { reassessment, truncation: v.ai.truncation, runId, at });
+  v.ai.recheck = await RR.reconcileReassessment(v, { reassessment, truncation: v.ai.truncation, shown: await mockShown(diff), runId, at, limit });
   v.ai_status = 'done';
   ws.usage.push({ run_id: runId, review_id: v.id, at, day: at.slice(0, 10), month: at.slice(0, 7), status: 'committed', cost_usd: usage.cost_usd });
   event(ws, 'review.ai', v.id, 'AI review (advisory) recorded (mock: no model was called)');
@@ -789,7 +793,9 @@ async function api(req, res, url, ws, opts) {
   }
   if ((mm = /^\/api\/requests\/(\w+)\/links\/(\w+)\/rereview$/.exec(p)) && m === 'POST') {
     const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2], who);
-    return status === 201 ? { ...out, __status: 201 } : out;
+    await loadRR();
+    const view = { ...out, review: RR.reviewView(out.review) }; // 11365 d: as the Worker, incl. the unchanged-head reply
+    return status === 201 ? { ...view, __status: 201 } : view;
   }
   if ((mm = /^\/api\/requests\/(\w+)\/versions$/.exec(p)) && m === 'POST') {
     const r = findRequest(ws, mm[1]);
@@ -864,7 +870,8 @@ async function api(req, res, url, ws, opts) {
       ws.reviews.filter((x) => x.link_id === link.id && !x.stale).forEach((x) => { x.stale = true; x.stale_reason = `PR head moved to ${short(nowHead)}; this review covered head ${short(link.pr.head_sha)}.`; });
       throw new HttpError(409, 'head_moved', `The PR head moved since it was linked (now ${short(nowHead)}, linked ${short(link.pr.head_sha)}). Press Re-review to review the new head, or link the PR again.`);
     }
-    return { review: await createReview(ws, r, link) };
+    await loadRR();
+    return { review: RR.reviewView(await createReview(ws, r, link)) };
   }
   if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)), next_cursor: null };
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
@@ -907,7 +914,8 @@ async function api(req, res, url, ws, opts) {
     item.human = { state: body.state, note, by: who, at: now() };
     v.status = v.items.every((i) => i.human.state !== 'open') ? 'done' : 'open';
     event(ws, 'review.decision', v.id, `${mm[2]} marked ${body.state}`);
-    return { review: v };
+    await loadRR();
+    return { review: RR.reviewView(v) }; // 11365 d: mutation responses read through the public view, as the Worker
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/evidence$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
@@ -925,7 +933,8 @@ async function api(req, res, url, ws, opts) {
     v.items.forEach((i) => { i.automated = automated[i.criterion_id]; });
     v.qb_evidence = summary;
     event(ws, 'review.evidence', v.id, summary.matches_link ? 'QB evidence imported (unverified): identifiers match' : 'QB evidence imported (unverified), not bound; items stay unknown');
-    return { review: v };
+    await loadRR();
+    return { review: RR.reviewView(v) };
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/export$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
@@ -1012,7 +1021,7 @@ async function api(req, res, url, ws, opts) {
     // {rerun:{repeat, reassess}}: then a scripted AI run on the new head reassesses the carried items (as the Worker reconciles).
     if (body.rerun && typeof body.rerun === 'object') {
       const keep = ws.aiMock;
-      ws.aiMock = { ...keep, repeat: !!body.rerun.repeat, reassess: body.rerun.reassess || null };
+      ws.aiMock = { ...keep, repeat: !!body.rerun.repeat, reassess: body.rerun.reassess || null, limit: Number.isInteger(body.rerun.limit) && body.rerun.limit > 0 ? body.rerun.limit : null };
       await mockAiRun(ws, out.review, rid('run_'));
       ws.aiMock = keep;
     }
@@ -1097,7 +1106,7 @@ async function api(req, res, url, ws, opts) {
     }
     if (ws.aiMock.gate === 'dup') ws.aiMock.dupResult = await dupGate(ws.aiMock.claim);
     await mockAiRun(ws, v, runId);
-    return { review: v };
+    return { review: RR.reviewView(v) };
   }
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'DELETE') {
     const v = findReview(ws, mm[1]);

@@ -98,13 +98,30 @@ export function reviewView(r) {
   return { ...r, resolved_findings: resolved, pending_findings: pending, finding_changes: fc };
 }
 
-// After a successful AI run bound to this review's head: reconcile the items carried at creation by their stable identity
-// (not by criterion alone). Same fingerprint, or the model says "still-present" and a current finding on the same criterion
-// is free: that finding is the recurrence (change "still-present", prior identity kept) — one entry, never resolved and new.
-// "resolved" counts only when supported: the cited file was shown to the model and the criterion's current assessment is
-// not uncertain (cannot-tell / needs human review). Anything else (cannot-tell, not assessed, omitted) stays pending.
+// Senior 11365 c: at most REASSESS_LIMIT carried AI items are sent to the model per run (the first ones, in carried order).
+// The same selection is used to build the prompt (worker/ai/routes.js) and to reconcile, so the "assessed" and "remaining"
+// counts agree with what the model saw. Overflow stays pending ("over-limit"); nothing spends for another batch.
+export const REASSESS_LIMIT = 30;
+export const reassessmentBatch = (carried, limit = REASSESS_LIMIT) => (carried || []).filter(p => p.kind === 'ai').slice(0, limit);
+// Senior 11365 a: the files the model was shown in full on this head (in the prompt index with at least one new-side line,
+// and not dropped or cut). A file that is absent from the diff (omitted, reverted), renamed away, deleted or truncated is
+// not shown: "not listed as dropped" is never coverage by itself.
+export function shownFiles(index, truncation) {
+  const dropped = new Set(((truncation && truncation.dropped) || []).map(d => d.file));
+  return [...(index || new Map())].filter(([f, lines]) => lines && lines.size > 0 && !dropped.has(f)).map(([f]) => f);
+}
+
+// After a successful AI run bound to this review's head: reconcile the items carried at creation by their stable identity.
+// - Same fingerprint, one to one: that current finding is the recurrence (change "still-present", prior identity kept).
+// - The model says "still-present": linked only by stable evidence — same criterion and subkind AND the prior cited file —
+//   and only when the match is one to one (senior 11365 b). Never by array order or criterion/subkind alone; no file, no
+//   candidate ("no-trustworthy-match") or more than one ("ambiguous-match") keeps the item pending.
+// - "resolved" counts only with positive current evidence (senior 11365 a): the prior cited file was shown in full on this
+//   head, and the criterion's current assessment is definite (not cannot-tell / needs-human-review / missing — 11365 e)
+//   and cites this head. The resolution records that evidence. Anything else stays pending.
+// - Items beyond the per-run limit stay pending ("over-limit") and are never resolved (11365 c).
 // Every run recomputes from carried_findings, so a later run on the same head replaces an earlier run's reconciliation.
-export async function reconcileReassessment(r, { reassessment = [], truncation = null, runId = null, at = null } = {}) {
+export async function reconcileReassessment(r, { reassessment = [], truncation = null, shown = [], runId = null, at = null, limit = REASSESS_LIMIT } = {}) {
   if (!Array.isArray(r.carried_findings)) { // stored before 11351: its AI "resolved by absence" become the carried set
     r.carried_findings = legacyPending(r);
     r.resolved_findings = (r.resolved_findings || []).filter(f => !legacyAiResolved(f));
@@ -120,31 +137,57 @@ export async function reconcileReassessment(r, { reassessment = [], truncation =
   const link = (f, p) => { claimed.add(f); f.change = 'still-present'; f.prior_finding_id = p.identity; f.identity = p.identity; f.prior_head_sha = p.prior_head_sha; };
   const said = new Map((reassessment || []).map(x => [x.prior_finding_id, x]));
   const dropped = new Set(((truncation && truncation.dropped) || []).map(d => d.file));
-  const covered = p => (p.prior_citation && p.prior_citation.file ? !dropped.has(p.prior_citation.file) : !(truncation && truncation.truncated));
-  const uncertain = cid => { const st = (r.items || []).find(i => i.criterion_id === cid)?.ai?.status; return !st || st === 'cannot-tell' || st === 'needs-human-review'; };
+  const shownSet = new Set((shown || []).filter(f => !dropped.has(f)));
+  const sent = new Set(reassessmentBatch(r.carried_findings, limit).map(p => p.identity));
+  const carriedAi = r.carried_findings.filter(p => p.kind === 'ai').length;
+  const itemAi = cid => (r.items || []).find(i => i.criterion_id === cid)?.ai || null;
+  const fileOf = p => (p.prior_citation && p.prior_citation.file) || null;
   const pending = [];
   const resolved = [];
+  // 1. identical fingerprint, only when it is unique on both sides
   const rest = [];
   for (const p of r.carried_findings) {
-    const same = current.find(f => !claimed.has(f) && p.fingerprint && f.fingerprint === p.fingerprint);
-    if (same) link(same, p); else rest.push(p);
+    const same = p.fingerprint ? current.filter(f => !claimed.has(f) && f.fingerprint === p.fingerprint) : [];
+    const rivals = p.fingerprint ? r.carried_findings.filter(q => q.fingerprint === p.fingerprint).length : 0;
+    if (same.length === 1 && rivals === 1) link(same[0], p); else rest.push(p);
   }
+  // 2. explicit outcomes
+  const stillPresent = [];
   for (const p of rest) {
     if (p.kind !== 'ai') { pending.push(p); continue; } // a deterministic source not rerun: settled by the next review that reruns it
+    if (!sent.has(p.identity)) { pending.push({ ...p, recheck_reason: 'over-limit' }); continue; }
     const x = said.get(p.identity);
     const outcome = x ? x.outcome : 'not-assessed';
-    if (outcome === 'still-present') {
-      const m = current.find(f => !claimed.has(f) && (f.criterion_id ?? null) === (p.criterion_id ?? null) && (f.subkind ?? null) === (p.subkind ?? null) && f.status !== 'cannot-tell');
-      if (m) link(m, p); else pending.push({ ...p, recheck_reason: 'still-present-without-current-citation' });
-    } else if (outcome === 'resolved') {
-      if (!covered(p)) pending.push({ ...p, recheck_reason: 'insufficient-coverage' });
-      else if (p.criterion_id && uncertain(p.criterion_id)) pending.push({ ...p, recheck_reason: 'uncertain' });
-      else resolved.push({ ...p, change: 'resolved', resolution: { source: 'ai-reassessment', run_id: runId, head_sha: r.head_sha, at, note: x.note || '' } });
-    } else pending.push({ ...p, recheck_reason: outcome === 'cannot-tell' ? 'uncertain' : 'not-assessed' });
+    if (outcome === 'still-present') { stillPresent.push(p); continue; }
+    if (outcome !== 'resolved') { pending.push({ ...p, recheck_reason: outcome === 'cannot-tell' ? 'uncertain' : 'not-assessed' }); continue; }
+    const file = fileOf(p);
+    if (!file || !shownSet.has(file)) { pending.push({ ...p, recheck_reason: 'insufficient-coverage' }); continue; }
+    let evidence = { file_shown: file, criterion_status: null, citations: [] };
+    if (p.criterion_id) {
+      const a = itemAi(p.criterion_id);
+      const st = a && a.status;
+      if (!st || st === 'cannot-tell' || st === 'needs-human-review') { pending.push({ ...p, recheck_reason: 'uncertain' }); continue; }
+      const cs = (a.citations || []).filter(c => c && c.file && c.line != null);
+      if (!cs.length) { pending.push({ ...p, recheck_reason: 'no-current-evidence' }); continue; }
+      evidence = { file_shown: file, criterion_status: st, citations: cs.map(c => ({ file: c.file, line: c.line })) };
+    }
+    resolved.push({ ...p, change: 'resolved', resolution: { source: 'ai-reassessment', run_id: runId, head_sha: r.head_sha, at, note: x.note || '', evidence } });
   }
+  // 3. still-present by stable evidence, one to one
+  const sameSlot = (f, p) => (f.criterion_id ?? null) === (p.criterion_id ?? null) && (f.subkind ?? null) === (p.subkind ?? null) && f.status !== 'cannot-tell';
+  const cands = new Map(stillPresent.map(p => [p, fileOf(p) ? current.filter(f => !claimed.has(f) && sameSlot(f, p) && f.file === fileOf(p)) : []]));
+  const claimers = f => stillPresent.filter(p => cands.get(p).includes(f)).length;
+  const links = [];
+  for (const p of stillPresent) {
+    const c = cands.get(p);
+    if (c.length === 1 && claimers(c[0]) === 1) links.push([c[0], p]);
+    else pending.push({ ...p, recheck_reason: c.length === 0 ? 'no-trustworthy-match' : 'ambiguous-match' });
+  }
+  for (const [f, p] of links) link(f, p);
   r.pending_findings = pending;
   r.resolved_findings.push(...resolved);
-  return { still_present: claimed.size, resolved: resolved.length, not_rechecked: pending.length };
+  if (r.finding_changes) r.finding_changes = { ...r.finding_changes, resolved: r.resolved_findings.length, not_rechecked: pending.length };
+  return { still_present: claimed.size, resolved: resolved.length, not_rechecked: pending.length, assessed: sent.size, remaining: carriedAi - sent.size, limit };
 }
 
 // Human decisions are never carried over as decisions: each item starts Open on the new head and

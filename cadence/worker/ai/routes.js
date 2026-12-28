@@ -6,7 +6,7 @@
 
 import { readAiConfig, CAPS_LABEL } from './config.js';
 import { safeCode } from '../log.js';
-import { reconcileReassessment } from '../rereview.js';
+import { reconcileReassessment, reassessmentBatch, shownFiles, reviewView } from '../rereview.js';
 import { PRICING, PRICING_SOURCE, PRICING_READ_AT, costUsd, maxCallCostUsd, round6 } from './pricing.js';
 import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, AI_FINDING_LABEL, PROMPT_VERSION, GATED_STATUS } from './review.js';
 import { compactAnalysis } from '../testpreserve.js';
@@ -110,7 +110,8 @@ function priorFindings(state, r) {
   // KAN-140 11351: a re-review carries the earlier AI findings itself (prior head and identity kept through several
   // pushes); exactly those are reassessed, by their stable identity.
   if (r.previous_review_id && Array.isArray(r.carried_findings)) {
-    const list = r.carried_findings.filter(p => p.kind === 'ai').slice(0, 30).map(p => ({
+    // Senior 11365 c: the same bounded batch reconcileReassessment counts as assessed; the rest stays pending.
+    const list = reassessmentBatch(r.carried_findings).map(p => ({
       id: p.identity || p.id, review_id: p.prior_review_id ?? null, head_sha: p.prior_head_sha ?? null, criterion_id: p.criterion_id ?? null,
       status: p.status ?? null, text: p.text, file: p.prior_citation ? p.prior_citation.file : null, line: p.prior_citation ? p.prior_citation.line : null,
     }));
@@ -232,7 +233,7 @@ async function runAi(state, deps, h, id) {
     r.ai_status = 'ai_failed';
     h.event(state, deps, 'review.ai_failed', r.id, 'AI review failed: ' + result.reason);
     console.warn('cadence ai ' + (result.reason === 'provider_refused' ? 'refused' : 'failed'), r.id, runId, safeCode(result.reason));
-    return { status: 502, json: { error: { code: 'ai_failed', message: r.ai.message + ' The review is still usable; you can retry.', reason: result.reason, retryable: true }, review: r }, persist: true };
+    return { status: 502, json: { error: { code: 'ai_failed', message: r.ai.message + ' The review is still usable; you can retry.', reason: result.reason, retryable: true }, review: reviewView(r) }, persist: true };
   }
 
   const v = validateOutput(result.output, { version, index: prompt.index, prior });
@@ -262,12 +263,14 @@ async function runAi(state, deps, h, id) {
     test_analysis: compactAnalysis(prompt.test_analysis), gated,
   };
   // KAN-140 11351: reconcile the items carried from earlier heads by their identity (head-bound: this run read this head).
-  r.ai.recheck = await reconcileReassessment(r, { reassessment: v.reassessment, truncation: prompt.truncation, runId, at: settleAt });
+  // Senior 11365 a: only files shown in full on this head can support a resolution.
+  r.ai.recheck = await reconcileReassessment(r, { reassessment: v.reassessment, truncation: prompt.truncation, shown: shownFiles(prompt.index, prompt.truncation), runId, at: settleAt });
   r.ai_status = 'done';
   r.ai_note = AI_DONE_NOTE;
   h.event(state, deps, 'review.ai', r.id, 'AI review (advisory) recorded');
   console.log('cadence ai done', r.id, runId);
-  return { status: 200, json: { review: r } };
+  // Senior 11365 d: mutation responses return the same normalized public view as GET.
+  return { status: 200, json: { review: reviewView(r) } };
 }
 
 // KAN-152 M3: POST /api/requests/draft { intent, context? } -> a draft the user edits. Nothing is stored except the usage

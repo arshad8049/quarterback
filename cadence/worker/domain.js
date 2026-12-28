@@ -690,7 +690,7 @@ async function rereview(state, deps, reqId, linkId) {
   cur = newest();
   const samePr = r => r.request_id === q.id && q.links.some(l => l.id === r.link_id && prKey(l.pr) === key);
   const previous = state.reviews.find(r => samePr(r) && r.version === cur.version) || null;
-  if (resolved.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: previous, link: cur } };
+  if (resolved.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: RR.reviewView(previous), link: cur } };
   const link = { id: newId(deps, 'lnk'), version: cur.version, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, rereview_of: cur.id };
   q.links.push(link);
   let r;
@@ -704,7 +704,7 @@ async function rereview(state, deps, reqId, linkId) {
     event(state, deps, 'review.stale', old.id, reason);
   }
   event(state, deps, 'review.rereview', r.id, `${link.pr.url} re-reviewed at ${short(link.pr.head_sha)} (was ${short(cur.pr.head_sha)})`);
-  return { status: 201, out: { changed: true, head_sha: link.pr.head_sha, previous_head_sha: cur.pr.head_sha, review: r, link, previous_review_id: previous ? previous.id : null } };
+  return { status: 201, out: { changed: true, head_sha: link.pr.head_sha, previous_head_sha: cur.pr.head_sha, review: RR.reviewView(r), link, previous_review_id: previous ? previous.id : null } };
 }
 
 function fixturePush(state, deps, b) {
@@ -825,7 +825,7 @@ const ROUTES = [
   ['POST', /^\/api\/imports$/, async (s, d, b) => ok(await importPr(s, d, b), 201)],
   ['GET', /^\/api\/reviews$/, (s, d, b, m, query) => { const p = pageOf(s.reviews, query, r => r.id, fail); return ok({ reviews: p.items.map(r => reviewSummary(s, r)), next_cursor: p.next_cursor }); }],
   ['GET', /^\/api\/events$/, (s, d, b, m, query) => { const p = pageOf(s.events, query, e => `${e.at}|${e.type}|${e.ref}|${e.detail}`, fail); return ok({ events: p.items, next_cursor: p.next_cursor }); }],
-  ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: await createReview(s, d, b) }, 201)],
+  ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: RR.reviewView(await createReview(s, d, b)) }, 201)],
   // KAN-148: the review carries its repository's rule policy; the page hides muted rule hints (the review is unchanged).
   ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
     const { r, q, link } = reviewParts(s, id);
@@ -859,8 +859,8 @@ const ROUTES = [
     return ok({ ok: true });
   }],
   ...aiRoutes({ reviewParts, event }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
-  ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
-  ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
+  ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: RR.reviewView(setDecision(s, d, id, cid, b)) })],
+  ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: RR.reviewView(addEvidence(s, d, id, b)) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export\.json$/, async (s, d, b, [id]) => ok(await exportObject(s, d, id))],
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
