@@ -288,6 +288,7 @@ kbd, .kbd-hint {
 a.crumb:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .crumb-back { display: none; }
 .crumb-sep { color: var(--text-3); }
+.crumb-pr { font-size: 12.5px; }
 .page-title-row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; min-width: 0; }
 .page-title { font-size: var(--fs-title); line-height: var(--lh-tight); font-weight: 600; letter-spacing: -.015em; overflow-wrap: anywhere; min-width: 0; }
 .page-title-truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
