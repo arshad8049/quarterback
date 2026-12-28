@@ -2188,6 +2188,49 @@ test('KAN-150 Publish to GitHub: preview of the neutral check run, explicit conf
   assert.equal(await dlg.getByRole('button', { name: 'Publish check' }).count(), 0);
 });
 
+// KAN-150 slice 2: inline review comments. Pick findings with a file:line, optionally type a suggested replacement,
+// preview the exact COMMENT review, then confirm. Posted findings show as posted and cannot be posted again.
+test('KAN-150 Post comments to GitHub: pick findings, preview the COMMENT review, confirm; posted once; never on fixture reviews', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await menu.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: /Post comments to GitHub/ }).count(), 0, 'fixture reviews cannot post comments');
+  await page.keyboard.press('Escape');
+
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  const open = async () => {
+    await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Post comments to GitHub/ }).click();
+    const d = page.getByRole('dialog', { name: 'Post comments to GitHub' });
+    await d.waitFor();
+    return d;
+  };
+  let dlg = await open();
+  await dlg.getByText(/Nothing is posted until you press Post review comments/).waitFor();
+  const pick = dlg.getByTestId('comment-pick').first();
+  const where = (await pick.getAttribute('data-where')) || '';
+  assert.match(where, /^[^:]+:\d+$/, 'each pickable finding has a file:line');
+  assert.equal(await dlg.getByRole('button', { name: 'Post review comments' }).count(), 0, 'confirm appears only after a preview');
+  await pick.getByRole('checkbox').check();
+  await pick.getByLabel('Suggested replacement (optional)').fill('safety_units = math.ceil(daily_units * SAFETY_DAYS)');
+  await dlg.getByRole('button', { name: 'Preview' }).click();
+  const prev = dlg.getByTestId('comments-preview');
+  await prev.waitFor();
+  const text = await prev.innerText();
+  assert.match(text, /COMMENT/);
+  assert.match(text, new RegExp(where.replace('.', '\\.')));
+  assert.match(text, /```suggestion/);
+  await dlg.getByRole('button', { name: 'Post review comments' }).click();
+  await page.locator('.toast').filter({ hasText: /Posted 1 comment to GitHub/ }).waitFor();
+  dlg = await open();
+  const again = dlg.getByTestId('comment-pick').filter({ has: page.locator(`[data-where="${where}"]`) }).or(dlg.locator(`[data-testid="comment-pick"][data-where="${where}"]`)).first();
+  await again.getByText(/Posted/).waitFor();
+  assert.equal(await again.getByRole('checkbox').isDisabled(), true, 'a posted finding cannot be posted again on this head');
+});
+
 // KAN-150 senior 11323: the confirm carries the preview's reference; a decision changed after the preview (same head)
 // is refused with nothing posted, and a fresh preview posts the new payload.
 test('KAN-150 11323 Publish to GitHub: a decision changed after the preview needs a fresh preview; nothing is posted', async (page) => {
@@ -2219,6 +2262,48 @@ test('KAN-150 11323 Publish to GitHub: a decision changed after the preview need
   assert.notEqual(await dlg2.getByTestId('publish-title').innerText(), before, 'the fresh preview shows the new decision');
   await dlg2.getByRole('button', { name: 'Publish check' }).click();
   await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
+});
+
+// KAN-150 senior 11323 (slice 2): old-side citations are not offered for inline comments (this slice posts on the RIGHT
+// side only), and a suggestion edited after the preview needs a fresh preview, with nothing posted.
+test('KAN-150 11323 Post comments: old-side citations are not offered; a suggestion changed after the preview needs a fresh preview', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const rid = ids.reviews.current;
+  await page.route(BASE + `/api/reviews/${rid}`, async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const res = await r.fetch();
+    const j = await res.json();
+    j.review.findings = [...(j.review.findings || []), { id: 'fnd_oldside1', kind: 'removed', side: 'old', file: 'tests/old_side_test.py', line: 1, text: "test 'adds' removed", fixture: false }];
+    await r.fulfill({ response: res, body: JSON.stringify(j) });
+  });
+  await go(page, `/reviews/${rid}`);
+  const open = async () => {
+    await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Post comments to GitHub/ }).click();
+    const d = page.getByRole('dialog', { name: 'Post comments to GitHub' });
+    await d.waitFor();
+    return d;
+  };
+  const dlg = await open();
+  assert.equal(await dlg.locator('[data-testid="comment-pick"][data-where="tests/old_side_test.py:1"]').count(), 0, 'old-side finding not pickable');
+  await dlg.getByTestId('comments-old-side').filter({ hasText: /old side/i }).waitFor();
+  const pick = dlg.getByTestId('comment-pick').first();
+  await pick.getByRole('checkbox').check();
+  const sug = pick.getByLabel('Suggested replacement (optional)');
+  await sug.fill('safety_units = math.ceil(daily_units * SAFETY_DAYS)');
+  await dlg.getByRole('button', { name: 'Preview' }).click();
+  await dlg.getByTestId('comments-preview').waitFor();
+  await sug.fill('safety_units = 0');
+  await dlg.getByRole('button', { name: 'Post review comments' }).click();
+  await page.locator('.toast').filter({ hasText: /fresh preview/i }).waitFor();
+  assert.deepEqual((await apiJson(page, 'GET', `/api/reviews/${rid}`)).review.github_comments ?? [], [], 'nothing was posted');
+  page.problems.length = 0; // the refused confirm (409) logs a resource error
+  assert.equal(await dlg.getByRole('button', { name: 'Post review comments' }).count(), 0, 'the spent preview is withdrawn');
+  await dlg.getByRole('button', { name: 'Preview' }).click();
+  assert.match(await dlg.getByTestId('comments-preview').innerText(), /safety_units = 0/);
+  await dlg.getByRole('button', { name: 'Post review comments' }).click();
+  await page.locator('.toast').filter({ hasText: /Posted 1 comment to GitHub/ }).waitFor();
 });
 
 // KAN-148: Insights shows counts as "n of N" from what reviewers recorded (never a bare percentage), reachable from the
@@ -3725,6 +3810,137 @@ test('Login V2: signed-in users never see the login, even at /login', async (pag
   await page.waitForSelector('[data-ready="true"]');
   assert.equal(await page.getByTestId('login').count(), 0);
   assert.equal(new URL(page.url()).pathname, '/');
+});
+
+// KAN-153 owner report (27 Dec): on reload the signed-out login briefly showed the app (sidebar + Overview) first.
+// Nothing of the app may paint before the login decision: watch every animation frame from the first byte,
+// with /api/session slowed so the gap is wide enough to see.
+async function watchShellBeforeLogin(page) {
+  await page.addInitScript(() => {
+    window.__shellFlash = [];
+    const tick = () => {
+      const shell = document.querySelector('.shell');
+      const login = document.querySelector('[data-testid="login"]');
+      if (shell && !login) {
+        const r = shell.getBoundingClientRect();
+        const cs = getComputedStyle(shell);
+        if (!shell.hidden && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0 && r.width > 0 && r.height > 0) {
+          window.__shellFlash.push(document.querySelector('.sidebar') ? 'sidebar' : 'shell');
+        }
+      }
+      if (!login) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.route('**/api/session', async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue(); });
+}
+
+test('Login V2: a signed-out reload never shows the app before the login (at / and at /login)', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await watchShellBeforeLogin(page);
+  for (const p of ['/', '/login']) {
+    await openLogin(page, p);
+    assert.deepEqual(await page.evaluate(() => window.__shellFlash), [], `the app painted before the login at ${p}`);
+    assert.equal(await page.locator('.shell').getAttribute('inert'), '', 'the app behind the login stays inert');
+  }
+  // Guest still opens the app at once, and signed-in visitors still get the app (covered above) without a login.
+  await page.getByRole('button', { name: 'Continue as guest →' }).click();
+  await page.getByTestId('login').waitFor({ state: 'detached' });
+  await page.waitForSelector('[data-ready="true"]');
+  assert.ok(await page.locator('.sidebar').isVisible(), 'the app is visible after Continue as guest');
+});
+
+test('Login V2: a signed-in reload shows the app once the session answers, never the login', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'signed_in');
+  await page.route('**/api/session', async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue(); });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('login').count(), 0);
+  assert.ok(await page.locator('.sidebar').isVisible());
+});
+
+// KAN-153 senior 11337: if /api/session itself fails, the app must stay hidden (no fall-through to the app),
+// the URL is kept, an accessible error with Retry shows outside the shell, and Retry resumes the normal decision.
+async function watchShellBeforeSession(page) {
+  await page.addInitScript(() => {
+    window.__shellEarly = 0; window.__sessionOk = false; window.__sessionCalls = 0;
+    const f = window.fetch;
+    window.fetch = async (...a) => {
+      const u = String(a[0] && a[0].url || a[0]);
+      const r = await f(...a);
+      if (/\/api\/session(\?|$)/.test(u)) { window.__sessionCalls++; if (r.ok) window.__sessionOk = true; }
+      return r;
+    };
+    const tick = () => {
+      const shell = document.querySelector('.shell');
+      if (shell && !window.__sessionOk) {
+        const cs = getComputedStyle(shell);
+        if (!shell.hidden && cs.display !== 'none' && shell.getBoundingClientRect().height > 0) window.__shellEarly++;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  let failed = false;
+  await page.route('**/api/session', async (r) => {
+    if (!failed) { failed = true; return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Service unavailable' } }) }); }
+    await r.continue();
+  });
+}
+async function expectSessionError(page, path) {
+  const err = page.getByTestId('session-error');
+  await err.waitFor();
+  assert.equal(await err.getAttribute('role'), 'alert', 'the failure is announced');
+  assert.equal(new URL(page.url()).pathname, path, 'the requested URL is kept');
+  assert.equal(await page.locator('.shell').isVisible(), false, 'the app stays hidden while the session failed');
+  assert.equal(await page.getByTestId('login').count(), 0);
+  const retry = err.getByRole('button', { name: 'Retry' });
+  assert.ok(await retry.isVisible());
+  // Only the deliberate 503 from the route above may log a resource error; anything else still fails the test.
+  for (let i = page.problems.length - 1; i >= 0; i--) if (/status of 503/.test(page.problems[i])) page.problems.splice(i, 1);
+  return retry;
+}
+
+test('Login V2: a failed session on /login keeps the app hidden, offers Retry, and Retry (signed out) shows the login; guest still works', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'on');
+  await watchShellBeforeSession(page);
+  await page.goto(BASE + '/login');
+  const retry = await expectSessionError(page, '/login');
+  await retry.click();
+  await page.getByTestId('login').waitFor();
+  assert.equal(await page.getByTestId('session-error').count(), 0, 'the error is gone after a good session');
+  assert.equal(new URL(page.url()).pathname, '/login');
+  assert.equal(await page.evaluate(() => window.__sessionCalls), 2, 'one retry, one session call');
+  assert.equal(await page.evaluate(() => window.__shellEarly), 0, 'no app frame before a successful session');
+  await page.getByRole('button', { name: 'Continue as guest →' }).click();
+  await page.getByTestId('login').waitFor({ state: 'detached' });
+  await page.waitForSelector('[data-ready="true"]');
+  assert.ok(await page.locator('.sidebar').isVisible(), 'guest continuation still opens the app');
+});
+
+test('Login V2: a failed session on / keeps the app hidden; Retry (signed in) opens the app, never the login', async (page) => {
+  if (REAL) return;
+  await freshVisitor(page);
+  await mockAuth(page, 'signed_in');
+  await watchShellBeforeSession(page);
+  await page.goto(BASE + '/');
+  const retry = await expectSessionError(page, '/');
+  await retry.click();
+  await page.waitForSelector('[data-ready="true"]');
+  assert.equal(await page.getByTestId('login').count(), 0);
+  assert.equal(await page.getByTestId('session-error').count(), 0);
+  assert.ok(await page.locator('.sidebar').isVisible());
+  assert.equal(await page.evaluate(() => window.__sessionCalls), 2);
+  assert.equal(await page.evaluate(() => window.__shellEarly), 0, 'no app frame before a successful session');
+  // Keyboard and clicks still work once (no duplicate listeners after the retry): one ? opens one overlay.
+  await page.keyboard.press('?');
+  assert.equal(await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).count(), 1);
 });
 
 // ---------------------------------------------------------------- KAN-153 Login: Quarterback design language (senior direction §4)

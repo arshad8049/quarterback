@@ -4,6 +4,7 @@
 // pure finding-category module the browser uses too (senior 11227 #2).
 import { findingCategory, countCategories } from '../public/js/categories.js';
 import { testCheckLine } from '../public/js/testcheck-text.js';
+import { redactText } from '../public/js/redact.js';
 export { findingCategory, countCategories };
 
 export const EXPORT_SCHEMA = 'cadence-review-export/1';
@@ -161,8 +162,23 @@ function scopeOf(r) {
   return { declared: false, allowed_paths: [], files: [], counts: { in_scope: 0, out_of_scope: 0, unknown: 0 }, label: UNDECLARED };
 }
 
+// KAN-141 (closure audit): the export leaves Cadence, so every string in it goes through the shared redaction spec
+// (public/js/redact.js, the same rules as the hand-off brief and model-bound text, without link stripping): dummy
+// secrets and local paths in user-entered text (title, description, criteria, exclusions, notes) never reach the text
+// or JSON export. Commit SHAs, digests, repo-relative paths and URLs are left alone by those rules. Stored records
+// are not changed; the digests are computed over the redacted export.
+function redactDeep(v) {
+  if (typeof v === 'string') return redactText(v).text;
+  if (Array.isArray(v)) return v.map(redactDeep);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)]));
+  return v;
+}
+
 // Builds the export object (without export_sha256). Inputs are plain stored records.
-export function buildExport({ review: r, request: q, link, version: v, latestN, approvedN, diffSha256, history, exportedAt, schemaVersion = 1 }) {
+export function buildExport(args) {
+  return redactDeep(buildExportRaw(args));
+}
+function buildExportRaw({ review: r, request: q, link, version: v, latestN, approvedN, diffSha256, history, exportedAt, schemaVersion = 1 }) {
   const findings = r.findings || [];
   const pr = link?.pr || {};
   const qb = r.qb_evidence;
@@ -200,6 +216,11 @@ export function buildExport({ review: r, request: q, link, version: v, latestN, 
       problems: [...(qb.mismatch || [])], reported_problems: [...(qb.binding?.problems || [])],
       mapping: (qb.mapping || []).map(m => ({ evidence_id: m.evidence_id ?? null, title: m.title ?? null, criterion_id: m.criterion_id ?? null, status: m.status, reason: m.reason ?? null, problem: m.problem ?? null, reported: m.reported ?? null })),
       outcome: qb.outcome ?? null, outcome_label: 'reported by the file', negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
+      // KAN-141 provenance (additive): where the file says it came from, and who attached it when.
+      provenance: {
+        run_id: qb.binding?.run_id ?? qb.run_id ?? null, qb_revision: qb.qb_revision ?? null, agent: qb.agent ?? null,
+        started_at: qb.started_at ?? null, finished_at: qb.finished_at ?? null, received_at: qb.received_at ?? null, uploaded_by: qb.uploaded_by ?? null,
+      },
     } : null,
     criteria: (r.items || []).map(i => ({
       id: i.criterion_id,
@@ -284,6 +305,8 @@ export async function exportText(x) {
   else {
     L.push(`QB evidence: ${qb.trust_label} (verified status: ${qb.verified})`);
     L.push(`  run ${qb.run_id ?? '-'}, file binding status ${qb.status ?? '-'}${qb.outcome ? `, outcome ${qb.outcome} (reported by the file)` : ''}; ${qb.identifiers_match ? `identifiers match this PR head ${short(qb.head_sha || p.head_sha)}` : 'identifiers do NOT match this PR'}`);
+    const pv = qb.provenance;
+    if (pv) L.push(`  Provenance: run ${pv.run_id ?? '-'}, QB revision ${pv.qb_revision ?? '-'}, agent ${pv.agent ?? '-'}, run ${pv.started_at ?? '-'} → ${pv.finished_at ?? '-'}; attached by ${pv.uploaded_by ?? 'unknown'} at ${pv.received_at ?? '-'}`);
     for (const i of qb.identifiers || []) L.push(`  ${i.name}: ${i.status}${i.asserted ? ` (file ${short(i.asserted)}${i.expected ? `, PR ${short(i.expected)}` : ''})` : ''}`);
     for (const s of qb.problems) L.push('  Problem: ' + s);
     for (const s of qb.reported_problems) L.push('  QB reported: ' + s);

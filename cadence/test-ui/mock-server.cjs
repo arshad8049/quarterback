@@ -998,6 +998,42 @@ async function api(req, res, url, ws, opts) {
     event(ws, 'review.published', v.id, `Neutral check ${ws.checkRunSeq}`);
     return { published: v.github_check, duplicate: false };
   }
+  // KAN-150 slice 2 inline review comments (mock): the real payload builder on the stored diff; same gates as the check.
+  if ((mm = /^\/api\/reviews\/(\w+)\/github-comments(\/preview)?$/.exec(p))) {
+    if (mode !== 'signed_in' || opts.githubWrite === false) throw new HttpError(mode !== 'signed_in' ? 401 : 403, mode !== 'signed_in' ? 'not_signed_in' : 'github_write_disabled', 'Posting to GitHub is not available.');
+    if (m !== 'POST') throw new HttpError(405, 'method_not_allowed', 'POST only');
+    const v = findReview(ws, mm[1]);
+    const r = findRequest(ws, v.request_id);
+    const link = r.links.find((l) => l.id === v.link_id);
+    if (v.fixture || !link || link.fixture) throw new HttpError(409, 'fixture_not_publishable', 'Sample (fixture) reviews cannot be published to GitHub.');
+    if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason);
+    const b = await readJson(req);
+    const asked = b && Array.isArray(b.comments) ? b.comments : [];
+    const done = new Map((v.github_comments || []).filter((c) => c.head_sha === v.head_sha).map((c) => [c.finding_id, c]));
+    const skipped = asked.filter((c) => done.has(c.finding_id)).map((c) => ({ finding_id: c.finding_id, comment_id: done.get(c.finding_id).comment_id, reason: 'already_posted' }));
+    const fresh = asked.filter((c) => !done.has(c.finding_id));
+    const { reviewCommentsPayload } = await import('../worker/comments.js');
+    let payload = null;
+    try { if (fresh.length) payload = reviewCommentsPayload({ review: v, request: r, diff: DIFFS.get(v.link_id) || '', comments: fresh, origin: `http://${req.headers.host}` }); }
+    catch (e) { throw new HttpError(e.status || 400, e.code || 'invalid_input', e.message); }
+    const repo = link.pr.url.replace(/^https:\/\/github\.com\/|\/pull\/.*$/g, '');
+    const outbound = payload && { commit_id: payload.commit_id, event: payload.event, body: payload.body, comments: payload.comments };
+    const PV = await workerModule('preview-ref.js'); // senior 11323: the Worker's own preview-reference code
+    const binding = PV.previewBinding({ kind: 'comments', workspace: ws.workspace.id, actor: String(MOCK_USER.login), repo: { full_name: repo }, review_id: v.id, head_sha: v.head_sha, payload: { review: outbound, skipped } });
+    ws.previewRefs ||= new Map();
+    if (mm[2]) return { review: outbound, skipped, repo, preview: await PV.issuePreview(ws.previewRefs, Date.now(), binding) };
+    if (!b || b.confirm !== true) throw new HttpError(400, 'confirmation_required', 'Send {"confirm": true, "preview_ref": "..."}.');
+    const taken = PV.takePreview(ws.previewRefs, Date.now(), b.preview_ref, { kind: 'comments', review_id: v.id });
+    if (!taken.ok) throw new HttpError(409, taken.code, taken.message);
+    const changed = await PV.previewMismatch(taken.rec, binding);
+    if (changed) throw new HttpError(409, changed.code, changed.message);
+    if (!payload) return { posted: [], skipped, duplicate: true };
+    ws.reviewSeq = (ws.reviewSeq || 7000) + 1;
+    const rows = payload.comments.map((c, i) => ({ fingerprint: fresh[i].finding_id, finding_id: fresh[i].finding_id, head_sha: v.head_sha, review_id: ws.reviewSeq, comment_id: ws.reviewSeq * 10 + i + 1, html_url: `${link.pr.url}#discussion_r${ws.reviewSeq * 10 + i + 1}`, path: c.path, line: c.line, suggestion: /```suggestion/.test(c.body), posted_at: now(), by: MOCK_USER.login }));
+    v.github_comments = [...(v.github_comments || []), ...rows];
+    event(ws, 'review.commented', v.id, `${rows.length} inline comments (review ${ws.reviewSeq}, event COMMENT)`);
+    return { posted: rows, skipped, review_id: ws.reviewSeq, duplicate: false };
+  }
   if ((mm = /^\/api\/reviews\/(\w+)\/ai$/.exec(p)) && m === 'POST') {
     const v = findReview(ws, mm[1]);
     const st = aiStatus(ws, opts.authMode, opts.betaNoAi);
