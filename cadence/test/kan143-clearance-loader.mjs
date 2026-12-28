@@ -20,7 +20,8 @@ export function initialize(data) {
 export async function load(url, context, next) {
   const r = await next(url, context);
   if (!url.startsWith('file:') || !TARGET.test(new URL(url).pathname)) return r;
-  const src = String(r.source);
+  // a fixture hook registered later (e.g. a test asking for `uncleared` inside a run simulating `cleared`) wins
+  const src = String(r.source).replace(/\nexport const QBTEST_FIXTURE = .*;\n$/, '\n');
   const n = (src.match(new RegExp(LINE.source, 'gm')) || []).length;
   if (n !== 1) throw new Error(`kan143 clearance fixture: expected exactly one SENIOR_CODE_CLEARANCE line in ${url}, found ${n}`);
   const value = mode === 'uncleared' ? 'null' : JSON.stringify(FIXTURE_VALUE);
