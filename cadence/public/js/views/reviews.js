@@ -262,6 +262,14 @@ function pendingItem(f) {
     h('span', { class: 'small muted', 'data-testid': 'pending-prior' }, 'found on head ', h('code', { class: 'sha', text: shortSha(f.prior_head_sha) }),
       c && c.file ? ` · cited ${c.file}${c.line != null ? ':' + c.line : ''} on that head (not current evidence)` : ''));
 }
+// KAN-140 11365 c: how many carried items the last AI run of this head reassessed, and how many it did not (per-run limit).
+function recheckCounts(review) {
+  const rc = review.ai && review.ai.status === 'done' ? review.ai.recheck : null;
+  if (!rc || typeof rc.assessed !== 'number' || (rc.assessed + (rc.remaining || 0)) === 0) return null;
+  const total = rc.assessed + (rc.remaining || 0);
+  return h('p', { class: 'small muted', 'data-testid': 'recheck-counts', text: `AI reassessed ${rc.assessed} of ${total} earlier finding${total === 1 ? '' : 's'} on this head`
+    + (rc.remaining ? ` (at most ${rc.limit} per run). ${rc.remaining} not sent stay not re-checked; nothing more was spent on them.` : '.') });
+}
 function findingChangesCard(review) {
   if (!review.previous_review_id) return null;
   const open = [...(review.findings || []).filter((f) => f.change === 'still-present'), ...(review.findings || []).filter((f) => f.change === 'new')];
@@ -280,6 +288,7 @@ function findingChangesCard(review) {
       h('strong', { text: `Since head ${shortSha(review.previous_head_sha)}` }),
       h('span', { class: 'muted small', text: ` · ${fc.still_present} still present · ${fc.new} new · ${fc.resolved} resolved${pending.length ? ` · ${pending.length} not re-checked` : ''}` })),
     open.length ? h('ul', { class: 'flags-list' }, open.map(item)) : h('p', { class: 'muted small', text: 'Nothing outstanding from the comparison.' }),
+    recheckCounts(review),
     pending.length ? h('div', { class: 'not-rechecked', 'data-testid': 'not-rechecked' },
       h('h3', { class: 'section-label', text: `Not re-checked on this head (${pending.length})` }),
       h('p', { class: 'small muted', text: 'Earlier AI findings. No AI review of this head has re-checked them, so they are neither new nor resolved. Their citations are from the head they were found on, not this one.' }),

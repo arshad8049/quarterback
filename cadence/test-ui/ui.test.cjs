@@ -4099,6 +4099,28 @@ test('KAN-140 11351 never resolved and new: after an AI reassessment of the new 
   assert.equal(await rows.getByText('New on this head').count(), 0);
 });
 
+// KAN-140 senior 11365 c: a run reassesses a bounded batch of carried items; the review page says how many were assessed and
+// how many were not sent. Mock only: {rerun:{limit:2}} lowers the per-run limit (30 in the Worker) so the overflow shows.
+test('KAN-140 11365 reassessment counts: the review page shows assessed and remaining; items not sent stay not re-checked', async (page) => {
+  if (REAL) return;
+  await go(page, '/');
+  const ids = await apiJson(page, 'POST', '/api/__mock/seed-pending', { rerun: { limit: 2 } });
+  await go(page, `/reviews/${ids.review_id}`);
+  const counts = page.getByTestId('recheck-counts');
+  await counts.waitFor();
+  const t = await counts.innerText();
+  const m = /AI reassessed 2 of (\d+) earlier findings on this head \(at most 2 per run\)\. (\d+) not sent stay not re-checked; nothing more was spent on them\./.exec(t);
+  assert.ok(m, t);
+  assert.equal(Number(m[2]), Number(m[1]) - 2);
+  const pending = page.getByTestId('not-rechecked').getByTestId('finding-pending');
+  assert.ok(await pending.count() >= Number(m[2]), 'the items not sent are listed as not re-checked');
+  const resolved = page.getByTestId('finding-changes').locator('details.older');
+  if (await resolved.count()) {
+    await resolved.locator('summary').click();
+    assert.equal(await resolved.getByText(/AI \(advisory\)/).count(), 0, 'nothing AI resolved');
+  }
+});
+
 // ---------------------------------------------------------------- runner
 (async () => {
   if (process.env.SHOTS) fs.mkdirSync(SHOT_DIR, { recursive: true });
