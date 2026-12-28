@@ -71,7 +71,8 @@ describe('KAN-155 hero', () => {
   const hero = read('src/home-hero.html');
   test('the exact copy', () => {
     // owner 2026-12-26: simple, more technical copy; Cadence named as a new product; Quarterback kept as its own thing
-    assert.match(hero, /<p class="qbh-kicker"><span class="qbh-new">New<\/span> Quarterback Cadence<\/p>/);
+    // KAN-162: the "New" badge became the atx/founders directory link (pinned in kan162-atx-founders.test.js)
+    assert.match(hero, /<p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence<\/span>/);
     assert.equal(inner(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'Check the code against the plan.');
     assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Cadence is a new tool from Quarterback. Write down what a change must do, connect its GitHub pull request, and review the code against each requirement, one by one.');
   });
@@ -507,9 +508,10 @@ describe('owner 2026-12-26: revolving tiles, no dotted lines, Cadence as a new p
     const top = +(TJ.match(/const MAX_OPACITY = ([.\d]+);/) || [])[1];
     assert.ok(top > 0 && top <= 0.85, `max opacity ${top}`);
   });
-  test('Cadence reads as new without shouting: a small outlined New badge, no animation on it', () => {
-    assert.match(HC, /\.qbh-new \{[^}]*border: 1px solid/);
-    assert.doesNotMatch((HC.match(/\.qbh-new \{[^}]*\}/) || [''])[0], /animation|background: #|box-shadow/);
+  test('KAN-162: the kicker link stays quiet: no pill, glow or animation on it', () => {
+    assert.doesNotMatch(HC, /\.qbh-new \{/);
+    assert.doesNotMatch((HC.match(/\.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{[^}]*\}/) || ['x'])[0], /animation|background|box-shadow|border-radius: 999/);
+    assert.match(HC, /\.qbh \.qbh-hero a\.qbh-atx:not\(#qbh-none\) \{/);
   });
   test('Quarterback keeps its own identity: one quiet line in the hero points to Quarterback, separate from Cadence', () => {
     const fam = HE.match(/<p class="qbh-hero-family">([\s\S]*?)<\/p>/);
