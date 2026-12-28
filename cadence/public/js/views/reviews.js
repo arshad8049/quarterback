@@ -11,6 +11,8 @@ import { aiRowContent, aiPanel, aiAnnotations, aiNotice } from './ai.js';
 import { confirmModal } from '../ui.js';
 import { handoffFactory } from './handoff.js';
 import { headMoved, newestInChain } from '../next-action.js';
+import { splitMuted, RULE_LABELS, orderBySeverity } from '../policy.js';
+import { CHECK_LABEL, CHECK_STATUS_TEXT, testCheckLine } from '../testcheck-text.js';
 
 export const FIXTURE_EXAMPLE = 'Example of the finding format (fixture — no model was called)';
 const RULE_LABEL = 'Rule (heuristic) — matched by keywords';
@@ -137,8 +139,8 @@ function scopeCard(review) {
     })) : null);
 }
 // Scrolls the diff pane to a line (opening its file) and marks it as the target.
-function jumpTo(file, line, { mark = true, scroll = true } = {}) {
-  const el = document.getElementById(anchorId(file, line));
+function jumpTo(file, line, { mark = true, scroll = true, side = 'new' } = {}) {
+  const el = document.getElementById(anchorId(file, line, side));
   if (!el) return false;
   const det = el.closest('details');
   if (det) det.open = true;
@@ -149,9 +151,26 @@ function jumpTo(file, line, { mark = true, scroll = true } = {}) {
   setTimeout(() => el.classList.remove('is-pulse'), 1400);
   return true;
 }
-function lineRef(file, line) {
+function lineRef(file, line, side = 'new') {
   if (!file) return null;
-  return h('button', { type: 'button', class: 'line-ref mono', title: 'Show in diff', onclick: () => jumpTo(file, line) }, `${file}${line != null ? ':' + line : ''}`);
+  const old = side === 'old';
+  return h('button', { type: 'button', class: 'line-ref mono', title: old ? 'Show the removed line in the diff' : 'Show in diff', onclick: () => jumpTo(file, line, { side }) }, `${file}${line != null ? ':' + line : ''}${old ? ' (old side)' : ''}`);
+}
+// KAN-143 slice A: one deterministic test-check finding (kind 'check'): its own label and status, never "AI".
+const CHECK_PILL = { 'at-risk': ['danger', 'alert'], 'needs-human-review': ['warn', 'user'] };
+function checkFindingEl(review, f, ctx) {
+  const [k, ic] = CHECK_PILL[f.status] || ['warn', 'alert'];
+  return h('div', { class: 'finding finding-check', 'data-testid': 'check-finding', 'data-status': f.status || '' },
+    h('div', { class: 'ev-line' }, pill(CHECK_LABEL, 'neutral', { class: 'pill pill-neutral pill-sm' }), statusEl(k, ic, CHECK_STATUS_TEXT[f.status] || f.status || ''), changePill(review, f), lineRef(f.file, f.line, f.side)),
+    h('p', { class: 'ev-text', text: f.text }),
+    ctx && ctx.handoff ? h('div', { class: 'finding-foot' }, ctx.handoff(f)) : null);
+}
+function testCheckCard(review, ctx) {
+  const list = (review.findings || []).filter((f) => f.kind === 'check');
+  return h('div', { class: 'flags test-check', 'data-testid': 'test-check' },
+    h('div', { class: 'flags-head' }, h('span', { class: 'ev-dot ev-rule' }, icon('rule')), h('strong', { text: CHECK_LABEL }), h('span', { class: 'muted small', text: ' · reads the diff; no model' })),
+    h('p', { class: 'small muted', 'data-testid': 'test-check-summary', text: review.test_check ? testCheckLine(review.test_check) : 'Test check: not run on this review (it was created before the check existed). Re-review to run it.' }),
+    list.length ? h('div', {}, list.map((f) => checkFindingEl(review, f, ctx))) : null);
 }
 
 function decisionForm(review, item, ctx, locked) {
@@ -255,11 +274,25 @@ function findingChangesCard(review) {
       h('a', { href: `/reviews/${review.previous_review_id}`, 'data-link': '' }, 'Open the previous review')));
 }
 
+// KAN-148: muted rule hints, collapsed, with the policy that hid them and where to change it.
+function mutedBlock(m, lineRef) {
+  const n = m.flags.length + m.findings.length;
+  if (!n) return null;
+  const kinds = [...new Set([...m.flags.map((f) => f.kind), ...m.findings.map((f) => f.flag_kind)])].map((k) => RULE_LABELS[k] || k).join(', ');
+  return h('details', { class: 'muted-hints', 'data-testid': 'policy-muted' },
+    h('summary', { class: 'small muted', text: `${n} muted by the ${m.repo || 'repository'} rule policy (${kinds})` }),
+    h('ul', { class: 'flags-list' },
+      m.flags.map((f) => h('li', {}, pill(f.kind, 'muted', { class: 'pill pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line))),
+      m.findings.map((f) => h('li', {}, pill(`${f.criterion_id} hint`, 'muted', { class: 'pill pill-sm' }), h('span', { class: 'flag-text', text: f.text })))),
+    h('p', { class: 'small muted' }, 'Still counted in ', h('a', { href: '/insights', 'data-link': '' }, 'Insights'), '. Change the policy there.'));
+}
+
 function criterionCard(review, item, crit, ctx, locked) {
   const cid = item.criterion_id;
   const findings = (review.findings || []).filter((f) => f.criterion_id === cid);
   const aiFindings = findings.filter((f) => f.kind === 'ai' || f.kind === 'fixture');
   const ruleFindings = findings.filter((f) => f.kind === 'rule');
+  const checkFindings = findings.filter((f) => f.kind === 'check');
   const flags = review.flags || [];
 
   // Automated
@@ -307,6 +340,7 @@ function criterionCard(review, item, crit, ctx, locked) {
       // KAN-131 11213: the KAN-143 gate's status has its own label; it must never fall through to "no evidence of violation".
       : aiStatus === 'needs-human-review' ? statusEl('warn', 'user', 'AI: needs human review')
       : aiStatus === 'cannot-tell' ? statusEl('warn', 'info', 'AI: cannot tell') : aiStatus ? statusEl('muted', 'check', 'AI: no evidence of violation') : null,
+    checkFindings.length ? statusEl(checkFindings.some((f) => f.status === 'at-risk') ? 'danger' : 'warn', 'alert', plural(checkFindings.length, 'test check', 'test checks')) : null,
     ruleFindings.length ? statusEl('warn', 'rule', plural(ruleFindings.length, 'rule hint', 'rule hints')) : null,
     fxFindings.length ? h('span', { class: 'status status-muted', text: 'fixture example' }) : null,
     item.previous ? h('span', { text: `was ${STATE_TEXT[item.previous.state] || item.previous.state} on ${shortSha(item.previous.head_sha)}` }) : null,
@@ -325,6 +359,7 @@ function criterionCard(review, item, crit, ctx, locked) {
       h('div', { class: 'ev-rows' },
         evRow('automated', 'Automated QB evidence', 'Imported files; never a pass', 'bolt', autoContent),
         evRow('ai', 'AI findings', 'Advisory', 'cpu', aiContent),
+        checkFindings.length ? evRow('check', 'Test check', 'Deterministic · reads the diff', 'rule', h('div', {}, checkFindings.map((f) => checkFindingEl(review, f, ctx)))) : null,
         evRow('rule', 'Heuristic rules', 'Keyword matches over the diff', 'rule', ruleContent),
         evRow('human', 'Human decision', 'Recorded with a note', 'user', decisionForm(review, item, ctx, locked)))));
   headBtn.addEventListener('click', () => setExpanded(cardEl, cardEl.classList.contains('is-collapsed')));
@@ -336,12 +371,21 @@ function setExpanded(cardEl, on) {
 }
 
 export async function reviewView(ctx) {
-  const [{ review, request, link }, diffResult, aiInfo] = await Promise.all([
+  const [{ review, request, link, policy }, diffResult, aiInfo] = await Promise.all([
     api.review(ctx.params.id),
     api.diff(ctx.params.id).then((t) => ({ text: t }), (e) => ({ text: '', error: e })),
     api.aiStatus().then((j) => j.ai).catch(() => null),
   ]);
   const diffText = diffResult.text;
+  // KAN-148: the repository's rule policy hides muted rule hints by default (listed under Review Desk flags on request).
+  // Only this page's copy is filtered; the stored review, its export and Insights keep every finding and flag.
+  const mutedKinds = (policy && policy.muted_rules) || [];
+  const mutedFindings = splitMuted(review.findings, mutedKinds);
+  const mutedFlags = splitMuted(review.flags, mutedKinds, (f) => f.kind);
+  // KAN-148 slice 2: the repository's severity preference orders findings and flags (high kinds first); never hides any.
+  const highKinds = (policy && policy.high_kinds) || [];
+  review.findings = orderBySeverity(mutedFindings.shown, highKinds); review.flags = orderBySeverity(mutedFlags.shown, highKinds, (f) => f.kind);
+  const policyMuted = { findings: mutedFindings.muted, flags: mutedFlags.muted, kinds: mutedKinds, repo: policy && policy.repo };
   ctx.aiInfo = aiInfo;
   ctx.setTitle(`Review · ${request.title}`);
   const version = (request.versions || []).find((v) => v.n === review.version) || {};
@@ -363,7 +407,8 @@ export async function reviewView(ctx) {
       return { file: f.file, line: f.line, kind: 'rule', label: `Rule · ${f.kind}`, text: f.text, criterion_id: tied.join(', ') || null };
     }),
     ...aiAnnotations(review),
-    ...(review.findings || []).filter((f) => f.kind !== 'rule' && f.kind !== 'ai').map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
+    ...(review.findings || []).filter((f) => f.kind === 'check').map((f) => ({ file: f.file, line: f.line, side: f.side || 'new', kind: 'check', label: CHECK_LABEL, text: f.text, criterion_id: f.criterion_id })),
+    ...(review.findings || []).filter((f) => f.kind !== 'rule' && f.kind !== 'ai' && f.kind !== 'check').map((f) => ({ file: f.file, line: f.line, kind: f.kind === 'fixture' || f.fixture ? 'fixture' : f.kind, label: f.kind === 'rule' ? 'Rule' : f.kind === 'fixture' || f.fixture ? 'AI finding format' : 'AI', text: f.text, criterion_id: f.criterion_id })),
   ];
   const files = parseDiff(diffText);
   // KAN-137 ruling G: hand-off briefs are built in the browser from data already on this page (no request).
@@ -462,7 +507,8 @@ export async function reviewView(ctx) {
       return h('li', {}, pill(f.kind, 'warn', { class: 'pill pill-warn pill-sm' }), h('span', { class: 'flag-text', text: f.text }), lineRef(f.file, f.line),
         tied.length ? h('span', { class: 'flag-tied small muted', title: `${RULE_LABEL}. ${HINT_NOTE}`, text: `→ ${tied.join(', ')} (hint)` }) : null);
     }))
-      : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }));
+      : h('p', { class: 'muted small', text: 'No deterministic flags on this diff.' }),
+    mutedBlock(policyMuted, lineRef));
 
   // The approved requirement stays one click away inside the workspace.
   const reqRef = h('details', { class: 'req-ref', 'data-testid': 'request-reference' },
@@ -532,7 +578,7 @@ export async function reviewView(ctx) {
     aiNotice(aiInfo), findingChangesCard(review),
     items.length ? h('div', { class: 'crit-rows' }, cards) : emptyState({ title: 'No criteria in this version' }),
     h('h2', { class: 'panel-title', text: 'Whole PR' }),
-    aiPanel(review, aiInfo, ctx, lineRef, locked), flagsCard, scopeCard(review), qbCard, reqRef);
+    aiPanel(review, aiInfo, ctx, lineRef, locked), testCheckCard(review, ctx), flagsCard, scopeCard(review), qbCard, reqRef);
 
   renderJump();
   // Esc inside the criterion you jumped to returns focus to the jump control.
@@ -548,7 +594,7 @@ export async function reviewView(ctx) {
     h('span', { class: 'diffstat' }, h('span', { class: 'add', text: `+${f.additions}` }), ' ', h('span', { class: 'del', text: `−${f.deletions}` }))))) : null;
   const diffPanel = h('section', { class: 'review-diff', 'aria-label': 'Diff' },
     h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title', text: 'Changes' }),
-      h('span', { class: 'muted small', text: `${plural(files.length, 'file', 'files')}${annotations.some((a) => a.file) ? ` · ${plural(annotations.filter((a) => a.file).length, 'referenced line', 'referenced lines')}` : ''}` }),
+      h('span', { class: 'muted small', text: `${plural(files.length, 'file', 'files')}${annotations.some((a) => a.file) ? ` · ${plural(new Set(annotations.filter((a) => a.file).map((a) => `${a.file}:${a.side === 'old' ? 'o' : ''}${a.line}`)).size, 'referenced line', 'referenced lines')}` : ''}` }),
       files.length > 1 ? h('span', { class: 'panel-tools' },
         h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = true; }) }, 'Expand all'),
         h('button', { type: 'button', class: 'link-btn small', onclick: (e) => e.target.closest('.review-diff').querySelectorAll('details.diff-file').forEach((d) => { d.open = false; }) }, 'Collapse all')) : null),

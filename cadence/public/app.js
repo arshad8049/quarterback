@@ -11,6 +11,7 @@ import { reposView } from './js/views/repos.js';
 import { settingsView } from './js/views/settings.js';
 import { importView } from './js/views/import.js';
 import { inboxView, COMING_SOON } from './js/views/inbox.js';
+import { insightsView } from './js/views/insights.js';
 import { loginScreen } from './js/views/login.js';
 
 const APP = 'Quarterback Cadence';
@@ -24,6 +25,7 @@ const ROUTES = [
   { re: /^\/reviews$/, view: reviewsListView, nav: 'reviews' },
   { re: /^\/reviews\/([^/]+)$/, view: reviewView, nav: 'reviews', keys: ['id'], wide: true, noun: 'Review' },
   { re: /^\/inbox$/, view: inboxView, nav: 'inbox' },
+  { re: /^\/insights$/, view: insightsView, nav: 'insights' },
   { re: /^\/repositories$/, view: reposView, nav: 'repositories' },
   { re: /^\/settings$/, view: settingsView, nav: 'settings' },
   { re: /^\/import$/, view: importView, nav: 'requests' },
@@ -35,6 +37,7 @@ const NAV = [
   ['requests', 'Requests', '/requests', 'requests', 'G R'],
   ['reviews', 'Reviews', '/reviews', 'reviews', 'G V'],
   ['inbox', 'Inbox', '/inbox', 'pr', 'G I'],
+  ['insights', 'Insights', '/insights', 'layers', 'G N'],
   ['repositories', 'Repositories', '/repositories', 'repo', 'G P'],
   ['settings', 'Settings', '/settings', 'settings', 'G S'],
 ];
@@ -227,7 +230,7 @@ function buildSearch() {
 // ---------------------------------------------------------------- shortcuts
 const SHORTCUTS = [
   ['Anywhere', [[paletteKeys(), 'Command palette: search and run actions'], ['/', 'Search'], ['C', 'New request'], ['I', 'Import a PR'], ['T', 'Toggle theme'], ['?', 'Show this help'], ['Esc', 'Close dialogs and menus']]],
-  ['Go to', [['G then O', 'Overview'], ['G then R', 'Requests'], ['G then V', 'Reviews'], ['G then I', 'Inbox'], ['G then P', 'Repositories'], ['G then S', 'Settings']]],
+  ['Go to', [['G then O', 'Overview'], ['G then R', 'Requests'], ['G then V', 'Reviews'], ['G then I', 'Inbox'], ['G then N', 'Insights'], ['G then P', 'Repositories'], ['G then S', 'Settings']]],
   ['In a review', [['J', 'Next criterion'], ['K', 'Previous criterion'], [']', 'Next changed file'], ['[', 'Previous changed file'], ['E', 'Expand or collapse the current criterion'], ['U', 'Next unresolved criterion and its cited line'], ['A', 'Open the approved request version']]],
 ];
 function showHelp() {
@@ -254,7 +257,7 @@ function onKey(e) {
   const k = e.key;
   if (state.pageKeys && state.pageKeys(e)) return;
   if (Date.now() - gPending < 1200) {
-    const dest = { o: '/', r: '/requests', v: '/reviews', i: '/inbox', p: '/repositories', s: '/settings' }[k.toLowerCase()];
+    const dest = { o: '/', r: '/requests', v: '/reviews', i: '/inbox', n: '/insights', p: '/repositories', s: '/settings' }[k.toLowerCase()];
     gPending = 0;
     if (dest) { e.preventDefault(); navigate(dest); return; }
   }
@@ -421,6 +424,7 @@ function paletteItems() {
     go('Requests', '/requests', 'requests'),
     go('Reviews', '/reviews', 'reviews'),
     go('Inbox', '/inbox', 'pr', 'pull requests'),
+    go('Insights', '/insights', 'layers', 'analytics counts policy mute rules'),
     go('Repositories', '/repositories', 'repo', 'repos'),
     go('Settings', '/settings', 'settings', 'preferences usage limits reset'),
   ];

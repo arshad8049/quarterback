@@ -33,10 +33,13 @@ const GUEST_TTL_MS = 24 * 3600 * 1000;
 const signInRequired = () => new HttpError(401, 'sign_in_required', SIGN_IN_REQUIRED_MESSAGE);
 let RR = null;
 const loadRR = async () => (RR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'rereview.js')).href));
+let AR; // KAN-152: the Worker's automatic re-review state functions (pure)
+const loadAR = async () => (AR ||= await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', 'autoreview.js')).href));
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
-let EV = null; let SC = null;
+let EV = null; let SC = null; let TC = null; // TC: worker/testcheck.js (KAN-143 slice A), the same code as the Worker
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
-const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); };
+let INS = null; // KAN-148: worker/insights.js, the same Insights and policy code as the Worker
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); INS ||= await workerModule('insights.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -153,7 +156,7 @@ function reviewSummary(ws, v) {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
     link_id: v.link_id, pr_url: link ? link.pr.url : null, pr_title: link ? link.pr.title : null, /* as the Worker's reviewSummary */ version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
-    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null,
+    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null, auto: v.auto || null,
   };
 }
 function findRequest(ws, id) {
@@ -251,6 +254,7 @@ async function createReview(ws, r, link, opts = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), ver.allowed_paths || []),
   };
   v.findings.push(...ruleFindings(v.flags, v.items));
+  { const tc = TC.testCheckFindings(TC.runTestCheck(diff), v.items, () => rid('fnd_')); v.findings.push(...tc.findings); v.test_check = tc.summary; } // as in the Worker
   // As in the Worker: the AI-format example only on the seeded fixture request, and only while the diff has the cited line.
   const hasFloor = link.fixture && r.fixture && r.mode === 'pre-coding' && diff.split('\n').some((l) => l.startsWith('+') && /Math\.floor/.test(l));
   if (hasFloor) {
@@ -756,7 +760,8 @@ async function api(req, res, url, ws, opts) {
     await loadRR();
     const mine = ws.reviews.filter((v) => v.request_id === r.id);
     const keyOf = (v) => { const l = r.links.find((x) => x.id === v.link_id); return l ? l.pr.url : v.link_id; };
-    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+    await loadAR();
+    return { request: r, reviews: mine.map((v) => reviewSummary(ws, v)), unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine), auto_rereview: AR.autoStatusFor({ jobs: ws.jobs || [] }, r.id) };
   }
   if ((mm = /^\/api\/requests\/(\w+)\/links\/(\w+)\/rereview$/.exec(p)) && m === 'POST') {
     const { status, out } = await rereview(ws, findRequest(ws, mm[1]), mm[2], who);
@@ -841,7 +846,24 @@ async function api(req, res, url, ws, opts) {
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
     const r = findRequest(ws, v.request_id);
-    return { review: v, request: r, link: r.links.find((l) => l.id === v.link_id) };
+    const link = r.links.find((l) => l.id === v.link_id);
+    const repo = INS.linkRepo(link);
+    return { review: v, request: r, link, policy: { repo, muted_rules: [...INS.mutedRules(ws, repo)], high_kinds: [...INS.highKinds(ws, repo)] } };
+  }
+  // KAN-148: Insights and per-repository rule policy (worker/insights.js, shared with the Worker).
+  if (m === 'GET' && p === '/api/insights') return INS.insights(ws, { now: now() });
+  if (m === 'GET' && p === '/api/policies') return { policies: INS.policies(ws), mutable_rules: INS.MUTABLE_RULES.map((k) => ({ kind: k, label: INS.RULE_LABELS[k] })), orderable_kinds: INS.ORDERABLE_KINDS.map((k) => ({ kind: k, label: INS.KIND_LABELS[k] })) };
+  if ((mm = /^\/api\/policies\/([^/]+)\/([^/]+)\/severity$/.exec(p)) && m === 'PUT') {
+    const body = await readJson(req);
+    const policy = INS.setSeverity(ws, { repo: `${decodeURIComponent(mm[1])}/${decodeURIComponent(mm[2])}`, body, at: now(), by: who }, (st, code, msg) => { throw new HttpError(st, code, msg); });
+    event(ws, 'policy.updated', policy.key, policy.high_kinds.length ? `${policy.repo}: show first ${policy.high_kinds.join(', ')}` : `${policy.repo}: no kinds shown first`);
+    return { policy };
+  }
+  if ((mm = /^\/api\/policies\/([^/]+)\/([^/]+)$/.exec(p)) && m === 'PUT') {
+    const body = await readJson(req);
+    const policy = INS.setPolicy(ws, { repo: `${decodeURIComponent(mm[1])}/${decodeURIComponent(mm[2])}`, body, at: now(), by: who }, (st, code, msg) => { throw new HttpError(st, code, msg); });
+    event(ws, 'policy.updated', policy.key, policy.muted_rules.length ? `${policy.repo}: muted ${policy.muted_rules.join(', ')}` : `${policy.repo}: no rules muted`);
+    return { policy };
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/diff$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
@@ -903,6 +925,44 @@ async function api(req, res, url, ws, opts) {
     if (mode !== 'signed_in') throw new HttpError(403, 'mock_signed_in_only', 'seed-stock needs MOCK_AUTH=signed_in (a GitHub-connected workspace).');
     return seedStock(ws);
   }
+  if (m === 'POST' && p === '/api/__mock/pr') { // KAN-143 slice A UI tests only, mock server only: serve a C4 fixture diff as a GitHub PR
+    const body = await readJson(req);
+    const name = String(body.fixture || '');
+    const n = Number(body.number) || 7;
+    if (!/^[a-z0-9-]{1,60}$/.test(name)) throw new HttpError(400, 'invalid_input', 'fixture must be a C4 fixture name');
+    const diff = fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'c4', name + '.diff'), 'utf8');
+    const st = diffStats(diff);
+    const url = `https://github.com/octo/demo/pull/${n}`;
+    ws.stockPrs = ws.stockPrs || {};
+    ws.stockPrs[url] = { source: 'github', fixture: false, diff, body: '', pr: { owner: 'octo', repo: 'demo', number: n, url, title: 'C4 fixture ' + name, head_sha: hex40(name + n), base_sha: hex40('base' + name), state: 'open', additions: st.additions, deletions: st.deletions, changed_files: st.files, author_login: 'octocat' } };
+    return { ok: true, pr_url: url };
+  }
+  // KAN-152 mock only: a webhook push on the fixture PR plus the DO alarm's automatic re-review (outcome "ok"),
+  // or the same push whose automatic re-review failed after its retries (outcome "fail").
+  if (m === 'POST' && p === '/api/__mock/auto-rereview') {
+    const body = await readJson(req);
+    const r = findRequest(ws, body.request_id);
+    const link = r.links.find((l) => l.id === body.link_id);
+    if (!link) throw new HttpError(404, 'link_not_found', 'No such link on this request.');
+    const before = fixtureRev(ws);
+    if (before.n >= FIXTURE_REVISIONS.length) throw new HttpError(409, 'no_more_revisions', 'The fixture PR is already at its last revision.');
+    ws.fixture_heads['invoice-js#1'] = before.n + 1;
+    const after = fixtureRev(ws);
+    const job = { id: rid('job_'), kind: 'rereview', request_id: r.id, pr_key: `${link.pr.owner}/${link.pr.repo}#${link.pr.number}`.toLowerCase(), head_sha: after.head_sha, created_at: now(), status: 'queued', attempts: 0, trigger: 'synchronize' };
+    (ws.jobs ||= []).push(job);
+    if (body.outcome === 'ok') {
+      const { out } = await rereview(ws, r, link.id, 'cadence (automatic)');
+      out.review.auto = { at: now(), head_sha: after.head_sha, trigger_head_sha: job.head_sha, job_id: job.id, trigger: 'synchronize' };
+      Object.assign(job, { status: 'done', finished_at: now(), review_id: out.review.id, reviewed_head_sha: after.head_sha, attempts: 1 });
+      return { ok: true, head_sha: after.head_sha, review_id: out.review.id };
+    }
+    ws.reviews.filter((v) => v.link_id === link.id && !v.stale).forEach((v) => {
+      v.stale = true; v.stale_head_sha = after.head_sha;
+      v.stale_reason = `superseded by head ${short(after.head_sha)} — new commits pushed (head ${short(before.head_sha)} → ${short(after.head_sha)})`;
+    });
+    Object.assign(job, { status: 'failed', finished_at: now(), attempts: 3, error: { code: 'github_error', message: 'GitHub returned 502 for the pull request.' } });
+    return { ok: true, head_sha: after.head_sha };
+  }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
     ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell, legacyStatus: !!body.legacyStatus };
@@ -936,7 +996,7 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'POST' && p === '/api/workspace/reset') {
-    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; ws.fixture_heads = {}; ws.inbox = {}; ws.refreshed = {}; // ws.usage (numbers only) is kept, as in the Worker
+    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; ws.fixture_heads = {}; ws.inbox = {}; ws.refreshed = {}; ws.policies = {}; // ws.usage (numbers only) is kept, as in the Worker
     return { ok: true };
   }
   throw new HttpError(404, 'not_found', `No route for ${m} ${p}`);

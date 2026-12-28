@@ -7,13 +7,19 @@ import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
 import { safeName } from './log.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { aiRoutes } from './ai/routes.js';
+import * as INS from './insights.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
+import * as TC from './testcheck.js';
 import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list endpoints
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
+import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
 
 export const SCHEMA_VERSION = 1;
+// KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
+// installations and delivery ids (dedupe only, no content) stay.
+function resetInbox(g) { g.inbox = {}; g.refreshed_at = {}; }
 export const USER = Object.freeze({ id: 'guest', name: 'Guest (staging)' });
 // Who acts: deps.user.id (the GitHub login when signed in, KAN-135), else the guest user.
 export const actor = deps => (deps && deps.user && typeof deps.user.id === 'string' && deps.user.id) || USER.id;
@@ -491,7 +497,7 @@ function reviewSummary(state, r) {
     id: r.id, request_id: r.request_id, request_title: q?.title ?? null, link_id: r.link_id, pr_url: link?.pr.url ?? null,
     pr_title: link?.pr.title ?? null, version: r.version, head_sha: r.head_sha, created_at: r.created_at, status: r.status,
     stale: r.stale, stale_reason: r.stale_reason, fixture: r.fixture,
-    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null,
+    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null, auto: r.auto ?? null,
     counts: { items: r.items.length, open: count('open'), supported: count('supported'), gap: count('gap'), not_applicable: count('not-applicable'), flags: r.flags.length },
   };
 }
@@ -591,6 +597,10 @@ async function createReview(state, deps, b, { previous = null } = {}) {
     scope: SC.scopeReport(SC.changedPaths(diff), version.allowed_paths || []), // ruling 11175: compared separately from rule hints
   };
   r.findings.push(...ruleFindings(deps, r.flags, items));
+  // KAN-143 slice A: the deterministic C4 test check runs in every review (AI off included); no model, no network.
+  const tc = TC.testCheckFindings(TC.runTestCheck(diff), items, () => newId(deps, 'fnd'));
+  r.findings.push(...tc.findings);
+  r.test_check = tc.summary;
   // The illustrative AI-format finding belongs to the seeded fixture scenario only, never to a
   // user's own request that happens to link the fixture PR (seed is the only pre-coding fixture request).
   if (link.fixture && q.fixture && q.mode === 'pre-coding') { const f = fixtureFinding(deps, diff, items); if (f) r.findings.push(f); }
@@ -708,7 +718,7 @@ function fixturePush(state, deps, b) {
 function requestExtras(state, q) {
   const mine = state.reviews.filter(r => r.request_id === q.id);
   const keyOf = r => { const l = q.links.find(x => x.id === r.link_id); return l ? prKey(l.pr) : r.link_id; };
-  return { unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine) };
+  return { unresolved: RR.unresolvedFor(mine, keyOf), history: RR.requestHistory(mine), auto_rereview: autoStatusFor(state, q.id) };
 }
 
 // ---------- export (KAN-141) ----------
@@ -808,7 +818,25 @@ const ROUTES = [
   ['GET', /^\/api\/reviews$/, (s, d, b, m, query) => { const p = pageOf(s.reviews, query, r => r.id, fail); return ok({ reviews: p.items.map(r => reviewSummary(s, r)), next_cursor: p.next_cursor }); }],
   ['GET', /^\/api\/events$/, (s, d, b, m, query) => { const p = pageOf(s.events, query, e => `${e.at}|${e.type}|${e.ref}|${e.detail}`, fail); return ok({ events: p.items, next_cursor: p.next_cursor }); }],
   ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: await createReview(s, d, b) }, 201)],
-  ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => { const { r, q, link } = reviewParts(s, id); return ok({ review: r, request: q, link }); }],
+  // KAN-148: the review carries its repository's rule policy; the page hides muted rule hints (the review is unchanged).
+  ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
+    const { r, q, link } = reviewParts(s, id);
+    const repo = INS.linkRepo(link);
+    return ok({ review: r, request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)], high_kinds: [...INS.highKinds(s, repo)] } });
+  }],
+  // KAN-148: Insights (what reviewers recorded, with denominators) and per-repository rule policy.
+  ['GET', /^\/api\/insights$/, (s, d) => ok(INS.insights(s, { now: d.now() }))],
+  ['GET', /^\/api\/policies$/, s => ok({ policies: INS.policies(s), mutable_rules: INS.MUTABLE_RULES.map(k => ({ kind: k, label: INS.RULE_LABELS[k] })), orderable_kinds: INS.ORDERABLE_KINDS.map(k => ({ kind: k, label: INS.KIND_LABELS[k] })) })],
+  ['PUT', /^\/api\/policies\/([^/]+)\/([^/]+)\/severity$/, (s, d, b, [owner, name]) => {
+    const policy = INS.setSeverity(s, { repo: `${owner}/${name}`, body: b, at: d.now(), by: actor(d) }, fail);
+    event(s, d, 'policy.updated', policy.key, policy.high_kinds.length ? `${policy.repo}: show first ${policy.high_kinds.join(', ')}` : `${policy.repo}: no kinds shown first`);
+    return ok({ policy });
+  }],
+  ['PUT', /^\/api\/policies\/([^/]+)\/([^/]+)$/, (s, d, b, [owner, name]) => {
+    const policy = INS.setPolicy(s, { repo: `${owner}/${name}`, body: b, at: d.now(), by: actor(d) }, fail);
+    event(s, d, 'policy.updated', policy.key, policy.muted_rules.length ? `${policy.repo}: muted ${policy.muted_rules.join(', ')}` : `${policy.repo}: no rules muted`);
+    return ok({ policy });
+  }],
   ['GET', /^\/api\/reviews\/([^/]+)\/diff$/, (s, d, b, [id]) => {
     const { r } = reviewParts(s, id);
     return { status: 200, text: s.diffs[r.id] ?? '', contentType: 'text/plain; charset=utf-8' };
@@ -829,8 +857,9 @@ const ROUTES = [
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
   ['POST', /^\/api\/fixtures\/push$/, (s, d, b) => ok(fixturePush(s, d, b))],
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
-    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.policies = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
+    resetAutoWork(s); if (s.github) resetInbox(s.github); // KAN-152 11324: job history, pending work and inbox content go too
     return ok({ ok: true });
   }],
 ];
