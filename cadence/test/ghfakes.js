@@ -64,6 +64,9 @@ export function ghWorld() {
     },
     pulls: { 'alice/app': [pull(7)], 'alice/lib': [], 'bob/tool': [], 'octo/pub': [pull(3, { html_url: 'https://github.com/octo/pub/pull/3' })] },
     instTokens: {},
+    // KAN-150: POST /repos/:o/:r/check-runs. checkRunStatus 201 creates; 403/404 simulates the App lacking checks:write.
+    checkRuns: [],
+    checkRunStatus: 201,
     jwts: [],
     publicKey: null,
   };
@@ -111,6 +114,14 @@ export function ghWorld() {
       const token = `inst-${id}-${++seq}`;
       w.instTokens[token] = id;
       return res(201, { token, expires_at: new Date(Date.now() + 3600e3).toISOString() });
+    }
+    if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)\/check-runs$/)) && req.method === 'POST') {
+      const inst = bearer && w.instTokens[bearer];
+      if (!inst || w.checkRunStatus !== 201) return res(inst ? w.checkRunStatus : 403, { message: 'Resource not accessible by integration' });
+      const body = JSON.parse(bodyText);
+      const id = 5000 + w.checkRuns.length + 1;
+      w.checkRuns.push({ id, full_name: `${m[1]}/${m[2]}`, inst, body });
+      return res(201, { id, html_url: `https://github.com/${m[1]}/${m[2]}/runs/${id}`, head_sha: body.head_sha, status: body.status, conclusion: body.conclusion });
     }
     if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)(\/pulls(?:\/(\d+))?)?$/))) {
       const full = `${m[1]}/${m[2]}`;

@@ -2159,6 +2159,68 @@ test('KAN-146 beta (mock): AI off for the beta — plain notice, pill on home an
 
 // ---------------------------------------------------------------- KAN-153 redesign
 // Populated scenario: POST /api/__mock/seed-stock (mock only, signed in) recreates the owner's safety-stock request.
+// KAN-150 opt-in "Publish to GitHub": a preview of the exact neutral check run, then an explicit confirm; once per head.
+test('KAN-150 Publish to GitHub: preview of the neutral check run, explicit confirm, once per head; never on fixture reviews', async (page) => {
+  if (REAL) return;
+  await openSeededReview(page);
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await menu.getByRole('menuitem', { name: /Attach QB evidence/ }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: /Publish to GitHub/ }).count(), 0, 'fixture reviews cannot be published');
+  await page.keyboard.press('Escape');
+
+  const ids = await seedStock(page);
+  await go(page, `/reviews/${ids.reviews.current}`);
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Publish to GitHub/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Publish to GitHub' });
+  await dlg.waitFor();
+  await dlg.getByTestId('publish-title').filter({ hasText: /criteria supported/ }).waitFor();
+  await dlg.getByText(/Neutral/).first().waitFor();
+  await dlg.getByText(/Nothing is posted until you press Publish check/).waitFor();
+  assert.match(await dlg.getByTestId('publish-summary').innerText(), /\/reviews\//);
+  await dlg.getByRole('button', { name: 'Publish check' }).click();
+  await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
+  // Reopening shows the existing check and no second Publish button.
+  await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Publish to GitHub/ }).click();
+  await dlg.getByText(/Already published on this head/).waitFor();
+  assert.equal(await dlg.getByRole('button', { name: 'Publish check' }).count(), 0);
+});
+
+// KAN-150 senior 11323: the confirm carries the preview's reference; a decision changed after the preview (same head)
+// is refused with nothing posted, and a fresh preview posts the new payload.
+test('KAN-150 11323 Publish to GitHub: a decision changed after the preview needs a fresh preview; nothing is posted', async (page) => {
+  if (REAL) return;
+  const ids = await seedStock(page);
+  const rid = ids.reviews.current;
+  await go(page, `/reviews/${rid}`);
+  const openDlg = async () => {
+    await page.locator('.page-actions').getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: /Publish to GitHub/ }).click();
+    const d = page.getByRole('dialog', { name: 'Publish to GitHub' });
+    await d.getByTestId('publish-title').waitFor();
+    return d;
+  };
+  const dlg = await openDlg();
+  const before = await dlg.getByTestId('publish-title').innerText();
+  const review = (await apiJson(page, 'GET', `/api/reviews/${rid}`)).review;
+  const item = review.items.find((i) => i.human.state !== 'supported');
+  await apiJson(page, 'PUT', `/api/reviews/${rid}/items/${item.criterion_id}`, { state: 'supported', note: 'Checked by hand' });
+  await dlg.getByRole('button', { name: 'Publish check' }).click();
+  await page.locator('.toast').filter({ hasText: /fresh preview/i }).waitFor();
+  assert.equal((await apiJson(page, 'GET', `/api/reviews/${rid}`)).review.github_check ?? null, null, 'nothing was posted');
+  // Without a reference the mock refuses too (the server, not the browser, decides).
+  const raw = await apiJson(page, 'POST', `/api/reviews/${rid}/github-check`, { confirm: true });
+  assert.equal(raw.error.code, 'preview_required');
+  page.problems.length = 0; // the two refused confirms (409) log resource errors
+  await page.keyboard.press('Escape');
+  const dlg2 = await openDlg();
+  assert.notEqual(await dlg2.getByTestId('publish-title').innerText(), before, 'the fresh preview shows the new decision');
+  await dlg2.getByRole('button', { name: 'Publish check' }).click();
+  await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
+});
+
 // KAN-148: Insights shows counts as "n of N" from what reviewers recorded (never a bare percentage), reachable from the
 // nav and G then N; a repository's rule policy mutes only the noisy rule kinds and persists.
 test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-repository rule muting persists; 390px fits', async (page) => {

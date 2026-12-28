@@ -73,6 +73,8 @@ export const api = {
   aiStatus: () => call('GET', '/api/ai'),
   runAi: (id) => call('POST', `/api/reviews/${enc(id)}/ai`),
   deleteReview: (id) => call('DELETE', `/api/reviews/${enc(id)}`),
+  githubCheckPreview: (id) => call('GET', `/api/reviews/${enc(id)}/github-check/preview`),
+  publishGithubCheck: (id, previewRef) => call('POST', `/api/reviews/${enc(id)}/github-check`, { confirm: true, preview_ref: previewRef }),
   seed: () => call('POST', '/api/fixtures/seed'),
   // KAN-148: Insights and per-repository rule policy
   insights: () => call('GET', '/api/insights'),
