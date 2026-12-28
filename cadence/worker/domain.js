@@ -497,7 +497,7 @@ function reviewSummary(state, r) {
     id: r.id, request_id: r.request_id, request_title: q?.title ?? null, link_id: r.link_id, pr_url: link?.pr.url ?? null,
     pr_title: link?.pr.title ?? null, version: r.version, head_sha: r.head_sha, created_at: r.created_at, status: r.status,
     stale: r.stale, stale_reason: r.stale_reason, fixture: r.fixture,
-    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null, auto: r.auto ?? null,
+    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: RR.reviewView(r).finding_changes ?? null, auto: r.auto ?? null,
     counts: { items: r.items.length, open: count('open'), supported: count('supported'), gap: count('gap'), not_applicable: count('not-applicable'), flags: r.flags.length },
   };
 }
@@ -584,7 +584,9 @@ export const currentDuplicates = (state, key) => (key ? state.reviews.filter(x =
 //   3. else the oldest record (an expired running mark, a failed attempt or no run are all treated alike).
 // state.reviews is newest first (persisted order), so the scan runs oldest first; duplicates created in the same
 // second stay deterministic. Nothing is rewritten: history is preserved.
-const validDone = x => !!(x.ai && x.ai.status === 'done' && x.ai.run_id);
+// Senior 11375: the ONE valid-completion predicate, shared by selection (here) and AI reuse (worker/ai/routes.js runAi).
+// A "done" record without a run id has no provenance: it is never selected as completed and never reused.
+export const validDone = x => !!(x && x.ai && x.ai.status === 'done' && typeof x.ai.run_id === 'string' && x.ai.run_id);
 export function canonicalOf(state, group, deps) {
   if (!group.length) return null;
   const set = new Set(group);
@@ -609,8 +611,9 @@ async function createReview(state, deps, b, { previous = null, dedupe = false } 
   if (!link) fail(404, 'link_not_found', 'No such link on this request.');
   const version = q.versions[link.version - 1];
   let analysis;
+  let rulesRan = true;
   try { analysis = analyzeDiff(diff, { scope: [], tests: true }); }
-  catch (e) { analysis = { files: [], plus: 0, minus: 0, flags: [{ kind: 'unparsed-file', file: null, text: 'Diff could not be checked by rules: ' + e.message }] }; }
+  catch (e) { rulesRan = false; analysis = { files: [], plus: 0, minus: 0, flags: [{ kind: 'unparsed-file', file: null, text: 'Diff could not be checked by rules: ' + e.message }] }; }
   const items = version.criteria.map(c => ({
     criterion_id: c.id, text: c.text, automated: null, ai: null,
     human: { state: 'open', note: '', by: null, at: null },
@@ -638,8 +641,14 @@ async function createReview(state, deps, b, { previous = null, dedupe = false } 
   // KAN-140: fingerprint findings; on a re-review compare with the previous head and carry
   // decisions over as hints only (every item starts Open on the new code).
   RR.carryDecisions(previous, items);
-  const cmp = await RR.compareFindings(previous ? previous.findings : null, r.findings);
+  // Senior 11351: only sources rerun here over the whole diff are compared by absence. Earlier AI findings (and the
+  // previous review's own pending items) are carried as "Not re-checked on this head" until an AI run on this head
+  // reassesses them (worker/ai/routes.js -> RR.reconcileReassessment).
+  const cmp = await RR.compareFindings(previous ? [...RR.pendingOf(previous), ...previous.findings] : null, r.findings,
+    { prevReview: previous, notRerun: rulesRan ? [] : ['rule'] });
   r.resolved_findings = cmp.resolved;
+  r.pending_findings = cmp.pending;
+  r.carried_findings = cmp.pending.map(p => ({ ...p }));
   r.finding_changes = cmp.counts;
   if (dedupe) {
     // KAN-139 11350: check and insert with no await in between (one Durable Object; concurrent repeats converge).
@@ -728,7 +737,7 @@ async function rereview(state, deps, reqId, linkId) {
   cur = newest();
   const samePr = r => r.request_id === q.id && q.links.some(l => l.id === r.link_id && prKey(l.pr) === key);
   const previous = state.reviews.find(r => samePr(r) && r.version === cur.version) || null;
-  if (resolved.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: previous, link: cur } };
+  if (resolved.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: RR.reviewView(previous), link: cur } };
   const link = { id: newId(deps, 'lnk'), version: cur.version, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, rereview_of: cur.id };
   q.links.push(link);
   let r;
@@ -742,7 +751,7 @@ async function rereview(state, deps, reqId, linkId) {
     event(state, deps, 'review.stale', old.id, reason);
   }
   event(state, deps, 'review.rereview', r.id, `${link.pr.url} re-reviewed at ${short(link.pr.head_sha)} (was ${short(cur.pr.head_sha)})`);
-  return { status: 201, out: { changed: true, head_sha: link.pr.head_sha, previous_head_sha: cur.pr.head_sha, review: r, link, previous_review_id: previous ? previous.id : null } };
+  return { status: 201, out: { changed: true, head_sha: link.pr.head_sha, previous_head_sha: cur.pr.head_sha, review: RR.reviewView(r), link, previous_review_id: previous ? previous.id : null } };
 }
 
 function fixturePush(state, deps, b) {
@@ -864,12 +873,14 @@ const ROUTES = [
   ['GET', /^\/api\/reviews$/, (s, d, b, m, query) => { const p = pageOf(s.reviews, query, r => r.id, fail); return ok({ reviews: p.items.map(r => reviewSummary(s, r)), next_cursor: p.next_cursor }); }],
   ['GET', /^\/api\/events$/, (s, d, b, m, query) => { const p = pageOf(s.events, query, e => `${e.at}|${e.type}|${e.ref}|${e.detail}`, fail); return ok({ events: p.items, next_cursor: p.next_cursor }); }],
   // KAN-139 11350: idempotent for the same current review: 201 on creation, 200 with the canonical review on repeat.
-  ['POST', /^\/api\/reviews$/, async (s, d, b) => { const { review, created } = await createReview(s, d, b, { dedupe: true }); return ok({ review, created }, created ? 201 : 200); }],
+  // KAN-140 11365: either way the response carries the normalized public view (stored record not rewritten).
+  ['POST', /^\/api\/reviews$/, async (s, d, b) => { const { review, created } = await createReview(s, d, b, { dedupe: true }); return ok({ review: RR.reviewView(review), created }, created ? 201 : 200); }],
   // KAN-148: the review carries its repository's rule policy; the page hides muted rule hints (the review is unchanged).
   ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
     const { r, q, link } = reviewParts(s, id);
     const repo = INS.linkRepo(link);
-    return ok({ review: r, request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)], high_kinds: [...INS.highKinds(s, repo)] } });
+    // KAN-140 11351: read through reviewView, so a record stored before the ruling shows its AI "resolved by absence" as not re-checked.
+    return ok({ review: RR.reviewView(r), request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)], high_kinds: [...INS.highKinds(s, repo)] } });
   }],
   // KAN-148: Insights (what reviewers recorded, with denominators) and per-repository rule policy.
   ['GET', /^\/api\/insights$/, (s, d) => ok(INS.insights(s, { now: d.now() }))],
@@ -896,9 +907,9 @@ const ROUTES = [
     event(s, d, 'review.deleted', r.id, 'Review deleted with its diff and AI output');
     return ok({ ok: true });
   }],
-  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf, runningFreshFn }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
-  ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: setDecision(s, d, id, cid, b) })],
-  ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: addEvidence(s, d, id, b) })],
+  ...aiRoutes({ reviewParts, event, reviewIdentity, currentDuplicates, canonicalOf, runningFreshFn, validDone }), // KAN-139/142: GET /api/ai, POST /api/reviews/:id/ai
+  ['PUT', /^\/api\/reviews\/([^/]+)\/items\/([^/]+)$/, (s, d, b, [id, cid]) => ok({ review: RR.reviewView(setDecision(s, d, id, cid, b)) })],
+  ['POST', /^\/api\/reviews\/([^/]+)\/evidence$/, (s, d, b, [id]) => ok({ review: RR.reviewView(addEvidence(s, d, id, b)) })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export$/, async (s, d, b, [id]) => ({ status: 200, text: await exportReview(s, d, id), contentType: 'text/plain; charset=utf-8' })],
   ['GET', /^\/api\/reviews\/([^/]+)\/export\.json$/, async (s, d, b, [id]) => ok(await exportObject(s, d, id))],
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],

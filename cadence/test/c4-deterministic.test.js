@@ -70,7 +70,7 @@ test('s9 test moved to another file: low confidence routes to a person (needs-hu
   assert.equal(c[0].side, 'new');
   assert.equal(findingCategory(c[0], 'open'), 'needs-decision');
   assert.equal(findingCategory(c[0], 'supported'), 'decided');
-  assert.deepEqual(countCategories(c, () => 'open'), { findings: 0, needs_decision: 1, decided: 0 });
+  assert.deepEqual(countCategories(c, () => 'open'), { findings: 0, needs_decision: 1, decided: 0, not_rechecked: 0 });
 });
 
 test('no criterion about tests: check findings are diff-wide (criterion_id null), still reported', async () => {

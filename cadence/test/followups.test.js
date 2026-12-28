@@ -46,9 +46,9 @@ test('follow-up 1: requestHistory counts findings without a change mark (added b
     resolved_findings: [{ kind: 'rule', change: 'resolved' }, { kind: 'fixture', change: 'resolved' }],
   };
   // Senior 11227 #2: the cannot-tell needs a decision; it is not a new finding.
-  assert.deepEqual(requestHistory([r])[0].finding_changes, { new: 1, still_present: 1, resolved: 2, needs_decision: 1, decided: 0 });
+  assert.deepEqual(requestHistory([r])[0].finding_changes, { new: 1, still_present: 1, resolved: 2, needs_decision: 1, decided: 0, not_rechecked: 0 });
   // Older records keep working: no findings array, no resolved list.
-  assert.deepEqual(requestHistory([{ id: 'rev_y', items: [] }])[0].finding_changes, { new: 0, still_present: 0, resolved: 0, needs_decision: 0, decided: 0 });
+  assert.deepEqual(requestHistory([{ id: 'rev_y', items: [] }])[0].finding_changes, { new: 0, still_present: 0, resolved: 0, needs_decision: 0, decided: 0, not_rechecked: 0 });
 });
 
 test('follow-up 3: hand-off applies to at-risk, cited, rule, fixture and needs-human-review findings, not to an uncited cannot-tell', () => {
