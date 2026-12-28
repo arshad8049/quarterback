@@ -892,7 +892,7 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   .review-diff, .review-criteria { overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 }
 @media (max-width: 1240px) {
-  .req-layout, .ov-grid, .grid-2 { grid-template-columns: minmax(0, 1fr) 248px; gap: var(--s8); }
+  .req-layout, .ov-grid, .grid-2 { grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s8); }
   .review-split { grid-template-columns: minmax(0, 1fr) minmax(340px, 38%); }
   .toasts.toasts-clear-panel { right: calc(38% + var(--s8)); }
 }

@@ -70,7 +70,7 @@ No uppercase micro-headings; no letter-spaced labels.
 4px grid (`--s1`…`--s10` = 4, 8, 12, 16, 20, 24, 32, 40). 8–12px inside a group, 24–32px between
 sections. Radii: 5px controls, 8px overlays and the next-action block. Shadows only on menus,
 dialogs, toasts and the command palette. Layout: 224px sidebar, flexible main column, 284px rail
-(248px under 1240px, stacked under 1080px). Request detail max width 1320px; the review workspace is
+(260px under 1240px, the low end of the brief's 260–300px; stacked under 1080px). Request detail max width 1320px; the review workspace is
 full width with the diff and the criteria pane scrolling independently.
 
 ## Component rules
