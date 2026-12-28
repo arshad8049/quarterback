@@ -248,27 +248,57 @@ test('export redaction: dummy secrets and local paths in user-entered text never
 // KAN-141 closure audit: "Store provenance with reviewer notes and export a redacted report." The evidence summary
 // already stores where the file came from (QB revision, agent, run start/finish); the upload also records who
 // attached it, and both exports carry that provenance next to the reviewer's notes.
-test('QB evidence provenance: who attached it and the file\'s QB revision, agent and run times are stored and exported with the reviewer notes', async () => {
+// Senior 11349: keep file-reported run details separate from the server-recorded receipt and uploader. A run ID from the
+// uploaded file cannot authenticate itself, so it sits under reported_by_file (unverified), never beside what Cadence recorded.
+test('QB evidence provenance: file-reported run details and the Cadence-recorded receipt and uploader are exported separately, with the reviewer notes', async () => {
   const h = harness();
   const { id, linkId } = await approvedLinked(h);
   const rid = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review.id;
   await h.call('PUT', `/api/reviews/${rid}/items/C1`, { state: 'gap', note: 'Shipping threshold not covered by the run.' });
   const up = await h.call('POST', `/api/reviews/${rid}/evidence`, {
     schema: 'qb-review-evidence/1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
+    // A file cannot claim who attached it or when Cadence received it.
+    uploaded_by: 'file-claimed-uploader', received_at: '1999-01-01T00:00:00Z',
     binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-prov-1' },
     criteria: [{ id: 'C1', title: REQ.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }],
   });
   assert.equal(up.status, 200);
   const stored = h.state.reviews.find(r => r.id === rid).qb_evidence;
-  assert.equal(stored.uploaded_by, 'guest', 'the uploader is recorded');
+  assert.equal(stored.uploaded_by, 'guest', 'the uploader is recorded by Cadence, not taken from the file');
+  assert.notEqual(stored.received_at, '1999-01-01T00:00:00Z', 'the receipt time is recorded by Cadence, not taken from the file');
   const x = (await h.call('GET', `/api/reviews/${rid}/export.json`)).json;
   assert.deepEqual(x.qb_evidence.provenance, {
-    run_id: 'run-prov-1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
-    received_at: stored.received_at, uploaded_by: 'guest',
+    reported_by_file: {
+      label: 'reported by the uploaded file (unverified)',
+      run_id: 'run-prov-1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
+    },
+    recorded_by_cadence: { label: 'recorded by Cadence', received_at: stored.received_at, uploaded_by: 'guest' },
   });
+  assert.equal(x.qb_evidence.verified, 'unknown', 'a file-reported run ID does not verify the evidence');
   assert.equal(x.criteria.find(c => c.id === 'C1').human.note, 'Shipping threshold not covered by the run.');
   const t = (await h.call('GET', `/api/reviews/${rid}/export`)).text;
-  assert.ok(t.includes(`  Provenance: run run-prov-1, QB revision abc1234, agent demo-agent 1.0, run 2026-12-01T00:00:00Z → 2026-12-01T00:10:00Z; attached by guest at ${stored.received_at}`), t);
+  assert.ok(t.includes('  Reported by the uploaded file (unverified): run run-prov-1, QB revision abc1234, agent demo-agent 1.0, run 2026-12-01T00:00:00Z → 2026-12-01T00:10:00Z\n'), t);
+  assert.ok(t.includes(`  Recorded by Cadence: received at ${stored.received_at}, attached by guest\n`), t);
+  assert.ok(!t.includes('Provenance: run'), 'the old mixed line is gone');
+  assert.ok(!t.includes('file-claimed-uploader') && !t.includes('1999-01-01'), 'file-claimed receipt fields never reach the export');
   assert.equal((await verifyExportText(t)).ok, true);
   assert.equal((await verifyExportJson(x)).ok, true);
+});
+
+// Senior 11349 with older stored evidence (before uploaded_by existed): the Cadence block says unknown, the file block is unchanged.
+test('QB evidence provenance: evidence stored before uploader recording exports uploaded_by null and "attached by unknown"', async () => {
+  const h = harness();
+  const { id, linkId } = await approvedLinked(h);
+  const rid = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review.id;
+  await h.call('POST', `/api/reviews/${rid}/evidence`, {
+    schema: 'qb-review-evidence/1', qb_revision: 'abc1234',
+    binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-prov-2' },
+    criteria: [{ id: 'C1', title: REQ.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }],
+  });
+  delete h.state.reviews.find(r => r.id === rid).qb_evidence.uploaded_by;
+  const x = (await h.call('GET', `/api/reviews/${rid}/export.json`)).json;
+  assert.equal(x.qb_evidence.provenance.recorded_by_cadence.uploaded_by, null);
+  assert.equal(x.qb_evidence.provenance.reported_by_file.run_id, 'run-prov-2');
+  const t = (await h.call('GET', `/api/reviews/${rid}/export`)).text;
+  assert.ok(/  Recorded by Cadence: received at \S+, attached by unknown\n/.test(t), t);
 });
