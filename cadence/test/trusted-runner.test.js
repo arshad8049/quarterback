@@ -5,7 +5,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  ATTESTATION_SCHEMA, LIMITS, TRUST_ATTESTED, ATTESTED_LABEL, REJECTED_LABEL,
+  ATTESTATION_SCHEMA, CODES, LIMITS, TRUST_ATTESTED, ATTESTED_LABEL, REJECTED_LABEL,
   newRunId, newDispatch, verifyAttestation, commitRun, runnerEvidence,
 } from '../worker/runner/attest.js';
 import { makeController, fakeVmRun, controllerPayload, MemoryReplay } from './runner-fakes.js';
@@ -13,6 +13,7 @@ import { FIXTURE_REQUEST, versionDigest, sha256Hex } from '../worker/domain.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import { runTestCheck, testCheckFindings } from '../worker/testcheck.js';
+import { safeCode } from '../worker/log.js';
 
 const PLAN = JSON.parse(readFileSync(new URL('./fixtures/runner/invoice-plan.json', import.meta.url), 'utf8'));
 const FROZEN = JSON.parse(readFileSync(new URL('./fixtures/runner/frozen-attestation.json', import.meta.url), 'utf8'));
@@ -430,6 +431,9 @@ describe('not wired into any live route (11418 authorizes no live infrastructure
   test('no environment sets a trusted-runner switch or a runner key', () => {
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
     assert.doesNotMatch(toml, /RUNNER/i);
+  });
+  test('every rejection code is in the closed log set', () => {
+    for (const c of CODES) assert.equal(safeCode(c), c, c);
   });
   test('the attestation schema id is the documented one', () => {
     assert.equal(ATTESTATION_SCHEMA, 'cadence-runner-attestation/1');
