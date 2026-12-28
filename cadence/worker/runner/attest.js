@@ -65,12 +65,14 @@ export function newRunId(rand = (n) => crypto.getRandomValues(new Uint8Array(n))
 }
 
 // All binding values come from Cadence: request digest of the approved version, repo/PR/base/head from its own
-// GitHub read, patch digest from the diff Cadence fetched. plan: [{id, criterion_id}] — the only checks a result may report.
+// GitHub read, patch digest from the diff Cadence fetched. plan: [{id, criterion_id}] — the only checks a result may
+// report, and (senior 11439 Q5) the complete set a result must report, each exactly once, before a criterion can pass.
 export function newDispatch({ runId, requestDigest, repo, pr, baseSha, headSha, patchSha256, controllerId, plan, now, ttlSec = LIMITS.dispatchTtlSec }) {
+  const checks = (plan || []).map(({ id, criterion_id }) => ({ id, criterion_id: criterion_id ?? null }));
+  if (new Set(checks.map((c) => c.id)).size !== checks.length) throw new Error('A dispatch plan lists a check more than once.');
   return {
     run_id: runId, request_digest: requestDigest, repo, pr, base_sha: baseSha, head_sha: headSha, patch_sha256: patchSha256,
-    controller_id: controllerId, plan: (plan || []).map(({ id, criterion_id }) => ({ id, criterion_id: criterion_id ?? null })),
-    dispatched_at: now, expires_at: now + ttlSec,
+    controller_id: controllerId, plan: checks, dispatched_at: now, expires_at: now + ttlSec,
   };
 }
 
@@ -113,9 +115,11 @@ function payloadProblem(p) {
 //   dispatchFor   (run_id) => dispatch record from newDispatch, or null
 //   replay        { has(run_id) } — run IDs already consumed (accepted or rejected after a valid signature)
 //   current       { request_digest, repo, pr, base_sha, head_sha, patch_sha256 } as Cadence observes them NOW
-// Returns { ok:true, code:null, consume, kid, attestation } or { ok:false, code, problem, consume, mismatches? }.
-// consume is the run ID the caller must mark consumed (commitRun): set once the signature is valid for a run Cadence
-// dispatched and has not consumed, whatever the later outcome, so a genuine-but-wrong result cannot be retried.
+// Returns { ok:true, code:null, consume, kid, attestation, plan, coverage } or { ok:false, code, problem, consume, mismatches? }.
+// plan is the dispatched plan; coverage is { complete, missing: [planned check IDs the result did not report] }.
+// consume is the run ID the caller must mark consumed (commitRun): set once the result is authenticated AND attributable
+// to the issued dispatch and its expected controller (senior 11439 Q2), whatever the later outcome, so a genuine-but-wrong
+// result cannot be retried. A result from any other controller never consumes, so it cannot burn someone else's run.
 export async function verifyAttestation(raw, ctx) {
   if (typeof raw !== 'string' || raw.length === 0) return rejectWith('runner_malformed', 'The attestation is not text.');
   if (raw.length > LIMITS.maxBytes || enc.encode(raw).byteLength > LIMITS.maxBytes) return rejectWith('runner_too_large', `The attestation is larger than ${LIMITS.maxBytes} bytes.`);
@@ -150,8 +154,8 @@ export async function verifyAttestation(raw, ctx) {
   if (ctx.replay && ctx.replay.has(p.run_id)) return rejectWith('runner_replay', 'This run ID already had a result; a run is attested once.');
   const d = typeof ctx.dispatchFor === 'function' ? ctx.dispatchFor(p.run_id) : null;
   if (!d) return rejectWith('runner_run_unknown', 'Cadence did not dispatch this run ID.');
+  if (d.controller_id !== p.controller_id) return rejectWith('runner_unknown_identity', 'This run was dispatched to a different controller.');
   const consume = p.run_id;
-  if (d.controller_id !== p.controller_id) return rejectWith('runner_unknown_identity', 'This run was dispatched to a different controller.', { consume });
 
   const skew = LIMITS.skewSec;
   if (p.expires_at <= p.issued_at || p.expires_at - p.issued_at > LIMITS.maxTtlSec) return rejectWith('runner_stale', `The attestation lifetime must be between 1 and ${LIMITS.maxTtlSec} seconds.`, { consume });
@@ -174,35 +178,63 @@ export async function verifyAttestation(raw, ctx) {
     const fields = [...new Set(mismatches.map((m) => m.field))].join(', ');
     return rejectWith('runner_binding_mismatch', `The attestation is not bound to this run and PR state (${fields}).`, { consume, mismatches });
   }
-  return { ok: true, code: null, problem: null, consume, kid: env.kid, attestation: p };
+  // Q5: compare the complete expected set. Extras and wrong criteria were rejected above and duplicates are malformed,
+  // so what remains is omission: a planned check the result did not report. It is not a rejection (an explicit failure
+  // the controller did report stays meaningful), but the criterion it belongs to can never pass (runnerEvidence).
+  const reported = new Set(p.checks.map((c) => c.id));
+  const missing = [...plan.keys()].filter((id) => !reported.has(id));
+  return {
+    ok: true, code: null, problem: null, consume, kid: env.kid, attestation: p,
+    plan: [...plan].map(([id, criterion_id]) => ({ id, criterion_id })), coverage: { complete: missing.length === 0, missing },
+  };
 }
 
-export function commitRun(replay, result) {
-  if (result && typeof result.consume === 'string') replay.add(result.consume);
+// Senior 11439 Q2/Q3: consumption and its disposition are ONE record written in ONE store call, so a run can never be
+// consumed without a disposition or vice versa. A rejection keeps minimal metadata only: the code and the names of
+// mismatched fields — never SHAs, digests, checks, details or the attestation itself.
+export function dispositionRecord(result, now) {
+  return {
+    run_id: result.consume, disposition: result.ok ? 'accepted' : 'rejected', code: result.ok ? null : result.code,
+    fields: result.ok ? [] : [...new Set((result.mismatches || []).map((m) => m.field))], at: now ?? null,
+  };
+}
+
+export function commitRun(replay, result, now) {
+  if (result && typeof result.consume === 'string') replay.add(result.consume, dispositionRecord(result, now));
 }
 
 // ---------- review items ----------
-// Per criterion, from a verified result only. A failed executed check is "failed"; "passed" only when every attested
-// check for that criterion passed (and covers only what those checks test); errored, skipped or not-run checks, and
-// criteria with no check, are "unknown". A rejected result yields "unknown" everywhere and carries no attested check.
+// Per criterion, from a verified result only, against the DISPATCHED plan (senior 11439 Q5). A failed executed check is
+// "failed" (an explicit failure is preserved even when a sibling check is missing). "passed" only when the criterion has
+// at least one planned check and every planned check for it was reported exactly once and passed (no empty pass; the
+// claim covers only what those executed checks test). A missing planned check, an errored, skipped or not-run check, or
+// no planned check at all is "unknown". A rejected result, or one without its plan, never passes anything.
 export function runnerEvidence(result, items) {
   const out = {};
   for (const it of items || []) {
     const id = it.criterion_id;
     if (!result || !result.ok) {
-      out[id] = { status: 'unknown', source: 'none', trust: TRUST_REJECTED, trust_label: REJECTED_LABEL, run_id: null, head_sha: null, checks: [],
+      out[id] = { status: 'unknown', source: 'none', trust: TRUST_REJECTED, trust_label: REJECTED_LABEL, run_id: null, head_sha: null, checks: [], missing: [],
         problems: [result ? result.problem : 'No runner result.'], evidence: `${REJECTED_LABEL}: ${result ? result.problem : 'no runner result.'}` };
       continue;
     }
     const a = result.attestation;
+    const hasPlan = Array.isArray(result.plan);
+    const planned = hasPlan ? result.plan.filter((c) => c.criterion_id === id).map((c) => c.id) : [];
     const checks = a.checks.filter((c) => c.criterion_id === id).map((c) => ({ id: c.id, status: c.status, exit_code: c.exit_code, detail: c.detail }));
+    const reported = checks.map((c) => c.id);
+    const missing = planned.filter((cid) => !reported.includes(cid));
+    const complete = hasPlan && planned.length > 0 && missing.length === 0 && reported.length === planned.length && reported.every((cid) => planned.includes(cid));
+    const gap = missing.length ? ` Planned check(s) ${missing.join(', ')} did not report, so coverage for ${id} is incomplete.` : '';
     let status = 'unknown';
     let evidence;
-    if (!checks.length) evidence = `No runner check covers ${id}.`;
-    else if (checks.some((c) => c.status === 'failed')) { status = 'failed'; evidence = `${ATTESTED_LABEL}: ${checks.find((c) => c.status === 'failed').detail}`; }
-    else if (checks.every((c) => c.status === 'passed')) { status = 'passed'; evidence = `${ATTESTED_LABEL}: ${checks.length} check(s) passed. This covers only what those checks test.`; }
+    if (checks.some((c) => c.status === 'failed')) { status = 'failed'; evidence = `${ATTESTED_LABEL}: ${checks.find((c) => c.status === 'failed').detail}${gap}`; }
+    else if (!hasPlan) evidence = `The dispatched plan is not available, so no runner result for ${id} can pass.`;
+    else if (!planned.length) evidence = `No runner check was planned for ${id}.`;
+    else if (missing.length) evidence = `The runner result for ${id} is incomplete.${gap}`;
+    else if (complete && checks.every((c) => c.status === 'passed')) { status = 'passed'; evidence = `${ATTESTED_LABEL}: ${checks.length} of ${planned.length} planned checks passed. This covers only what those checks test.`; }
     else evidence = `The runner did not complete a check for ${id} (${checks.map((c) => c.status).join(', ')}): ${checks.find((c) => c.status !== 'passed').detail}`;
-    out[id] = { status, source: checks.length ? 'executed-check' : 'none', trust: TRUST_ATTESTED, trust_label: ATTESTED_LABEL, run_id: a.run_id, head_sha: a.head_sha, checks, problems: [], evidence };
+    out[id] = { status, source: checks.length ? 'executed-check' : 'none', trust: TRUST_ATTESTED, trust_label: ATTESTED_LABEL, run_id: a.run_id, head_sha: a.head_sha, checks, missing, problems: [], evidence };
   }
   return out;
 }

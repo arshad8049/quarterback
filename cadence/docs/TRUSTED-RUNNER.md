@@ -103,9 +103,9 @@ the payload is believed before the signature verifies.
 | 7 | payload `controller_id` equals the key's controller | `runner_unknown_identity` |
 | 8 | run ID not already consumed | `runner_replay` |
 | 9 | run ID matches a dispatch Cadence issued | `runner_run_unknown` |
-| 10 | dispatch was assigned to this controller | `runner_unknown_identity` |
+| 10 | dispatch was assigned to this controller (no consume: 11439 Q2) | `runner_unknown_identity` |
 | 11 | freshness: lifetime ≤ 900 s, not in the future (60 s skew), not expired, not issued before the dispatch, dispatch window open | `runner_stale` |
-| 12 | binding: each of request digest, repo, PR, base, head, patch digest equals the **dispatch** and equals what Cadence **observes now**; every check is in the plan with the same criterion | `runner_binding_mismatch` (with `mismatches[]`: field, against `dispatch`/`current`) |
+| 12 | binding: each of request digest, repo, PR, base, head, patch digest equals the **dispatch** and equals what Cadence **observes now**; every check is in the plan with the same criterion (an extra or re-mapped check is rejected; a duplicate ID is `runner_malformed` at step 6) | `runner_binding_mismatch` (with `mismatches[]`: field, against `dispatch`/`current`) |
 
 ### Independent matching
 
@@ -124,10 +124,15 @@ the payload is believed before the signature verifies.
   holds the key.
 - `kid` and `schema` are inside the signing input (no key or format substitution). The algorithm is fixed (no `none`, no
   downgrade).
-- **Single use.** When the signature is valid for a run Cadence dispatched and has not consumed, the result carries
-  `consume: run_id` whatever the later outcome (stale, mismatch, accepted). The caller marks it consumed with `commitRun`.
-  A genuine-but-wrong result therefore cannot be followed by a "better" one for the same run. A forged or unsigned attempt
-  never consumes the run, so an attacker cannot burn a legitimate run.
+- **Single use (senior 11439 Q2).** When the result is authenticated and attributable to the issued dispatch **and** its
+  expected controller, it carries `consume: run_id` whatever the later outcome (stale, mismatch, accepted). A forged or
+  unsigned attempt, or a validly signed result from a controller the run was not dispatched to, never consumes the run,
+  so nobody can burn a legitimate run. A genuine-but-wrong result cannot be followed by a "better" one for the same run.
+- **Atomic disposition.** `commitRun(store, result, now)` writes one record per run in one store call:
+  `{run_id, disposition: accepted|rejected, code, fields, at}`. Consumption and disposition cannot be persisted apart.
+- **Minimal rejection metadata (Q3).** A rejected record keeps only the code and the names of mismatched fields, never
+  SHAs, digests, checks, details or the attestation. A PR that moved after dispatch is rejected, not stored as evidence
+  for the old head.
 - Freshness bounds plus the dispatch window bound how long a captured attestation is useful; the consumed set must be kept
   at least until the dispatch expires (after that, an unknown dispatch is rejected anyway).
 - Size limits are enforced on bytes before parsing and on counts and lengths after.
@@ -136,11 +141,22 @@ the payload is believed before the signature verifies.
 
 `runnerEvidence(result, items)` maps checks to criteria:
 
-- any planned check for a criterion **failed** → `failed`, source `executed-check`, label "Attested by a QB runner — executed check";
-- **every** check for it passed → `passed` (it covers only what those checks test; it is not a judgment that the whole
-  criterion is met);
-- errored, skipped or not-run checks, or no planned check → `unknown`;
-- a rejected result → every criterion `unknown`, label "Runner result rejected — unverified", no attested check carried.
+Coverage is measured against the **dispatched plan**, not against what the result chose to report (senior 11439 Q5).
+A verified result carries `plan` and `coverage: {complete, missing[]}`; every planned check must be reported exactly once.
+
+- any reported check for a criterion **failed** → `failed`, source `executed-check`, label "Attested by a QB runner —
+  executed check". An explicit failure is preserved even when a sibling check is missing; the gap is named in the evidence;
+- the criterion has at least one planned check and **every** planned check for it was reported once and passed →
+  `passed`, "N of N planned checks passed" (it covers only what those executed checks test; it is not a judgment that
+  the whole criterion is met);
+- a planned check that did not report (`missing[]`), an errored, skipped or not-run check, or no planned check → `unknown`.
+  There is no empty pass: an empty plan or an empty result passes nothing;
+- extra checks, swapped or wrong criterion bindings and duplicate check IDs reject the whole result;
+- a rejected result, or a result without its dispatched plan → nothing passes; a rejected result is `unknown` everywhere,
+  label "Runner result rejected — unverified", no attested check carried.
+
+Pilot limits accepted by the senior (11439 Q4): 64 KiB, 50 checks, 500 characters per detail, 900 s attestation
+lifetime, 60 s skew, 30 min dispatch window. Ed25519 with public verification keys only in Cadence is accepted (Q1).
 
 Missing, mismatched or manual evidence stays unverified (11416). Model output can never be turned into an executed check.
 
