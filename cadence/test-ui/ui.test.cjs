@@ -2653,6 +2653,49 @@ test('KAN-153 brief: the context rail stays 260–300px wherever it sits beside 
   await page.assertClean();
 });
 
+// KAN-153 11415 (#120 integration): the request editor (.grid-2.grid-editor) as well as the request and Overview rails:
+// stacked at 1080, 260px at 1081/1160/1240, 284px at 1241/1440, stacked at 390; long titles never widen the page and
+// the editor stays keyboard reachable with every focused control inside the viewport.
+test('KAN-153 11415 rail widths: request, Overview and editor stack at 1080 and 390, 260px at 1081–1240, 284px at 1241 and 1440; long titles, no sideways scroll, keyboard reachable', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  const long = 'Keep unit rounding unchanged while adding safety stock across every warehouse, supplier and reorder path ' + 'src/inventory/reorder/'.repeat(6) + 'policy.js';
+  const r = (await apiJson(page, 'POST', '/api/requests', { title: long, description: 'Long title check.', criteria: ['Safety stock is added per SKU.'], exclusions: [] })).request;
+  const views = [[`/requests/${r.id}`, '.req-layout > .req-rail'], ['/', '.ov-grid > .pg-rail'], [`/requests/${r.id}/edit`, '.grid-editor > .col-side']];
+  const expect = { 1080: 'stacked', 1081: 260, 1160: 260, 1240: 260, 1241: 284, 1440: 284, 390: 'stacked' };
+  for (const [w, want] of Object.entries(expect)) {
+    const width = Number(w);
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    for (const [p, q] of views) {
+      await go(page, p);
+      const m = await page.locator(q).first().evaluate((e) => {
+        const b = e.getBoundingClientRect(); const main = e.parentElement.firstElementChild.getBoundingClientRect();
+        return { w: Math.round(b.width), side: b.left >= main.right, below: b.top >= main.bottom - 1, sx: document.scrollingElement.scrollWidth - window.innerWidth };
+      });
+      if (want === 'stacked') assert.ok(!m.side && m.below, `${q} on ${p} stacks under the document at ${width} (${JSON.stringify(m)})`);
+      else { assert.ok(m.side, `${q} on ${p} sits beside the document at ${width}`); assert.equal(m.w, want, `${q} on ${p} at ${width}`); }
+      assert.ok(m.sx <= 0, `no sideways page scroll at ${width} on ${p} (${m.sx}px)`);
+    }
+    // The editor with the long title: the back link carries the full title and Tab reaches the form and Save with
+    // every focused control inside the viewport horizontally.
+    await go(page, `/requests/${r.id}/edit`);
+    const back = page.locator('main .page-header a.crumb').first();
+    assert.ok((await back.innerText()).includes('policy.js'), 'the editor back link names the full request');
+    const seen = new Set(); let saveReached = false;
+    await back.focus();
+    for (let i = 0; i < 40 && !saveReached; i++) {
+      await page.keyboard.press('Tab');
+      const f = await page.evaluate(() => { const a = document.activeElement; const b = a.getBoundingClientRect(); return { tag: a.tagName, label: a.getAttribute('aria-label') || a.textContent.trim().slice(0, 40), l: b.left, r: b.right, vw: window.innerWidth }; });
+      seen.add(f.tag);
+      assert.ok(f.l >= -1 && f.r <= f.vw + 1, `focused ${f.tag} "${f.label}" is inside the viewport at ${width} (${f.l}–${f.r} of ${f.vw})`);
+      if (f.tag === 'BUTTON' && /^Save v/.test(f.label)) saveReached = true;
+    }
+    assert.ok(saveReached, `Tab reaches the Save button in the editor at ${width}`);
+    assert.ok(seen.has('TEXTAREA'), `Tab reaches the editor fields at ${width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
 test('KAN-153 missing findings are shown as unavailable, never as zero', async (page) => {
   if (REAL) return;
   const ids = await seedStock(page);
