@@ -677,3 +677,68 @@ Limits: redaction is best-effort pattern matching. It does not catch secrets wit
 random string, a password in prose, a key split across a multi-line string literal without BEGIN/END markers, base64 blobs),
 may over-redact code values assigned to names such as `key` or `token`, and does not redact criterion ids or diff file paths
 beyond rules (b)–(e).
+
+## Publish to GitHub (KAN-150, opt-in, additive)
+
+Off unless the environment variable `CADENCE_GITHUB_WRITE` is `"on"`. No `wrangler.toml` environment sets it (a test
+asserts this). `GET /api/session` carries `github_write: true` only when the flag is on and the user is signed in with GitHub.
+
+* `GET /api/reviews/:id/github-check/preview` → `200 { check, published, repo, preview: {ref, expires_at} }`. `check` is the exact body that would be
+  sent to `POST /repos/:owner/:repo/check-runs`: `name "Quarterback Cadence review"`, the reviewed `head_sha`,
+  `status "completed"`, `conclusion "neutral"` (never `success` or `failure`), `external_id` = review id, and `output`
+  `{title, summary}`. The title gives criteria counts with their denominator; the summary lists each criterion with its
+  reviewer state, findings with `file:line`, and a link back to the review. Each finding says what it is: an AI
+  "possible violation" (`at-risk`), AI "uncertain" (`cannot-tell` or `needs-human-review`; not a violation), an AI
+  unrequested change, or a rule hint (heuristic); the findings heading counts them. A citation on the old (base) side of
+  the diff (`side: "old"`) is marked "old side: base version, not in the reviewed head". All user text is redacted with
+  the shared redaction module (see Redaction). `published` is the stored check for this head, or null. Preview never
+  writes to GitHub.
+  `preview.ref` (`pv_` + 32 hex) is a single-use reference valid for 10 minutes (senior 11323). The workspace Durable
+  Object keeps, in memory only, its review id, expiry and a SHA-256 of the canonical binding {kind, workspace, actor
+  (GitHub user id), repo (id, full_name, installation_id), review id, head SHA, exact outbound payload}. A DO restart
+  forgets every reference.
+* `POST /api/reviews/:id/github-check` with `{"confirm": true, "preview_ref": "pv_…"}`: after the usual gates the
+  reference is taken (single use, before any GitHub call), the payload is recomputed from current state and its binding
+  hash compared with the preview's. Only then → `201 { published, duplicate: false }`, or
+  `200 { published, duplicate: true }` when this review and head were already published (no second GitHub call).
+  The check is created with an installation token of the connected GitHub App; the review stores
+  `github_check {id, html_url, head_sha, conclusion, published_at, by}` and the event `review.published` is recorded.
+
+Errors: `403 github_write_disabled` (flag off) · `401 not_signed_in` · `404 review_not_found` ·
+`409 fixture_not_publishable` · `409 github_app_required` (only App-connected repositories) · `409 review_stale` ·
+`400 confirmation_required` · `409 preview_required` (no reference, unknown, already used, or from another review) ·
+`409 preview_expired` · `409 preview_changed` (what would be posted changed since the preview, e.g. a human decision at the
+same head) — all three need a fresh preview and make zero GitHub calls · `409 head_moved` (the PR head changed since the review; nothing is posted) ·
+`404 pr_not_found` · `403 write_permission_missing` (GitHub answered 403/404 to the check: the App lacks the optional
+"Checks: read and write" permission; nothing is stored and reading keeps working) · `409 conflict` (a publish of the same
+review and head is in flight) · `502 github_error` / `github_unreachable` / `github_forbidden`.
+
+Nothing is posted automatically.
+
+### Inline review comments (KAN-150 slice 2, same flag and gates)
+
+* `POST /api/reviews/:id/github-comments/preview` with `{"comments": [{"finding_id", "suggestion"?}]}` (1–20) →
+  `200 { review, skipped, repo, preview: {ref, expires_at} }`. `review` is the exact body for `POST /repos/:owner/:repo/pulls/:n/reviews`:
+  `commit_id` = the reviewed head, `event "COMMENT"` (never `APPROVE` or `REQUEST_CHANGES`), a short `body`, and one
+  `comments[]` entry per finding `{path, line, side "RIGHT", body}` on the finding's cited new-side line. A
+  ```` ```suggestion ```` block is added only from the `suggestion` text the reviewer typed for that post; an AI finding's
+  text or proposed fix is never turned into a suggestion. `skipped` lists findings already posted on this head
+  (`reason "already_posted"`, with their `comment_id`); `review` is null when nothing is left. Preview never writes.
+  Comment bodies label each finding as in the check summary (possible violation / uncertain / unrequested / rule hint).
+  This slice comments on the RIGHT (new) side only: a finding citing the old side (`side: "old"`) is refused as
+  `409 old_side_citation`, never placed on whatever new line has the same number; the UI does not offer it.
+  `preview.ref` works as for the check run (single use, 10 minutes, kind `comments`; a check-run reference does not
+  confirm comments); its binding payload is `{review, skipped}` as previewed.
+* `POST /api/reviews/:id/github-comments` with the same body plus `"confirm": true, "preview_ref"` → the payload is
+  recomputed from this body's selection and compared with the preview (`409 preview_required` / `preview_expired` /
+  `preview_changed`, e.g. a suggestion edited after the preview, with zero GitHub calls) → `201 { posted, skipped, review_id }`
+  (one GitHub review per call), or `200 { posted: [], skipped, duplicate: true }` when every finding was already posted
+  on this head (no GitHub call). Idempotent per review, finding fingerprint and head. The review stores
+  `github_comments[] {fingerprint, finding_id, head_sha, review_id, comment_id, html_url, path, line, suggestion,
+  posted_at, by}` and the event `review.commented` is recorded.
+
+Errors, in addition to the check-run ones: `404 finding_not_found` · `409 old_side_citation` · `409 line_not_in_diff` (the finding is diff-wide or
+its line is not an added or context line of the reviewed diff; nothing is posted) · `400 invalid_input` (no findings,
+more than 20, a duplicate, or a suggestion over 5,000 characters, containing ```` ``` ````, or containing anything the
+redaction module would change: it is refused rather than posted altered) · `403 write_permission_missing` (GitHub
+answered 403/404: the App lacks the optional "Pull requests: read and write" permission).

@@ -959,6 +959,16 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
+/* KAN-150 Publish to GitHub preview */
+.publish-preview { display: grid; gap: var(--s3); }
+.publish-meta { display: grid; grid-template-columns: max-content 1fr; gap: var(--s1) var(--s3); margin: 0; }
+.publish-meta dt { color: var(--text-2, inherit); }
+.publish-meta dd { margin: 0; }
+.comment-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.comment-pick { display: grid; gap: var(--s1); padding-bottom: var(--s3); border-bottom: 1px solid var(--line, currentColor); }
+.comment-pick-head { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.comment-pick-text { margin: 0; overflow-wrap: anywhere; }
+.publish-summary { max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; padding: var(--s3); border: 1px solid var(--line, currentColor); border-radius: 6px; margin: 0; }
 /* KAN-148 Insights: "n of N" values and the per-repository rule policy. */
 .ins-intro { margin: 0 0 var(--s2); }
 .ins-value { font-size: var(--fs-body); white-space: nowrap; color: var(--text-2); }
