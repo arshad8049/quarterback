@@ -200,3 +200,75 @@ test('QB binding problems in plain language for the UI (public/js/text.js qbBind
   assert.equal(old.title, 'Applies to old head aaaaaaa');
   assert.equal(old.old_head, true);
 });
+
+// KAN-141 closure audit: "Export identifies exact head, criteria version and gaps without local paths or secrets."
+// User-entered text (request title, description, criteria, exclusions, reviewer notes) is exported redacted with the
+// shared spec (public/js/redact.js): dummy secrets and local paths never appear in either export, while the head,
+// version digest, gap decision and ordinary repo-relative paths and URLs survive, and both digests still verify.
+test('export redaction: dummy secrets and local paths in user-entered text never reach the text or JSON export; head, digest and gaps stay', async () => {
+  const TOK = 'ghp_' + 'D'.repeat(36);
+  const ANT = 'sk-ant-' + 'd'.repeat(30);
+  const LOCAL = '/Users/demo-user/work/secret-project/notes.txt';
+  const h = harness();
+  const { id, linkId } = await approvedLinked(h, {
+    ...REQ,
+    title: `Keep rounding (see ${LOCAL})`,
+    description: `Rotate the token ${TOK}; notes in ${LOCAL}. Keep lib/a.js and https://github.com/octo/demo/pull/7 as is.`,
+    criteria: [`No key like ${ANT} in code.`, 'Tax rounding unchanged.'],
+    exclusions: [`Nothing under ~/private/demo.txt`],
+  });
+  const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
+  assert.equal((await h.call('PUT', `/api/reviews/${rv.id}/items/C1`, { state: 'gap', note: `Checked ${LOCAL}; API_KEY=DEMO_VALUE_ONLY still there, token ${TOK}.` })).status, 200);
+  const text = (await h.call('GET', `/api/reviews/${rv.id}/export`)).text;
+  const obj = (await h.call('GET', `/api/reviews/${rv.id}/export.json`)).json;
+  const json = JSON.stringify(obj);
+  for (const leak of [TOK, ANT, LOCAL, '/Users/demo-user', '~/private/demo.txt', 'DEMO_VALUE_ONLY']) {
+    assert.ok(!text.includes(leak), `text export leaks ${leak}`);
+    assert.ok(!json.includes(leak), `JSON export leaks ${leak}`);
+  }
+  // What the export must still identify: exact head, criteria version (digest) and the gap.
+  assert.match(text, new RegExp(`Head: ${HEAD}`));
+  assert.equal(obj.pull_request.head_sha, HEAD);
+  assert.equal(obj.version.n, 1);
+  assert.match(obj.version.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.ok(text.includes(obj.version.digest));
+  assert.equal(obj.criteria.find(c => c.id === 'C1').human.state, 'gap');
+  assert.match(text, /Human: gap — /);
+  // Benign controls survive: repo-relative paths, the PR URL and ordinary words.
+  assert.ok(obj.version.description.includes('lib/a.js') && obj.version.description.includes('https://github.com/octo/demo/pull/7'));
+  assert.ok(obj.criteria.find(c => c.id === 'C2').text === 'Tax rounding unchanged.');
+  assert.equal(obj.pull_request.url, 'https://github.com/octo/demo/pull/7');
+  // Redaction happens before the digests: both still verify.
+  assert.equal((await verifyExportText(text)).ok, true);
+  assert.equal((await verifyExportJson(obj)).ok, true);
+  // The stored records are unchanged (only the export is redacted).
+  assert.ok(h.state.requests[0].versions[0].description.includes(TOK));
+});
+
+// KAN-141 closure audit: "Store provenance with reviewer notes and export a redacted report." The evidence summary
+// already stores where the file came from (QB revision, agent, run start/finish); the upload also records who
+// attached it, and both exports carry that provenance next to the reviewer's notes.
+test('QB evidence provenance: who attached it and the file\'s QB revision, agent and run times are stored and exported with the reviewer notes', async () => {
+  const h = harness();
+  const { id, linkId } = await approvedLinked(h);
+  const rid = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review.id;
+  await h.call('PUT', `/api/reviews/${rid}/items/C1`, { state: 'gap', note: 'Shipping threshold not covered by the run.' });
+  const up = await h.call('POST', `/api/reviews/${rid}/evidence`, {
+    schema: 'qb-review-evidence/1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
+    binding: { status: 'bound', base_sha: BASE, head_sha: HEAD, run_id: 'run-prov-1' },
+    criteria: [{ id: 'C1', title: REQ.criteria[0], automated: { status: 'passed', source: 'executed-check', evidence: 'CHK-1 passed' } }],
+  });
+  assert.equal(up.status, 200);
+  const stored = h.state.reviews.find(r => r.id === rid).qb_evidence;
+  assert.equal(stored.uploaded_by, 'guest', 'the uploader is recorded');
+  const x = (await h.call('GET', `/api/reviews/${rid}/export.json`)).json;
+  assert.deepEqual(x.qb_evidence.provenance, {
+    run_id: 'run-prov-1', qb_revision: 'abc1234', agent: 'demo-agent 1.0', started_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:10:00Z',
+    received_at: stored.received_at, uploaded_by: 'guest',
+  });
+  assert.equal(x.criteria.find(c => c.id === 'C1').human.note, 'Shipping threshold not covered by the run.');
+  const t = (await h.call('GET', `/api/reviews/${rid}/export`)).text;
+  assert.ok(t.includes(`  Provenance: run run-prov-1, QB revision abc1234, agent demo-agent 1.0, run 2026-12-01T00:00:00Z → 2026-12-01T00:10:00Z; attached by guest at ${stored.received_at}`), t);
+  assert.equal((await verifyExportText(t)).ok, true);
+  assert.equal((await verifyExportJson(x)).ok, true);
+});

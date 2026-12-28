@@ -652,6 +652,7 @@ function addEvidence(state, deps, id, b) {
   const items = r.items.map(i => ({ criterion_id: i.criterion_id, text: (version?.criteria || []).find(c => c.id === i.criterion_id)?.text ?? i.text }));
   const { summary, automated } = EV.assessEvidence({ body: b, link, diffSha256: r.diff_sha256, items, clean: scrub, now: deps.now() });
   for (const item of r.items) item.automated = automated[item.criterion_id];
+  summary.uploaded_by = actor(deps); // KAN-141 provenance: who attached the file
   r.qb_evidence = summary;
   event(state, deps, 'review.evidence', r.id, summary.matches_link
     ? `QB evidence imported (unverified): identifiers match; ${summary.mapping.filter(m => m.status === 'mapped').length} mapped, ${summary.rejected_count} rejected`
