@@ -419,6 +419,12 @@ export async function reviewView(ctx) {
   const critById = new Map((version.criteria || []).map((c) => [c.id, c]));
   const pr = (link && link.pr) || {};
   const isRetro = request.mode === 'retrospective';
+  // KAN-153 brief: the breadcrumb names the repository and PR this review covers (one PR per review).
+  const prRepo = pr.owner && pr.repo ? `${pr.owner}/${pr.repo}` : null;
+  const prLabel = prRepo ? `${prRepo}${pr.number != null ? ` #${pr.number}` : ''}` : null;
+  const prCrumb = !prLabel ? null : /^https:\/\/github\.com\//.test(pr.url || '')
+    ? h('a', { class: 'crumb crumb-pr mono', 'data-testid': 'crumb-pr', href: pr.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open pull request ${pr.number != null ? `#${pr.number} ` : ''}in ${prRepo} on GitHub`, title: pr.url, text: prLabel })
+    : h('span', { class: 'crumb crumb-pr mono', 'data-testid': 'crumb-pr', text: prLabel });
   const latestN = (request.versions || []).length ? request.versions[request.versions.length - 1].n : review.version;
   // A superseded review links to the newest review of the chain (history comes with the request).
   let latestReviewId = null;
@@ -676,7 +682,7 @@ export async function reviewView(ctx) {
   };
   return h('div', { class: 'page page-review' },
     pageHeader({
-      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', title: request.title }, request.title.length > 60 ? request.title.slice(0, 59) + '…' : request.title)),
+      eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), prCrumb ? [prCrumb, h('span', { class: 'crumb-sep', text: '/' })] : null, h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', title: request.title }, request.title.length > 60 ? request.title.slice(0, 59) + '…' : request.title)),
       title: request.title,
       truncate: true,
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null, reviewStatePill(review)],
