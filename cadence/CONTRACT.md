@@ -232,6 +232,14 @@ the next re-review sets `superseded_by`.
   `cadence (automatic)`: same result as the button (new link + review on the new head, older reviews superseded, earlier
   decisions as hints, every criterion Open). It runs rules and deterministic checks only and **never calls an AI model or
   reserves AI spend**; AI review stays a manual action on the new review. `auto_ws` is deleted when no job is queued.
+- **Lost alarm recovery (KAN-146 11364 item 5).** If the alarm is lost while a job is queued (e.g. the previous Worker's
+  `alarm()` consumed it during a rollback), the first signed-in workspace request after roll-forward rearms it: a write or a
+  GitHub-routed request runs the scheduling above, and any other signed-in GET (a plain page load such as
+  `GET /api/requests/:id`) checks `getAlarm()` and, only when a job is queued and no alarm is armed, stores `auto_ws` and sets
+  the alarm. The job still runs only from the alarm, never inline, and never calls a model; nothing is written when no job
+  is queued or an alarm is already armed. Guests never get `auto_ws` or a re-review alarm (a workspace without a GitHub user
+  counts as having no jobs; the guest retention alarm is unchanged). Jobs left by an older Worker's reset are cancelled by
+  the alarm ("The request or its link no longer exists."), never revived. Opening the Inbox remains a manual fallback.
 - **Retries.** `github_unreachable`, `github_error` (5xx), `github_rate_limited` and `head_moved` are retried after 1 and
   5 minutes (3 attempts); any other error, or the third failure, marks the job `failed` with GitHub's plain message.
 - **What users see.** `GET /api/requests/:id` adds `auto_rereview: [{pr_key, status, head_sha, trigger_head_sha, at, review_id, reason, attempts}]`
