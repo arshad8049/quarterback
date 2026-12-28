@@ -29,7 +29,9 @@ function findingRows(t, defs) {
     row('ins-corrected', 'Corrected on a later revision', of(f.corrected, N), defs.corrected),
     row('ins-muted', 'Muted by repository policy', of(f.muted_by_policy, N), defs.muted_by_policy),
     row('ins-awaiting', 'Awaiting a decision (not counted above)', String(t.awaiting_decision), defs.awaiting_decision),
-  ];
+    // KAN-140 11351: earlier AI findings carried to the latest head and not re-checked there (neither raised nor corrected).
+    t.not_rechecked ? row('ins-not-rechecked', 'Not re-checked on the latest head (not counted above)', String(t.not_rechecked), defs.not_rechecked) : null,
+  ].filter(Boolean);
 }
 function criteriaRows(c) {
   return [

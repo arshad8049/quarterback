@@ -255,7 +255,7 @@ export async function doRereview(ctx, requestId, linkId) {
   state.invalidateSearch();
   if (!res.changed) { toast(`PR head unchanged (${shortSha(res.head_sha)}); nothing new to review.`, 'info'); return; }
   const fc = (res.review && res.review.finding_changes) || { resolved: 0, still_present: 0, new: 0 };
-  toast(`Re-reviewed at head ${shortSha(res.head_sha)}: ${fc.resolved} resolved, ${fc.still_present} still present, ${fc.new} new. Earlier decisions are hints only.`, 'success');
+  toast(`Re-reviewed at head ${shortSha(res.head_sha)}: ${fc.resolved} resolved, ${fc.still_present} still present, ${fc.new} new${fc.not_rechecked ? `, ${fc.not_rechecked} not re-checked on this head` : ''}. Earlier decisions are hints only.`, 'success');
   ctx.navigate(`/reviews/${res.review.id}`);
 }
 
@@ -547,9 +547,13 @@ export async function requestDetailView(ctx) {
     const rv = reviewOf(f.review_id);
     const l = links.find((x) => x.id === rv.link_id);
     // KAN-153 follow-up 3: a cannot-tell AI result is not a violation claim, so it is not shown as a new problem.
-    const ct = f.kind === 'ai' && f.status === 'cannot-tell';
+    // KAN-140 11351: an earlier AI finding carried to this head and not re-checked here: its own state, its prior head and
+    // its citation labelled as from that head (never a link into the current diff), never "new" or "resolved".
+    const pend = f.change === 'pending';
+    const ct = !pend && f.kind === 'ai' && f.status === 'cannot-tell';
     const cat = catOf(f);
     const change = f.review_stale ? status('muted', 'clock', 'From an out-of-date review')
+      : pend ? status('muted', 'clock', 'Not re-checked on this head', { 'data-testid': 'finding-not-rechecked', title: 'An earlier AI finding. No AI review of this head has re-checked it yet; it is not new and not resolved.' })
       : ct ? status('muted', 'info', 'AI: cannot tell', { 'data-testid': 'finding-cannot-tell', title: 'The AI could not tell from the shown diff. This is not a finding of a problem; decide the criterion yourself.' })
         : f.change === 'still-present' ? status('warn', 'refresh', 'Still present') : status('warn', 'alert', 'New on this head');
     // Senior 11227 #2: an undecided cannot-tell needs a person's decision; once decided it stays here as evidence.
@@ -557,18 +561,19 @@ export async function requestDetailView(ctx) {
       : ct && cat === 'needs-decision' ? status('muted', 'user', 'Needs a decision', { 'data-testid': 'finding-needs-decision', title: 'Insufficient evidence: not counted as a finding. Decide the criterion in the review.' }) : null;
     // KAN-131 senior 11213: a KAN-143 gated finding is its own state here — "Needs human review" (icon + text), what the
     // model said, and a link to the finding — never shown as an at-risk finding and never as resolved or passed.
-    const nhr = f.kind === 'ai' && f.status === 'needs-human-review';
-    return h('li', { class: ['finding-row', nhr && 'is-needs-review'], 'data-testid': 'unresolved-item', ...(nhr ? { 'data-status': 'needs-human-review' } : {}) },
+    const nhr = !pend && f.kind === 'ai' && f.status === 'needs-human-review';
+    return h('li', { class: ['finding-row', nhr && 'is-needs-review', pend && 'is-not-rechecked'], 'data-testid': 'unresolved-item', ...(nhr ? { 'data-status': 'needs-human-review' } : pend ? { 'data-status': 'not-rechecked' } : {}) },
       f.criterion_id && f.review_id ? h('a', { class: 'crit-id crit-link', href: findingHref(f), 'data-link': '', 'aria-label': `${f.criterion_id}: open the review at this criterion${f.file ? ` and ${f.file}:${f.line ?? ''}` : ''}`, text: f.criterion_id }) : h('span', { class: 'crit-id', text: f.criterion_id || '—' }),
       h('div', { class: 'finding-line' }, change, h('span', { text: FINDING_KIND(f) }), f.fixture || f.kind === 'fixture' ? fixturePill() : null,
         nhr ? status('warn', 'user', 'Needs human review', { 'data-testid': 'finding-needs-review' }) : null, decision,
         // Senior 11227 #3: no stored status (an older record) is unknown; it still counts as a finding.
-        f.kind === 'ai' && f.subkind !== 'unrequested' && f.status == null ? status('muted', 'info', 'AI status: unknown', { 'data-testid': 'finding-status-unknown', title: 'This finding was stored without an AI status. Open it to check.' }) : null),
+        !pend && f.kind === 'ai' && f.subkind !== 'unrequested' && f.status == null ? status('muted', 'info', 'AI status: unknown', { 'data-testid': 'finding-status-unknown', title: 'This finding was stored without an AI status. Open it to check.' }) : null),
       nhr ? h('p', { class: 'finding-gate small muted', 'data-testid': 'finding-model-said', text: `Model said: ${f.model_status === 'at-risk' || f.model_status === 'cannot-tell' ? f.model_status : 'at-risk'}${f.gate && f.gate.message ? ` · ${f.gate.message}` : ''}` }) : null,
       h('p', { class: 'finding-text', text: f.text }),
       h('div', { class: 'finding-where' },
         f.file ? h('a', { class: 'line-ref', href: findingHref(f), 'data-link': '', title: 'Open the review at this line', text: `${f.file}${f.line != null ? ':' + f.line : ''}` }) : null,
-        h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(f.head_sha) })),
+        pend ? h('span', { 'data-testid': 'prior-head' }, 'found on head ', h('code', { class: 'sha', text: shortSha(f.prior_head_sha) })) : h('span', {}, 'head ', h('code', { class: 'sha', text: shortSha(f.head_sha) })),
+        pend && f.prior_citation && f.prior_citation.file ? h('span', { class: 'prior-cite muted', 'data-testid': 'prior-citation', text: `cited ${f.prior_citation.file}${f.prior_citation.line != null ? ':' + f.prior_citation.line : ''} on that head (not current evidence)` }) : null,
         l && l.pr && l.pr.number != null ? h('span', { text: `PR #${l.pr.number}` }) : null,
         rv.version ? h('span', { text: `against v${rv.version}` }) : null,
         // Senior 11212: an explicit action, not only the ID and path links.
@@ -652,7 +657,7 @@ export async function requestDetailView(ctx) {
     return h('a', { class: 'vitem', href: `/reviews/${e.review_id}`, 'data-link': '', 'data-testid': 'history-item' },
       h('span', { class: 'vitem-top' }, h('code', { class: 'sha', title: e.head_sha || '', text: shortSha(e.head_sha) }), h('span', { class: 'mono', text: `v${e.version}` }), st),
       h('span', {}, time(e.created_at), ` · decisions: ${cv.supported || 0} supported, ${cv.gap || 0} gap, ${cv.open || 0} open`),
-      h('span', { class: 'hist-changes', text: `${e.previous_review_id ? `findings: ${fc.resolved} resolved · ${fc.still_present} still present · ${fc.new} new` : `findings: ${fc.new}`}${fc.needs_decision ? ` · ${needText(fc.needs_decision)}` : ''}` }),
+      h('span', { class: 'hist-changes', text: `${e.previous_review_id ? `findings: ${fc.resolved} resolved · ${fc.still_present} still present · ${fc.new} new` : `findings: ${fc.new}`}${fc.needs_decision ? ` · ${needText(fc.needs_decision)}` : ''}${fc.not_rechecked ? ` · ${fc.not_rechecked} not re-checked` : ''}` }),
       e.stale ? h('span', { class: 'hist-status', text: e.stale_reason || (kind === 'superseded' ? 'Superseded by a newer head' : 'Requirements changed') }) : null);
   };
   const histDesc = hist ? [...hist].reverse() : [];
