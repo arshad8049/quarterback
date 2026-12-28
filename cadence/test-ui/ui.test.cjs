@@ -2221,6 +2221,47 @@ test('KAN-150 11323 Publish to GitHub: a decision changed after the preview need
   await page.locator('.toast').filter({ hasText: 'Published to GitHub as a neutral check.' }).waitFor();
 });
 
+// KAN-148: Insights shows counts as "n of N" from what reviewers recorded (never a bare percentage), reachable from the
+// nav and G then N; a repository's rule policy mutes only the noisy rule kinds and persists.
+test('KAN-148 Insights: n of N counts from what reviewers recorded; G N; per-repository rule muting persists; 390px fits', async (page) => {
+  await seed(page);
+  await go(page, '/');
+  await page.keyboard.press('g'); await page.keyboard.press('n');
+  await page.waitForURL(BASE + '/insights');
+  await h1(page).filter({ hasText: 'Insights' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Insights' }).getAttribute('aria-current'), 'page');
+  await page.getByText('What reviewers recorded').first().waitFor();
+  await page.getByText(/not an accuracy measure/).first().waitFor();
+  const total = page.getByTestId('insights-total');
+  await total.getByTestId('ins-undecided').filter({ hasText: '3 of 3' }).waitFor(); // rule + test check + sample (#98)
+  await total.getByTestId('ins-criteria-open').filter({ hasText: '3 of 3' }).waitFor();
+  assert.ok(!/%/.test(await page.locator('main').innerText()), 'no percentages anywhere');
+  await page.getByTestId('insights-repo').filter({ hasText: 'fixture/invoice-js' }).waitFor();
+  await page.getByText(/Includes 1 sample review/).waitFor();
+  const pol = page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' });
+  assert.equal(await pol.getByRole('checkbox', { name: /disabled|focused|scope/i }).count(), 0, 'safety rules are not offered');
+  const cb = pol.getByRole('checkbox', { name: 'No test changes' });
+  assert.equal(await cb.isChecked(), false);
+  await cb.check();
+  await page.getByText('Policy saved for fixture/invoice-js.').waitFor();
+  await page.reload();
+  await h1(page).filter({ hasText: 'Insights' }).waitFor();
+  assert.equal(await page.getByTestId('policy-row').filter({ hasText: 'fixture/invoice-js' }).getByRole('checkbox', { name: 'No test changes' }).isChecked(), true);
+  await shot(page, 'insights-1440');
+  // The sample review's only rule hint is a disabled test: a policy never hides it.
+  const revId = await page.evaluate(async () => (await (await fetch('/api/reviews')).json()).reviews[0].id);
+  await go(page, `/reviews/${revId}`);
+  await page.getByText('Review Desk flags').waitFor();
+  await page.getByText(/Potential disabled or focused test/).first().waitFor();
+  assert.equal(await page.getByTestId('policy-muted').count(), 0, 'nothing muted: disabled-test is not mutable');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/insights');
+  await page.getByTestId('insights-total').waitFor();
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(sw <= cw, `/insights overflows at 390: ${sw} > ${cw}`);
+  await shot(page, 'insights-390');
+});
+
 // KAN-138 "Filter by repo and status": with pull requests from two or more repositories the inbox offers a
 // repository filter next to the status filter; each keeps the other in its links.
 test('KAN-138 inbox: filter by repository (with counts) and by status together; the selection survives a reload', async (page) => {
@@ -2551,7 +2592,7 @@ test('KAN-153 keyboard only: skip link first, shell then page in reading order, 
   await go(page, `/requests/${ids.request_id}`);
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   const stops = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 27; i++) { // KAN-148: 27 = 26 + the Insights nav link
     await page.keyboard.press('Tab');
     stops.push(await page.evaluate(() => { const e = document.activeElement; const cs = getComputedStyle(e); return { t: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' '), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; }));
   }

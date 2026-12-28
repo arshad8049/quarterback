@@ -38,7 +38,8 @@ const loadAR = async () => (AR ||= await import(require('node:url').pathToFileUR
 // Ruling 11175: imported-evidence checks and declared scope are the Worker's own modules too.
 let EV = null; let SC = null; let TC = null; // TC: worker/testcheck.js (KAN-143 slice A), the same code as the Worker
 const workerModule = (name) => import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'worker', name)).href);
-const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); };
+let INS = null; // KAN-148: worker/insights.js, the same Insights and policy code as the Worker
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); INS ||= await workerModule('insights.js'); };
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -845,7 +846,18 @@ async function api(req, res, url, ws, opts) {
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
     const r = findRequest(ws, v.request_id);
-    return { review: v, request: r, link: r.links.find((l) => l.id === v.link_id) };
+    const link = r.links.find((l) => l.id === v.link_id);
+    const repo = INS.linkRepo(link);
+    return { review: v, request: r, link, policy: { repo, muted_rules: [...INS.mutedRules(ws, repo)] } };
+  }
+  // KAN-148: Insights and per-repository rule policy (worker/insights.js, shared with the Worker).
+  if (m === 'GET' && p === '/api/insights') return INS.insights(ws);
+  if (m === 'GET' && p === '/api/policies') return { policies: INS.policies(ws), mutable_rules: INS.MUTABLE_RULES.map((k) => ({ kind: k, label: INS.RULE_LABELS[k] })) };
+  if ((mm = /^\/api\/policies\/([^/]+)\/([^/]+)$/.exec(p)) && m === 'PUT') {
+    const body = await readJson(req);
+    const policy = INS.setPolicy(ws, { repo: `${decodeURIComponent(mm[1])}/${decodeURIComponent(mm[2])}`, body, at: now(), by: who }, (st, code, msg) => { throw new HttpError(st, code, msg); });
+    event(ws, 'policy.updated', policy.key, policy.muted_rules.length ? `${policy.repo}: muted ${policy.muted_rules.join(', ')}` : `${policy.repo}: no rules muted`);
+    return { policy };
   }
   if ((mm = /^\/api\/reviews\/(\w+)\/diff$/.exec(p)) && m === 'GET') {
     const v = findReview(ws, mm[1]);
@@ -1007,7 +1019,7 @@ async function api(req, res, url, ws, opts) {
     return { ok: true };
   }
   if (m === 'POST' && p === '/api/workspace/reset') {
-    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; ws.fixture_heads = {}; ws.inbox = {}; ws.refreshed = {}; // ws.usage (numbers only) is kept, as in the Worker
+    ws.repos = []; ws.requests = []; ws.reviews = []; ws.events = []; ws.fixture_heads = {}; ws.inbox = {}; ws.refreshed = {}; ws.policies = {}; // ws.usage (numbers only) is kept, as in the Worker
     return { ok: true };
   }
   throw new HttpError(404, 'not_found', `No route for ${m} ${p}`);

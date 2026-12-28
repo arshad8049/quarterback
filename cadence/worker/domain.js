@@ -7,6 +7,7 @@ import { analyzeDiff, parsePatch, DIFF_LIMIT } from './diffrules.js';
 import { safeName } from './log.js';
 import { INVOICE_JS_DIFF } from '../fixtures/invoice-js.js';
 import { aiRoutes } from './ai/routes.js';
+import * as INS from './insights.js';
 import { INVOICE_JS_FIX_DIFF } from '../fixtures/invoice-js-fix.js';
 import * as RR from './rereview.js';
 import * as TC from './testcheck.js';
@@ -817,7 +818,20 @@ const ROUTES = [
   ['GET', /^\/api\/reviews$/, (s, d, b, m, query) => { const p = pageOf(s.reviews, query, r => r.id, fail); return ok({ reviews: p.items.map(r => reviewSummary(s, r)), next_cursor: p.next_cursor }); }],
   ['GET', /^\/api\/events$/, (s, d, b, m, query) => { const p = pageOf(s.events, query, e => `${e.at}|${e.type}|${e.ref}|${e.detail}`, fail); return ok({ events: p.items, next_cursor: p.next_cursor }); }],
   ['POST', /^\/api\/reviews$/, async (s, d, b) => ok({ review: await createReview(s, d, b) }, 201)],
-  ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => { const { r, q, link } = reviewParts(s, id); return ok({ review: r, request: q, link }); }],
+  // KAN-148: the review carries its repository's rule policy; the page hides muted rule hints (the review is unchanged).
+  ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
+    const { r, q, link } = reviewParts(s, id);
+    const repo = INS.linkRepo(link);
+    return ok({ review: r, request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)] } });
+  }],
+  // KAN-148: Insights (what reviewers recorded, with denominators) and per-repository rule policy.
+  ['GET', /^\/api\/insights$/, s => ok(INS.insights(s))],
+  ['GET', /^\/api\/policies$/, s => ok({ policies: INS.policies(s), mutable_rules: INS.MUTABLE_RULES.map(k => ({ kind: k, label: INS.RULE_LABELS[k] })) })],
+  ['PUT', /^\/api\/policies\/([^/]+)\/([^/]+)$/, (s, d, b, [owner, name]) => {
+    const policy = INS.setPolicy(s, { repo: `${owner}/${name}`, body: b, at: d.now(), by: actor(d) }, fail);
+    event(s, d, 'policy.updated', policy.key, policy.muted_rules.length ? `${policy.repo}: muted ${policy.muted_rules.join(', ')}` : `${policy.repo}: no rules muted`);
+    return ok({ policy });
+  }],
   ['GET', /^\/api\/reviews\/([^/]+)\/diff$/, (s, d, b, [id]) => {
     const { r } = reviewParts(s, id);
     return { status: 200, text: s.diffs[r.id] ?? '', contentType: 'text/plain; charset=utf-8' };
@@ -838,7 +852,7 @@ const ROUTES = [
   ['POST', /^\/api\/fixtures\/seed$/, async (s, d) => ok(await seed(s, d))],
   ['POST', /^\/api\/fixtures\/push$/, (s, d, b) => ok(fixturePush(s, d, b))],
   ['POST', /^\/api\/workspace\/reset$/, (s, d) => {
-    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
+    s.repos = []; s.requests = []; s.reviews = []; s.events = []; s.diffs = {}; s.fixture_heads = {}; s.policies = {}; s.purge_retained = true; // s.usage (numbers only) is kept so caps cannot be reset away
     event(s, d, 'workspace.reset', s.workspace.id, 'Workspace cleared');
     resetAutoWork(s); if (s.github) resetInbox(s.github); // KAN-152 11324: job history, pending work and inbox content go too
     return ok({ ok: true });

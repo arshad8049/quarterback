@@ -965,3 +965,15 @@ a.att-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .publish-meta dt { color: var(--text-2, inherit); }
 .publish-meta dd { margin: 0; }
 .publish-summary { max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; padding: var(--s3); border: 1px solid var(--line, currentColor); border-radius: 6px; margin: 0; }
+/* KAN-148 Insights: "n of N" values and the per-repository rule policy. */
+.ins-intro { margin: 0 0 var(--s2); }
+.ins-value { font-size: var(--fs-body); white-space: nowrap; color: var(--text-2); }
+.ins-policy { align-items: start; }
+.ins-rules { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); justify-content: flex-end; }
+.ins-rule { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text-2); cursor: pointer; min-height: 32px; }
+.ins-rule input { width: 16px; height: 16px; accent-color: var(--accent, currentColor); }
+.limit-title.mono { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .ins-policy { grid-template-columns: minmax(0, 1fr); }
+  .ins-rules { justify-content: flex-start; }
+}
