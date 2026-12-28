@@ -200,3 +200,47 @@ test('QB binding problems in plain language for the UI (public/js/text.js qbBind
   assert.equal(old.title, 'Applies to old head aaaaaaa');
   assert.equal(old.old_head, true);
 });
+
+// KAN-141 closure audit: "Export identifies exact head, criteria version and gaps without local paths or secrets."
+// User-entered text (request title, description, criteria, exclusions, reviewer notes) is exported redacted with the
+// shared spec (public/js/redact.js): dummy secrets and local paths never appear in either export, while the head,
+// version digest, gap decision and ordinary repo-relative paths and URLs survive, and both digests still verify.
+test('export redaction: dummy secrets and local paths in user-entered text never reach the text or JSON export; head, digest and gaps stay', async () => {
+  const TOK = 'ghp_' + 'D'.repeat(36);
+  const ANT = 'sk-ant-' + 'd'.repeat(30);
+  const LOCAL = '/Users/demo-user/work/secret-project/notes.txt';
+  const h = harness();
+  const { id, linkId } = await approvedLinked(h, {
+    ...REQ,
+    title: `Keep rounding (see ${LOCAL})`,
+    description: `Rotate the token ${TOK}; notes in ${LOCAL}. Keep lib/a.js and https://github.com/octo/demo/pull/7 as is.`,
+    criteria: [`No key like ${ANT} in code.`, 'Tax rounding unchanged.'],
+    exclusions: [`Nothing under ~/private/demo.txt`],
+  });
+  const rv = (await h.call('POST', '/api/reviews', { request_id: id, link_id: linkId })).json.review;
+  assert.equal((await h.call('PUT', `/api/reviews/${rv.id}/items/C1`, { state: 'gap', note: `Checked ${LOCAL}; API_KEY=DEMO_VALUE_ONLY still there, token ${TOK}.` })).status, 200);
+  const text = (await h.call('GET', `/api/reviews/${rv.id}/export`)).text;
+  const obj = (await h.call('GET', `/api/reviews/${rv.id}/export.json`)).json;
+  const json = JSON.stringify(obj);
+  for (const leak of [TOK, ANT, LOCAL, '/Users/demo-user', '~/private/demo.txt', 'DEMO_VALUE_ONLY']) {
+    assert.ok(!text.includes(leak), `text export leaks ${leak}`);
+    assert.ok(!json.includes(leak), `JSON export leaks ${leak}`);
+  }
+  // What the export must still identify: exact head, criteria version (digest) and the gap.
+  assert.match(text, new RegExp(`Head: ${HEAD}`));
+  assert.equal(obj.pull_request.head_sha, HEAD);
+  assert.equal(obj.version.n, 1);
+  assert.match(obj.version.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.ok(text.includes(obj.version.digest));
+  assert.equal(obj.criteria.find(c => c.id === 'C1').human.state, 'gap');
+  assert.match(text, /Human: gap — /);
+  // Benign controls survive: repo-relative paths, the PR URL and ordinary words.
+  assert.ok(obj.version.description.includes('lib/a.js') && obj.version.description.includes('https://github.com/octo/demo/pull/7'));
+  assert.ok(obj.criteria.find(c => c.id === 'C2').text === 'Tax rounding unchanged.');
+  assert.equal(obj.pull_request.url, 'https://github.com/octo/demo/pull/7');
+  // Redaction happens before the digests: both still verify.
+  assert.equal((await verifyExportText(text)).ok, true);
+  assert.equal((await verifyExportJson(obj)).ok, true);
+  // The stored records are unchanged (only the export is redacted).
+  assert.ok(h.state.requests[0].versions[0].description.includes(TOK));
+});
