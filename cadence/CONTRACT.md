@@ -434,8 +434,8 @@ free allowance placeholder 5 reviews/month. Settings (KAN-153 follow-up 5): when
 `caps_status:"configured"` the caps read "Caps (in force)"; configured while off reads "configured by the owner; AI review is off";
 the free allowance always reads "5 reviews / month — proposed, not in force" (no pricing). The mock reports `configured` when AI is on, like the Worker. Optional: `AI_MAX_INPUT_TOKENS` (default 60000), `AI_MAX_OUTPUT_TOKENS` (8000), `AI_TIMEOUT_MS` (90000).
 
-**Beta mode, AI off for everyone (KAN-146 C1).** Plain var `CADENCE_BETA_NO_AI` (exactly `"yes"`; set in `[env.production.vars]`,
-absent on staging and dev). When set, the gate is closed whatever the key, `AI_APPROVED` or the caps say: `reasons` is
+**Beta mode, AI off for everyone (KAN-146 C1).** Plain var `CADENCE_BETA_NO_AI` (exactly `"yes"`; set in `[env.production.vars]`
+and, since KAN-146 11364, in `[env.staging.vars]`; absent on dev). When set, the gate is closed whatever the key, `AI_APPROVED` or the caps say: `reasons` is
 `[{code:"beta_off", env:"CADENCE_BETA_NO_AI"}]` (plus `sign_in_required` first for a guest), no provider object is built and no
 model host is fetched. `GET /api/ai` adds `beta_off:true|false`; `/api/session` adds `ai_beta_off:true|false`. The UI then shows,
 for guests and signed-in users alike, the review notice "AI review is off for this beta. No code or diff is sent to an AI model."

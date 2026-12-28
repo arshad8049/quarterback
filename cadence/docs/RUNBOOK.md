@@ -27,7 +27,7 @@ directly** in their own terminal with `npx wrangler secret put <NAME> --env <env
 | Binding `ASSETS` | `public/` | `public/` |
 | DO migrations | `v1` (`Workspace`) + `v2` (`UsageLedger`), applied | `v1` + `v2`, applied by the first deploy (inherited from the top level of `wrangler.toml`) |
 | Sign-in | live; restricted to invited testers (`ALLOWED_GITHUB_LOGINS`, see below) | off until the production App and its six secrets exist |
-| AI review | approved for **staging only** with owner-set caps (KAN-132 11179; no extension to production) | off: no `ANTHROPIC_API_KEY`, `AI_APPROVED` or `AI_CAP_*` unless the owner approves (gate 9) |
+| AI review | **off for the beta** (`beta_off`): `CADENCE_BETA_NO_AI = "yes"` is committed in `[env.staging.vars]` (KAN-146 11364), so no tester can run AI review even though the key, `AI_APPROVED` and caps are set as secrets (KAN-132 11179). Stays off until the owner removes that line and redeploys | off for the beta: `CADENCE_BETA_NO_AI = "yes"` in `[env.production.vars]` (KAN-146 C1); no `ANTHROPIC_API_KEY`, `AI_APPROVED` or `AI_CAP_*` unless the owner approves (gate 9) |
 | UI badge | "Staging" | none ("Production" in Settings) |
 
 ### GitHub App per environment
@@ -60,6 +60,7 @@ Bindings: `WORKSPACE`, `USAGE`, `ASSETS` (all from `wrangler.toml`).
 | `FIXTURES` | var (`wrangler.toml`) | `on` enables the labelled fixture demo; anything else → fixtures answer 403 `fixtures_disabled` |
 | `REVISION` | var (`--var REVISION:<sha>` at deploy) | reported by `/api/health` and Settings |
 | `GITHUB_APP_SLUG` | var (`wrangler.toml`, public, not a secret) | the environment's own App slug; the only source of the install link |
+| `CADENCE_BETA_NO_AI` | var (`wrangler.toml`, staging and production) | exactly `yes` → AI review off for everyone (`/api/ai` reason `beta_off`), whatever the key, `AI_APPROVED` and caps say. Committed in both environments (KAN-146 C1, 11364); only the owner removes it |
 | `ALLOWED_GITHUB_LOGINS` | var (staging) | invited-tester allow-list for sign-in on staging (comma-separated, case-insensitive; empty on staging = nobody signs in; see A0 and CONTRACT.md "Staging access") |
 | `GITHUB_APP_ID`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET` | secrets | all six required for sign-in; any missing → sign-in off |
 | `ANTHROPIC_API_KEY` | secret | AI provider key (only after the owner approves paid inference) |
@@ -120,6 +121,8 @@ Staging is restricted to invited testers before real data, authentication secret
    ```
    CLOUDFLARE_ACCOUNT_ID=<owner account> npx wrangler deploy --env staging --var REVISION:$(git rev-parse --short HEAD)
    ```
+   Do not add `--var CADENCE_BETA_NO_AI:yes` any more: `wrangler.toml` now sets it for staging (KAN-146 11364), so
+   AI review is off on staging for the beta. Check after the deploy: `curl -s https://cadence-staging.velorallc.workers.dev/api/ai` lists the reason `beta_off`.
 3. Smoke checks (expected results in comments):
    ```
    H=https://cadence-staging.velorallc.workers.dev
@@ -287,7 +290,7 @@ instead, keeping its data:
 
 **Later releases:**
 ```
-npx wrangler deployments list --env production
+npx wrangler deployments status --env production          # reconfirm the current and previous VERSION ids
 npx wrangler rollback <previous-version-id> --env production
 curl -s https://cadence.quarterbackdev.com/api/health     # revision is the previous one
 ```
@@ -298,6 +301,50 @@ format 2; if a future format change ships, roll forward instead (CONTRACT.md "St
 those it was deployed with) and whether it restores plain vars has **not been tested** on this account. After any
 rollback, check `npx wrangler secret list --env production` and `/api/ai` before declaring it done.
 **Never run `wrangler delete` on production**: it removes the Worker and its Durable Object data.
+
+#### B5a. Rollback addendum (KAN-146 11358, accepted in 11364 and 11389)
+
+**Rollback target.** Always roll back to a **version id**, never a deployment id. Reconfirm the previous version id
+with `npx wrangler deployments status --env production` right before rolling back.
+- Current verified baseline: version `ae57c8d1-b8d7-455d-9354-ca5e0a106377` (the signed webhook baseline, commit `4211b7d`).
+- Never roll back to `ca544f35` (it has no webhook secret) or `4c52d36f`.
+- Release now live: version `09a80ac4-6b59-415a-9745-af120a31c95a` (commit `51ad541`).
+
+**Reset is incomplete on the old code.** On `4211b7d`, a workspace reset does **not** clear `job:*` records, `auto_ws`,
+policies, the inbox or legacy blobs. During a rollback window:
+- Tell beta users that reset is incomplete while the older version is live.
+- Record deletion requests sent to beta@quarterbackdev.com, and carry them out after the roll-forward.
+- If the window is long, or resets cannot be tracked, restrict the affected operations or put the service in maintenance.
+- Never blindly reset a workspace that holds newly created data. No destructive repair.
+
+**Automatic review alarms after a roll-forward.** The old `alarm()` returns without rearming. After rolling forward,
+for each affected workspace:
+1. Have its authorized user open Inbox. A GitHub-routed request runs `scheduleAuto` and rearms the alarm.
+2. Check that each job reaches `done` or `cancelled`, and that no review is duplicated or revived.
+3. Do not rely on a homepage visit or on a future webhook to rearm it.
+4. If recovery cannot be confirmed, keep the incident open.
+
+**Reverify after any rollback or roll-forward:**
+- `/api/health` revision is the expected one.
+- Bindings (`WORKSPACE`, `USAGE`, `ASSETS`) and secret names (`npx wrangler secret list --env production`).
+- Routes and the custom domain `cadence.quarterbackdev.com`.
+- `workers_dev` is still off. A rollback does not recreate workers.dev; check it is not serving.
+- Logs and observability are still off.
+- AI is still off (`/api/ai` lists `beta_off`).
+- Webhook signing: the owner runs `qb-worktrees/_tools/check-production-webhook-secret.sh` (owner only; it needs the
+  secret on the clipboard), or confirm with the next real delivery.
+
+#### B5b. Webhook secret rotation (owner only)
+
+- One secret value per environment. Never reuse a value across staging and production.
+- Use `qb-worktrees/_tools/pair-webhook-secret.sh staging` or `qb-worktrees/_tools/pair-webhook-secret.sh production`.
+  It pipes the new value into the Worker, proves the Worker with a signed ping, and leaves the value on the clipboard
+  so the owner can paste it into the named GitHub App:
+  - staging: App `quarterback-cadence`;
+  - production: App `qb-cadence`, webhook URL `https://cadence.quarterbackdev.com/api/github/webhook`.
+- Never paste the value into the interactive `wrangler secret put` prompt.
+- Never put the value in chat, Jira or logs.
+- GitHub redelivery reuses the old signature, so it cannot prove a new secret. Use a fresh event for proof.
 
 ### B6. Kill switches
 
