@@ -31,5 +31,7 @@ const CODES = new Set([
   'ai_retry_limit', 'ai_running', 'duplicate_review',
   // KAN-140 senior 11375: a done AI record without provenance is reported, never reused
   'ai_incomplete',
+  // KAN-148 11419 team roles (worker/teams.js; model only, not routed yet)
+  'last_owner', 'not_a_member', 'personal_workspace', 'repo_not_assigned', 'role_forbidden', 'wrong_workspace',
 ]);
 export const safeCode = c => (typeof c === 'string' && CODES.has(c) ? c : null);
