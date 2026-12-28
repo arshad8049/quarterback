@@ -2,15 +2,27 @@
 // release 09a80ac4 = code 51ad541; this branch's code is what rolls forward. The SAME Durable Object storage is
 // served by this code, then by the REAL 51ad541 Worker (materialised from git history by ./baseline.js), then by
 // this code again. Fakes only (ghfakes): fake GitHub, throwaway keys, no network, no model.
-// Skips with a reason when 51ad541 is not in the local history (the shallow CI checkout).
+// Locally the drills skip with a reason when 51ad541 is not in the history (a shallow or source-only checkout).
+// Senior 11445: CI checks out full history and sets CADENCE_REQUIRE_BASELINE=1, so there a missing baseline is a
+// FAILURE, never a skip; the workflow then also proves from the reporter output that both drills ran and passed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, sendWebhook, pull, HEAD2, ORIGIN } from './ghfakes.js';
 import { loadBaseline } from './baseline.js';
 
-const BASELINE = '51ad541';
-const base = await loadBaseline(BASELINE);
-const SKIP = base.skip;
+// The full baseline commit is pinned (11445); the short form only labels the test names.
+const BASELINE_SHA = '51ad541741d933a8b8a0293f88dc1494776b6e99';
+const BASELINE = BASELINE_SHA.slice(0, 7);
+const REQUIRED = process.env.CADENCE_REQUIRE_BASELINE === '1';
+const base = await loadBaseline(BASELINE_SHA);
+if (!base.skip && base.commit !== BASELINE_SHA) throw new Error(`baseline resolved to ${base.commit}, expected ${BASELINE_SHA}`);
+const SKIP = REQUIRED ? false : base.skip;
+const requireBaseline = () => { if (base.skip) assert.fail(`CADENCE_REQUIRE_BASELINE=1 but ${base.skip}`); };
+
+test(`baseline ${BASELINE} is pinned to the full commit and, when required, present`, () => {
+  assert.match(BASELINE_SHA, /^[0-9a-f]{40}$/);
+  if (REQUIRED) requireBaseline();
+});
 
 const WS = 'gh:101';
 let tick = 0;
@@ -58,6 +70,7 @@ function providerCalls() {
 }
 
 test(`baseline ${BASELINE} drill 1: job queued by this code -> rollback -> the ${BASELINE} alarm completes it (one review) -> roll forward -> signed-in GETs and a stray alarm add no duplicate; job settled once; zero provider calls`, { skip: SKIP }, async () => {
+  requireBaseline();
   const d = await drill(); const { t } = d;
   const p = providerCalls();
   try {
@@ -85,6 +98,7 @@ test(`baseline ${BASELINE} drill 1: job queued by this code -> rollback -> the $
 });
 
 test(`baseline ${BASELINE} drill 2: lost alarm on ${BASELINE} with a queued job -> roll forward -> a plain signed-in GET /api/requests/:id rearms (job not run inline) -> the alarm runs once: exactly one review; zero provider calls`, { skip: SKIP }, async () => {
+  requireBaseline();
   const d = await drill(); const { t } = d;
   const p = providerCalls();
   try {
