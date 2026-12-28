@@ -1,0 +1,289 @@
+{
+  "schema": "cadence-review-export/1",
+  "schema_version": 1,
+  "exported_at": "2026-12-23T10:00:14.000Z",
+  "fixture": false,
+  "request": {
+    "id": "req_aaaaaaaaaaab",
+    "title": "Add shipping without changing tax rounding",
+    "mode": "pre-coding",
+    "mode_label": "Pre-coding — written before the change",
+    "origin": "pre-coding",
+    "imported": null
+  },
+  "version": {
+    "n": 1,
+    "digest": "sha256:17cae812c70256bc13d756ad1d9e0052e8c56f467eb64f20c82192a05b51fde1",
+    "approved_at": "2026-12-23T10:00:04.000Z",
+    "approved_by": "guest",
+    "latest": 1,
+    "approved": 1,
+    "description": "Add a shipping charge to invoices.",
+    "exclusions": [
+      "No change to currency formatting."
+    ],
+    "allowed_paths": []
+  },
+  "pull_request": {
+    "url": "https://github.com/octo/demo/pull/7",
+    "title": "Make demo export an object",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "source": "github-public",
+    "fixture": false
+  },
+  "diff": {
+    "sha256": "sha256:34d4acae901b587868fbd71d0048d8da6833c8e517555952de295a45b277d477",
+    "files": 1,
+    "additions": 1,
+    "deletions": 1
+  },
+  "review": {
+    "id": "rev_aaaaaaaaaaad",
+    "created_at": "2026-12-23T10:00:08.000Z",
+    "status": "open",
+    "stale": false,
+    "stale_reason": null,
+    "superseded_by": null,
+    "previous_review_id": null,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "coverage": {
+      "items": 2,
+      "supported": 0,
+      "gap": 1,
+      "open": 1,
+      "not_applicable": 0
+    },
+    "finding_changes": {
+      "new": 0,
+      "still_present": 0,
+      "resolved": 0,
+      "needs_decision": 0,
+      "decided": 0,
+      "not_rechecked": 0
+    }
+  },
+  "qb_evidence": {
+    "trust": "imported-unverified",
+    "trust_label": "Imported — unverified",
+    "verified": "unknown",
+    "run_id": "run-frozen-111",
+    "status": "bound",
+    "identifiers_match": true,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "patch_sha256": null,
+    "identifiers": [
+      {
+        "name": "base_sha",
+        "asserted": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expected": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "match"
+      },
+      {
+        "name": "head_sha",
+        "asserted": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "match"
+      },
+      {
+        "name": "patch_sha256",
+        "asserted": null,
+        "expected": "34d4acae901b587868fbd71d0048d8da6833c8e517555952de295a45b277d477",
+        "status": "not-asserted"
+      }
+    ],
+    "problems": [],
+    "reported_problems": [],
+    "mapping": [
+      {
+        "evidence_id": "C1",
+        "title": "Orders over $50 ship free; otherwise shipping is $5.99.",
+        "criterion_id": "C1",
+        "status": "mapped",
+        "reason": null,
+        "problem": null,
+        "reported": {
+          "status": "passed",
+          "source": "executed-check",
+          "evidence": "CHK-1 passed"
+        }
+      }
+    ],
+    "outcome": null,
+    "outcome_label": "reported by the file",
+    "negatives": [],
+    "received_at": "2026-12-23T10:00:12.000Z",
+    "provenance": {
+      "run_id": "run-frozen-111",
+      "qb_revision": "abc1234",
+      "agent": "demo-agent 1.0",
+      "started_at": "2026-12-01T00:00:00Z",
+      "finished_at": "2026-12-01T00:10:00Z",
+      "received_at": "2026-12-23T10:00:12.000Z",
+      "uploaded_by": "guest"
+    }
+  },
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Orders over $50 ship free; otherwise shipping is $5.99.",
+      "automated": {
+        "status": "unknown",
+        "source": "none",
+        "evidence": "Imported — unverified: the file reports passed (executed-check). Cadence has not run or verified this check.",
+        "trust": "imported-unverified",
+        "trust_label": "Imported — unverified",
+        "mapping": "mapped",
+        "reported": {
+          "status": "passed",
+          "source": "executed-check",
+          "evidence": "CHK-1 passed"
+        },
+        "problems": [],
+        "binding": "identifiers-match",
+        "binding_detail": "identifiers match head aaaaaaa"
+      },
+      "ai": {
+        "advisory": true,
+        "status": "disabled",
+        "finding": null,
+        "findings": [],
+        "not_rechecked": []
+      },
+      "rule": [],
+      "check": [],
+      "human": {
+        "state": "gap",
+        "note": "Shipping threshold not covered by the run.",
+        "by": "guest",
+        "at": "2026-12-23T10:00:10.000Z"
+      },
+      "previous_decision": null
+    },
+    {
+      "id": "C2",
+      "text": "Tax rounding unchanged.",
+      "automated": {
+        "status": "unknown",
+        "source": "none",
+        "evidence": "No criterion in the file maps to C2 (its id and the approved text must both match).",
+        "trust": "imported-unverified",
+        "trust_label": "Imported — unverified",
+        "mapping": "not-in-file",
+        "reported": null,
+        "problems": [],
+        "binding": "identifiers-match",
+        "binding_detail": "identifiers match head aaaaaaa"
+      },
+      "ai": {
+        "advisory": true,
+        "status": "disabled",
+        "finding": null,
+        "findings": [],
+        "not_rechecked": []
+      },
+      "rule": [],
+      "check": [],
+      "human": {
+        "state": "open",
+        "note": "",
+        "by": null,
+        "at": null
+      },
+      "previous_decision": null
+    }
+  ],
+  "scope": {
+    "declared": false,
+    "allowed_paths": [],
+    "files": [
+      {
+        "path": "lib/a.js",
+        "status": "unknown",
+        "matched": null
+      }
+    ],
+    "counts": {
+      "in_scope": 0,
+      "out_of_scope": 0,
+      "unknown": 1
+    },
+    "label": "Scope not declared — unknown"
+  },
+  "diff_flags": [
+    {
+      "kind": "no-tests",
+      "file": null,
+      "line": null,
+      "text": "Source code changed (1 file) with no additions in recognized test paths. Check the test plan."
+    }
+  ],
+  "test_check": {
+    "version": "cadence-test-check/1",
+    "analysis": {
+      "version": "testpreserve/1",
+      "files": [],
+      "lost_coverage": false,
+      "confidence": "high",
+      "counts": {
+        "removed": 0,
+        "added": 0,
+        "disabled": 0,
+        "renamed": 0,
+        "moved": 0,
+        "expectations_changed": 0,
+        "assertions_removed": 0
+      },
+      "removed": [],
+      "disabled": [],
+      "renamed": [],
+      "moved": [],
+      "expectations_changed": [],
+      "assertions_removed": [],
+      "evidence": [],
+      "notes": []
+    }
+  },
+  "diff_checks": [],
+  "unresolved": [],
+  "unresolved_counts": {
+    "findings": 0,
+    "needs_decision": 0,
+    "decided": 0,
+    "not_rechecked": 0
+  },
+  "resolved": [],
+  "history": [
+    {
+      "review_id": "rev_aaaaaaaaaaad",
+      "link_id": "lnk_aaaaaaaaaaac",
+      "version": 1,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "created_at": "2026-12-23T10:00:08.000Z",
+      "status": "open",
+      "stale": false,
+      "stale_reason": null,
+      "superseded_by": null,
+      "previous_review_id": null,
+      "coverage": {
+        "items": 2,
+        "supported": 0,
+        "gap": 1,
+        "open": 1,
+        "not_applicable": 0
+      },
+      "finding_changes": {
+        "new": 0,
+        "still_present": 0,
+        "resolved": 0,
+        "needs_decision": 0,
+        "decided": 0,
+        "not_rechecked": 0
+      },
+      "fixture": false
+    }
+  ],
+  "export_sha256": "sha256:beadd2a8f66aa143099dde984fefcd57baac11bb1333ac70798a08211e380d66"
+}
