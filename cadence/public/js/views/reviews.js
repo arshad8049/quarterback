@@ -688,8 +688,7 @@ export async function reviewView(ctx) {
       // with the full title in its accessible name; absent parts are omitted.
       eyebrow: h('span', { class: 'crumbs' }, h('a', { href: '/reviews', 'data-link': '', class: 'crumb' }, 'Reviews'), h('span', { class: 'crumb-sep', text: '/' }), prCrumb ? [prCrumb, h('span', { class: 'crumb-sep', text: '/' })] : null,
         h('a', { href: `/requests/${request.id}`, 'data-link': '', class: 'crumb crumb-title', 'aria-label': `${reqCrumb}: ${request.title}`, title: request.title, text: reqCrumb })),
-      title: request.title,
-      truncate: true,
+      title: request.title, // KAN-153 11446: wraps in full at every width (no ellipsis, no clamp)
       badges: [isRetro ? retroLabel() : null, review.fixture || (link && link.fixture) ? fixturePill() : null, reviewStatePill(review)],
       actions: [fileInput, rereviewBtn, exportMenu, moreMenu],
     }),

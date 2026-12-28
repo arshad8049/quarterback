@@ -86,7 +86,10 @@ full width with the diff and the criteria pane scrolling independently.
   hairline tags kept for Fixture, Retrospective, Advisory and evidence trust; never colour alone.
 - **Review page header** (KAN-153 11415): the full request title once, as the H1. Breadcrumb
   Reviews / owner/repo #N (opens the PR on GitHub) / Request vN (the reviewed version, linking to the
-  request; its accessible name carries the full title); absent parts are left out.
+  request; its accessible name carries the full title); absent parts are left out. The H1 wraps in
+  full at natural word breaks on every width (`overflow-wrap: anywhere` for long tokens such as
+  paths); no ellipsis and no line clamp (KAN-153 11446). The header actions stay beside the title
+  while there is room and move below it when space runs out (phones, 200% zoom).
 - **QB evidence card** (KAN-153 11415): "Imported — unverified" always shows; "Not bound to this PR"
   is a second warning only on mismatch; "Identifiers match" is plain text and only for a proven match;
   an unrecorded binding stays unknown. A superseded review says "Applies to old head <sha>" by the
