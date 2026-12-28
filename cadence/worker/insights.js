@@ -12,9 +12,13 @@
 //   not_applicable      the reviewer marked the criterion "not applicable"
 //   undecided           the criterion is still open
 //   diff_wide           the finding has no criterion, so no decision can be recorded for it
-//   corrected           present on an earlier revision, absent from the latest one (re-review "resolved")
+//   corrected           present on an earlier revision, absent from the latest one (re-review "resolved"). KAN-140 11351:
+//                       an AI finding counts only with an explicit supported resolution from an AI reassessment of the
+//                       later head; earlier AI findings not re-checked there are `not_rechecked`, never corrected or raised
+//                       (records stored before the ruling are read the same way through rereview.js reviewView).
 // Every count is reported with its denominator; the UI never shows a percentage without n/N.
 import { findingCategory } from '../public/js/categories.js';
+import { reviewView, pendingOf } from './rereview.js';
 import { MUTABLE_RULES, RULE_LABELS, ORDERABLE_KINDS, KIND_LABELS } from '../public/js/policy.js';
 
 // Rule kinds a repository may mute live in public/js/policy.js (shared with the browser).
@@ -135,7 +139,8 @@ function trendsOf(chains, nowIso) {
     for (const r of [...reviews].reverse()) { // oldest first
       const w = at(r.created_at);
       if (w) { w.reviews++; w.empty = false; } else outside.reviews++;
-      for (const f of [...(r.findings || []), ...(r.resolved_findings || [])]) {
+      const rv = reviewView(r);
+      for (const f of [...(rv.findings || []), ...(rv.resolved_findings || [])]) {
         // Membership in the chain's raised set (present on the latest review or corrected) already applies the
         // slice-1 categories, so these numbers add up to the same denominator as the totals above.
         const human = f.criterion_id ? states.get(f.criterion_id) : undefined;
@@ -178,7 +183,7 @@ export function insights(state, { now } = {}) {
   }
   const names = knownRepos(state);
   const perRepo = new Map();
-  const total = { findings: zero(), criteria: zeroCriteria(), awaiting_decision: 0, decided_no_claim: 0, reviews: 0, pull_requests: 0, stale_latest: 0, sample_reviews: 0 };
+  const total = { findings: zero(), criteria: zeroCriteria(), awaiting_decision: 0, decided_no_claim: 0, not_rechecked: 0, reviews: 0, pull_requests: 0, stale_latest: 0, sample_reviews: 0 };
   for (const { repo, reviews } of chains.values()) {
     const latest = reviews.find(r => !r.superseded_by) || reviews[0];
     const muted = new Set(mutedRules(state, repo));
@@ -200,7 +205,8 @@ export function insights(state, { now } = {}) {
       if (f.kind === 'rule' && muted.has(f.flag_kind)) s.muted_by_policy++;
     }
     const corrected = new Set();
-    for (const r of reviews) for (const f of r.resolved_findings || []) {
+    const notRechecked = pendingOf(latest).length;
+    for (const r of reviews) for (const f of reviewView(r).resolved_findings || []) {
       if (findingCategory(f, undefined) !== 'finding') continue;
       const fp = fpOf(f);
       if (present.has(fp) || corrected.has(fp)) continue;
@@ -211,10 +217,10 @@ export function insights(state, { now } = {}) {
     trendChains.push({ reviews, latest, present, corrected, states });
     for (const st of states.values()) { crit.total++; crit[st === 'not-applicable' ? 'not_applicable' : st in crit ? st : 'open']++; }
     const key = repo || 'unlinked';
-    if (!perRepo.has(key)) perRepo.set(key, { repo: repo ? (names.get(repo) || repo) : null, findings: zero(), criteria: zeroCriteria(), awaiting_decision: 0, decided_no_claim: 0, reviews: 0, pull_requests: 0, stale_latest: 0, sample_reviews: 0, muted_rules: [...muted] });
+    if (!perRepo.has(key)) perRepo.set(key, { repo: repo ? (names.get(repo) || repo) : null, findings: zero(), criteria: zeroCriteria(), awaiting_decision: 0, decided_no_claim: 0, not_rechecked: 0, reviews: 0, pull_requests: 0, stale_latest: 0, sample_reviews: 0, muted_rules: [...muted] });
     for (const t of [perRepo.get(key), total]) {
       addInto(t.findings, s); addInto(t.criteria, crit);
-      t.awaiting_decision += awaiting; t.decided_no_claim += decidedNoClaim;
+      t.awaiting_decision += awaiting; t.decided_no_claim += decidedNoClaim; t.not_rechecked += notRechecked;
       t.reviews += reviews.length; t.pull_requests += 1;
       t.stale_latest += latest.stale ? 1 : 0;
       t.sample_reviews += reviews.filter(r => r.fixture).length;
@@ -230,9 +236,10 @@ export function insights(state, { now } = {}) {
       not_applicable: 'The reviewer marked the requirement as not applicable.',
       undecided: 'The requirement is still open.',
       diff_wide: 'The finding is not tied to a requirement, so no decision is recorded for it.',
-      corrected: 'Present on an earlier revision and gone from the latest one.',
+      corrected: 'Present on an earlier revision and gone from the latest one. An AI finding counts only when an AI review of the later head confirmed it resolved.',
       muted_by_policy: 'Rule hints this repository\'s policy hides by default. Still counted here.',
       awaiting_decision: 'AI could not tell or asked for human review on a requirement that is still open. Not a defect claim.',
+      not_rechecked: 'Earlier AI findings carried to the latest head and not re-checked there yet. Neither raised nor corrected.',
     },
     total,
     repos: [...perRepo.values()].sort((a, b) => String(a.repo ?? '~').localeCompare(String(b.repo ?? '~'))),

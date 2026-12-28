@@ -156,7 +156,7 @@ function reviewSummary(ws, v) {
     id: v.id, request_id: v.request_id, request_title: r ? r.title : null, mode: r ? r.mode : null,
     link_id: v.link_id, pr_url: link ? link.pr.url : null, pr_title: link ? link.pr.title : null, /* as the Worker's reviewSummary */ version: v.version, head_sha: v.head_sha, created_at: v.created_at,
     status: v.status, stale: v.stale, stale_reason: v.stale_reason, fixture: v.fixture, counts,
-    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: v.finding_changes || null, auto: v.auto || null,
+    superseded_by: v.superseded_by || null, previous_review_id: v.previous_review_id || null, finding_changes: (RR ? RR.reviewView(v).finding_changes : v.finding_changes) || null, auto: v.auto || null,
   };
 }
 function findRequest(ws, id) {
@@ -265,8 +265,11 @@ async function createReview(ws, r, link, opts = {}) {
     });
   }
   RR.carryDecisions(opts.previous || null, v.items);
-  const cmp = await RR.compareFindings(opts.previous ? opts.previous.findings : null, v.findings);
+  // As in the Worker (senior 11351): earlier AI findings are carried as "Not re-checked on this head", never resolved by absence.
+  const cmp = await RR.compareFindings(opts.previous ? [...RR.pendingOf(opts.previous), ...opts.previous.findings] : null, v.findings, { prevReview: opts.previous || null });
   v.resolved_findings = cmp.resolved;
+  v.pending_findings = cmp.pending;
+  v.carried_findings = cmp.pending.map((x) => ({ ...x }));
   v.finding_changes = cmp.counts;
   ws.reviews.unshift(v);
   event(ws, 'review.created', v.id, `Review started for "${r.title}" (v${versionN})`);
@@ -439,15 +442,19 @@ async function seedStock(ws) {
   const l3 = mkLink(r, 2, pr1h2, 26, { rereview_of: l2.id });
   l2.superseded_by = l3.id;
   const rv3 = mkReview(r, l3, 26, { previous_review_id: rv2.id, previous_head_sha: STOCK.head1 });
+  const carry3 = await RR.compareFindings(rv2.findings, [], { prevReview: rv2 }); // as createReview: head-1 AI findings carried
+  Object.assign(rv3, { resolved_findings: carry3.resolved, pending_findings: carry3.pending, carried_findings: carry3.pending.map((x) => ({ ...x })) });
   Object.assign(rv3, stockAi(rv3.items, ago(26), {
     C2: { status: 'no-evidence-of-violation', confidence: 'high', finding: 'units_needed() uses math.ceil again; the new test_partial_units_round_up covers 2.5 units a day for 5 days.', citations: [cite(7, '    return math.ceil(daily_demand * days)')] },
     C3: { status: 'at-risk', confidence: 'high', finding: STOCK_C3, citations: [cite(17, 'def reorder_report(sku: str, daily_demand: float, lead_time_days: int, on_hand: int) -> dict:')] },
   }, { input_tokens: 3380, output_tokens: 742, cost_usd: 0.0142, estimated: false }));
   rv3.ai.prior_review_id = rv2.id;
-  rv3.ai.reassessment = [{ prior_id: 'p1', criterion_id: 'C2', outcome: 'resolved', note: 'math.ceil restored in units_needed().' }, { prior_id: 'p2', criterion_id: 'C3', outcome: 'still-present', note: 'reorder_report() still has no safety_units field.' }];
+  const NOTE = { C2: ['resolved', 'math.ceil restored in units_needed().'], C3: ['still-present', 'reorder_report() still has no safety_units field.'] };
+  rv3.ai.reassessment = rv3.carried_findings.map((x) => ({ prior_finding_id: x.identity, prior_review_id: rv2.id, prior_head_sha: STOCK.head1, criterion_id: x.criterion_id, outcome: (NOTE[x.criterion_id] || ['not-assessed'])[0], note: (NOTE[x.criterion_id] || [null, ''])[1] }));
   RR.carryDecisions(rv2, rv3.items);
-  const cmp = await RR.compareFindings(rv2.findings, rv3.findings);
-  rv3.resolved_findings = cmp.resolved; rv3.finding_changes = cmp.counts;
+  // The head-2 AI run reconciles the carried head-1 findings exactly as the Worker does (C2 resolved, C3 still present).
+  rv3.ai.recheck = await RR.reconcileReassessment(rv3, { reassessment: rv3.ai.reassessment, truncation: rv3.ai.truncation, runId: 'run_stockdemo', at: ago(26) });
+  rv3.finding_changes = { new: rv3.findings.filter((f) => f.change === 'new').length, still_present: rv3.findings.filter((f) => f.change === 'still-present').length, resolved: rv3.resolved_findings.length, not_rechecked: rv3.pending_findings.length };
   rv2.stale = true; rv2.stale_reason = `superseded by head ${short(STOCK.head2)}`; rv2.superseded_by = rv3.id;
   mkLink(r, 2, pr2, 3);
 
@@ -537,7 +544,7 @@ async function dupGate(claim) {
   gateTestFindings(as, { version: { criteria: [{ id: 'C3', text: 'Existing tests keep running; none are skipped or removed.' }] }, analysis: analyzeTestChanges(diff) });
   return as.C3;
 }
-function mockAiRun(ws, v, runId) {
+async function mockAiRun(ws, v, runId) {
   const at = now();
   const diff = DIFFS.get(v.link_id) || '';
   const floor = diff.split('\n').some((l) => l.includes('Math.floor'));
@@ -573,7 +580,24 @@ function mockAiRun(ws, v, runId) {
   if (ws.aiMock.legacyStatus) { const f = v.findings.find((x) => x.kind === 'ai' && x.status === 'at-risk'); if (f) delete f.status; }
   const unrequested = floor ? [{ description: 'Rounding changed from Math.round (half-up) to Math.floor; no criterion asked for this.', citations: cite, dropped_citations: 0, uncited: false }] : [];
   const usage = { input_tokens: 2300, output_tokens: 600, cost_usd: 0.0106, estimated: false };
-  v.ai = { status: 'done', run_id: runId, model: 'claude-sonnet-5-5', prompt_version: 'cadence-ai-review/1', at, attempts: 1, advisory: true, note: 'AI review is advisory: it never passes a criterion or completes a review.', usage, truncation: { truncated: false, dropped: [], notice: '', budget_tokens: 60000, redactions: 0 }, unrequested, reassessment: [], prior_review_id: null };
+  // Senior 11351 (mock only, {repeat:true}): the run re-reports each carried at-risk item with the same text and file (the
+  // same issue: the Worker links it as still present by fingerprint).
+  const carried = (Array.isArray(v.carried_findings) ? v.carried_findings : []).filter((x) => x.kind === 'ai');
+  if (ws.aiMock.repeat) {
+    for (const x of carried.filter((c) => c.status === 'at-risk' && c.criterion_id)) {
+      const it = v.items.find((i) => i.criterion_id === x.criterion_id);
+      if (!it) continue;
+      const c0 = x.prior_citation ? [{ file: x.prior_citation.file, line: 6, quote: 'return Math.round(discounted * taxPct / 100) + shippingCents;', verified: true }] : [];
+      it.ai = { status: 'at-risk', finding: x.text, confidence: 'high', citations: c0, dropped_citations: 0, uncited: !c0.length, downgraded_from: null, line_ref: c0[0] ? `${c0[0].file}:6` : null, advisory: true, run_id: runId, at };
+      v.findings = v.findings.filter((f) => !(f.kind === 'ai' && f.criterion_id === x.criterion_id));
+      v.findings.push({ id: rid('fnd_'), kind: 'ai', criterion_id: x.criterion_id, status: 'at-risk', confidence: 'high', file: c0[0] ? c0[0].file : null, line: c0[0] ? 6 : null, citations: c0, uncited: !c0.length, text: x.text, fixture: false, label: 'AI (advisory) — never a pass', run_id: runId });
+    }
+  }
+  // As in the Worker: a scripted reassessment of the carried items ({reassess: {C2: 'resolved', ...}}; default not assessed).
+  const reassessment = carried.map((x) => ({ prior_finding_id: x.identity, prior_review_id: x.prior_review_id, prior_head_sha: x.prior_head_sha, criterion_id: x.criterion_id, outcome: (ws.aiMock.reassess || {})[x.criterion_id || 'unrequested'] || 'not-assessed', note: '' }));
+  v.ai = { status: 'done', run_id: runId, model: 'claude-sonnet-5-5', prompt_version: 'cadence-ai-review/1', at, attempts: 1, advisory: true, note: 'AI review is advisory: it never passes a criterion or completes a review.', usage, truncation: { truncated: false, dropped: [], notice: '', budget_tokens: 60000, redactions: 0 }, unrequested, reassessment, prior_review_id: v.previous_review_id || null };
+  await loadRR();
+  v.ai.recheck = await RR.reconcileReassessment(v, { reassessment, truncation: v.ai.truncation, runId, at });
   v.ai_status = 'done';
   ws.usage.push({ run_id: runId, review_id: v.id, at, day: at.slice(0, 10), month: at.slice(0, 7), status: 'committed', cost_usd: usage.cost_usd });
   event(ws, 'review.ai', v.id, 'AI review (advisory) recorded (mock: no model was called)');
@@ -848,7 +872,8 @@ async function api(req, res, url, ws, opts) {
     const r = findRequest(ws, v.request_id);
     const link = r.links.find((l) => l.id === v.link_id);
     const repo = INS.linkRepo(link);
-    return { review: v, request: r, link, policy: { repo, muted_rules: [...INS.mutedRules(ws, repo)], high_kinds: [...INS.highKinds(ws, repo)] } };
+    await loadRR();
+    return { review: RR.reviewView(v), request: r, link, policy: { repo, muted_rules: [...INS.mutedRules(ws, repo)], high_kinds: [...INS.highKinds(ws, repo)] } };
   }
   // KAN-148: Insights and per-repository rule policy (worker/insights.js, shared with the Worker).
   if (m === 'GET' && p === '/api/insights') return INS.insights(ws, { now: now() });
@@ -965,8 +990,33 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
-    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell, legacyStatus: !!body.legacyStatus };
+    ws.aiMock = { enabled: !!body.enabled, fail: body.fail || null, gate: body.gate === 'dup' ? 'dup' : !!body.gate, claim: body.claim || null, citedCannotTell: !!body.citedCannotTell, legacyStatus: !!body.legacyStatus,
+      repeat: !!body.repeat, reassess: body.reassess && typeof body.reassess === 'object' ? body.reassess : null };
     return { ok: true };
+  }
+  // KAN-140 senior 11351 UI tests only, mock server only (any auth mode): the seeded fixture review gets a recorded AI result
+  // (the mock's scripted run; no model), the fixture PR is pushed to its fix head and re-reviewed through the mock's own
+  // re-review, which carries the earlier AI findings as "Not re-checked on this head".
+  if (m === 'POST' && p === '/api/__mock/seed-pending') {
+    const body = await readJson(req);
+    if (!opts.fixtures) throw new HttpError(403, 'fixtures_disabled', 'Fixture data is disabled in this environment');
+    await loadShared();
+    await seed(ws, who);
+    const r = ws.requests[0];
+    const first = ws.reviews[0];
+    ws.aiMock ||= { enabled: process.env.MOCK_AI === 'on', fail: null };
+    ws.usage ||= [];
+    await mockAiRun(ws, first, rid('run_'));
+    ws.fixture_heads['invoice-js#1'] = 2;
+    const { out } = await rereview(ws, r, r.links[0].id, who);
+    // {rerun:{repeat, reassess}}: then a scripted AI run on the new head reassesses the carried items (as the Worker reconciles).
+    if (body.rerun && typeof body.rerun === 'object') {
+      const keep = ws.aiMock;
+      ws.aiMock = { ...keep, repeat: !!body.rerun.repeat, reassess: body.rerun.reassess || null };
+      await mockAiRun(ws, out.review, rid('run_'));
+      ws.aiMock = keep;
+    }
+    return { ok: true, request_id: r.id, first_review_id: first.id, review_id: out.review.id, prior_head_sha: first.head_sha };
   }
   if (m === 'GET' && p === '/api/ai') return { ai: aiStatus(ws, opts.authMode, opts.betaNoAi) };
   // KAN-150 opt-in Publish to GitHub (mock): the real payload builder; signed-in, non-fixture, current head only.
@@ -1046,7 +1096,7 @@ async function api(req, res, url, ws, opts) {
       throw Object.assign(new HttpError(502, 'ai_failed', 'The model returned malformed JSON twice. The review is still usable; you can retry.'), { extra: { reason: ws.aiMock.fail, retryable: true } });
     }
     if (ws.aiMock.gate === 'dup') ws.aiMock.dupResult = await dupGate(ws.aiMock.claim);
-    mockAiRun(ws, v, runId);
+    await mockAiRun(ws, v, runId);
     return { review: v };
   }
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'DELETE') {

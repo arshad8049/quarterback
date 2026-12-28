@@ -497,7 +497,7 @@ function reviewSummary(state, r) {
     id: r.id, request_id: r.request_id, request_title: q?.title ?? null, link_id: r.link_id, pr_url: link?.pr.url ?? null,
     pr_title: link?.pr.title ?? null, version: r.version, head_sha: r.head_sha, created_at: r.created_at, status: r.status,
     stale: r.stale, stale_reason: r.stale_reason, fixture: r.fixture,
-    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: r.finding_changes ?? null, auto: r.auto ?? null,
+    superseded_by: r.superseded_by ?? null, previous_review_id: r.previous_review_id ?? null, finding_changes: RR.reviewView(r).finding_changes ?? null, auto: r.auto ?? null,
     counts: { items: r.items.length, open: count('open'), supported: count('supported'), gap: count('gap'), not_applicable: count('not-applicable'), flags: r.flags.length },
   };
 }
@@ -579,8 +579,9 @@ async function createReview(state, deps, b, { previous = null } = {}) {
   if (!link) fail(404, 'link_not_found', 'No such link on this request.');
   const version = q.versions[link.version - 1];
   let analysis;
+  let rulesRan = true;
   try { analysis = analyzeDiff(diff, { scope: [], tests: true }); }
-  catch (e) { analysis = { files: [], plus: 0, minus: 0, flags: [{ kind: 'unparsed-file', file: null, text: 'Diff could not be checked by rules: ' + e.message }] }; }
+  catch (e) { rulesRan = false; analysis = { files: [], plus: 0, minus: 0, flags: [{ kind: 'unparsed-file', file: null, text: 'Diff could not be checked by rules: ' + e.message }] }; }
   const items = version.criteria.map(c => ({
     criterion_id: c.id, text: c.text, automated: null, ai: null,
     human: { state: 'open', note: '', by: null, at: null },
@@ -607,8 +608,14 @@ async function createReview(state, deps, b, { previous = null } = {}) {
   // KAN-140: fingerprint findings; on a re-review compare with the previous head and carry
   // decisions over as hints only (every item starts Open on the new code).
   RR.carryDecisions(previous, items);
-  const cmp = await RR.compareFindings(previous ? previous.findings : null, r.findings);
+  // Senior 11351: only sources rerun here over the whole diff are compared by absence. Earlier AI findings (and the
+  // previous review's own pending items) are carried as "Not re-checked on this head" until an AI run on this head
+  // reassesses them (worker/ai/routes.js -> RR.reconcileReassessment).
+  const cmp = await RR.compareFindings(previous ? [...RR.pendingOf(previous), ...previous.findings] : null, r.findings,
+    { prevReview: previous, notRerun: rulesRan ? [] : ['rule'] });
   r.resolved_findings = cmp.resolved;
+  r.pending_findings = cmp.pending;
+  r.carried_findings = cmp.pending.map(p => ({ ...p }));
   r.finding_changes = cmp.counts;
   state.reviews.unshift(r);
   state.diffs[r.id] = diff;
@@ -822,7 +829,8 @@ const ROUTES = [
   ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
     const { r, q, link } = reviewParts(s, id);
     const repo = INS.linkRepo(link);
-    return ok({ review: r, request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)], high_kinds: [...INS.highKinds(s, repo)] } });
+    // KAN-140 11351: read through reviewView, so a record stored before the ruling shows its AI "resolved by absence" as not re-checked.
+    return ok({ review: RR.reviewView(r), request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)], high_kinds: [...INS.highKinds(s, repo)] } });
   }],
   // KAN-148: Insights (what reviewers recorded, with denominators) and per-repository rule policy.
   ['GET', /^\/api\/insights$/, (s, d) => ok(INS.insights(s, { now: d.now() }))],

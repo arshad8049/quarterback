@@ -6,6 +6,7 @@
 
 import { readAiConfig, CAPS_LABEL } from './config.js';
 import { safeCode } from '../log.js';
+import { reconcileReassessment } from '../rereview.js';
 import { PRICING, PRICING_SOURCE, PRICING_READ_AT, costUsd, maxCallCostUsd, round6 } from './pricing.js';
 import { buildPrompt, parseModelJson, validateOutput, gateTestFindings, AI_FINDING_LABEL, PROMPT_VERSION, GATED_STATUS } from './review.js';
 import { compactAnalysis } from '../testpreserve.js';
@@ -106,6 +107,15 @@ const prOf = (state, x) => {
 };
 function priorFindings(state, r) {
   const byId = id => (id ? state.reviews.find(x => x.id === id) : null);
+  // KAN-140 11351: a re-review carries the earlier AI findings itself (prior head and identity kept through several
+  // pushes); exactly those are reassessed, by their stable identity.
+  if (r.previous_review_id && Array.isArray(r.carried_findings)) {
+    const list = r.carried_findings.filter(p => p.kind === 'ai').slice(0, 30).map(p => ({
+      id: p.identity || p.id, review_id: p.prior_review_id ?? null, head_sha: p.prior_head_sha ?? null, criterion_id: p.criterion_id ?? null,
+      status: p.status ?? null, text: p.text, file: p.prior_citation ? p.prior_citation.file : null, line: p.prior_citation ? p.prior_citation.line : null,
+    }));
+    return { prev: byId(r.previous_review_id), list };
+  }
   const key = prOf(state, r);
   const samePr = x => key !== null && x.request_id === r.request_id && prOf(state, x) === key;
   const aiDone = x => x && x.head_sha !== r.head_sha && x.ai && x.ai.status === 'done' && samePr(x);
@@ -184,6 +194,7 @@ async function runAi(state, deps, h, id) {
     return errJson(402, 'cap_reached', `AI review blocked: ${CAP_TEXT[cap] || CAP_TEXT.invalid} is reached.`, { cap, limit: g?.limit ?? null });
   }
 
+  const before = { ai: r.ai, ai_status: r.ai_status };
   r.ai = { status: 'running', run_id: runId, started_at: at };
   r.ai_status = 'running';
   let result;
@@ -206,6 +217,15 @@ async function runAi(state, deps, h, id) {
   const usage = { ...tokens, cost_usd: charge, estimated };
 
   if (!state.reviews.includes(r)) return { ...errJson(410, 'review_deleted', 'The review was deleted while the AI review ran.'), persist: true };
+  // KAN-140 11351: a late result for a head that was superseded (or a review that went stale) while the model ran is
+  // ignored: nothing is written to the old review and the newer review's carried items stay as they are.
+  if (r.stale || r.superseded_by) {
+    r.ai = before.ai; r.ai_status = before.ai_status;
+    if (r.ai === undefined) delete r.ai;
+    h.event(state, deps, 'review.ai_ignored', r.id, 'AI result ignored: the PR head moved while it ran');
+    console.warn('cadence ai ignored', r.id, runId, 'review_stale');
+    return { ...errJson(409, 'review_stale', 'The pull request head moved while the AI review ran, so its result was not recorded. Run AI review on the latest review.'), persist: true };
+  }
 
   if (!result.ok) {
     r.ai = { status: 'ai_failed', run_id: runId, model: config.model, at: settleAt, attempts: result.attempts, reason: result.reason, message: FAIL_TEXT[result.reason] || FAIL_TEXT.provider_error, retryable: true, usage, advisory: true };
@@ -241,6 +261,8 @@ async function runAi(state, deps, h, id) {
     reassessment: v.reassessment, prior_review_id: prev ? prev.id : null,
     test_analysis: compactAnalysis(prompt.test_analysis), gated,
   };
+  // KAN-140 11351: reconcile the items carried from earlier heads by their identity (head-bound: this run read this head).
+  r.ai.recheck = await reconcileReassessment(r, { reassessment: v.reassessment, truncation: prompt.truncation, runId, at: settleAt });
   r.ai_status = 'done';
   r.ai_note = AI_DONE_NOTE;
   h.event(state, deps, 'review.ai', r.id, 'AI review (advisory) recorded');

@@ -113,12 +113,12 @@ test('11227 #2: unresolvedFor tags each entry with its category and the criterio
   assert.equal(by.nhr.status, 'needs-human-review', 'kept distinct');
   assert.equal(by.rule.category, 'finding');
   assert.equal(by['legacy, status unknown'].category, 'finding');
-  assert.deepEqual(CAT.countCategories(list), { findings: 3, needs_decision: 2, decided: 1 });
+  assert.deepEqual(CAT.countCategories(list), { findings: 3, needs_decision: 2, decided: 1, not_rechecked: 0 });
 });
 
 test('11227 #2: requestHistory finding_changes counts findings, needs_decision and decided separately (they sum to the current findings)', () => {
   const fc = requestHistory([mixedReview()])[0].finding_changes;
-  assert.deepEqual(fc, { new: 2, still_present: 1, resolved: 1, needs_decision: 2, decided: 1 });
+  assert.deepEqual(fc, { new: 2, still_present: 1, resolved: 1, needs_decision: 2, decided: 1, not_rechecked: 0 });
   assert.equal(fc.new + fc.still_present + fc.needs_decision + fc.decided, mixedReview().findings.length);
 });
 
@@ -127,7 +127,7 @@ test('11227 #2: the export uses the same categories as the request page (finding
   const x = buildExport({ review: { ...r, created_at: 'x', status: 'in-progress' }, request: { id: 'q', title: 't', mode: 'pre-coding' }, link: null, version: { n: 1, criteria: [] }, diffSha256: 'sha256:0', history: [], exportedAt: 'now' });
   assert.deepEqual(x.review.finding_changes, requestHistory([r])[0].finding_changes);
   assert.deepEqual(x.unresolved.map(f => f.category), unresolvedFor([r], () => 'k').map(f => f.category));
-  assert.deepEqual(x.unresolved_counts, { findings: 3, needs_decision: 2, decided: 1 });
+  assert.deepEqual(x.unresolved_counts, { findings: 3, needs_decision: 2, decided: 1, not_rechecked: 0 });
 });
 
 test('11227 #2 (Worker path): after an AI run the request page, history and export agree: findings exclude cannot-tell, which needs a decision', async () => {
@@ -197,7 +197,7 @@ test('11227 #3: a current export with mixed statuses — at-risk, cited and unci
   assert.equal(by['ct uncited'].category, 'needs-decision');
   assert.equal(by['ct decided'].human_state, 'gap');
   assert.equal(by.nhr.status, 'needs-human-review');
-  assert.deepEqual(x.unresolved_counts, { findings: 3, needs_decision: 3, decided: 1 });
+  assert.deepEqual(x.unresolved_counts, { findings: 3, needs_decision: 3, decided: 1, not_rechecked: 0 });
   const text = await exportText(x);
   const row = s => text.split('\n').find(l => l.startsWith('  - [') && l.includes(` ${s}`));
   assert.match(row('risk'), /src\/a\.js:1 risk \(new\)$/, 'at-risk: no tag');
