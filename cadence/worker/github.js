@@ -7,6 +7,7 @@
 // installation tokens live in memory only.
 
 import { betaNoAi } from './ai/config.js';
+import { isPrivate, privateRefused } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -111,7 +112,7 @@ export function applyWebhook(state, deps, msg) {
     // Decide no-ops before recording the delivery, so a no-op writes nothing (a redelivery is a no-op again).
     const repo = state.repos.find(r => r.source === 'github-app' && r.installation_id === inst && r.github_repo_id === msg.repository?.id && repoStatus(r) === 'active');
     if (!repo) return noop('repo_not_connected');
-    if (msg.repository?.private) return noop('private_repo');
+    if (isPrivate(msg.repository)) return noop('private_repo');
     pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
     if (!pr) return noop('unusable_pull_request');
     // KAN-138 older deliveries: GitHub does not guarantee order and retries can arrive late. An event older than
@@ -186,7 +187,7 @@ export function slimWebhook(eventName, p, delivery) {
     if (!isObj(pr) || !isObj(p.repository)) return null;
     return {
       ...base,
-      repository: { id: p.repository.id, full_name: String(p.repository.full_name || '').slice(0, 200), private: p.repository.private === true },
+      repository: { id: p.repository.id, full_name: String(p.repository.full_name || '').slice(0, 200), private: isPrivate(p.repository) },
       pull_request: {
         number: pr.number, title: typeof pr.title === 'string' ? pr.title.slice(0, 300) : null, state: pr.state, merged: !!pr.merged,
         merged_at: pr.merged_at || null, draft: !!pr.draft, updated_at: pr.updated_at || null,
@@ -235,7 +236,7 @@ async function listPulls(deps, repo) {
   let j;
   try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
   if (!Array.isArray(j)) fail(502, 'github_error', 'GitHub returned no pull request list.');
-  if (j.some(p => p?.base?.repo?.private === true)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (j.some(p => isPrivate(p?.base?.repo))) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
   return j;
 }
 
@@ -347,7 +348,7 @@ export async function listInstallations(dobj, { fresh = false } = {}) {
       id: inst.id, account_login: String(inst.account?.login || '').slice(0, 100), account_type: String(inst.account?.type || '').slice(0, 40),
       suspended: !!inst.suspended_at,
       repos: (Array.isArray(rj?.repositories) ? rj.repositories : []).filter(r => posInt(r?.id) && typeof r.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(r.full_name))
-        .map(r => ({ id: r.id, full_name: r.full_name, private: r.private === true, html_url: `https://github.com/${r.full_name}`, default_branch: typeof r.default_branch === 'string' ? r.default_branch.slice(0, 200) : null })),
+        .map(r => ({ id: r.id, full_name: r.full_name, private: isPrivate(r), html_url: `https://github.com/${r.full_name}`, default_branch: typeof r.default_branch === 'string' ? r.default_branch.slice(0, 200) : null })),
     });
   }
   dobj.instCache = { at: now, list };
@@ -376,7 +377,7 @@ export async function verifyRepo(dobj, repo) {
     dobj.ghDirty = true;
     fail(403, 'repo_access_revoked', `${repo.full_name}: ${reason}.`);
   }
-  if (gr.private) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
 }
 
 async function installationToken(dobj, id) {
@@ -402,7 +403,7 @@ function installationFor(dobj, full) {
   const repo = dobj.state.repos.find(r => r.source === 'github-app' && repoStatus(r) === 'active' && r.full_name.toLowerCase() === full);
   if (repo) return repo.installation_id;
   for (const i of (dobj.instCache && dobj.instCache.list) || []) {
-    if (!i.suspended && i.repos.some(r => !r.private && r.full_name.toLowerCase() === full)) return i.id;
+    if (!i.suspended && i.repos.some(r => !isPrivate(r) && r.full_name.toLowerCase() === full)) return i.id;
   }
   return null;
 }
@@ -433,7 +434,7 @@ async function connectRepo(dobj, b, list = null) {
   if (!inst) fail(404, 'installation_not_found', 'That GitHub App installation is not one of yours.');
   const gr = inst.repos.find(r => r.id === b.repo_id);
   if (!gr) fail(404, 'repo_not_in_installation', 'That repository is not in your GitHub App installation.');
-  if (gr.private) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
   if (inst.suspended) fail(403, 'repo_access_revoked', 'This GitHub App installation is suspended.');
   const s = dobj.state; const deps = dobj.deps();
   const fields = { source: 'github-app', fixture: false, installation_id: inst.id, github_repo_id: gr.id, html_url: gr.html_url, default_branch: gr.default_branch };
@@ -495,7 +496,7 @@ async function manualAdd(dobj, { method, path, query, body }) {
     for (const inst of list) {
       const gr = inst.repos.find(r => r.full_name.toLowerCase() === full.toLowerCase());
       if (!gr) continue;
-      if (gr.private) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+      if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
       if (inst.suspended) continue;
       const r = await connectRepo(dobj, { installation_id: inst.id, repo_id: gr.id }, list);
       return out(r.status, r.json, true);
@@ -559,7 +560,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
         const conn = new Map(s.repos.filter(r => r.source === 'github-app').map(r => [r.github_repo_id, r]));
         return out(200, {
           fetched_at: new Date(dobj.instCache.at).toISOString(),
-          installations: list.map(i => ({ ...i, repos: i.repos.map(r => ({ ...r, connectable: !r.private && !i.suspended, connected_repo_id: conn.get(r.id)?.id ?? null, connected_status: conn.get(r.id) ? repoStatus(conn.get(r.id)) : null })) })),
+          installations: list.map(i => ({ ...i, repos: i.repos.map(r => ({ ...r, connectable: !privateRefused(r) && !i.suspended, connected_repo_id: conn.get(r.id)?.id ?? null, connected_status: conn.get(r.id) ? repoStatus(conn.get(r.id)) : null })) })),
         }, true);
       }
       if (path === '/api/github/repos' && method === 'POST') { const r = await connectRepo(dobj, body); return out(r.status, r.json, true); }

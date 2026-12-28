@@ -1,6 +1,8 @@
 # KAN-149 · Private repositories and developer workflows (design)
 
-Status: **design only**. Nothing in this document is built unless it says "today". Cadence today serves **public
+Status: **design only, private access not enabled**. Owner decisions P1–P5 were delegated and made in KAN-149
+11420; section 11 implements them and supersedes any conflicting proposal in sections 3–9 (for example the 30-day
+retention choice in section 5). Nothing in this document is built unless it says "today". Cadence today serves **public
 GitHub.com repositories only**, refuses private ones (`422 private_repo_unsupported`), runs with hosted AI off in
 production, and never writes to a repository. Widening access is an owner decision (section 9); this document
 does not make it.
@@ -160,7 +162,7 @@ deterministic findings; a one-byte change to the diff changes the digest and mar
 - CLI: unit tests for the binding computation against a fixture git repo; parity test with the web export.
 - UI: the "Private" label on repo rows and review headers; retention setting; delete flows with confirmation.
 
-## 9. Owner decisions needed (not decided here)
+## 9. Owner decisions (decided in 11420; see section 11)
 
 - **P1** Offer private repositories at all, and to whom first (allowlist, plan tier).
 - **P2** Default diff retention for private repos (proposal: 7 days) and whether public repos get one too.
@@ -176,3 +178,105 @@ deterministic findings; a one-byte change to the diff changes the digest and mar
 - Org policy variance (SAML-protected orgs, IP allowlists) may block installation tokens; the error must say
   so plainly rather than fall back to user tokens.
 - A local CLI can be modified by its user; uploaded findings stay labelled as self-reported.
+
+## 11. Decisions P1–P5 (KAN-149 11420) and how they are implemented
+
+Delegated owner decisions, recorded verbatim in substance:
+
+| # | Decision | Where it lives |
+|---|---|---|
+| P1 | Invite-only **personal** private-repo pilot, for **explicitly selected repositories**, after the public beta. No public plan entitlement yet. | `privateAccess()`: `pilot.invited` (GitHub logins) and `pilot.selected[login]` (GitHub repo ids). Anything else → `private_repo_unsupported`. |
+| P2 | Private diff retention **at most 7 days from ingestion**, earlier on reset, disconnect or delete. Deletion covers excerpts, caches, jobs, backups/rollback paths and derived copies. Public retention unchanged. Deletion is promised only with proof. | `privateRetention()`, `stripExcerpts()`, `privateDeletionPlan()`, `deletionProof()`. |
+| P3 | Private code stays out of models, **including prompts, paths and metadata**, for the pilot. | `modelEgressAllowed()` (false for any private repo, with no pilot override), `modelInputLeaks()`. |
+| P4 | No org installations in the pilot. | `privateAccess()` requires `account_type === "User"` and the installation account to be the signed-in login. |
+| P5 | CLI diff upload off; local review stays local. | `CLI_DIFF_UPLOAD = false`; `cliUploadPlan()` uploads **nothing** for a private repo, and digests plus slim findings (file, line, kind, criterion id) for a public one. |
+
+Activation conditions (11420): design and fakes only until permission review, deletion and isolation tests,
+disclosures, and a **separate activation approval**. No access expansion.
+
+### 11.1 Today (built in this slice)
+
+- `worker/private-policy.js` is the **single gate**. Every refusal site in `worker/github.js` and
+  `worker/domain.js` calls `isPrivate()` / `privateRefused()`; a test scans `worker/` and fails if any other file
+  reads `.private` or `visibility`.
+- The worker only ever uses `DISABLED_PILOT` (`enabled: false`, frozen). `pilotConfig(env)` ignores `env`: no
+  environment variable can turn private access on, and a test sets several plausible ones to prove it. Enabling
+  is a reviewed code change.
+- **Fail closed** on payload shape: a repository is private if `private` is anything other than
+  `false`/`null`/absent, or `visibility` is `private` or `internal` (GitHub Enterprise Cloud "internal" repos are
+  private to Cadence). Before this slice a payload with `visibility: "private"` but without `private: true` was
+  treated as public on connect, manual add, import, link, inbox refresh and webhook; those paths now refuse it.
+- Refusal stays the existing closed-set code `422 private_repo_unsupported` (webhooks: `noop`, nothing written;
+  `POST /api/repos` for a repo outside the user's installations keeps `404 repo_not_found` so it does not
+  confirm that a private repo exists). No API shape changes, no new log codes.
+- Tests: `test/kan149-private-guards.test.js` (fake GitHub, every ingestion path, no storage write of a refused
+  repo's name or PR title) and `test/kan149-private-policy.test.js` (pure P1–P5 fixtures).
+
+### 11.2 Data handling for the pilot (design)
+
+**Stored for a private repo** (same records as public, plus): `repos[].private = true`, `ingested_at` on every
+`diff:` and on every review that quotes code.
+
+**Never stored**: PR bodies (already display-only), file contents outside the diff, anything from a repository
+that is not explicitly selected (webhooks for unselected private repos are `noop` before any write).
+
+**Retention (P2).** `private_diff_retention_days` per workspace, integer 1–7, default 7; any other value means 7.
+The clock starts at **ingestion** (the diff fetch), not at review time, and is never extended by a re-review: a
+re-review is a new ingestion with its own clock. An unknown ingestion time counts as expired. A DO alarm runs
+`privateDeletionPlan(keys, {trigger: "retention_expired"})`: `diff:<id>` and the repo's `job:<id>` are deleted,
+`rev:<id>` is rewritten through `stripExcerpts()` (citation `quote` text removed wherever nested; prose findings,
+file and line stay), and the review shows "diff expired". Public repositories keep today's retention.
+
+**Derived copies.** Citation quotes in reviews, re-review prior citations, AI records (none for private: P3),
+queued jobs, the in-memory diff cache (`KEEP_DIFFS`, dropped on the same request), exports (user downloads, not
+stored), `legacy_state_v1` and `rollback_state_v1:*` (whole blobs that cannot be edited, so any private deletion
+deletes them). The provider's point-in-time recovery window (up to about 30 days) is outside Cadence's control
+and must be in the disclosure; it is the reason "deleted" is worded "deleted from Cadence storage".
+
+**Earlier deletion triggers.** `review_deleted`, `request_deleted`, `repo_disconnected`, `repo_access_revoked`
+(membership check or webhook), `workspace_reset`, `account_deleted`. Each runs the plan for that scope; all but
+`retention_expired` delete the review records too.
+
+**Proof before promise.** `privateDeletionPlan()` classifies every storage key; any key it does not recognise makes
+`can_promise: false` and the UI must not say "deleted". After the delete, `deletionProof(keysAfter, plan)` must
+return `proven: true` (no planned key remains, no rewritten record still quotes code) before the activity log
+records "deleted". Tests enumerate storage after each trigger against an allowlist (as the reset test does).
+
+**Redaction and models (P3).** No model call for a private repository, whatever the AI switches say: the AI route
+checks `modelEgressAllowed(repo)` server-side before admission, and the draft flow refuses a request bound to a
+private repo. Defence in depth: before any provider call, `modelInputLeaks(prompt, markers)` with the workspace's
+private repo names, file paths, PR titles and cited lines must return `[]`, else the call is refused with an
+existing closed-set code. Logs keep the closed-set codes only (`worker/log.js`); a pilot test spies `console` and
+asserts no private marker appears.
+
+**Permissions (P1, P4).** GitHub App scopes unchanged (Metadata, Contents, Pull requests: read). Private access
+only through an installation on the signed-in user's **personal** account, never via the user OAuth token alone
+(`installationFor()` already skips private repos), never an org installation, never a suspended installation.
+Membership re-check (≤ 5 min cache) runs on every protected action; loss of access triggers
+`repo_access_revoked` deletion.
+
+**Consent and disclosure.** Before the first private connect: a one-time consent screen per repository naming
+the repository, what is stored, the retention chosen (≤ 7 days), that no model sees it, that the CLI keeps
+private reviews local, the backup window, and how to delete. Consent is recorded as `{repo_id, version of the
+disclosure text, at}` in the workspace; changing the disclosure text requires new consent. Privacy policy and
+terms updated and owner-reviewed before activation.
+
+**Audit.** Activity events (no code, no paths): `private.consented`, `private.connected`, `private.diff_ingested`
+(review id, ingestion time), `private.diff_expired`, `private.deleted` (trigger, key count, `proven`),
+`private.refused` (closed-set code only). Events are capped like today's and are themselves deleted on
+`account_deleted`.
+
+**CLI (P5).** `qb cadence check` on a private repository runs entirely locally and uploads nothing, not even the
+binding. On a public repository it may upload the binding and slim findings; never the diff (`CLI_DIFF_UPLOAD`
+stays false; turning it on would need a new decision).
+
+### 11.3 What activation would need (none of it done)
+
+1. Permission review of the App on a personal account with one owner-controlled private test repository.
+2. Retention alarm, deletion triggers and `deletionProof` wired, with storage-enumeration tests per trigger.
+3. Cross-workspace isolation tests with a private fixture (user B cannot read user A's private review by id).
+4. Server-side P3 check in the AI and draft routes plus the `modelInputLeaks` pre-flight, tested with AI on in a
+   fake provider.
+5. Consent screen, disclosure text, privacy policy update, owner review.
+6. A code change replacing `DISABLED_PILOT` for staging only, with the invited logins and selected repo ids, and
+   the **separate activation approval** recorded on KAN-149.

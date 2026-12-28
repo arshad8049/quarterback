@@ -15,6 +15,7 @@ import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
 import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
+import { isPrivate } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
 
 export const SCHEMA_VERSION = 1;
 // KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
@@ -161,7 +162,7 @@ async function fetchGitHubPr(deps, p) {
   const j = await ghFetch(deps, ghPullUrl(p), GH_JSON, 'pr_not_found', `pull request ${p.owner}/${p.repo}#${p.number}`);
   const head = j?.head?.sha, base = j?.base?.sha;
   if (!SHA40.test(head || '') || !SHA40.test(base || '')) fail(502, 'github_error', 'GitHub returned a pull request without head/base commits.');
-  if (j?.base?.repo?.private === true) fail(422, 'private_repo_unsupported', 'Private repositories are not supported yet: Cadence connects public repositories only.');
+  if (isPrivate(j?.base?.repo)) fail(422, 'private_repo_unsupported', 'Private repositories are not supported yet: Cadence connects public repositories only.');
   const int = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
   return {
     pr: {
@@ -802,7 +803,7 @@ async function addRepo(state, deps, b) {
   const existing = state.repos.find(r => r.full_name.toLowerCase() === full.toLowerCase());
   if (existing) return { repo: existing, created: false };
   const j = await ghFetch(deps, `https://api.github.com/repos/${m[1]}/${m[2]}`, GH_JSON, 'repo_not_found', `repository ${full}`);
-  if (j.private) fail(404, 'repo_not_found', `GitHub has no public repository ${full}.`);
+  if (isPrivate(j)) fail(404, 'repo_not_found', `GitHub has no public repository ${full}.`);
   const fullName = typeof j.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(j.full_name) ? j.full_name : full;
   const again = state.repos.find(r => r.full_name.toLowerCase() === fullName.toLowerCase());
   if (again) return { repo: again, created: false };

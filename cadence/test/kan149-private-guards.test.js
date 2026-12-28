@@ -53,6 +53,7 @@ test('import and link: a PR whose base repo is private by flag or by visibility 
       pull(6, { title: MARK, base: { sha: BASE, repo: { visibility: 'internal' } } }),
     ];
     const q = (await a.json('/api/requests', { method: 'POST', body: { title: 'R', description: '', criteria: ['x'] } })).json.request;
+    assert.equal((await a.json(`/api/requests/${q.id}/approve`, { method: 'POST', body: { version: 1 } })).status, 200);
     for (const n of [3, 5, 6]) {
       const url = `https://github.com/octo/pub/pull/${n}`;
       const imp = await a.json('/api/imports', { method: 'POST', body: { pr_url: url } });
