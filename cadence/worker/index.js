@@ -257,12 +257,13 @@ export class Workspace {
   // KAN-146 11364 item 5: recovery for a lost alarm (e.g. consumed by the previous Worker during a rollback). A
   // signed-in request that is not GitHub-routed and is a GET (writes already run scheduleAuto) rearms queued jobs
   // when no alarm is armed. It never runs a job (jobs run only from the alarm) and writes nothing when nothing is
-  // queued or an alarm is already armed.
+  // queued or an alarm is already armed. 11400: single-flight, so concurrent requests arm it once.
   async ensureAutoAlarm(ws) {
     const st = this.ctx.storage;
     if (!this.ghUser || !this.state || typeof st.getAlarm !== 'function' || nextAutoAt(this.state) == null) return;
-    if ((await st.getAlarm()) != null) return;
-    await this.scheduleAuto(ws);
+    if (this.autoArming) return this.autoArming;
+    this.autoArming = (async () => { if ((await st.getAlarm()) == null) await this.scheduleAuto(ws); })();
+    try { await this.autoArming; } finally { this.autoArming = null; }
   }
 
   async runAuto(ws) {
