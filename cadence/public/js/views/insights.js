@@ -50,7 +50,62 @@ function repoRow(r) {
     h('span', { class: 'ins-value mono', text: `open ${of(r.criteria.open, r.criteria.total)}` }));
 }
 
-function policyRow(p, rules) {
+// KAN-148 slice 2: weekly trends. The table is the source of truth; the small bar is decorative (aria-hidden).
+const fmtWeek = (w) => new Date(w.start + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+// Width via the CSSOM (the CSP forbids inline style attributes).
+function bar(frac) {
+  const el = h('span', { class: 'ins-bar', 'aria-hidden': 'true' });
+  el.style.setProperty('--w', `${Math.round(frac * 100)}%`);
+  return el;
+}
+function trendsTable(tr) {
+  const max = Math.max(1, ...tr.weeks.map((w) => w.findings.new));
+  const head = h('thead', {}, h('tr', {}, ['Week of', 'Reviews', 'New findings', 'Upheld as a gap', 'Corrected later', 'Decisions recorded'].map((c) => h('th', { scope: 'col', text: c }))));
+  const body = h('tbody', {}, [...tr.weeks].map((w) => {
+    const label = h('th', { scope: 'row' }, h('span', { text: fmtWeek(w) }), h('span', { class: 'ins-week mono', text: w.week }));
+    if (w.empty) return h('tr', { class: 'is-empty', 'data-week': w.week }, label, h('td', { colspan: '5', class: 'pg-quiet', text: 'No reviews' }));
+    const f = w.findings; const d = w.decisions;
+    return h('tr', { 'data-week': w.week }, label,
+      h('td', { class: 'mono', text: String(w.reviews) }),
+      h('td', { class: 'mono' }, h('span', { text: String(f.new) }), bar(f.new / max)),
+      h('td', { class: 'mono', text: of(f.gap_recorded, f.new) }),
+      h('td', { class: 'mono', text: of(f.corrected, f.new) }),
+      h('td', { class: 'mono', text: d.total ? `${d.total} (gap ${of(d.gap, d.total)})` : '0' }));
+  }));
+  const out = tr.outside_window || {};
+  return h('div', {},
+    h('div', { class: 'ins-trends-wrap', tabindex: '0', role: 'region', 'aria-label': 'Weekly trends table (scrolls sideways on small screens)' },
+      h('table', { class: 'ins-trends' }, h('caption', { class: 'sr-only', text: 'Last 8 weeks: what reviewers recorded each week' }), head, body)),
+    h('p', { class: 'pg-quiet ins-trends-note', text: tr.note + (out.reviews ? ` ${plural(out.reviews, 'older review')} not shown.` : '') }));
+}
+
+// "Show first": ordering only. Findings of these kinds come first in this repository's reviews; nothing is hidden.
+function severityGroup(p, kinds) {
+  const boxes = kinds.map((k) => {
+    const input = h('input', { type: 'checkbox', 'data-kind': k.kind });
+    input.checked = (p.high_kinds || []).includes(k.kind);
+    return h('label', { class: 'ins-rule' }, input, h('span', { text: k.label }));
+  });
+  const grp = h('span', { class: 'ins-rules', role: 'group', 'aria-label': `Show first for ${p.repo}` }, h('span', { class: 'ins-group-label', text: 'Show first' }), boxes);
+  grp.addEventListener('change', async (ev) => {
+    const box = ev.target.closest('input[data-kind]');
+    if (!box) return;
+    ev.stopPropagation();
+    const all = [...grp.querySelectorAll('input[data-kind]')];
+    all.forEach((b) => { b.disabled = true; });
+    try {
+      const res = await api.setSeverity(p.repo, all.filter((b) => b.checked).map((b) => b.dataset.kind));
+      p.high_kinds = res.policy.high_kinds;
+      toast(`Severity saved for ${p.repo}.`, 'success');
+    } catch (e) {
+      box.checked = !box.checked;
+      toastError(e);
+    } finally { all.forEach((b) => { b.disabled = false; }); }
+  });
+  return grp;
+}
+
+function policyRow(p, rules, kinds = []) {
   const boxes = rules.map((r) => {
     const input = h('input', { type: 'checkbox', checked: p.muted_rules.includes(r.kind) ? '' : null, 'data-rule': r.kind });
     input.checked = p.muted_rules.includes(r.kind);
@@ -59,11 +114,13 @@ function policyRow(p, rules) {
   const el = h('li', { class: 'limit-row ins-policy', 'data-testid': 'policy-row' },
     h('span', { class: 'limit-text' }, h('span', { class: 'limit-title mono', text: p.repo }),
       h('span', { class: 'limit-note', text: p.muted_rules.length ? `Hidden by default in this repository's reviews: ${p.muted_rules.length}` : 'No rule hints muted' })),
-    h('span', { class: 'ins-rules', role: 'group', 'aria-label': `Muted rule hints for ${p.repo}` }, boxes));
+    h('span', { class: 'ins-groups' },
+      h('span', { class: 'ins-rules', role: 'group', 'aria-label': `Muted rule hints for ${p.repo}` }, h('span', { class: 'ins-group-label', text: 'Mute' }), boxes),
+      severityGroup(p, kinds)));
   el.addEventListener('change', async (ev) => {
-    const box = ev.target.closest('input[type=checkbox]');
+    const box = ev.target.closest('input[data-rule]');
     if (!box) return;
-    const all = [...el.querySelectorAll('input[type=checkbox]')];
+    const all = [...el.querySelectorAll('input[data-rule]')];
     all.forEach((b) => { b.disabled = true; });
     try {
       const res = await api.setPolicy(p.repo, all.filter((b) => b.checked).map((b) => b.dataset.rule));
@@ -97,12 +154,13 @@ export async function insightsView(ctx) {
         h('h3', { class: 'pg-subhead', text: 'Requirements' }),
         h('ul', { class: 'limits' }, criteriaRows(t.criteria))),
       group('by-repo', 'By repository', null, h('ul', { class: 'limits' }, data.repos.map(repoRow))),
+      data.trends ? group('trends', 'Last 8 weeks', 'Each week counts reviews started, findings first seen and decisions recorded. Counts, not an accuracy measure.', trendsTable(data.trends)) : null,
     ]
     : [emptyState({ title: 'No reviews yet', body: 'Insights count what reviewers record. Start a review and decide its requirements to see numbers here.' })];
   const rules = pol.mutable_rules || [];
-  const policySection = group('policy', 'Rule policy', 'Mute noisy rule hints per repository. Muted hints are hidden by default in that repository\'s reviews and still counted above. Disabled or skipped tests and your declared scope are never muted.',
+  const policySection = group('policy', 'Rule policy', 'Mute noisy rule hints per repository. Muted hints are hidden by default in that repository\'s reviews and still counted above. Disabled or skipped tests and your declared scope are never muted. Show first only changes the order; it never hides a finding.',
     pol.policies.length
-      ? h('ul', { class: 'limits' }, pol.policies.map((p) => policyRow(p, rules)))
+      ? h('ul', { class: 'limits' }, pol.policies.map((p) => policyRow(p, rules, pol.orderable_kinds || [])))
       : h('p', { class: 'pg-quiet', text: 'Repositories appear here once you add one or link a pull request.' }));
   return h('div', { class: 'page page-narrow pg-insights' }, header, intro, ...body, policySection);
 }

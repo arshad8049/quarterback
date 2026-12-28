@@ -822,11 +822,16 @@ const ROUTES = [
   ['GET', /^\/api\/reviews\/([^/]+)$/, (s, d, b, [id]) => {
     const { r, q, link } = reviewParts(s, id);
     const repo = INS.linkRepo(link);
-    return ok({ review: r, request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)] } });
+    return ok({ review: r, request: q, link, policy: { repo, muted_rules: [...INS.mutedRules(s, repo)], high_kinds: [...INS.highKinds(s, repo)] } });
   }],
   // KAN-148: Insights (what reviewers recorded, with denominators) and per-repository rule policy.
-  ['GET', /^\/api\/insights$/, s => ok(INS.insights(s))],
-  ['GET', /^\/api\/policies$/, s => ok({ policies: INS.policies(s), mutable_rules: INS.MUTABLE_RULES.map(k => ({ kind: k, label: INS.RULE_LABELS[k] })) })],
+  ['GET', /^\/api\/insights$/, (s, d) => ok(INS.insights(s, { now: d.now() }))],
+  ['GET', /^\/api\/policies$/, s => ok({ policies: INS.policies(s), mutable_rules: INS.MUTABLE_RULES.map(k => ({ kind: k, label: INS.RULE_LABELS[k] })), orderable_kinds: INS.ORDERABLE_KINDS.map(k => ({ kind: k, label: INS.KIND_LABELS[k] })) })],
+  ['PUT', /^\/api\/policies\/([^/]+)\/([^/]+)\/severity$/, (s, d, b, [owner, name]) => {
+    const policy = INS.setSeverity(s, { repo: `${owner}/${name}`, body: b, at: d.now(), by: actor(d) }, fail);
+    event(s, d, 'policy.updated', policy.key, policy.high_kinds.length ? `${policy.repo}: show first ${policy.high_kinds.join(', ')}` : `${policy.repo}: no kinds shown first`);
+    return ok({ policy });
+  }],
   ['PUT', /^\/api\/policies\/([^/]+)\/([^/]+)$/, (s, d, b, [owner, name]) => {
     const policy = INS.setPolicy(s, { repo: `${owner}/${name}`, body: b, at: d.now(), by: actor(d) }, fail);
     event(s, d, 'policy.updated', policy.key, policy.muted_rules.length ? `${policy.repo}: muted ${policy.muted_rules.join(', ')}` : `${policy.repo}: no rules muted`);

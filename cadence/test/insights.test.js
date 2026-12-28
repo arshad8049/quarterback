@@ -92,7 +92,7 @@ test('KAN-148 policy: mute "no-tests" for one repository; the review carries the
   assert.deepEqual(put.json.policy.muted_rules, ['no-tests']);
   assert.ok(put.json.policy.updated_at);
   const got = await get(h, `/api/reviews/${rev.id}`);
-  assert.deepEqual(got.policy, { repo: 'octo/demo', muted_rules: ['no-tests'] });
+  assert.deepEqual(got.policy, { repo: 'octo/demo', muted_rules: ['no-tests'], high_kinds: [] }); // slice 2 adds high_kinds
   assert.ok(got.review.findings.some(f => f.flag_kind === 'no-tests'), 'muting hides in the UI only; the stored review is unchanged');
 
   const i = await get(h, '/api/insights');
@@ -105,7 +105,7 @@ test('KAN-148 policy: mute "no-tests" for one repository; the review carries the
   const clear = await h.call('PUT', '/api/policies/OCTO/demo', { muted_rules: [] });
   assert.equal(clear.status, 200);
   assert.deepEqual(clear.json.policy.muted_rules, []);
-  assert.deepEqual((await get(h, `/api/reviews/${rev.id}`)).policy, { repo: 'octo/demo', muted_rules: [] });
+  assert.deepEqual((await get(h, `/api/reviews/${rev.id}`)).policy, { repo: 'octo/demo', muted_rules: [], high_kinds: [] });
   assert.equal((await get(h, '/api/insights')).total.findings.muted_by_policy, 0);
 });
 
