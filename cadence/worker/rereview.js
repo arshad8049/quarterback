@@ -141,6 +141,8 @@ function slimFinding(f) {
 // the same way: their old status becomes the reported one.)
 export const QB_TRUST = 'imported-unverified';
 export const QB_TRUST_LABEL = 'Imported — unverified';
+export const PROV_FILE_LABEL = 'reported by the uploaded file (unverified)';
+export const PROV_SERVER_LABEL = 'recorded by Cadence';
 const qbMatches = qb => (qb ? (qb.matches_link ?? qb.bound) === true : false);
 function automatedEntry(item, r) {
   const a = item.automated;
@@ -216,10 +218,15 @@ function buildExportRaw({ review: r, request: q, link, version: v, latestN, appr
       problems: [...(qb.mismatch || [])], reported_problems: [...(qb.binding?.problems || [])],
       mapping: (qb.mapping || []).map(m => ({ evidence_id: m.evidence_id ?? null, title: m.title ?? null, criterion_id: m.criterion_id ?? null, status: m.status, reason: m.reason ?? null, problem: m.problem ?? null, reported: m.reported ?? null })),
       outcome: qb.outcome ?? null, outcome_label: 'reported by the file', negatives: [...(qb.negatives || [])], received_at: qb.received_at ?? null,
-      // KAN-141 provenance (additive): where the file says it came from, and who attached it when.
+      // KAN-141 provenance. Senior 11349: what the uploaded file says about its run is kept apart from what Cadence itself
+      // recorded (receipt time, uploader). A run ID from the same file cannot authenticate itself, so it stays unverified.
       provenance: {
-        run_id: qb.binding?.run_id ?? qb.run_id ?? null, qb_revision: qb.qb_revision ?? null, agent: qb.agent ?? null,
-        started_at: qb.started_at ?? null, finished_at: qb.finished_at ?? null, received_at: qb.received_at ?? null, uploaded_by: qb.uploaded_by ?? null,
+        reported_by_file: {
+          label: PROV_FILE_LABEL,
+          run_id: qb.binding?.run_id ?? qb.run_id ?? null, qb_revision: qb.qb_revision ?? null, agent: qb.agent ?? null,
+          started_at: qb.started_at ?? null, finished_at: qb.finished_at ?? null,
+        },
+        recorded_by_cadence: { label: PROV_SERVER_LABEL, received_at: qb.received_at ?? null, uploaded_by: qb.uploaded_by ?? null },
       },
     } : null,
     criteria: (r.items || []).map(i => ({
@@ -305,8 +312,9 @@ export async function exportText(x) {
   else {
     L.push(`QB evidence: ${qb.trust_label} (verified status: ${qb.verified})`);
     L.push(`  run ${qb.run_id ?? '-'}, file binding status ${qb.status ?? '-'}${qb.outcome ? `, outcome ${qb.outcome} (reported by the file)` : ''}; ${qb.identifiers_match ? `identifiers match this PR head ${short(qb.head_sha || p.head_sha)}` : 'identifiers do NOT match this PR'}`);
-    const pv = qb.provenance;
-    if (pv) L.push(`  Provenance: run ${pv.run_id ?? '-'}, QB revision ${pv.qb_revision ?? '-'}, agent ${pv.agent ?? '-'}, run ${pv.started_at ?? '-'} → ${pv.finished_at ?? '-'}; attached by ${pv.uploaded_by ?? 'unknown'} at ${pv.received_at ?? '-'}`);
+    const pf = qb.provenance?.reported_by_file, pc = qb.provenance?.recorded_by_cadence;
+    if (pf) L.push(`  Reported by the uploaded file (unverified): run ${pf.run_id ?? '-'}, QB revision ${pf.qb_revision ?? '-'}, agent ${pf.agent ?? '-'}, run ${pf.started_at ?? '-'} → ${pf.finished_at ?? '-'}`);
+    if (pc) L.push(`  Recorded by Cadence: received at ${pc.received_at ?? '-'}, attached by ${pc.uploaded_by ?? 'unknown'}`);
     for (const i of qb.identifiers || []) L.push(`  ${i.name}: ${i.status}${i.asserted ? ` (file ${short(i.asserted)}${i.expected ? `, PR ${short(i.expected)}` : ''})` : ''}`);
     for (const s of qb.problems) L.push('  Problem: ' + s);
     for (const s of qb.reported_problems) L.push('  QB reported: ' + s);
