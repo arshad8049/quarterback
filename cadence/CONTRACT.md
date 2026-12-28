@@ -453,8 +453,12 @@ structured JSON output). Pricing $2 / MTok input, $10 / MTok output from https:/
 the workspace (one Durable Object), request, request version, immutable PR (source + `owner/repo#number`, case-insensitive),
 base SHA (the base GitHub reports at review time, stored as `observed_base_sha` when it differs from the link's), head SHA
 and diff digest (`diff_sha256`). Link ids are not part of it, so equivalent links (a re-link, or a re-review chain that returns
-to a head) converge. Stale reviews are never current. The canonical review of a group is the one holding an AI run (done or
-running), else the oldest; older duplicates created before this change are kept as they are.
+to a head) converge. Stale reviews are never current. The canonical review of a group is chosen by one deterministic rule
+shared by `POST /api/reviews` and AI admission (`canonicalOf`, KAN-139 senior 11363), across the whole current group,
+scanning oldest first: (1) a review whose AI run is running and **fresh** (started within the provider window,
+`timeout_ms` × attempts + 60 s), else (2) a review holding a valid completed result (`ai.status` done with a run id), else
+(3) the oldest. A running mark older than the window is expired: it never blocks a run and never wins over a completed
+result. Older duplicates created before this change are kept as they are (no record is rewritten).
 
 * `POST /api/reviews` always re-fetches the PR with the workspace's credentials first (access and freshness are
   revalidated: a moved head still marks the reviews of that link stale and fails 409 `head_moved`; an unreadable PR fails as
@@ -464,8 +468,8 @@ running), else the oldest; older duplicates created before this change are kept 
   no await between them, so concurrent repeats converge on one review.
 * `POST /api/reviews/:id/ai` admits at most one run per identity, across duplicate review ids, before any budget
   reservation or provider call (check and "running" mark with no await between them):
-  * a run in flight on any review of the group → 409 `ai_running` with `canonical_review_id`;
-  * the canonical review's run is done → **200** `{review: <canonical>, ai_reused: true, canonical_review_id}`, with no
+  * the canonical review's run is in flight (fresh running) → 409 `ai_running` with `canonical_review_id`, on any id of the group;
+  * the canonical review's run is done (on any id, also when another review of the group holds an expired running mark) → **200** `{review: <canonical>, ai_reused: true, canonical_review_id}`, with no
     reservation, no ledger charge and no provider call (no implicit paid rerun; `review` may be a different id than the path);
   * `:id` is not the canonical review → 409 `duplicate_review` with `canonical_review_id` (run AI there);
   * a failed attempt (`ai_failed`) may be retried explicitly under the existing gates and caps; at most
