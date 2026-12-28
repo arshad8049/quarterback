@@ -302,10 +302,10 @@ describe('storage errors fail closed and leave nothing half-written', () => {
   });
 });
 
-describe('not wired (11439: no wiring, no VM spend)', () => {
-  test('no worker module outside worker/runner/ imports the runner store, and the reset route does not call it', () => {
+describe('not wired beyond cleanup (11439; 11460 allows reset and prune only, see runner-cleanup.test.js)', () => {
+  test('no worker module outside worker/runner/ imports the runner store, except worker/index.js for reset and prune', () => {
     const dir = new URL('../worker/', import.meta.url);
-    for (const f of readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('runner'))) {
+    for (const f of readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('runner') && f !== 'index.js')) {
       assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), /runner\/store|RunnerStore/, f);
     }
   });
