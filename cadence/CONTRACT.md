@@ -405,6 +405,10 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   pull_request, diff, review, qb_evidence, criteria, diff_flags, unresolved, resolved, history, export_sha256}` where
   `export_sha256 = "sha256:" + SHA-256(canonical JSON of the object without export_sha256)`. Verify with `verifyExportText` /
   `verifyExportJson` in `worker/rereview.js` or by recomputing as described.
+- KAN-141 closure audit: every string in both exports goes through the shared redaction rules (`public/js/redact.js`, without link
+  stripping) before the digest is computed, so dummy secrets and local paths in user-entered text never leave Cadence; SHAs, digests,
+  repo-relative paths and URLs are unchanged and stored records are untouched. `qb_evidence.provenance` (additive) =
+  `{run_id, qb_revision, agent, started_at, finished_at, received_at, uploaded_by}`; the text export prints it as a `Provenance:` line.
 - KAN-143 (senior 11205): a gated AI result keeps the model's answer in both forms. JSON: `criteria[].ai.model_status` + `criteria[].ai.gate`,
   and `model_status`, `status`, `gate` on that criterion's AI finding (also in `unresolved`). Text: after `AI (advisory): <status> — <model text>`
   the lines `    Model said: at-risk (model text kept as recorded above)`, `    Cadence test check: needs human review|kept at-risk — <message>` and
