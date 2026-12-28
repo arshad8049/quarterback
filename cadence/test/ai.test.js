@@ -391,15 +391,16 @@ test('re-assess: a review of a new head passes the prior AI findings; resolved/s
 
 // ---------------------------------------------------------------- KAN-142 caps and ledger
 test('caps: user daily reviews cap -> 402 cap_reached naming the cap; the provider is not called', async () => {
+  // KAN-139 11350: a completed run is never re-run implicitly, so the cap is shown on an explicit retry of a billed failure.
   const env = { ...ENABLED_ENV, AI_CAP_USER_DAILY_REVIEWS: '1' };
-  const ai = aiDeps({ env, steps: [reply(invoiceAnswer()), reply(invoiceAnswer())] });
+  const ai = aiDeps({ env, steps: [reply('{not json'), reply('still not json'), reply(invoiceAnswer())] });
   const { h, rv } = await seeded(ai);
-  assert.equal((await h.call('POST', `/api/reviews/${rv.id}/ai`)).status, 200);
+  assert.equal((await h.call('POST', `/api/reviews/${rv.id}/ai`)).status, 502, 'billed failure counts as today\'s review');
   const r = await h.call('POST', `/api/reviews/${rv.id}/ai`);
   assert.equal(r.status, 402);
   assert.equal(r.json.error.code, 'cap_reached');
   assert.equal(r.json.error.cap, 'user_daily_reviews');
-  assert.equal(ai.provider.calls.length, 1);
+  assert.equal(ai.provider.calls.length, 2);
 });
 
 test('caps: user daily USD and global daily USD are checked against the reserved maximum before calling', async () => {
