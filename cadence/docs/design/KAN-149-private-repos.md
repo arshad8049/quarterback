@@ -202,15 +202,31 @@ disclosures, and a **separate activation approval**. No access expansion.
 - The worker only ever uses `DISABLED_PILOT` (`enabled: false`, frozen). `pilotConfig(env)` ignores `env`: no
   environment variable can turn private access on, and a test sets several plausible ones to prove it. Enabling
   is a reviewed code change.
-- **Fail closed** on payload shape: a repository is private if `private` is anything other than
-  `false`/`null`/absent, or `visibility` is `private` or `internal` (GitHub Enterprise Cloud "internal" repos are
-  private to Cadence). Before this slice a payload with `visibility: "private"` but without `private: true` was
-  treated as public on connect, manual add, import, link, inbox refresh and webhook; those paths now refuse it.
+- **Explicit public evidence only (senior 11440).** `visibilityOf()` returns `public` only for
+  `private === false` **and** `visibility === "public"` (exact lowercase string). `private === true` with
+  `visibility` `private`/`internal` is a *confirmed* private/internal repository. Everything else (absent fields,
+  `null`, wrong types, unknown or differently cased strings, contradictions such as `private: false` with
+  `visibility: "private"` or `private: true` with `visibility: "public"`) is `unconfirmed` and refused like a private
+  repository. GitHub's REST repository objects (`GET /repos/{o}/{r}`, installation repository lists, a pull
+  request's `base.repo`) and webhook `repository` objects all carry both `private` and `visibility`; a public
+  repository is `"private": false, "visibility": "public"`, so legitimate public flows are unchanged.
+  The earlier rule (private only if `private` was truthy or `visibility` said private/internal) treated `{}`,
+  `{private: null}` and `{visibility: "unknown"}` as public and model-eligible; the senior reproduced that in 11440.
+- Normalized records keep the evidence: the installation-list cache and slimmed webhooks store
+  `normalizeVisibility()` (`private` boolean plus `visibility` = `public`/`private`/`internal`/`unconfirmed`), so
+  re-checking a normalized record gives the same answer as GitHub's object. A webhook without explicit public
+  evidence is skipped (`noop`, reason `visibility_unconfirmed`, nothing written); the next inbox refresh re-reads.
+- **Q3:** `internal` is restricted and never eligible for the personal pilot (`privateAccess` rule
+  `internal_restricted`, even when selected in an enabled pilot fixture). **Q1:** for anything not explicitly
+  public the CLI uploads nothing: no diff, no digests, no binding metadata, no findings.
 - Refusal stays the existing closed-set code `422 private_repo_unsupported` (webhooks: `noop`, nothing written;
   `POST /api/repos` for a repo outside the user's installations keeps `404 repo_not_found` so it does not
-  confirm that a private repo exists). No API shape changes, no new log codes.
+  confirm that a private repo exists). No new error codes. The installations API adds a `visibility` field to each
+  repository (`private` stays a boolean and is `true` for anything not explicitly public).
 - Tests: `test/kan149-private-guards.test.js` (fake GitHub, every ingestion path, no storage write of a refused
-  repo's name or PR title) and `test/kan149-private-policy.test.js` (pure P1–P5 fixtures).
+  repo's name or PR title), `test/kan149-private-policy.test.js` (pure P1–P5 fixtures) and
+  `test/kan149-11440-visibility.test.js` (14 not-explicitly-public shapes on every ingestion path, normalized records,
+  token routing, Q1, Q3).
 
 ### 11.2 Data handling for the pilot (design)
 

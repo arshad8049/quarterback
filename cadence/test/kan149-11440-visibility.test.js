@@ -90,6 +90,7 @@ test('normalized records keep the evidence: classification survives normalizatio
 test('webhook apply: a slimmed message without explicit public evidence (e.g. the old {id, private:false} shape) is skipped, nothing written', () => {
   const state = { repos: [{ id: 'repo_1', full_name: 'alice/app', source: 'github-app', installation_id: 9001, github_repo_id: 11, status: 'active' }], requests: [], reviews: [], events: [], jobs: [] };
   const deps = { now: () => '2026-12-29T00:00:00.000Z', randomId: () => 'x' };
+  G.ghState(state); // the default GitHub sub-state, as a real workspace has it
   for (const repository of [{ id: 11, private: false }, { id: 11 }, { id: 11, private: false, visibility: 'unconfirmed' }]) {
     const before = JSON.stringify(state);
     const r = G.applyWebhook(state, deps, { delivery: 'd-' + JSON.stringify(repository), event: 'pull_request', action: 'opened', installation_id: 9001, repository, pull_request: pull(31, { title: MARK }) });

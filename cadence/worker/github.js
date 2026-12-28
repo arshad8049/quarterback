@@ -7,7 +7,7 @@
 // installation tokens live in memory only.
 
 import { betaNoAi } from './ai/config.js';
-import { isPrivate, privateRefused } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
+import { isPrivate, privateRefused, visibilityOf, normalizeVisibility } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -112,7 +112,12 @@ export function applyWebhook(state, deps, msg) {
     // Decide no-ops before recording the delivery, so a no-op writes nothing (a redelivery is a no-op again).
     const repo = state.repos.find(r => r.source === 'github-app' && r.installation_id === inst && r.github_repo_id === msg.repository?.id && repoStatus(r) === 'active');
     if (!repo) return noop('repo_not_connected');
-    if (isPrivate(msg.repository)) return noop('private_repo');
+    // 11440: skip (nothing written) unless the delivery itself says explicitly that the repository is public. GitHub's
+    // webhook repository objects carry private and visibility; an incomplete payload is skipped, and the next inbox
+    // refresh reads the PR list with explicit evidence.
+    const vis = visibilityOf(msg.repository);
+    if (vis === 'unconfirmed') return noop('visibility_unconfirmed');
+    if (vis !== 'public') return noop('private_repo');
     pr = entryFrom(repo, msg.pull_request, 'webhook', deps.now());
     if (!pr) return noop('unusable_pull_request');
     // KAN-138 older deliveries: GitHub does not guarantee order and retries can arrive late. An event older than
@@ -187,7 +192,7 @@ export function slimWebhook(eventName, p, delivery) {
     if (!isObj(pr) || !isObj(p.repository)) return null;
     return {
       ...base,
-      repository: { id: p.repository.id, full_name: String(p.repository.full_name || '').slice(0, 200), private: isPrivate(p.repository) },
+      repository: { id: p.repository.id, full_name: String(p.repository.full_name || '').slice(0, 200), ...normalizeVisibility(p.repository) },
       pull_request: {
         number: pr.number, title: typeof pr.title === 'string' ? pr.title.slice(0, 300) : null, state: pr.state, merged: !!pr.merged,
         merged_at: pr.merged_at || null, draft: !!pr.draft, updated_at: pr.updated_at || null,
@@ -348,7 +353,7 @@ export async function listInstallations(dobj, { fresh = false } = {}) {
       id: inst.id, account_login: String(inst.account?.login || '').slice(0, 100), account_type: String(inst.account?.type || '').slice(0, 40),
       suspended: !!inst.suspended_at,
       repos: (Array.isArray(rj?.repositories) ? rj.repositories : []).filter(r => posInt(r?.id) && typeof r.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(r.full_name))
-        .map(r => ({ id: r.id, full_name: r.full_name, private: isPrivate(r), html_url: `https://github.com/${r.full_name}`, default_branch: typeof r.default_branch === 'string' ? r.default_branch.slice(0, 200) : null })),
+        .map(r => ({ id: r.id, full_name: r.full_name, ...normalizeVisibility(r), html_url: `https://github.com/${r.full_name}`, default_branch: typeof r.default_branch === 'string' ? r.default_branch.slice(0, 200) : null })),
     });
   }
   dobj.instCache = { at: now, list };

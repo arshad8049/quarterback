@@ -5,7 +5,8 @@
 // closed-set code private_repo_unsupported. No environment variable turns the pilot on: activation needs a code
 // change after permission review, deletion and isolation tests, disclosures and a separate activation approval.
 //
-// This module is the single gate: worker code reads repository privacy only through isPrivate()/privateRefused()
+// This module is the single gate: worker code reads repository privacy only through visibilityOf()/isPublic()/
+// isPrivate()/privateRefused()/normalizeVisibility()
 // (test/kan149-private-guards.test.js scans worker/ for any other read).
 //
 // Decisions encoded here:
@@ -26,13 +27,28 @@ const DAY_MS = 86400000;
 // The pilot configuration the worker runs with. Deliberately ignores its argument: no env var enables private access.
 export function pilotConfig(_env) { return DISABLED_PILOT; }
 
-// Fail closed: private:true, any private value other than false/null/undefined, or visibility private/internal.
-export function isPrivate(repo) {
-  if (!repo || typeof repo !== 'object') return false;
-  const p = repo.private;
-  if (p !== undefined && p !== null && p !== false) return true;
-  const v = typeof repo.visibility === 'string' ? repo.visibility.toLowerCase() : '';
-  return v === 'private' || v === 'internal';
+// Senior 11440: public ONLY on explicit positive evidence from GitHub. GitHub's REST repository objects (GET /repos,
+// installation repository lists, a PR's base.repo) and webhook `repository` objects carry both `private` (boolean) and
+// `visibility` ("public" | "private" | "internal"); a public repository has private === false AND visibility === "public".
+//   'public'      private === false && visibility === 'public' (exact, lowercase strings; nothing else)
+//   'private'     private === true  && visibility === 'private'   (confirmed, consistent)
+//   'internal'    private === true  && visibility === 'internal'  (confirmed, consistent; Q3: restricted, never piloted)
+//   'unconfirmed' anything else: absent, null, wrong types, unknown or differently cased strings, contradictions
+export function visibilityOf(repo) {
+  if (!repo || typeof repo !== 'object' || Array.isArray(repo)) return 'unconfirmed';
+  const p = repo.private, v = repo.visibility;
+  if (p === false && v === 'public') return 'public';
+  if (p === true && (v === 'private' || v === 'internal')) return v;
+  return 'unconfirmed';
+}
+export const isPublic = repo => visibilityOf(repo) === 'public';
+// Fail closed: everything without explicit public evidence is treated as private (refused).
+export const isPrivate = repo => !isPublic(repo);
+// The two fields a normalized record (installation list cache, slimmed webhook) keeps, so the classification of the
+// normalized record equals the classification of GitHub's object. 'unconfirmed' is never public.
+export function normalizeVisibility(repo) {
+  const v = visibilityOf(repo);
+  return { private: v !== 'public', visibility: v };
 }
 
 const lc = s => (typeof s === 'string' ? s.trim().toLowerCase() : '');
@@ -40,7 +56,10 @@ const decide = (allowed, rule) => ({ allowed, rule, code: allowed ? null : PRIVA
 
 // ctx = { repo, installation: { id, account_type, account_login, suspended } | null, login }
 export function privateAccess({ repo, installation, login } = {}, pilot = DISABLED_PILOT) {
-  if (!isPrivate(repo)) return decide(true, 'not_private');
+  const vis = visibilityOf(repo);
+  if (vis === 'public') return decide(true, 'not_private');
+  if (vis === 'unconfirmed') return decide(false, 'visibility_unconfirmed'); // 11440: never eligible without evidence
+  if (vis === 'internal') return decide(false, 'internal_restricted'); // 11440 Q3: internal is restricted, never piloted
   if (!pilot || pilot.enabled !== true) return decide(false, 'pilot_disabled');
   const who = lc(login);
   if (!who || !(Array.isArray(pilot.invited) ? pilot.invited : []).map(lc).includes(who)) return decide(false, 'not_invited');
@@ -114,7 +133,7 @@ export function deletionProof(after, plan) {
 
 // ---------- P3 model egress ----------
 // Private code never goes to a model, pilot or not (no pilot argument on purpose).
-export function modelEgressAllowed(repo) { return !isPrivate(repo); }
+export function modelEgressAllowed(repo) { return isPublic(repo); } // 11440: explicit public evidence only
 
 // Which private markers (repo name, file paths, PR title, code lines) appear in a model input. [] means none.
 export function modelInputLeaks(text, { repo, paths = [], title, code = [] } = {}) {
@@ -131,7 +150,8 @@ export function modelInputLeaks(text, { repo, paths = [], title, code = [] } = {
 // ---------- P5 CLI upload ----------
 const FINDING_FIELDS = ['file', 'line', 'kind', 'criterion_id'];
 export function cliUploadPlan({ repo, binding, findings = [] } = {}, _pilot = DISABLED_PILOT) {
-  if (isPrivate(repo)) return { upload: false, payload: null, rule: 'private_local_only' };
+  // 11440 Q1: anything not explicitly public uploads nothing at all: no diff, digests, binding metadata or findings.
+  if (!isPublic(repo)) return { upload: false, payload: null, rule: 'private_local_only' };
   const slim = (Array.isArray(findings) ? findings : []).map(f => Object.fromEntries(FINDING_FIELDS.filter(k => f && f[k] !== undefined).map(k => [k, f[k]])));
   return { upload: true, payload: { binding, findings: slim }, rule: CLI_DIFF_UPLOAD ? 'diff_upload' : 'digests_and_findings' };
 }
