@@ -35,7 +35,14 @@ async function grown(nReq, revPer) {
     const id = (await h.call('POST', '/api/requests', { title: 'Request ' + i, description: 'd', criteria: ['Tax rounded half-up', 'Tests keep running'], exclusions: [] })).json.request.id;
     await h.call('POST', `/api/requests/${id}/approve`, { version: 1 });
     const link = (await h.call('POST', `/api/requests/${id}/links`, { pr_url: 'fixture:invoice-js#1' })).json.link;
-    for (let j = 0; j < revPer; j++) assert.equal((await h.call('POST', '/api/reviews', { request_id: id, link_id: link.id })).status, 201);
+    const first = await h.call('POST', '/api/reviews', { request_id: id, link_id: link.id });
+    assert.equal(first.status, 201);
+    // KAN-139 11350: a repeat POST returns the same review; further records are stored copies (as older duplicates were).
+    for (let j = 1; j < revPer; j++) {
+      const copy = { ...structuredClone(first.json.review), id: 'rev_' + h.deps.randomId() };
+      h.state.reviews.unshift(copy);
+      h.state.diffs[copy.id] = h.state.diffs[first.json.review.id];
+    }
   }
   const storage = activeGuest(countingStorage());
   await new WorkspaceStore(storage).persist(h.state); // first save of a new workspace: every record once

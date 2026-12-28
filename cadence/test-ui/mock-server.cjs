@@ -232,6 +232,23 @@ function ruleFindings(flags, items) {
   return out;
 }
 
+// KAN-139 senior 11350 (as worker/domain.js reviewIdentity/canonicalOf): workspace + request + version + PR + base +
+// head + diff digest; stale reviews are never current; canonical = the one holding an AI run, else the oldest.
+function mockIdentity(ws, v) {
+  const r = ws.requests.find((x) => x.id === v.request_id);
+  const l = r && r.links.find((x) => x.id === v.link_id);
+  if (!l || !v.head_sha || !v.diff_sha256) return null;
+  return [v.request_id, 'v' + v.version, (l.fixture ? 'fixture:' : 'github:') + `${l.pr.owner}/${l.pr.repo}#${l.pr.number}`.toLowerCase(), v.base_sha || '', v.head_sha, v.diff_sha256].join('|');
+}
+const mockDuplicates = (ws, key) => (key ? ws.reviews.filter((x) => !x.stale && mockIdentity(ws, x) === key) : []);
+// KAN-139 11363 (as worker/domain.js canonicalOf): a fresh running record first, else a completed result, else the oldest;
+// an expired running mark never wins (the mock's AI run is synchronous, so a running mark here is always a leftover).
+function mockCanonical(ws, group) {
+  const oldestFirst = ws.reviews.filter((x) => group.includes(x)).reverse();
+  const fresh = (x) => x.ai && x.ai.status === 'running' && Date.now() - Date.parse(x.ai.started_at) < 90000 * 2 + 60000;
+  return oldestFirst.find(fresh) || oldestFirst.find((x) => x.ai && x.ai.status === 'done' && x.ai.run_id) || oldestFirst[0] || null;
+}
+
 async function createReview(ws, r, link, opts = {}) {
   await loadShared();
   const versionN = link.version;
@@ -249,7 +266,7 @@ async function createReview(ws, r, link, opts = {}) {
       human: { state: 'open', note: '', by: null, at: null },
     })),
     flags: ruleFlags(diff), findings: [], qb_evidence: null,
-    base_sha: link.pr.base_sha, diff_stats: diffStats(diff),
+    base_sha: link.pr.base_sha, diff_stats: diffStats(diff), diff_sha256: 'sha256:' + sha256(diff),
     previous_review_id: opts.previous ? opts.previous.id : null, previous_head_sha: opts.previous ? opts.previous.head_sha : null, superseded_by: null,
     scope: SC.scopeReport(SC.changedPaths(diff), ver.allowed_paths || []),
   };
@@ -411,7 +428,7 @@ async function seedStock(ws) {
     return {
       id: rid('rev_'), request_id: r.id, link_id: link.id, version: link.version, head_sha: link.pr.head_sha, created_at: ago(hours), status: 'open', stale: false, stale_reason: null, fixture: false,
       ai_status: 'done', items: v.criteria.map((c) => ({ criterion_id: c.id, text: c.text, automated: null, ai: null, human: { state: 'open', note: '', by: null, at: null } })),
-      flags: ruleFlags(DIFFS.get(link.id)), findings: [], qb_evidence: null, base_sha: link.pr.base_sha, diff_stats: diffStats(DIFFS.get(link.id)),
+      flags: ruleFlags(DIFFS.get(link.id)), findings: [], qb_evidence: null, base_sha: link.pr.base_sha, diff_stats: diffStats(DIFFS.get(link.id)), diff_sha256: 'sha256:' + sha256(DIFFS.get(link.id) || ''),
       previous_review_id: null, previous_head_sha: null, superseded_by: null, scope: SC.scopeReport(SC.changedPaths(DIFFS.get(link.id)), v.allowed_paths || []), ...extra,
     };
   };
@@ -840,7 +857,13 @@ async function api(req, res, url, ws, opts) {
       ws.reviews.filter((x) => x.link_id === link.id && !x.stale).forEach((x) => { x.stale = true; x.stale_reason = `PR head moved to ${short(nowHead)}; this review covered head ${short(link.pr.head_sha)}.`; });
       throw new HttpError(409, 'head_moved', `The PR head moved since it was linked (now ${short(nowHead)}, linked ${short(link.pr.head_sha)}). Press Re-review to review the new head, or link the PR again.`);
     }
-    return { review: await createReview(ws, r, link) };
+    // KAN-139 11350: idempotent for the same current review (201 on creation, 200 with the canonical review on repeat).
+    const diff = DIFFS.get(link.id) || '';
+    const probe = { request_id: r.id, link_id: link.id, version: link.version, base_sha: link.pr.base_sha, head_sha: link.pr.head_sha, diff_sha256: 'sha256:' + sha256(diff) };
+    const key = mockIdentity(ws, probe);
+    const existing = mockCanonical(ws, mockDuplicates(ws, key));
+    if (existing) return { review: existing, created: false };
+    return { review: await createReview(ws, r, link), created: true, __status: 201 };
   }
   if (m === 'GET' && p === '/api/reviews') return { reviews: ws.reviews.map((v) => reviewSummary(ws, v)), next_cursor: null };
   if ((mm = /^\/api\/reviews\/(\w+)$/.exec(p)) && m === 'GET') {
@@ -1039,6 +1062,15 @@ async function api(req, res, url, ws, opts) {
     const st = aiStatus(ws, opts.authMode, opts.betaNoAi);
     if (!st.enabled) throw Object.assign(new HttpError(403, 'ai_disabled', 'AI review is switched off.'), { extra: { reasons: st.reasons } });
     if (v.stale) throw new HttpError(409, 'review_stale', 'This review is stale: ' + v.stale_reason + ' Start a new review.');
+    // KAN-139 11350 admission (as worker/ai/routes.js): reuse a completed run, refuse a duplicate id, bound retries.
+    const group = mockDuplicates(ws, mockIdentity(ws, v));
+    if (!group.includes(v)) group.push(v);
+    const canonical = mockCanonical(ws, group) || v;
+    if (canonical.ai && canonical.ai.status === 'done') return { review: canonical, ai_reused: true, canonical_review_id: canonical.id };
+    if (canonical !== v) throw Object.assign(new HttpError(409, 'duplicate_review', 'Another review of this same request version, PR, base and head already exists; run AI review there.'), { extra: { canonical_review_id: canonical.id } });
+    const runs = group.reduce((n, x) => n + (x.ai_runs || 0), 0);
+    if (runs >= 3) throw Object.assign(new HttpError(409, 'ai_retry_limit', `AI review was already attempted ${runs} times on this PR head; no further run is admitted. Review the criteria by hand.`), { extra: { canonical_review_id: v.id } });
+    v.ai_runs = (v.ai_runs || 0) + 1;
     const runId = rid('run_');
     if (ws.aiMock.fail) {
       v.ai = { status: 'ai_failed', run_id: runId, model: 'claude-sonnet-5-5', at: now(), attempts: 2, reason: ws.aiMock.fail, message: 'The model returned malformed JSON twice.', retryable: true, usage: { input_tokens: 2000, output_tokens: 400, cost_usd: 0.008, estimated: false }, advisory: true };
