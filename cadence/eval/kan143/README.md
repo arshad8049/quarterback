@@ -61,9 +61,34 @@ Before **every** call, the harness checks all of the following:
 - the request matches every pin;
 - the durable ledger has recorded the reservation.
 
-The batch stops on any of: unknown usage or cost (charged at the worst case), timeout (charged at the per-call maximum), refusal, malformed output, exhausted reserve, input drift, a closed window or a provider failure.
+The batch stops on any of: unknown usage or cost, timeout, refusal, malformed output, exhausted reserve, input drift, a closed window or a provider failure.
 
-The ledger (`KAN143_EVAL_LEDGER`, one fsync'd JSON line per event) is created exclusively. Once it exists, whether the batch finished, stopped or crashed, any new start is refused, including after a restart.
+### Billing (senior 11438)
+
+Billing is read only from the provider's **raw** usage, before any coercion. The Worker's `anthropicProvider` turns missing counts into 0, so the harness never trusts it directly. The live adapter wraps it in `strictEvalProvider`, an eval-only path that leaves `worker/ai/provider.js` unchanged and does three things:
+
+- it reads the whole response body under one deadline, so a stalled body times out;
+- it keeps the body's `usage` exactly as parsed;
+- it returns that raw usage to the harness.
+
+Usage is known only if `input_tokens` and `output_tokens` meet all of these:
+
+- both are present;
+- both are whole positive numbers and safe integers;
+- input plus cache tokens is no more than the prompt's characters;
+- output is no more than `max_tokens`.
+
+Anything else is unknown billing. That includes a missing object, a missing count, null, a string, a fraction, a negative, NaN, Infinity, a zero or an overflow. So is any sent call that fails: an unreadable body, a timeout, 429, 5xx, auth or a dropped connection. Unknown billing is charged at the attempt's **full reservation** and marked `billing: "estimated"`, and the batch stops. It is never recorded as $0. `sanitized.json` reports `billing.estimated_attempts` and `billing.estimated_usd`.
+
+### The D5 ledger
+
+The ledger has **one fixed owner-local location**: `~/.quarterback/kan143-d5/kan143-d5-2026-12-30.ledger.jsonl`. The home directory comes from the OS account, not `$HOME`, so the location does not depend on the output directory, the checkout, the working directory or the environment.
+
+- `KAN143_EVAL_LEDGER` cannot choose another path. A symlink anywhere in the ledger path is refused.
+- The ledger holds one fsync'd JSON line per event. It is created exclusively (`O_EXCL|O_NOFOLLOW`).
+- Once it exists, any new start is refused, whether the batch finished, stopped or crashed. That holds after a restart, from another output path, and for a concurrent process.
+- Before anything is spent, the output directory is checked: it must be writable, contain no earlier result and not be inside the ledger directory.
+- `result.json` is local only, because it keeps model text. **Only `sanitized.json` may be attached.**
 
 ## Offline Python invalid-quantity controls (11417)
 
@@ -108,6 +133,6 @@ Live mode needs all of the following from the owner, in their own shell:
 - `KAN143_EVAL_STOP=first-failure`;
 - `KAN143_EVAL_API_KEY`, the dedicated evaluation key from a separate workspace, matching no other variable;
 - `KAN143_EVAL_PRICING_CONFIRMED=2026-12-30`, after the owner re-reads the pricing page that day;
-- `KAN143_EVAL_LEDGER`, an absolute path that does not exist yet.
+- the fixed D5 ledger (above) must not exist yet. Do not set `KAN143_EVAL_LEDGER`; any other path is refused.
 
 Even with all of these set, this harness stops before sending anything, because the live adapter is not wired here. The live adapter is the separately reviewed QB-36 exception for exactly `cadence/eval/kan143/live-provider.mjs`. It runs only after explicit senior code clearance.
