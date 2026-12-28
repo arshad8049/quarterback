@@ -86,4 +86,8 @@ Live mode needs all of the following from the owner, in their own shell:
 - `KAN143_EVAL_PRICING_CONFIRMED=2026-12-30`, after the owner re-reads the pricing page that day;
 - `KAN143_EVAL_LEDGER`, an absolute path that does not exist yet.
 
-Even with all of these set, this harness stops before sending anything, because the live adapter is not wired here. The live adapter is the separately reviewed QB-36 exception for exactly `cadence/eval/kan143/live-provider.mjs`. It runs only after explicit senior code clearance.
+`--live` also needs `--out <dir>`. It then loads `live-provider.mjs`, the one QB-36 exception outside the Worker (senior 11417 finding 4). The exception covers exactly that file. `test/unit/qb36-legacy-proxy.test.js` pins the importers of `worker/ai/provider.js` to that file and `worker/ai/routes.js`, and nothing else. The adapter's only importer is `run.mjs`, and no Worker, UI or CI file reaches it.
+
+The adapter also refuses while `SENIOR_CODE_CLEARANCE` is `null`, as it is in this change. Even with every owner switch set, nothing is sent until a reviewed commit records the senior's explicit code clearance of the corrected harness and this adapter.
+
+After a run, `result.json` stays local, because it contains model text. `sanitized.json` is the file to attach.
