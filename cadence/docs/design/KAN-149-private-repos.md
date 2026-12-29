@@ -291,8 +291,18 @@ disclosures, and a **separate activation approval**. No access expansion.
 - **Older records with no trustworthy binding.** A `github-public` record stored before the id was recorded has no
   `github_repo_id`. It is never bound on first use and never quarantined on an answer that cannot be tied to it:
   every content boundary answers `403 repo_access_revoked` ("added before Cadence recorded which GitHub repository it
-  is. Add it again from Repositories to confirm it."). Adding it again is the explicit re-binding: the id GitHub
-  returns then is recorded on the same record, on explicit public evidence only. A bound record is never rebound.
+  is. Add it again from Repositories to confirm it."). A bound record is never rebound.
+- **Re-adding an older record (senior 11475).** Today's id is never assigned to an unverified older record on its
+  name alone (the name can change hands). Adding the name again, on explicit public evidence with a valid id, creates
+  a FRESH `github-public` record for that id; connecting it through the GitHub App does the same (`github-app`). The
+  older record is marked `status:"superseded"` and kept (nothing deleted): it never gets an id, is never matched by
+  name again (add, import, PR-link resolution, App connect, inbox) and answers `403 repo_access_revoked` with no
+  GitHub call. At that moment every link that belonged to it (request `repo_id`) or to its name is pinned to it
+  (`link.repo_ref`), so old reviews, exports, re-reviews and queued jobs never resolve by name to the fresh record;
+  a new link on a request filed under it is refused too. This holds across a reload (it is stored state). The add
+  answer carries `notice` ("added again as a new connection … earlier history is unavailable … Nothing was
+  deleted."), shown as a toast; the Repositories row shows "Earlier history unavailable". A private or id-less
+  answer changes nothing. Restoring old history needs independent, trustworthy identity evidence (not built).
 - **Similar paths audited.** Installation recheck and webhooks already match by id (`verifyRepo` finds the
   installation repository by `github_repo_id`; `pull_request` deliveries by `repository.id`; installation lists drop
   items without a positive id). Changed: `connectRepo` refuses (409) to rebind an existing record to another id, and

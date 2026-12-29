@@ -8,7 +8,7 @@
 
 import { betaNoAi } from './ai/config.js';
 import { isPrivate, isPublic, privateRefused, visibilityOf, normalizeVisibility, confirmedNotPublic, purgeEntry, QUARANTINED, QUARANTINE_REASON } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
-import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords, NO_ID_MESSAGE, UNBOUND_MESSAGE, OTHER_REPO_MESSAGE } from './quarantine.js'; // KAN-149 11459, 11469
+import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords, NO_ID_MESSAGE, UNBOUND_MESSAGE, OTHER_REPO_MESSAGE, SUPERSEDED, isLegacyUnbound, supersedeLegacy, LEGACY_HISTORY_MESSAGE, LEGACY_READD_NOTICE } from './quarantine.js'; // KAN-149 11459, 11469, 11475
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -420,7 +420,7 @@ export async function listInstallations(dobj, { fresh = false } = {}) {
 
 // Re-checks on every repo-scoped action that a GitHub-connected repo is still in one of the user's installations.
 export async function verifyRepo(dobj, repo) {
-  if (repo.source === 'github-public') return verifyNamed(dobj, repo);
+  if (repo.source === 'github-public' || repoStatus(repo) === SUPERSEDED) return verifyNamed(dobj, repo);
   if (repo.source !== 'github-app') return;
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', `${repo.full_name} is ${repoStatus(repo)}: ${repo.status_reason}. Reconnect it from Repositories.`);
   const list = await listInstallations(dobj);
@@ -454,6 +454,7 @@ export async function verifyRepo(dobj, repo) {
 //   same id, incomplete         -> 422 private_repo_unsupported, nothing changed
 //   404 / 5xx / unreachable / rate limited -> blocked with that error, nothing changed (not a confirmed loss)
 async function verifyNamed(dobj, repo) {
+  if (repoStatus(repo) === SUPERSEDED) fail(403, 'repo_access_revoked', LEGACY_HISTORY_MESSAGE(repo.full_name)); // 11475, no GitHub call
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
   dobj.visChecks ||= new Map();
   if (!dobj.visChecks.has(repo.id)) dobj.visChecks.set(repo.id, lookupNamed(dobj, repo).then(() => null, e => e));
@@ -542,18 +543,24 @@ async function connectRepo(dobj, b, list = null) {
   const fields = { source: 'github-app', fixture: false, installation_id: inst.id, github_repo_id: gr.id, html_url: gr.html_url, default_branch: gr.default_branch };
   // 11459 a: a quarantined record is never reactivated. It stays inaccessible; a reconnect is explicit, needs the
   // public status confirmed above (fresh installation list) and a completed disposition, and makes a fresh record.
-  const existing = s.repos.find(r => repoStatus(r) !== QUARANTINED && ((r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase()));
+  let existing = s.repos.find(r => repoStatus(r) !== QUARANTINED && repoStatus(r) !== SUPERSEDED && ((r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase()));
   // 11469: a record is never rebound to another GitHub repository id (its stored content belongs to that id).
   if (existing && posInt(existing.github_repo_id) && existing.github_repo_id !== gr.id) fail(409, 'conflict', OTHER_REPO_MESSAGE(existing.full_name));
+  // 11475: an older record added by name with no stored id is never bound here either: the connection is a fresh
+  // record and the older one is superseded (kept, blocked, its links pinned), after every check below passes.
+  const legacy = isLegacyUnbound(existing) ? existing : null;
+  if (legacy) existing = null;
+  const fresh = repo => { if (legacy) supersedeLegacy(s, legacy, deps.now()); return legacy ? { repo, notice: LEGACY_READD_NOTICE(repo.full_name) } : { repo }; };
   const held = existing ? [] : heldRecords(s, { fullName: gr.full_name, githubId: gr.id });
   if (held.length) {
     const d = reconnectDecision(s, held, { explicit: b.reconnect });
     if (!d.ok) fail(409, 'conflict', d.message);
     const lineage = nextGeneration(held, gr.id);
     const repo = { id: 'repo_' + deps.randomId(), full_name: gr.full_name, added_at: deps.now(), ...fields, status: 'active', status_reason: null, status_at: null, ...lineage };
+    const json = fresh(repo);
     s.repos.push(repo);
     event(s, deps, 'repo.connected', repo.id, `${gr.full_name} reconnected via GitHub as a new connection (generation ${lineage.generation}); quarantined content stays unavailable`);
-    return { status: 201, json: { repo } };
+    return { status: 201, json };
   }
   if (existing) {
     const was = repoStatus(existing);
@@ -564,21 +571,29 @@ async function connectRepo(dobj, b, list = null) {
     return { status: 200, json: { repo: existing } };
   }
   const repo = { id: 'repo_' + deps.randomId(), full_name: gr.full_name, added_at: deps.now(), ...fields, status: 'active', status_reason: null, status_at: null };
+  const json = fresh(repo);
   s.repos.push(repo);
-  event(s, deps, 'repo.connected', repo.id, `${gr.full_name} connected via GitHub`);
-  return { status: 201, json: { repo } };
+  event(s, deps, 'repo.connected', repo.id, legacy ? `${gr.full_name} connected via GitHub as a new connection; earlier history unavailable` : `${gr.full_name} connected via GitHub`);
+  return { status: 201, json };
 }
 
 function repoForPr(state, prUrl, sources = ['github-app']) {
   const p = parsePrUrl(prUrl);
   if (!p || p.kind !== 'github') return null;
   const full = `${p.owner}/${p.repo}`.toLowerCase();
-  return state.repos.find(r => sources.includes(r.source) && repoStatus(r) !== QUARANTINED && r.full_name.toLowerCase() === full) || null;
+  return state.repos.find(r => sources.includes(r.source) && repoStatus(r) !== QUARANTINED && repoStatus(r) !== SUPERSEDED && r.full_name.toLowerCase() === full) || null;
+}
+// 11475: a link pinned to a superseded older record (link.repo_ref) always resolves to that record, whatever the
+// source filter, and never by name; if the record is gone it fails closed as a superseded stand-in.
+function linkRepo(state, l, sources) {
+  if (!l || l.source === 'fixture' || !l.pr) return null;
+  if (l.repo_ref) return state.repos.find(r => r.id === l.repo_ref)
+    || { id: l.repo_ref, source: 'github-public', status: SUPERSEDED, full_name: `${l.pr.owner}/${l.pr.repo}` };
+  return repoForPr(state, l.pr.url, sources);
 }
 function repoForLink(state, reqId, linkId, sources) {
   const q = state.requests.find(x => x.id === reqId);
-  const l = q && q.links.find(x => x.id === linkId);
-  return l && l.source !== 'fixture' ? repoForPr(state, l.pr.url, sources) : null;
+  return linkRepo(state, q && q.links.find(x => x.id === linkId), sources);
 }
 // The GitHub-connected repo a protected domain operation touches, or null (ruling E: each one re-verifies).
 function protectedRepo(state, method, path, body) {
@@ -603,9 +618,12 @@ function namedRepos(state, method, path, body) {
   const ofRequest = q => {
     if (!q) return;
     add(state.repos.find(r => r.id === q.repo_id && r.source === 'github-public' && repoStatus(r) !== QUARANTINED));
-    for (const l of q.links || []) if (l.source !== 'fixture') add(repoForPr(state, l.pr.url, S));
+    for (const l of q.links || []) add(linkRepo(state, l, S));
   };
   if (method === 'POST' && isObj(body) && (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports')) add(repoForPr(state, body.pr_url, S));
+  // 11475: a new link on a request filed under a superseded older record is blocked, whatever the PR's name resolves to
+  let lm = path.match(/^\/api\/requests\/([^/]+)\/links$/);
+  if (lm && method === 'POST') { const q = state.requests.find(x => x.id === lm[1]); add(q && state.repos.find(r => r.id === q.repo_id && repoStatus(r) === SUPERSEDED)); }
   if (method === 'POST' && isObj(body) && path === '/api/reviews') add(repoForLink(state, body.request_id, body.link_id, S));
   let m = path.match(/^\/api\/requests\/([^/]+)\/links\/([^/]+)\/rereview$/);
   if (m && method === 'POST') add(repoForLink(state, m[1], m[2], S));

@@ -16,7 +16,7 @@ import * as EV from './evidence.js';
 import * as SC from './scope.js';
 import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
 import { isPrivate, QUARANTINED } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
-import { reconnectDecision, nextGeneration, heldRecords, validRepoId, NO_ID_MESSAGE, OTHER_REPO_MESSAGE, RECONNECT_OTHER_MESSAGE } from './quarantine.js'; // KAN-149 11459 a, 11469
+import { reconnectDecision, nextGeneration, heldRecords, validRepoId, NO_ID_MESSAGE, OTHER_REPO_MESSAGE, RECONNECT_OTHER_MESSAGE, SUPERSEDED, isLegacyUnbound, supersedeLegacy, LEGACY_READD_NOTICE } from './quarantine.js'; // KAN-149 11459 a, 11469, 11475
 
 export const SCHEMA_VERSION = 1;
 // KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
@@ -474,7 +474,7 @@ async function importPr(state, deps, b) {
   const title = str(b.title, 'title', { min: 1, max: 200, optional: true });
   const resolved = await resolvePr(deps, p, state);
   const full = `${resolved.pr.owner}/${resolved.pr.repo}`.toLowerCase();
-  const repo = state.repos.find(r => r.full_name.toLowerCase() === full);
+  const repo = state.repos.find(r => (r.status || 'active') !== SUPERSEDED && r.full_name.toLowerCase() === full); // 11475: never an older record
   const v = await makeVersion(deps, 1, '', [], []);
   const q = {
     id: newId(deps, 'req'), title: title || (resolved.pr.title || `PR #${p.number}`).slice(0, 200), repo_id: repo ? repo.id : null,
@@ -803,14 +803,14 @@ async function addRepo(state, deps, b) {
   if (!m || m[2] === '.' || m[2] === '..') fail(400, 'invalid_input', 'full_name must look like owner/name.');
   // KAN-149 11459 a: a quarantined record is never returned or reactivated; reconnecting is explicit, needs a
   // completed disposition and GitHub's public answer below, and makes a fresh record (next generation).
-  // 11469: GitHub's answer must carry a valid repository id (checked before its visibility) or nothing is stored. A
-  // record added by name before the id was recorded (no trustworthy binding) is blocked at every content boundary
-  // (github.js lookupNamed) until it is added again here, which binds the id GitHub returns now, on explicit public
-  // evidence only. A bound record is never rebound to another id.
-  const live = r => (r.status || 'active') !== QUARANTINED;
-  const unbound = r => r.source === 'github-public' && !validRepoId(r.github_repo_id);
+  // 11469: GitHub's answer must carry a valid repository id (checked before its visibility) or nothing is stored.
+  // 11475: a record added by name before the id was recorded (no trustworthy binding) is never given today's id on
+  // its name alone. Adding the name again, on explicit public evidence only, makes a FRESH record for the confirmed id
+  // and supersedes the older one (kept, never bound, blocked, its links pinned to it; see quarantine.js). A bound
+  // record is never rebound to another id.
+  const live = r => { const st = r.status || 'active'; return st !== QUARANTINED && st !== SUPERSEDED; };
   const existing = state.repos.find(r => live(r) && r.full_name.toLowerCase() === full.toLowerCase());
-  if (existing && !unbound(existing)) return { repo: existing, created: false };
+  if (existing && !isLegacyUnbound(existing)) return { repo: existing, created: false };
   const pending = existing ? [] : heldRecords(state, { fullName: full });
   if (pending.length) { const d = reconnectDecision(state, pending, { explicit: b.reconnect }); if (!d.ok) fail(409, 'conflict', d.message); }
   const j = await ghFetch(deps, `https://api.github.com/repos/${m[1]}/${m[2]}`, GH_JSON, 'repo_not_found', `repository ${full}`);
@@ -819,11 +819,9 @@ async function addRepo(state, deps, b) {
   if (isPrivate(j)) fail(404, 'repo_not_found', `GitHub has no public repository ${full}.`);
   const fullName = typeof j.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(j.full_name) ? j.full_name : full;
   const target = existing || state.repos.find(r => live(r) && r.full_name.toLowerCase() === fullName.toLowerCase());
-  if (target) {
-    if (unbound(target)) {
-      target.github_repo_id = githubId; // 11469: explicit re-binding of an older record
-      event(state, deps, 'repo.added', target.id, `${target.full_name} (GitHub repository id confirmed)`);
-    } else if (target.github_repo_id !== githubId) fail(409, 'conflict', OTHER_REPO_MESSAGE(target.full_name));
+  const legacy = isLegacyUnbound(target) ? target : null;
+  if (target && !legacy) {
+    if (target.github_repo_id !== githubId) fail(409, 'conflict', OTHER_REPO_MESSAGE(target.full_name));
     return { repo: target, created: false };
   }
   const held = heldRecords(state, { fullName, githubId });
@@ -837,9 +835,11 @@ async function addRepo(state, deps, b) {
     html_url: `https://github.com/${fullName}`, default_branch: typeof j.default_branch === 'string' ? j.default_branch.slice(0, 200) : null,
     github_repo_id: githubId, ...(held.length ? nextGeneration(held, githubId) : {}),
   };
+  if (legacy) supersedeLegacy(state, legacy, deps.now()); // only after every check above passed
   state.repos.push(repo);
-  event(state, deps, 'repo.added', repo.id, held.length ? `${repo.full_name} (reconnected as a new connection, generation ${repo.generation})` : repo.full_name);
-  return { repo, created: true };
+  event(state, deps, 'repo.added', repo.id, legacy ? `${repo.full_name} (added again as a new connection; earlier history unavailable)`
+    : held.length ? `${repo.full_name} (reconnected as a new connection, generation ${repo.generation})` : repo.full_name);
+  return { repo, created: true, ...(legacy ? { notice: LEGACY_READD_NOTICE(repo.full_name) } : {}) };
 }
 
 // ---------- fixtures ----------
@@ -877,7 +877,7 @@ const ROUTES = [
     });
   }],
   ['GET', /^\/api\/repos$/, s => ok({ repos: s.repos })],
-  ['POST', /^\/api\/repos$/, async (s, d, b) => { const { repo, created } = await addRepo(s, d, b); return ok({ repo }, created ? 201 : 200); }],
+  ['POST', /^\/api\/repos$/, async (s, d, b) => { const { repo, created, notice } = await addRepo(s, d, b); return ok({ repo, ...(notice ? { notice } : {}) }, created ? 201 : 200); }],
   ['DELETE', /^\/api\/repos\/([^/]+)$/, (s, d, b, [id]) => {
     const repo = findOr404(s.repos, id, 'repo', 'repo');
     s.repos = s.repos.filter(r => r !== repo);

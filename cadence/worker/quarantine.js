@@ -31,6 +31,29 @@ export const RECONNECT_OTHER_MESSAGE = name => `${name} now names a different Gi
 
 const lc = s => (typeof s === 'string' ? s.toLowerCase() : '');
 const statusOf = r => r.status || 'active';
+
+// Senior 11475: an older record (added by name before github_repo_id was recorded) is never given today's id on its
+// name alone. Adding the name again makes a FRESH record for the confirmed public id and marks the older record
+// SUPERSEDED: kept (nothing deleted), never bound, never matched by name again, and blocked at every boundary. Every
+// link that belonged to it (request repo_id) or to its name before the re-add is pinned to it (link.repo_ref), so its
+// reviews, exports and queued work never resolve by name to the fresh record. History is restored only from
+// independent, trustworthy identity evidence (not built).
+export const SUPERSEDED = 'superseded';
+export const SUPERSEDED_REASON = 'Added before Cadence recorded which GitHub repository it is. It was added again as a new connection; its earlier history is unavailable.';
+export const LEGACY_HISTORY_MESSAGE = name => `${name}: this history is from before Cadence recorded which GitHub repository it is, so it is unavailable. Nothing was deleted. New work on ${name} uses the new connection.`;
+export const LEGACY_READD_NOTICE = name => `${name} was added again as a new connection. New reviews work; earlier history for ${name} is unavailable because Cadence cannot confirm it belongs to this repository. Nothing was deleted.`;
+export const isLegacyUnbound = r => !!r && r.source === 'github-public' && !validRepoId(r.github_repo_id) && statusOf(r) !== 'quarantined';
+const linkName = l => (l && l.pr && l.pr.owner && l.pr.repo ? lc(`${l.pr.owner}/${l.pr.repo}`) : '');
+export function supersedeLegacy(state, old, at) {
+  const name = lc(old.full_name);
+  for (const q of state.requests || []) {
+    for (const l of q.links || []) {
+      if (l.source === 'fixture' || l.fixture || l.repo_ref) continue;
+      if (q.repo_id === old.id || linkName(l) === name) l.repo_ref = old.id;
+    }
+  }
+  old.status = SUPERSEDED; old.status_reason = SUPERSEDED_REASON; old.status_at = at;
+}
 const linkFull = l => (l && l.source !== 'fixture' && l.pr && l.pr.owner && l.pr.repo ? lc(`${l.pr.owner}/${l.pr.repo}`) : null);
 const prUrlFull = s => {
   const m = typeof s === 'string' && s.trim().match(/^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/pull\/\d+/);
@@ -51,7 +74,7 @@ export function restrictedSets(state) {
   const quarantined = repos.filter(r => statusOf(r) === QUARANTINED);
   const purges = purgesOf(state || {});
   if (!quarantined.length && !purges.length) return NONE;
-  const live = new Set(repos.filter(r => statusOf(r) !== QUARANTINED).map(r => lc(r.full_name)));
+  const live = new Set(repos.filter(r => statusOf(r) !== QUARANTINED && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
   const names = new Set(quarantined.map(r => lc(r.full_name)).filter(n => !live.has(n)));
   const repoIds = new Set(quarantined.map(r => r.id));
   const links = new Set(), reviews = new Set(), requests = new Set(), jobs = new Set(), urls = new Set();
