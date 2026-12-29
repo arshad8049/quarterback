@@ -1,6 +1,6 @@
 # Trusted runner (D3 / M4): architecture and slice 1
 
-Status: **design + verification code only. Fakes only. Not wired. No infrastructure exists.**
+Status: **design + verification code only. Fakes only. Only cleanup is wired (reset and alarm prune, 11460); no dispatch, ingest or runner execution. No infrastructure exists.**
 Decisions: owner D3 in KAN-152 11418, senior KAN-141 11416 (and 11349, 11175). Card KAN-141 stays open through M4.
 
 ## What this is for
@@ -181,7 +181,7 @@ Missing, mismatched or manual evidence stays unverified (11416). Model output ca
 ## Slice 2: dispatch and consumed-run storage (senior 11439; fakes only, not wired)
 
 `worker/runner/store.js` (`RunnerStore`) is the Durable-Object-side storage. It is tested only against the in-memory DO
-storage fake (`test/runner-store.test.js`); no route, alarm, Durable Object or UI uses it.
+storage fake (`test/runner-store.test.js`). Only its reset and prune are wired (see Cleanup integration below).
 
 - **Keys** (one workspace = one DO): `runner:dispatch:<run_id>` holds the dispatch record exactly as `newDispatch` built
   it; `runner:consumed:<run_id>` holds `{run_id, disposition, code, fields, at, retain_until}` — minimal metadata only
@@ -201,14 +201,33 @@ storage fake (`test/runner-store.test.js`); no route, alarm, Durable Object or U
   is written.
 - **Storage errors** (get, put, delete, list) fail closed as `storage_failed` (HTTP 503) and leave storage unchanged.
 
-Not yet done: calling `RunnerStore.reset()` from `POST /api/workspace/reset` and `prune` from the DO alarm. Both are
-wiring and wait for the senior's go-ahead.
+## Cleanup integration (senior 11460; cleanup only)
+
+`worker/index.js` uses the store for exactly two things. Nothing dispatches, ingests or verifies through a route; there
+is no runner route, no runner UI and no runner execution (`test/runner-cleanup.test.js` enforces it).
+
+- **Reset.** `POST /api/workspace/reset` (authenticated; `workspace.delete` permission) already sets `purge_retained`.
+  When the workspace saves that state, `RunnerStore.resetIn(txn)` deletes every `runner:` key **inside the same storage
+  transaction** as the workspace reset. If listing or deleting fails, the whole transaction rolls back: the request
+  returns 503 `storage_failed`, the in-memory workspace is discarded, storage is unchanged (neither half reset) and a
+  retry starts over. Usage counters, other prefixes and the guest retention key are untouched as before.
+- **Reset vs commit.** Runner state changes (dispatch, commit, prune, reset) run one at a time per Durable Object
+  instance (`RunnerStore.exclusive`). A commit that finishes first is deleted by the reset; a commit after the reset
+  finds no dispatch (`runner_run_unknown`) and writes nothing. Nothing is revived after a reload or an alarm.
+- **Alarm prune.** For signed-in workspaces the existing alarm, after automatic re-review jobs, calls
+  `prune(floor(now_ms / 1000))` — runner times are seconds, alarms milliseconds. `prune` returns `next_at`, the first
+  second at which a surviving record can go; the alarm is armed for `next_at * 1000` only if that is earlier than the
+  alarm already armed (an automatic re-review keeps its time and an earlier prune wakeup does not run a job early, it
+  rearms for the job). No runner record → no runner alarm (no empty wakeups). Replay protection is kept through
+  `retain_until` and removed one second later. A failed prune deletes nothing, is logged as `storage_failed` and is
+  retried 10 minutes later; it never throws out of the alarm, so other alarm work is not starved. Duplicate alarms are
+  idempotent. Guest workspaces never prune (their alarm deletes the whole workspace at expiry, unchanged).
 
 ## Deferred
 
 - Any route, Durable Object storage, alarm or UI for dispatch or ingest; the controller→Cadence authentication channel
   beyond the signature (e.g. mTLS or a pull model like the 11229 local worker).
-- Wiring the slice 2 store into the reset route and alarm; per-workspace caps on open dispatches.
+- Per-workspace caps on open dispatches.
 - Key registry management: where public keys live (Worker config), rotation, revocation workflow, owner-only change process.
 - The real controller and VM: image build and pinning, network isolation proof, resource limits, teardown evidence. **No
   provisioning, live execution or spend is authorized** (11416, 11418).

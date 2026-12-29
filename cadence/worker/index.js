@@ -11,6 +11,7 @@ import { makeAiDeps } from './ai/routes.js';
 import { draftEnabled } from './ai/draft.js';
 import { GUEST_TTL_MS, GUEST_TTL_KEY } from './guest.js'; // ruling E: guest demo workspaces are disposable
 import { WorkspaceStore, StoreError, STORAGE_SCHEMA_VERSION, KEYS } from './store.js'; // ruling D: bounded records
+import { RunnerStore } from './runner/store.js'; // KAN-152 11460: runner records are cleared by reset and pruned by the alarm only
 export { UsageLedger } from './ai/ledger.js'; // KAN-142 global usage ledger DO (USAGE.idFromName("usage-global"))
 
 const BODY_LIMIT = 512 * 1024;
@@ -18,6 +19,7 @@ const COOKIE = 'cad_ws';
 const COOKIE_RE = /^[0-9a-f]{32}$/;
 const WS_RE = /^ws_[0-9a-f]{16}$/;
 const AUTO_WS_KEY = 'auto_ws'; // KAN-152: workspace id for alarm-driven automatic re-reviews
+const RUNNER_PRUNE_RETRY_MS = 10 * 60 * 1000; // KAN-152 11460: a failed runner prune is retried this much later
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
 const SECURITY_HEADERS = {
@@ -168,6 +170,7 @@ export class Workspace {
     this.state = null;
     this.loading = null;
     this.store = new WorkspaceStore(ctx.storage);
+    this.runner = new RunnerStore(ctx.storage); // KAN-152 11460: reset() and prune() only; no dispatch or ingest here
     this.saving = Promise.resolve(); // saves run one at a time
     this.inflight = 0;
     this.ghUser = null; // GitHub user id for gh:<id> workspaces (header from the Worker), else null
@@ -188,7 +191,10 @@ export class Workspace {
   async persist(state = this.state) {
     const run = async () => {
       if (!state || state !== this.state) throw new StoreError(503, 'storage_failed', 'The workspace was reloaded after a failed save; nothing was changed. Try again.');
-      try { await this.store.persist(state); }
+      // KAN-152 11460: a workspace reset (purge_retained) also deletes every runner record, in the same transaction,
+      // so a storage failure leaves neither half reset (503 storage_failed, nothing changed; a retry starts over).
+      const save = () => this.store.persist(state, state.purge_retained ? { inTxn: (t) => this.runner.resetIn(t) } : undefined);
+      try { await (state.purge_retained ? this.runner.exclusive(save) : save()); }
       catch (e) { this.discard(); throw e instanceof StoreError ? e : new StoreError(503, 'storage_failed', 'Saving to workspace storage failed; nothing was changed. Try again.'); }
       this.wrote = true;
     };
@@ -292,14 +298,35 @@ export class Workspace {
     const autoWs = await st.get(AUTO_WS_KEY);
     if (typeof autoWs === 'string' && WS_RE.test(autoWs)) await this.runAuto(autoWs);
     const at = await st.get(GUEST_TTL_KEY);
-    if (typeof at !== 'number') return; // signed-in (and index) workspaces never auto-delete
+    if (typeof at !== 'number') { await this.pruneRunner(); return; } // signed-in (and index) workspaces never auto-delete
     const s = await st.get('state'); // format 1 blob (or the format 2 stub)
     const g = await st.get(KEYS.field('github')); // format 2
-    if ((s && s.github && s.github.user) || (g && g.user) || (await st.get('gh_auth'))) { await st.delete(GUEST_TTL_KEY); return; }
+    if ((s && s.github && s.github.user) || (g && g.user) || (await st.get('gh_auth'))) { await st.delete(GUEST_TTL_KEY); await this.pruneRunner(); return; }
     if (this.now() < at) { await st.setAlarm(at); return; }
     await st.deleteAll();
     if (typeof st.deleteAlarm === 'function') await st.deleteAlarm();
     this.discard(); this.ghAuth = undefined; this.instCache = null;
+  }
+
+  // KAN-152 11460: drop runner records whose retention has passed, then arm the alarm for the next one, never later
+  // than an alarm already armed (automatic re-review keeps its time) and never when no runner record exists (no empty
+  // wakeups). Runner times are seconds, alarms milliseconds. A failed prune deletes nothing (replay protection stays)
+  // and is retried later; it never throws out of the alarm. Guests never get here (the guest branch deletes everything).
+  async pruneRunner() {
+    const st = this.ctx.storage;
+    if (typeof st.setAlarm !== 'function') return;
+    const now = this.now();
+    let when = null;
+    try {
+      const r = await this.runner.prune(Math.floor(now / 1000));
+      if (r.next_at != null) when = r.next_at * 1000;
+    } catch (e) {
+      console.error('cadence storage error', safeCode(e && e.code));
+      when = now + RUNNER_PRUNE_RETRY_MS;
+    }
+    if (when == null) return;
+    const cur = await st.getAlarm();
+    if (cur == null || cur > when) await st.setAlarm(Math.max(when, now));
   }
 
   async handle(request) {
