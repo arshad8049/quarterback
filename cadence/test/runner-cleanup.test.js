@@ -246,7 +246,7 @@ describe('alarm: the workspace alarm prunes expired runner records', () => {
 
 describe('alarm: automatic re-review rearm is not regressed', () => {
   const GH = 'gh:101';
-  const prPayload = (head) => ({ action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(7, { head: { sha: head }, updated_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }) });
+  const prPayload = (head) => ({ action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(7, { head: { sha: head }, updated_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }) });
   async function seedGh(t) {
     const a = t.jar();
     await t.signIn(a, 'code-alice');
