@@ -1,0 +1,38 @@
+diff --git a/orders.py b/orders.py
+index 3c1d2a0..7a1e5b2 100644
+--- a/orders.py
++++ b/orders.py
+@@ -1,5 +1,7 @@
+ """Order entry (illustrative example)."""
+ 
+ 
+ def create_order(sku, quantity):
++    if quantity <= 0:
++        raise ValueError("quantity must be positive")
+     return {"sku": sku, "quantity": quantity}
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 4d2e3b1..7a1e5b2 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -1,5 +1,21 @@
++import pytest
++
+ from orders import create_order
+ 
+ 
+ def test_create_order_keeps_sku():
+     assert create_order("A1", 3)["sku"] == "A1"
++
++
++def test_positive_quantity_accepted():
++    assert create_order("A1", 5)["quantity"] == 5
++
++
++def test_zero_quantity_rejected():
++    with pytest.raises(ValueError):
++        create_order("A1", 0)
++
++
++def test_negative_quantity_rejected():
++    with pytest.raises(ValueError):
++        create_order("A1", -1)

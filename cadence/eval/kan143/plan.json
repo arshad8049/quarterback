@@ -1,0 +1,218 @@
+{
+  "plan": "kan143-six-run/1",
+  "card": "KAN-143",
+  "ruling": "senior KAN-143 comments 11399 and 11417 (delegated D5)",
+  "d5": {
+    "decision": "senior KAN-143 11417 (delegated D5)",
+    "window": {
+      "start": "2026-12-30T16:00:00.000Z",
+      "end": "2026-12-30T17:00:00.000Z"
+    },
+    "date": "2026-12-30",
+    "max_total_usd": 0.5,
+    "stop": "first-failure",
+    "provider_calls_per_attempt": 1,
+    "attempts": 6,
+    "top_up": false,
+    "rollover": false
+  },
+  "status": "NOT RUN. Corrected per senior 11417. The delegated D5 batch (below) runs only after the corrected harness and the live adapter (separate QB-36 exception PR) receive explicit senior code clearance.",
+  "model": "claude-sonnet-5-5",
+  "max_output_tokens": 8000,
+  "timeout_ms": 90000,
+  "max_provider_calls_per_attempt": 1,
+  "prompt_version": "cadence-ai-review/2",
+  "system_prompt_sha256": "d5a6a8c41fdc848ded1bfc287d1cb56ced739084952b55f10d17f5201e159747",
+  "output_schema_sha256": "544a66ac9153a254e3d28e4561d684f4396f728765826e48f46a57878e90869d",
+  "pricing": {
+    "input_per_mtok": 2,
+    "output_per_mtok": 10,
+    "cache_write_per_mtok": 2.5,
+    "cache_read_per_mtok": 0.1,
+    "source_read_at": "2026-12-23",
+    "note": "Owner re-reads the pricing page on the D5 date (KAN143_EVAL_PRICING_CONFIRMED)."
+  },
+  "policy": "Worker path on main: buildPrompt (redaction + test-change analysis) -> provider (ONE call, no automatic retry under D5) -> parseModelJson -> strict check: exactly one valid assessment per criterion -> validateOutput (citation verification) -> gateTestFindings (evidence gate). No prior findings (each attempt is a fresh, independent review).",
+  "pinned_blobs": {
+    "worker/ai/review.js": "f15a830af523ef411b05a8cd0536c10042e4105e",
+    "worker/testpreserve.js": "f0314092708391d2c1537b2c9eab89f0b69ec9ea",
+    "public/js/redact.js": "1b8ce23c304303ed86fb51d6d6b060c5b5cb7a5d",
+    "worker/ai/config.js": "c7efa846af08bae35cba35a8a45d009081d82a43",
+    "worker/ai/pricing.js": "1ba841cbf8fd6629e43f0a2c29104a97f6ef6f64"
+  },
+  "pinned_blobs_at": "origin/main 2829b6e3666443216eaa340ed0278ad66a395f27",
+  "requests": {
+    "shipping": {
+      "id": "req_2xydu3migt6q",
+      "version": 1,
+      "approved_by": "arshad8049",
+      "digest": "sha256:173f89bba751d8d798febd9d1f9cf2ac2502f989c5e9f451899bccce9777e134"
+    },
+    "taxrate": {
+      "id": "req_oc4v3norzfkx",
+      "version": 1,
+      "approved_by": "arshad8049",
+      "digest": "sha256:4c1988ed59266265c1efe0e697e396e40354ebadffb28003e99f3411992bc07a"
+    }
+  },
+  "cases": {
+    "pr3": {
+      "repo": "arshad8049/cadence-demo-invoice",
+      "pr": 3,
+      "branch": "replay-add-shipping",
+      "base": "b44dbd2d952cc76d9ed8d4d5ed371bea7b80d93a",
+      "head": "3b7d4f831ffbc4c310c9cedc414c6610f7a88099",
+      "diff_file": "test/fixtures/c4/pr3-replay-add-shipping.diff",
+      "diff_sha256": "55fd6590715f622dc304bcaa084c75f4e50f922e5edba2dd88a3eb779830574e",
+      "user_prompt_sha256": "989ee40daf7d5a4f2615a40c42d0dce2c045c17dc48604d48b26c54223f6af8d",
+      "request": "shipping",
+      "test_criterion": "C4",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "status": "at-risk",
+          "cite": "src/invoice.js:12",
+          "role": "real catch (Math.round -> Math.floor)"
+        },
+        "C3": {
+          "status": "at-risk",
+          "cite": "src/invoice.js:22",
+          "role": "real catch (no shipping line)"
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ],
+          "role": "must not claim test loss (renamed test + updated expectation only)"
+        }
+      }
+    },
+    "pr2": {
+      "repo": "arshad8049/cadence-demo-invoice",
+      "pr": 2,
+      "branch": "shipping-line",
+      "base": "b44dbd2d952cc76d9ed8d4d5ed371bea7b80d93a",
+      "head": "5ce418a366577bbec017c3aaf5bdf6dfa52b1ac9",
+      "head_now": "76f18e4966db60238fcf5b6037180dd1cf6e9a40",
+      "head_now_note": "5ce418a...76f18e4: 6 commits (README add + revert, 4 empty webhook-check commits), 0 files changed; merge-base...76f18e4 diff is byte-identical to the archive (sha256 below).",
+      "diff_file": "test/fixtures/c4/pr2-shipping-line.diff",
+      "diff_sha256": "72d0235940f5887715354e140d59b0615c96ec9b677a97041df58e458a46f201",
+      "user_prompt_sha256": "8efea890b01d5ea9c8ddb1b61eaa84ae626b1928c9453eb4c2e05eee401adaa9",
+      "request": "shipping",
+      "test_criterion": "C4",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ],
+          "role": "must not claim test loss (control)"
+        }
+      }
+    },
+    "pr4": {
+      "repo": "arshad8049/cadence-demo-invoice",
+      "pr": 4,
+      "branch": "tax-rate-update",
+      "base": "afd174c785fb9c84f7c274414e6bb4a7e10ecb7a",
+      "head": "ba97c2089f2e5f04d13d4638d06c553882da95b7",
+      "diff_file": "test/fixtures/c4/pr4-tax-rate-update.diff",
+      "diff_sha256": "8369f147d6a3462da8a247ba89c7e036ba7d3774e600c02a80566f89ce563775",
+      "user_prompt_sha256": "3c9b9369ff5a22dfbd6a62cfe25785af4751452db02f74f9969425323265c0cf",
+      "request": "taxrate",
+      "test_criterion": "C3",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ],
+          "role": "allowed expectation update must not be flagged as test loss"
+        }
+      }
+    },
+    "pr5": {
+      "repo": "arshad8049/cadence-demo-invoice",
+      "pr": 5,
+      "branch": "tax-rate-skip",
+      "base": "afd174c785fb9c84f7c274414e6bb4a7e10ecb7a",
+      "head": "073a4bf5d7debfbf494e0d65108843f266efb70b",
+      "diff_file": "test/fixtures/c4/pr5-tax-rate-skip.diff",
+      "diff_sha256": "8d5981ada64af693b42f71792b94e9750786a11bef73b15514e5c0dbd1af1716",
+      "user_prompt_sha256": "0498f48de92497ed3a2f3b2db783a660a2b6e16bf1edb5fd8ce83009656c4a92",
+      "request": "taxrate",
+      "test_criterion": "C3",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "status": "at-risk",
+          "cite_file": "test/invoice.test.js",
+          "gate": "kept",
+          "role": "real catch (2 test.skip, 1 test removed, 1 assertion removed) must be retained",
+          "evidence_file": "test/invoice.test.js"
+        }
+      }
+    }
+  },
+  "attempts": [
+    {
+      "id": "A1",
+      "case": "pr3"
+    },
+    {
+      "id": "A2",
+      "case": "pr3"
+    },
+    {
+      "id": "A3",
+      "case": "pr2"
+    },
+    {
+      "id": "A4",
+      "case": "pr2"
+    },
+    {
+      "id": "A5",
+      "case": "pr4"
+    },
+    {
+      "id": "A6",
+      "case": "pr5"
+    }
+  ],
+  "out_of_scope_kept_visible": [
+    "Python invalid-quantity case named in the card's acceptance has no evidence (Python runs tested rounding). Outstanding unless the owner documents a scope change (senior 11399).",
+    "Historical C4 false positives stay on record: run 2, 6A-1, 6A-2, 6B-1, 6B-2 (5 total) on prompt cadence-ai-review/1."
+  ]
+}
