@@ -1,0 +1,82 @@
+[
+ {
+  "cat": "run",
+  "h4": "Request",
+  "kind": "Run 0e9eede7",
+  "file": "manifest.redacted.json",
+  "crop": "\"request\": \"Show durations under one minute as seconds only, for example 30000 ms as \\\"30s\\\" …\"",
+  "detail": "<p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href=\"https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json\">Evidence: manifest.redacted.json</a></p>"
+ },
+ {
+  "cat": "run",
+  "h4": "Checklist",
+  "kind": "Run 0e9eede7",
+  "file": "velora-duration-contract.json",
+  "crop": "{ \"id\": \"CHK-30S\", \"ac_id\": \"AC-2\", \"adapter\": \"call_returns\", … \"args\": [30000], \"expect\": \"30s\" … }",
+  "detail": "<p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href=\"https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json\">Evidence: velora-duration-contract.json</a></p>"
+ },
+ {
+  "cat": "run",
+  "h4": "Checks",
+  "kind": "Run 0e9eede7",
+  "file": "replay.txt",
+  "crop": "attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced",
+  "detail": "<p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href=\"https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt\">Evidence: replay.txt</a></p>"
+ },
+ {
+  "cat": "run",
+  "h4": "Patch",
+  "kind": "Run 0e9eede7",
+  "file": "candidate.diff",
+  "crop": "  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;",
+  "detail": "<p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href=\"https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff\">Evidence: candidate.diff</a></p>"
+ },
+ {
+  "cat": "run",
+  "h4": "Run",
+  "kind": "Run 0e9eede7",
+  "file": "README.md",
+  "crop": "Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …",
+  "detail": "<p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href=\"https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md\">Evidence: README.md</a></p>"
+ },
+ {
+  "cat": "progress",
+  "h4": "Cleanup",
+  "kind": "Merged after the run",
+  "file": "Merged 28 Nov 2026 · #35",
+  "crop": "A run is recorded as finished only after Docker confirms its own containers are gone.",
+  "detail": "<p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href=\"https://github.com/arshad8049/quarterback/pull/35\">Pull request #35</a></p>"
+ },
+ {
+  "cat": "progress",
+  "h4": "Beta safety controls",
+  "kind": "Merged after the run",
+  "file": "Merged 28 Nov 2026 · #38",
+  "crop": "A run is blocked when Docker's live-restore is on or cannot be read.",
+  "detail": "<p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href=\"https://github.com/arshad8049/quarterback/pull/38\">Pull request #38</a></p>"
+ },
+ {
+  "cat": "progress",
+  "h4": "Memory failure detection",
+  "kind": "Merged after the run",
+  "file": "Merged 28 Nov 2026 · #40",
+  "crop": "Out-of-memory failures are classified even when Docker does not flag them.",
+  "detail": "<p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href=\"https://github.com/arshad8049/quarterback/pull/40\">Pull request #40</a></p>"
+ },
+ {
+  "cat": "progress",
+  "h4": "Failure diagnostics",
+  "kind": "Merged after the run",
+  "file": "Merged 8 Dec 2026 · #46",
+  "crop": "Setup failures now record the category, exit code and signal.",
+  "detail": "<p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href=\"https://github.com/arshad8049/quarterback/pull/46\">Pull request #46</a></p>"
+ },
+ {
+  "cat": "progress",
+  "h4": "Approval safeguards",
+  "kind": "Merged after the run",
+  "file": "Merged 8 Dec 2026 · #36, #37",
+  "crop": "A checklist that contradicts a call example in the request is rejected.",
+  "detail": "<p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href=\"https://github.com/arshad8049/quarterback/pull/36\">Pull request #36</a> · <a href=\"https://github.com/arshad8049/quarterback/pull/37\">Pull request #37</a></p>"
+ }
+]

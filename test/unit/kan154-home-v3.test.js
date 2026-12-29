@@ -390,16 +390,24 @@ describe('KAN-160 truth and scope', () => {
     const SHA = {
       'src/home-logos.html': '23a693bb40c7e8e4bc9740aa9ac00b1f24bcde01d7b78b1c0ac61eb89cd22660',
       'src/home-blueprint.html': '9e31662d79ba38da49d64751fb5a822399b9a9a6ca3b5714eecfc6db724b4b3a',
-      'src/home-inspect.html': '3b1a8e3288b174a6026dacc1e7d422645aa93507d1a4c5fb370713c876fb3d68',
-      'src/home-result.html': 'a59a70a89080e280f0dd7becb576b247cfd7f341997f6db8e970548b66f91934',
+      // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+      'src/home-inspect.html': 'bbd2f898cc2db768cde9f312a84fd068481efa83708e224e93d6e5649c94a28b',
+      // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+      'src/home-result.html': 'a544734964d346ab7e93552f68d7fd9c7993075de4fc7c972273270744b19eb4',
       'src/home-progress.html': 'a832a11945941a1b0276e703434316cccc607e8d039814fdaf624fed0bcbb75f',
       'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
       'src/footer.html': 'fecb09771f0f2834c08339919f76fb9a09ccf2b655253aa96fae530c6ba838c5',
       'src/orbit.svg.html': '08aff588d507dee7e8430f6609debd6bc64c6d5c75a6026f8f0ef7eff52b68ae',
       // KAN-164 11488 + owner 2026-12-29: the hero coil plays the football play, then keeps rolling with pulses (pinned in kan164-hero.test.js); the rest is unchanged
-      'src/scripts/interactions.js': '8749f7dba40f18bdf0b74052c38b646cd99f29bc48c4faf7e8c40dbe11bcb378',
+      // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+      'src/scripts/interactions.js': '83fe738505e9a7495e5b82820af183af6a2593d0186a7e3b9b4a2d7b32789ebc',
       'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
-      'src/scripts/evidence.js': '7f89e9cd5c8119ac2814e9e17e1827c9eca8adcdab44ba4a04756cc25482a5c7',
+      // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+      'src/scripts/evidence.js': '95cb860ea6e6df7e14bbc98ff79bd63462ac0f2a8ea8b96eaf7c9dd8147b1680',
       'src/styles/signup.css': '2f1ae8c56585ffc5c76114f065a7f295a31d6b6078c69fba6327857f26232514',
     };
     for (const [f, h] of Object.entries(SHA)) assert.equal(sha(read(f)), h, `${f} changed`);

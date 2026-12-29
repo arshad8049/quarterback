@@ -1,96 +1,158 @@
-/* Home "What we have tested" as summary tiles (owner feedback 2026-12-09). Loaded on index.html after home.css.
-   Each tile: abstract art (decorative SVG), a short headline, the key figure, one summary line, details behind <details>.
-   The art moves on hover, keyboard focus (focus-within) and tap (the tile has tabindex="-1"), with 200 to 600 ms
-   transitions only; nothing moves under prefers-reduced-motion or the in-page motion switch (.qb-motion-off).
-   Palette (owner 2026-12-09): white and charcoal only; status is told apart by shape, fill and dash, not hue. */
+/* Home "Results so far" (KAN-164 owner direction 11494; supersedes the 2026-12-09 summary tiles). Loaded on index.html after
+   home.css. One full-width diagram in light ink on the black section: the same task splits into two equal paths that both
+   end at the independent grader with "Accepted" (same classes, same size, no winner); under one hairline, the grader checks;
+   unmeasured work in its own block. Text and left edge sit on the hero's text edge (24px gutter + clamp(28px, 6vw, 96px) from
+   768px; 16px + 20px on phones, as the hero). A thin route (.qbr-in) comes in from the evidence section above at that edge,
+   ends in an open circle over the heading, and resumes under it into the diagram's starting point.
+   Palette: neutrals only (light ink on black), told apart by shape and dash, never hue.
+   Motion: the lines draw once on entry (transitions on .qb-reveal's .qb-visible, 300 to 600 ms); no JavaScript, reduced
+   motion or .qb-motion-off: drawn from the start. No loops, no counters. */
 
-.qbh-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.qbh-tile { display: flex; flex-direction: column; min-width: 0; padding: 16px 22px 6px; outline: none; transition: border-color 300ms ease, background-color 300ms ease; }
-.qbh-tile-wide { grid-column: 1 / -1; }
-.qbh-tile:hover, .qbh-tile:focus-within, .qbh-tile:focus { border-color: rgba(255, 255, 255, 0.42); background-color: #1c1c1c; }
+.qbr { --qbr-pad: clamp(28px, 6vw, 96px); --qbr-top: 112px; --qbr-ink: rgba(245, 245, 245, 0.78); --qbr-faint: rgba(245, 245, 245, 0.28); position: relative; padding-left: var(--qbr-pad); padding-right: var(--qbr-pad); }
+.qbr .qbr-wrap { position: relative; max-width: none; }
 
-.qbh-tile-art { display: block; width: 100%; height: 104px; margin: 0 0 16px; border-radius: 10px; background: radial-gradient(120% 140% at 50% 0%, rgba(255, 255, 255, 0.07), rgba(14, 14, 14, 0) 60%), #141414; overflow: hidden; }
-.qbh-tile-h { margin: 0 0 6px; font-size: 19px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; color: var(--on-ink); }
+/* the route in from the section above: a hairline from the top edge to an open circle over the eyebrow */
+.qbr-in { position: absolute; top: 0; left: calc(var(--qbr-pad) - 0.5px); width: 1px; height: calc(var(--qbr-top) - 30px); background: linear-gradient(180deg, rgba(245, 245, 245, 0.12), var(--qbr-ink)); }
+.qbr-in::after { content: ""; position: absolute; left: -4px; bottom: -10px; width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--qbr-ink); border-radius: 50%; }
 
-.qbh-result-list.qbh-tile-fig > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; padding: 8px 0; border-bottom: 1px solid #272727; }
-.qbh-result-list.qbh-tile-fig > div:last-child { border-bottom: 0; }
-.qbh-result-list.qbh-tile-fig dt { font-size: 14px; font-weight: 500; color: var(--on-ink-muted); }
-.qbh-result-list.qbh-tile-fig dd { font-size: 15px; }
-.qbh-result-list.qbh-tile-fig dd strong { font-weight: 600; color: var(--hi-text); }
-/* Limits read as a caveat without hue: white and italic, where a measured result is upright */
-.qbh-tile[data-tile="limits"] .qbh-tile-fig dd strong { color: #ffffff; font-style: italic; }
-.qbh-tile[data-tile="unmeasured"] .qbh-tile-fig dd strong { color: var(--on-ink); }
-.qbh-tile-wide .qbh-tile-fig { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
-.qbh-tile-wide .qbh-result-list.qbh-tile-fig > div { flex-direction: column; align-items: flex-start; border-bottom: 0; }
+/* heading on the hero's text edge */
+.qbr-head { margin: 0; }
+.qbr .qbr-h { margin: 0; max-width: 18ch; }
+.qbr-label { margin: 12px 0 0; font-size: 15px; font-weight: 500; letter-spacing: 0.01em; color: var(--on-ink-muted); }
 
-.qbh-tile-sum { margin: 8px 0 10px; font-size: 15px; line-height: 1.55; color: var(--on-ink-2); }
-.qbh-tile-hist { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; margin: 0 0 8px; font-size: 15px; color: var(--on-ink-muted); }
-.qbh-tile details { margin-top: auto; font-size: 15px; }
-.qbh-tile summary { min-height: 44px; display: list-item; padding: 11px 0; font-size: 14px; font-weight: 500; cursor: pointer; }
-.qbh-tile a { display: inline-flex; align-items: center; min-height: 44px; }
-.qbh-tile details p { margin: 0 0 8px; color: var(--on-ink-2); }
-.qbh-tile details .qbh-result-table { font-size: 14px; }
+/* ── the play: start → two equal lanes → grader ── */
+.qbr-fig { position: relative; margin: 48px 0 0; }
+.qbr-play { position: relative; display: grid; grid-template-columns: minmax(184px, 14%) minmax(0, 1fr) minmax(184px, 15%); }
+.qbr-play::before { content: ""; position: absolute; left: -0.5px; top: -48px; width: 1px; height: calc(50% + 48px - 7px); background: var(--qbr-ink); }
+.qbr-start, .qbr-end { position: relative; margin: 0; min-height: 224px; }
+.qbr-node { position: absolute; left: -7px; top: 50%; z-index: 1; width: 14px; height: 14px; margin-top: -7px; box-sizing: border-box; border: 1.5px solid #f5f5f5; border-radius: 50%; background: var(--ink); }
+.qbr-start::after { content: ""; position: absolute; left: 7px; right: 0; top: 50%; height: 1px; background: var(--qbr-ink); }
+.qbr-end .qbr-node { left: 24px; }
+.qbr-node-grader { width: 18px; height: 18px; margin-top: -9px; border-width: 2px; }
+.qbr-node-grader::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #f5f5f5; }
+.qbr-end::before { content: ""; position: absolute; left: 0; width: 24px; top: 50%; height: 1px; background: var(--qbr-ink); }
+.qbr-start-t, .qbr-start-s { position: absolute; left: 0; white-space: nowrap; }
+.qbr-start-t { top: calc(50% + 20px); font-size: 15px; font-weight: 500; color: var(--on-ink); }
+.qbr-start-s { top: calc(50% + 44px); font-size: 13px; color: var(--on-ink-muted); }
+.qbr-end .qbr-start-t, .qbr-end .qbr-start-s { left: 16px; }
 
-/* ── art: strokes and fills ── */
-.qbh-tile-art * { transform-box: fill-box; transform-origin: center; }
-.qbh-art-faint { stroke: #414141; stroke-width: 1.5; }
-.qbh-art-dotfill { fill: #393939; }
-.qbh-art-ring { stroke: var(--hi); stroke-width: 2; }
-.qbh-art-ring-2 { stroke: #f7f7f7; stroke-opacity: 0.7; }
-.qbh-art-core { fill: var(--hi); }
-.qbh-art-orbit { stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; }
-.qbh-art-cross { stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; stroke-linecap: round; }
-.qbh-art-tick { stroke: var(--hi); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.qbh-art-scan { stroke: rgba(245, 245, 245, 0.12); stroke-width: 2; }
-.qbh-art-one { fill: var(--hi); }
-.qbh-art-bar { stroke: var(--hi); stroke-width: 4; stroke-linecap: round; transform-origin: left center; }
-.qbh-art-bar-2 { stroke: #f7f7f7; stroke-opacity: 0.7; }
-.qbh-art-empty { stroke: #727272; stroke-width: 1.5; }
-.qbh-art-hole { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.5; }
-.qbh-art-arc { stroke: var(--hi); stroke-opacity: 0.75; stroke-width: 2; stroke-dasharray: 320; stroke-dashoffset: 0; }
-.qbh-art-then { fill: none; stroke: var(--hi); stroke-width: 1.5; }
-.qbh-art-step { fill: #727272; }
-.qbh-art-marker { stroke: #f7f7f7; stroke-width: 1.5; fill: #f7f7f7; }
-.qbh-art-marker circle[fill="none"] { fill: none; }
+.qbr-lanes { position: relative; display: grid; grid-template-rows: 1fr 1fr; margin: 0; padding: 0 32px; list-style: none; }
+/* the split and the join: two equal brackets from the middle to each lane's line */
+.qbr-lanes::before, .qbr-lanes::after { content: ""; position: absolute; top: 25%; bottom: 25%; width: 32px; box-sizing: border-box; border: 1px solid var(--qbr-ink); }
+.qbr-lanes::before { left: 0; border-right: 0; border-radius: 16px 0 0 16px; }
+.qbr-lanes::after { right: 0; border-left: 0; border-radius: 0 16px 16px 0; }
+.qbr-lane { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr 22px 1fr; column-gap: 16px; min-height: 112px; padding: 0 12px 0 20px; }
+.qbr-line { position: relative; grid-column: 1 / -1; grid-row: 2; align-self: center; height: 1px; margin: 0 -12px 0 -20px; background: var(--qbr-ink); transform-origin: left center; }
+/* one attempt: an open circle on the path; the route arrow at its end */
+.qbr-line::before { content: ""; position: absolute; left: 22%; top: -5px; width: 11px; height: 11px; box-sizing: border-box; border: 1.5px solid var(--qbr-ink); border-radius: 50%; background: var(--ink); }
+.qbr-line::after { content: ""; position: absolute; right: 1px; top: -4px; width: 8px; height: 8px; border-top: 1px solid var(--qbr-ink); border-right: 1px solid var(--qbr-ink); transform: rotate(45deg); }
+.qbr-lane-name { grid-column: 1; grid-row: 1; align-self: end; line-height: 1.3; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--on-ink); }
+.qbr-lane-fig { grid-column: 1; grid-row: 3; align-self: start; font-size: 14px; color: var(--on-ink-2); }
+.qbr-acc { grid-column: 2; grid-row: 1; align-self: end; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: #ffffff; }
+.qbr-tick { position: relative; width: 16px; height: 16px; box-sizing: border-box; border: 1.5px solid #f5f5f5; border-radius: 50%; }
+.qbr-tick::after { content: ""; position: absolute; left: 4px; top: 2.5px; width: 4px; height: 7px; border-right: 1.5px solid #f5f5f5; border-bottom: 1.5px solid #f5f5f5; transform: rotate(45deg); }
 
-/* ── art: motion (transitions only) ── */
-.qbh-art-a, .qbh-art-b, .qbh-art-orbit, .qbh-art-tick, .qbh-art-scan, .qbh-art-one, .qbh-art-bar, .qbh-art-hole, .qbh-art-marker, .qbh-art-then { transition: transform 450ms cubic-bezier(.22, 1, .36, 1); }
-.qbh-art-empty, .qbh-art-arc { transition: stroke-dashoffset 600ms cubic-bezier(.22, 1, .36, 1); }
-.qbh-art-tick:nth-child(4) { transition-delay: 70ms; }
-.qbh-art-tick:nth-child(5) { transition-delay: 140ms; }
-.qbh-art-bar-2 { transition-delay: 40ms; }
+.qbr-cap { margin: 28px 0 0; max-width: 64ch; font-size: 15px; line-height: 1.55; color: var(--on-ink-2); }
+.qbr-cap strong { color: var(--on-ink); font-weight: 600; }
 
-/* pair: the two matched rings slide into one another; the orbit turns */
-.qbh-tile:hover .qbh-art-a, .qbh-tile:focus-within .qbh-art-a, .qbh-tile:focus .qbh-art-a { transform: translateX(14px); }
-.qbh-tile:hover .qbh-art-b, .qbh-tile:focus-within .qbh-art-b, .qbh-tile:focus .qbh-art-b { transform: translateX(-14px); }
-.qbh-tile:hover .qbh-art-orbit, .qbh-tile:focus-within .qbh-art-orbit, .qbh-tile:focus .qbh-art-orbit { transform: rotate(50deg) scale(1.06); }
-/* grader: a scan passes over the three checks, which lift in turn */
-.qbh-tile:hover .qbh-art-scan, .qbh-tile:focus-within .qbh-art-scan, .qbh-tile:focus .qbh-art-scan { transform: translateX(176px); }
-.qbh-tile:hover .qbh-art-tick, .qbh-tile:focus-within .qbh-art-tick, .qbh-tile:focus .qbh-art-tick { transform: translateY(-5px) scale(1.08); }
-/* limits: one point in a wide field; the two equal lines grow together and stay equal */
-.qbh-tile:hover .qbh-art-one, .qbh-tile:focus-within .qbh-art-one, .qbh-tile:focus .qbh-art-one { transform: scale(1.7); }
-.qbh-tile:hover .qbh-art-bar, .qbh-tile:focus-within .qbh-art-bar, .qbh-tile:focus .qbh-art-bar { transform: scaleX(1.25); }
-/* not measured: the empty outline's dashes march; the hollow centre turns */
-.qbh-tile:hover .qbh-art-empty, .qbh-tile:focus-within .qbh-art-empty, .qbh-tile:focus .qbh-art-empty { stroke-dashoffset: -28; }
-.qbh-tile:hover .qbh-art-hole, .qbh-tile:focus-within .qbh-art-hole, .qbh-tile:focus .qbh-art-hole { transform: rotate(90deg) scale(0.85); }
-/* history: the marker travels back along the line to the earlier point */
-.qbh-tile:hover .qbh-art-marker, .qbh-tile:focus-within .qbh-art-marker, .qbh-tile:focus .qbh-art-marker { transform: translateX(-200px); }
-.qbh-tile:hover .qbh-art-then, .qbh-tile:focus-within .qbh-art-then, .qbh-tile:focus .qbh-art-then { transform: scale(1.5); }
-.qbh-tile:hover .qbh-art-arc, .qbh-tile:focus-within .qbh-art-arc, .qbh-tile:focus .qbh-art-arc { stroke-dashoffset: 640; }
+/* draw once on entry (both lanes on the same clock: equal finish) */
+.qbr-line, .qbr-lanes::before, .qbr-lanes::after, .qbr-start::after, .qbr-end::before { transition: transform 600ms cubic-bezier(.22, 1, .36, 1), opacity 400ms ease; }
+.qbr-lanes::before, .qbr-start::after { transform-origin: left center; }
+.qbr-lanes::after, .qbr-end::before { transform-origin: left center; transition-delay: 300ms; }
+.qbr-line { transition-delay: 150ms; }
+.qbr-acc, .qbr-end .qbr-node { transition: opacity 300ms ease 450ms; }
+.qb-js .qbr-fig:not(.qb-visible) .qbr-line, .qb-js .qbr-fig:not(.qb-visible) .qbr-start::after, .qb-js .qbr-fig:not(.qb-visible) .qbr-end::before { transform: scaleX(0); }
+.qb-js .qbr-fig:not(.qb-visible) .qbr-lanes::before, .qb-js .qbr-fig:not(.qb-visible) .qbr-lanes::after { opacity: 0; }
+.qb-js .qbr-fig:not(.qb-visible) .qbr-acc, .qb-js .qbr-fig:not(.qb-visible) .qbr-end .qbr-node { opacity: 0; }
 
-/* ── mobile: one column, art a little shorter ── */
+/* ── limits: visible, right under the outcome ── */
+.qbr-limits { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px 56px; margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--qbr-faint); }
+.qbr-noadv { margin: 0; font-size: 16px; line-height: 1.55; color: var(--on-ink-2); }
+.qbr-noadv-t { display: block; margin-bottom: 4px; font-size: 22px; font-weight: 500; letter-spacing: -0.015em; color: #ffffff; }
+.qbr-limit-list { margin: 0; padding: 0; list-style: none; }
+.qbr-limit-list li { padding: 0 0 10px; font-size: 15px; line-height: 1.55; color: var(--on-ink-2); }
+.qbr-limit-list strong { font-weight: 600; color: var(--on-ink); }
+.qbr-more { grid-column: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 28px; }
+.qbr-more > details { flex: 1 1 280px; min-width: 0; }
+.qbr-link { margin: 0; }
+.qbr a { display: inline-flex; align-items: center; min-height: 44px; }
+.qbr summary { min-height: 44px; display: list-item; padding: 11px 0; font-size: 14px; font-weight: 500; cursor: pointer; }
+.qbr details p { margin: 0 0 8px; font-size: 15px; color: var(--on-ink-2); }
+
+/* ── the grader checks, under one hairline; unmeasured work beside them, separate ── */
+.qbr-calib, .qbr-unmeasured { min-width: 0; }
+.qbr-calib { margin-top: 56px; padding-top: 36px; border-top: 1px solid var(--qbr-faint); }
+.qbr-h3 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.015em; color: var(--on-ink); }
+.qbr-rows { margin: 18px 0 0; padding: 0; list-style: none; }
+.qbr-row { display: grid; grid-template-columns: minmax(150px, 1.2fr) auto minmax(130px, 1fr); align-items: center; gap: 12px 28px; padding: 14px 0; border-bottom: 1px solid #262626; }
+.qbr-row:last-child { border-bottom: 0; }
+.qbr-row-name { font-size: 16px; color: var(--on-ink); }
+.qbr-marks { display: inline-flex; gap: 10px; }
+.qbr-mark { display: block; width: 24px; height: 24px; fill: none; stroke: #f5f5f5; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.qbr-row-fig { font-size: 16px; font-weight: 600; color: #ffffff; }
+.qbr-unmeasured { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--qbr-faint); }
+.qbr-open { margin: 14px 0 0; padding: 0; list-style: none; }
+.qbr-open li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #262626; font-size: 15px; }
+.qbr-open-ring { width: 14px; height: 14px; box-sizing: border-box; border: 1.5px dashed rgba(245, 245, 245, 0.6); border-radius: 50%; }
+.qbr-open-name { color: var(--on-ink); }
+.qbr-open-v { color: var(--on-ink-2); font-style: italic; }
+.qbr-note { margin: 12px 0 0; font-size: 14px; color: var(--on-ink-muted); }
+
+.qbr-foot { margin-top: 40px; padding-top: 20px; border-top: 1px solid #262626; }
+.qbr-hist { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin: 0; font-size: 15px; color: var(--on-ink-muted); }
+.qbr-hist-n { font-size: 14px; }
+.qbr .qbh-result-alt { margin-top: 12px; }
+
+@media (min-width: 1024px) {
+  .qbr-wrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 64px; }
+  .qbr-head, .qbr-fig, .qbr-limits, .qbr-foot { grid-column: 1 / -1; }
+  .qbr-calib { grid-column: 1; }
+  .qbr-unmeasured { grid-column: 2; margin-top: 56px; padding-top: 36px; }
+}
+
+/* ── phones: the same paths stacked at identical width, then plain grader rows ── */
+/* stacked diagram below 900px: identical lanes, one trunk on the text edge */
+@media (max-width: 899px) {
+  .qbr-fig { margin-top: 32px; }
+  .qbr-play { grid-template-columns: minmax(0, 1fr); }
+  .qbr-play::before { top: -32px; height: 32px; }
+  .qbr-start, .qbr-end { min-height: 52px; padding-left: 20px; }
+  .qbr-start-t, .qbr-start-s { position: static; display: block; white-space: normal; }
+  .qbr-start-t { padding-top: 6px; }
+  .qbr-end .qbr-start-t, .qbr-end .qbr-start-s { margin-left: 0; }
+  .qbr-node { top: 15px; margin-top: -7px; }
+  .qbr-end .qbr-node { left: -9px; top: 15px; margin-top: -9px; }
+  .qbr-start::after { left: -0.5px; right: auto; top: 15px; bottom: 0; width: 1px; height: auto; transform-origin: top center; }
+  .qbr-end::before { left: -0.5px; top: 0; width: 1px; height: 6px; }
+  .qbr-lanes { grid-template-rows: none; padding: 0 0 0 20px; border-left: 1px solid var(--qbr-ink); }
+  .qbr-lanes::before, .qbr-lanes::after { display: none; }
+  .qbr-lane { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 22px auto auto; min-height: 0; padding: 12px 0 14px; }
+  .qbr-line { margin: 0 0 0 -20px; }
+  .qbr-lane-name { font-size: 17px; }
+  .qbr-acc { grid-column: 1; grid-row: 4; margin-top: 6px; }
+}
 @media (max-width: 767px) {
-  .qbh-tiles { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .qbh-tile { padding: 14px 16px 4px; }
-  .qbh-tile-art { height: 88px; }
-  .qbh-tile-wide .qbh-tile-fig { grid-template-columns: minmax(0, 1fr); }
-  .qbh-tile-h { font-size: 18px; }
+  .qbr { --qbr-pad: 20px; }
+  .qbr-limits { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .qbr-more { grid-column: 1; }
+  .qbr-noadv-t { font-size: 20px; }
+  .qbr-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .qbr-marks { grid-column: 1 / -1; grid-row: 2; }
+  .qbr-row-fig { grid-column: 2; grid-row: 1; text-align: right; }
+  .qbr-calib { margin-top: 40px; padding-top: 28px; }
+  .qbr-h3 { font-size: 20px; }
+}
+@media (max-width: 640px) {
+  .qbr { --qbr-top: 64px; }
 }
 
-/* ── motion off ── */
+/* ── motion off: everything drawn, nothing moves ── */
 @media (prefers-reduced-motion: reduce) {
-  .qbh-tile, .qbh-tile-art, .qbh-tile-art * { transition: none !important; }
-  .qbh-tile .qbh-tile-art *, .qbh-tile:hover .qbh-tile-art *, .qbh-tile:focus-within .qbh-tile-art *, .qbh-tile:focus .qbh-tile-art * { transform: none !important; stroke-dashoffset: 0 !important; }
+  .qbr-line, .qbr-lanes::before, .qbr-lanes::after, .qbr-start::after, .qbr-end::before, .qbr-acc, .qbr-end .qbr-node { transition: none !important; transform: none !important; opacity: 1 !important; }
+  .qbr-line::after { transform: rotate(45deg) !important; }
 }
-.qb-motion-off .qbh-tile, .qb-motion-off .qbh-tile-art, .qb-motion-off .qbh-tile-art * { transition: none !important; }
-.qb-motion-off .qbh-tile-art *, .qb-motion-off .qbh-tile:hover .qbh-tile-art *, .qb-motion-off .qbh-tile:focus-within .qbh-tile-art *, .qb-motion-off .qbh-tile:focus .qbh-tile-art * { transform: none !important; stroke-dashoffset: 0 !important; }
+.qb-motion-off .qbr-line, .qb-motion-off .qbr-lanes::before, .qb-motion-off .qbr-lanes::after, .qb-motion-off .qbr-start::after, .qb-motion-off .qbr-end::before, .qb-motion-off .qbr-acc, .qb-motion-off .qbr-end .qbr-node { transition: none !important; transform: none !important; opacity: 1 !important; }
+/* the narrowest phones: both setup names keep room for two lines, so the two lanes stay the same size */
+@media (max-width: 360px) {
+  .qbr-lane-name { display: flex; align-items: flex-end; min-height: 2.6em; }
+}

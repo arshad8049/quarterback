@@ -112,6 +112,9 @@ const ALLOW = [
   { file: 'src/home-hero.html', lines: [/<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the card tiles revolving around the coil' },
   { file: 'index.html', lines: [/<svg class="qbh-flow-tile" /, /<svg class="cbp-tile" /, /<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the same tiles in the built homepage' },
   { file: 'src/styles/home-v3.css', lines: [/^\.qbh-flow \{ --qbh-c-lime: #D5F63D; --qbh-c-lavender: #B5A0FF; --qbh-c-mint: #88E4CF; --qbh-c-peach: #FFC5B2; \}$/], why: 'owner 2026-12-26: the four Cadence tone tokens, walkthrough only' },
+  // KAN-164 owner direction 11494: the evidence diagram uses the Cadence login accents (lavender, mint, lime) on symbol
+  // details only; the four values are tokens on one line, every other colour in evidence.css stays neutral
+  { file: 'src/styles/evidence.css', lines: [/^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-mint-ink: #0F6A4F; --qbi-lime: #D5F63D; \}/], why: 'owner 11494: Cadence login accents in the evidence play diagram' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
@@ -212,7 +215,7 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     const cut = cutSections(html);
     for (const s of ['HOME-HERO', 'HOME-BLUEPRINT', 'HOME-INSPECT', 'HOME-RESULT', 'HOME-PROGRESS', 'BETA-CTA', 'FOOTER']) assert.match(cut, new RegExp(`SECTION: ${s} `));
     assert.doesNotMatch(cut, /qbh-logo-list/);
-    assert.match(cut, /qbi-stage/);
+    assert.match(cut, /qbi-play/);   // KAN-164 11494: the evidence diagram replaced the orbit stage
   });
 });
 
@@ -285,11 +288,12 @@ describe('status stays readable without hue', () => {
     assert.match(home, /\.qbh-del \{[^}]*text-decoration: line-through/);
     assert.match(home, /\.qbh-add \{[^}]*font-weight: 600/);
   });
-  test('results tiles: the limits figure is italic, a measured figure upright; the "then" point is outlined, the "one" point filled', () => {
+  // KAN-164 11494 supersedes the results tiles: states in the results diagram differ by shape, dash and style, not hue
+  test('results: not measured is a dashed open ring in italics; a measured result is an upright figure', () => {
     const r = read('src/styles/results.css');
-    assert.match(r, /\.qbh-tile\[data-tile="limits"\] \.qbh-tile-fig dd strong \{[^}]*font-style: italic/);
-    assert.match(r, /\.qbh-art-then \{[^}]*fill: none;[^}]*stroke:/);
-    assert.match(r, /\.qbh-art-one \{ fill: var\(--hi\); \}/);
+    assert.match(r, /\.qbr-open-ring \{[^}]*border: 1\.5px dashed/);
+    assert.match(r, /\.qbr-open-v \{[^}]*font-style: italic/);
+    assert.match(r, /\.qbr-row-fig \{[^}]*font-weight: 600/);
   });
   test('developers progress tags differ by weight and shade, and each has its own label', () => {
     const m = read('src/styles/main.css').match(/\.qbx-tag-now \{ ([^}]*) \} \.qbx-tag-fix \{ ([^}]*) \} \.qbx-tag-eval \{ ([^}]*) \}/);

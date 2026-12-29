@@ -90,8 +90,9 @@ describe('no blue, indigo or violet', () => {
     for (const f of ['src/scripts/interactions.js', 'src/styles/home.css', 'src/home-progress.html', 'brand/mark-charcoal.svg']) assert.ok(files.includes(f), f);
   });
   // owner 2026-12-26: the walkthrough's Cadence card tiles (lavender strokes) are the one exception besides the coil
-  const CADENCE_ART = /<svg class="qbh-flow-tile" |<svg class="cbp-tile" |<div class="qbh-coil-hints" |^\.qbh-flow \{ --qbh-c-lime: /;
-  const scanned = (f) => read(f).split('\n').filter((l) => !(['src/home-cadence.html', 'src/home-cadence-blueprint.html', 'src/home-hero.html', 'index.html', 'src/styles/home-v3.css'].includes(f) && CADENCE_ART.test(l))).join('\n');
+  // KAN-164 owner direction 11494: the evidence play diagram's Cadence login accents (one token line in evidence.css)
+  const CADENCE_ART = /<svg class="qbh-flow-tile" |<svg class="cbp-tile" |<div class="qbh-coil-hints" |^\.qbh-flow \{ --qbh-c-lime: |^\.qbi \{ --qbi-lav: #B5A0FF; /;
+  const scanned = (f) => read(f).split('\n').filter((l) => !(['src/home-cadence.html', 'src/home-cadence-blueprint.html', 'src/home-hero.html', 'index.html', 'src/styles/home-v3.css', 'src/styles/evidence.css'].includes(f) && CADENCE_ART.test(l))).join('\n');
   // KAN-164 supersedes "no blue" for the AI-review story and the pipeline section only: one correspondence blue family
   // (HSL hue 214–234, e.g. #8ab4ff, #2f5bff), always paired with text and shape. Indigo, violet and purple stay banned there.
   const KAN164_BLUE = ['src/styles/cadence-blueprint.css', 'src/styles/cadence-pipeline.css'];

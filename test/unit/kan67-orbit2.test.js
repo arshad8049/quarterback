@@ -1,20 +1,21 @@
 /**
- * KAN-67 orbit, second pass (owner feedback on the planetary orbit in "Inspect the evidence"), built on the existing orbit:
- *   1. every orbit card carries a picture with no text in it, drawn for this site (standalone SVG under media/orbit/),
- *      depicting what the card is about; warm palette only (no blue, indigo, violet or purple); the card keeps a
- *      short title outside the picture;
- *   2. one orbit holding all ten cards: the "Run artifacts" / "Engineering progress" buttons are gone; each card still
- *      says which kind it is (a record of run 0e9eede7, or a change merged after it) and links only to its own kind
- *      of evidence; the ring is spaced by arc length so cards do not pile up at the sides; pause on hover, focus,
- *      an open detail and Pause stays; keyboard focus brings a card to the front;
- *   3. phones keep the rotating orbit (a compact ring scaled to the stage, clipped so the page never scrolls
- *      sideways) instead of a static list; touch pauses, a tap opens the detail, a horizontal drag turns the ring;
- *      reduced motion (and no JS) is the static grid.
+ * "Inspect the evidence" as one vector play diagram (KAN-164 owner direction 11494; supersedes the KAN-67 orbit of glossy
+ * pucks, its stock pictograms, shadows, changing centre word and turning ring). Pure file checks plus the dialog wiring
+ * in a vm sandbox with fakes:
+ *   - two distinct labelled paths: "Recorded run · 18 Nov 2026" (Request, Checklist, Checks, Patch, Run; a solid route
+ *     ending in an arrow) and "Later engineering changes" (Cleanup, Safety, Memory, Diagnostics, Approval; its own
+ *     dashed track with its own start and an end bar); the second never continues the first;
+ *   - an original symbol on each stop and a permanent text label; no coins, icon tiles, shields, gradients or images;
+ *   - each stop is a native <details> (no JS: every record opens in place); from 768px a click opens the existing
+ *     detail dialog and Close returns focus to the stop; hover or keyboard focus highlights the one segment into it;
+ *   - the routes trace once on entry, never under reduced motion or qb-motion-off; nothing else moves;
+ *   - phones: two vertical tracks, 44px+ targets, no route animation; the section ends in a hairline at --qbh-route-x.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
 const LP = path.join(__dirname, '..', '..', 'landing_page');
 const read = (f) => fs.readFileSync(path.join(LP, f), 'utf8');
@@ -22,197 +23,201 @@ const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
 const BODY = strip(read('src/home-inspect.html'));
 const CSS = read('src/styles/evidence.css');
 const JS = read('src/scripts/evidence.js');
-const INDEX = read('index.html');
-const CARDS = BODY.match(/<li class="qbi-card"[\s\S]*?<\/li>/g) || [];
-const ORBIT_DIR = path.join(LP, 'media/orbit');
-const SVGS = fs.existsSync(ORBIT_DIR) ? fs.readdirSync(ORBIT_DIR).filter((f) => f.endsWith('.svg')) : [];
+const track = (key) => (BODY.match(new RegExp(`<section class="qbi-track qbi-track-${key}"[\\s\\S]*?</section>`)) || [''])[0];
+const labels = (t) => [...t.matchAll(/<span class="qbi-lab">([^<]+)<\/span>/g)].map((m) => m[1]);
+const block = (sel) => (CSS.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`)) || [])[1] || '';
 
-describe('a glass object on every card, and nothing else on its face', () => {
-  test('owner 2026-12-09 (second pass): each picture is a shiny white puck on a transparent background, no tile behind it', () => {
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 200"/, f);
-      assert.doesNotMatch(s, /<rect width="200" height="200"|id="bg"/, `${f}: no background tile`);
-      assert.match(s, /<radialGradient id="puck"/, f);
-      assert.match(s, /<circle cx="100" cy="96" r="84" fill="url\(#puck\)"\/>/, f);
-      for (const id of ['gloss', 'hot', 'rim', 'lip', 'bounce']) assert.match(s, new RegExp(`id="${id}"`), `${f}: shine layer ${id}`);
-    }
+describe('the orbit is retired', () => {
+  test('no pucks, orbit, ring, changing word, Previous/Next or card buttons', () => {
+    assert.doesNotMatch(BODY, /qbi-card|qbi-pic|qbi-cards|qbi-stage|qbi-live|qbi-words|data-qbi-prev|data-qbi-next|qbi-blueprint/);
+    assert.doesNotMatch(CSS, /is-orbit|is-compact|qbi-turn|qbi-glare|box-shadow: 0 14px|--qbi-tilt/);
+    assert.doesNotMatch(JS, /arcTable|TURN = |angleOf|phase|is-orbit|qbi-open/);
   });
-  test('owner 2026-12-09: detailed pictograms, not generic icons: a main shape plus a fine detail layer, both debossed', () => {
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      const detail = s.match(/<g data-layer="detail"[^>]*>([\s\S]*?)<\/g>/g) || [];
-      assert.equal(detail.length, 3, `${f}: detail drawn as highlight, shadow and face`);
-      assert.ok((detail[2].match(/<(path|circle|rect|ellipse|line)\b/g) || []).length >= 4, `${f}: at least four detail shapes`);
-      assert.equal((s.match(/<g data-layer="main"/g) || []).length, 3, `${f}: main shape drawn as highlight, shadow and face`);
-    }
-  });
-  test('ten cards, each with its own picture from media/orbit/ (decorative: the open button names the card)', () => {
-    assert.equal(CARDS.length, 10);
-    const srcs = [];
-    for (const c of CARDS) {
-      const img = c.match(/<img class="qbi-pic" src="\.\/media\/orbit\/([a-z-]+\.svg)" alt="" width="200" height="200"[^>]*>/);
-      assert.ok(img, `picture missing: ${c.slice(0, 80)}`);
-      assert.ok(fs.existsSync(path.join(ORBIT_DIR, img[1])), img[1]);
-      srcs.push(img[1]);
-    }
-    assert.equal(new Set(srcs).size, 10, 'every card has its own picture');
-  });
-  test('the card face is the picture only: title, kind, file, excerpt and detail sit in .qbi-body, which the orbit never shows', () => {
-    for (const c of CARDS) {
-      const inner = c.replace(/^<li[^>]*>/, '').replace(/<\/li>$/, '').trim();
-      assert.match(inner, /^<img class="qbi-pic"[^>]*>\s*<div class="qbi-body">[\s\S]*<\/div>$/, 'img, then one .qbi-body');
-      assert.match(inner, /<div class="qbi-body">\s*<h4>[^<]{3,40}<\/h4>/, 'the title is kept for the detail view and the grid');
-    }
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-body\s*\{\s*display:\s*none;?\s*\}/);
-    assert.doesNotMatch(CSS, /\.qbi\.is-orbit \.qbi-card h4|\.qbi\.is-orbit \.qbi-kind|\.qbi\.is-compact \.qbi-card h4/, 'no orbit styling for face text');
-  });
-  test('each card stays a button whose accessible name says what it is and which kind', () => {
-    assert.match(JS, /b\.setAttribute\('aria-label', 'Open details: ' \+ c\.querySelector\('h4'\)\.textContent \+ ' \\u2014 ' \+ \(c\.dataset\.cat === 'run' \? 'run 0e9eede7 record' : 'merged after the run'\)\)/);
-  });
-  test('the pictures are hand-authored SVG: no text, no fonts, no embedded or linked images, no scripts', () => {
-    assert.ok(SVGS.length >= 10);
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 200"/, f);
-      assert.doesNotMatch(s, /<(text|tspan|textPath|title|desc|image|foreignObject|script|style|use|a)\b/i, f);
-      assert.doesNotMatch(s, /href|font|url\((?!#)|data:/i, f);
-      assert.ok(fs.statSync(path.join(ORBIT_DIR, f)).size < 16000, `${f} stays small`);
-    }
-  });
-  test('glass, not clipart: every picture is built from gradients and transparency', () => {
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /<linearGradient\b/, f);
-      assert.match(s, /stop-opacity="0?\.\d+"/, f);
-      assert.match(s, /feGaussianBlur/, f);
-    }
-  });
-  test('monochrome: white, greys and charcoal only (no green, orange, blue, violet or any other hue)', () => {
-    const sat = (r, g, b) => { const mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, l = (mx + mn) / 2; return mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1)); };
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      for (const m of s.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
-        let h = m[1]; if (h.length === 3) h = h.split('').map((x) => x + x).join('');
-        const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-        assert.ok(sat(r, g, b) < 0.08, `${f}: ${m[0]} has a hue`);
-      }
-      assert.doesNotMatch(s, /\b(green|orange|blue|navy|indigo|violet|purple|magenta|cyan|teal|lavender|red|yellow|lime|mint)\b|rgb|hsl/i, f);
-    }
-  });
-  test('no tile behind the puck (owner 2026-12-09: the puck floats on the page)', () => {
-    assert.doesNotMatch(CSS, /\.qbi-pic\s*\{[^}]*background:\s*radial-gradient/, 'no tile behind the puck');
-  });
-  test('home-inspect still has no stock photos', () => {
-    assert.doesNotMatch(BODY, /unsplash|stock|\.(?:jpe?g|webp|png)\b/i);
+  test('heading keeps one stable name and the section keeps its id', () => {
+    assert.match(BODY, /<section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>/);
+    assert.match(BODY, /<h2 id="inspect-h" class="qbi-h">Inspect the evidence\.<\/h2>/);
   });
 });
 
-describe('one orbit with every card', () => {
-  test('no category buttons, one list of cards', () => {
-    assert.doesNotMatch(BODY, /data-qbi-cat\b/);
-    assert.doesNotMatch(JS, /catBtns|showCat/);
-    assert.equal((BODY.match(/data-qbi-cards/g) || []).length, 1);
+describe('two distinct labelled paths', () => {
+  test('"Recorded run · 18 Nov 2026" joins Request, Checklist, Checks, Patch, Run and ends in a route arrow', () => {
+    const t = track('run');
+    assert.match(t, /<h3 id="qbi-t-run" class="qbi-track-h">Recorded run · 18 Nov 2026<\/h3>/);
+    assert.match(t, /<p class="qbi-track-sub">Run 0e9eede7 · supervised rehearsal · files pinned at d30deb8<\/p>/);
+    assert.deepEqual(labels(t), ['Request', 'Checklist', 'Checks', 'Patch', 'Run']);
+    assert.match(t, /<path class="qbi-arrow" /);
+    assert.doesNotMatch(t, /qbi-bar/);
   });
-  test('each card names its kind and links only to its own kind of evidence', () => {
-    let run = 0, merged = 0;
-    for (const c of CARDS) {
-      const kind = c.match(/data-cat="(run|progress)"/);
-      assert.ok(kind, 'data-cat');
-      if (kind[1] === 'run') {
-        run++;
-        assert.match(c, /<p class="qbi-kind">Run 0e9eede7<\/p>/);
-        assert.match(c, /blob\/d30deb8fb0d68ac4de180af56bd99e7fe6d34802\//);
-        assert.doesNotMatch(c, /\/pull\/\d+/);
-      } else {
-        merged++;
-        assert.match(c, /<p class="qbi-kind">Merged after the run<\/p>/);
-        assert.match(c, /\/pull\/\d+/);
-        assert.doesNotMatch(c, /d30deb8/);
-      }
+  test('"Later engineering changes" is its own track: own heading, own start, dashed, an end bar, no arrow', () => {
+    const t = track('later');
+    assert.match(t, /<h3 id="qbi-t-later" class="qbi-track-h">Later engineering changes<\/h3>/);
+    assert.match(t, /<p class="qbi-track-sub">Merged into main 28 Nov – 8 Dec 2026 · not part of the run<\/p>/);
+    assert.deepEqual(labels(t), ['Cleanup', 'Safety', 'Memory', 'Diagnostics', 'Approval']);
+    assert.match(t, /<path class="qbi-start" /);
+    assert.match(t, /<path class="qbi-bar" /);
+    assert.doesNotMatch(t, /qbi-arrow/);
+    assert.match(CSS, /\.qbi-track-later \.qbi-seg \{ stroke-dasharray: 5 6;/);
+  });
+  test('the second path never continues the first: two separate SVG routes, each starting at its own left edge', () => {
+    const routes = BODY.match(/<svg class="qbi-route"[\s\S]*?<\/svg>/g);
+    assert.equal(routes.length, 2);
+    for (const r of routes) { assert.match(r, /<path class="qbi-start" d="M14 40V60"\/>/); assert.match(r, /class="qbi-seg" data-i="0" d="M14 50H100"/); }
+    assert.ok(BODY.indexOf('qbi-track-run') < BODY.indexOf('qbi-track-later'));
+    assert.equal((BODY.match(/<section class="qbi-track /g) || []).length, 2);
+  });
+  test('each path has five route segments, one leading into each stop', () => {
+    for (const k of ['run', 'later']) for (let i = 0; i < 5; i++) assert.match(track(k), new RegExp(`class="qbi-seg" data-i="${i}"`));
+  });
+});
+
+describe('original symbols with permanent labels', () => {
+  const syms = BODY.match(/<svg class="qbi-sym"[\s\S]*?<\/svg>/g) || [];
+  test('ten inline symbols, each decorative, sized, on an open node circle', () => {
+    assert.equal(syms.length, 10);
+    for (const s of syms) {
+      assert.match(s, /^<svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"\/>/);
+      assert.doesNotMatch(s, /<image|<text|gradient|filter|href=|fill="#|stroke="#/, 'drawn strokes only; colours come from evidence.css');
     }
-    assert.deepEqual([run, merged], [5, 5]);
   });
-  test('the note says which cards are the run and which merged after it, and that merged code is not qualification', () => {
-    assert.match(BODY, /<p class="qbi-note">[^<]*run 0e9eede7[^<]*d30deb8[^<]*after that rehearsal[^<]*not private-beta qualification/i);
+  test('the symbols match the brief: prompt branching into lines, checks on marks, a split diff rejoining, a terminal; clearing, gate, memory, magnified trace, sign-off', () => {
+    const s = (id) => (BODY.match(new RegExp(`id="qbi-${id}"[\\s\\S]*?</svg>`)) || [''])[0];
+    assert.match(s('request'), /<rect x="13" y="21" width="22" height="16" rx="3"\/>/);
+    assert.match(s('checklist'), /M8 32c5 0 6-9 10-9M8 32h10M8 32c5 0 6 9 10 9/);
+    assert.equal((s('checks').match(/class="qbi-lime"/g) || []).length, 3);
+    assert.match(s('patch'), /qbi-mint-s[\s\S]*qbi-dash/);
+    assert.match(s('run'), /<rect x="15" y="19" width="34" height="26" rx="3"\/>/);
+    assert.match(s('cleanup'), /qbi-dash qbi-faint/);
+    assert.match(s('safety'), /class="qbi-lav-s" d="M19 29h26"/);
+    assert.match(s('memory'), /M11 45h7v-6h7v-6h7v-6h7v-5h6/);
+    assert.match(s('diagnostics'), /<path d="M45 35l7 7"\/>/);
+    assert.match(s('approval'), /class="qbi-mint-s" d="M40 24l4 4 9-10"/);
   });
-  test('cards are spaced by arc length on the wide ring, so they do not pile up at the sides', () => {
-    assert.match(JS, /arcTable/);
-    assert.match(JS, /const angleAt = /);
+  test('no coins, icon tiles or shields; no glossy shading', () => {
+    assert.doesNotMatch(BODY, /shield|coin|qbh-flow-tile|cbp-tile|rx="20"/i);
+    assert.doesNotMatch(CSS.slice(CSS.indexOf('Inspect the evidence (KAN-164')), /gradient|box-shadow|drop-shadow/);
   });
-  test('keyboard focus brings a card to the front; Previous and Next turn the ring by one card', () => {
-    assert.match(JS, /focusin[\s\S]{0,200}:focus-visible[\s\S]{0,120}toFront\(/);
-    assert.match(JS, /prev\.addEventListener\('click', \(\) => step\(-1\)\)/);
-    assert.match(JS, /next\.addEventListener\('click', \(\) => step\(1\)\)/);
-  });
-});
-
-describe('phones keep the orbit turning', () => {
-  test('the layout is the orbit everywhere unless motion is reduced (no static row on touch)', () => {
-    assert.match(JS, /const want = reduced \? 'grid' : 'orbit'/);
-    assert.doesNotMatch(JS, /'row'/);
-    assert.doesNotMatch(CSS, /is-row/);
-  });
-  test('a compact ring below 900px, sized from the stage, with deeper depth so the front card reads', () => {
-    assert.match(JS, /insp\.classList\.toggle\('is-compact', compact\)/);
-    assert.match(JS, /compact \? 0\.62 \+ 0\.38 \* d : 0\.9 \+ 0\.1 \* d/);
-    assert.match(CSS, /\.qbi\.is-compact \.qbi-card\s*\{[^}]*width:\s*clamp\([^)]*vw/);
-  });
-  test('the stage clips the ring so the page never scrolls sideways; vertical scrolling still works over it', () => {
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*overflow:\s*clip/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*touch-action:\s*pan-y/);
-  });
-  test('touch holds the ring, a tap opens the detail, a horizontal drag turns it, then it resumes', () => {
-    assert.match(JS, /const held = \(\) => hover >= 0 \|\| focus >= 0 \|\| dlg\.open \|\| touching/);   // owner 2026-12-10: no Pause button
-    assert.match(JS, /pointerType !== 'mouse'/);
-    assert.match(JS, /RESUME_MS/);
-    assert.match(JS, /dragged/);
+  test('accents: lavender, mint and lime only, as tokens on one line, used for symbol details', () => {
+    assert.match(CSS, /^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-mint-ink: #0F6A4F; --qbi-lime: #D5F63D; \}/m);
   });
 });
 
-describe('polish: a phone ring that fits, a laptop ring that fits', () => {
-  test('phone ring: the front card and its two neighbours are prominent; the rest of the ring fades right back', () => {
-    assert.match(JS, /compact \? 0\.06 \+ 0\.94 \* clamp01\(\(d - 0\.6\) \/ 0\.3\)/);
+describe('interaction', () => {
+  test('every stop is a native <details> whose summary is the target (no JS: it opens in place)', () => {
+    const stops = BODY.match(/<li class="qbi-stop"[\s\S]*?<\/li>/g);
+    assert.equal(stops.length, 10);
+    for (const s of stops) assert.match(s, /<details class="qbi-rec">\s*<summary class="qbi-hit"><svg class="qbi-sym"[\s\S]*?<span class="qbi-lab">[^<]+<\/span><span class="qbi-src">[^<]+<\/span><\/summary>\s*<div class="qbi-body">/);
   });
-  test('phone ring: the radius puts the neighbours at the stage edge (full width inside the gutters)', () => {
-    assert.match(JS, /const NEAR = Math\.abs\(Math\.cos\(Math\.PI \/ 2 \+ TAU \/ N\)\)/);
+  test('stops carry stable ids for direct links, and a direct link opens its record', () => {
+    for (const id of ['request', 'checklist', 'checks', 'patch', 'run', 'cleanup', 'safety', 'memory', 'diagnostics', 'approval']) assert.match(BODY, new RegExp(`id="qbi-${id}"`));
+    assert.match(JS, /window\.addEventListener\('hashchange', openHash\)/);
   });
-  test('phone: the note moves under the ring and its buttons, so the ring sits right under the heading', () => {
-    assert.match(JS, /ctl\.after\(note\)/);
+  test('hover or keyboard focus highlights only the segment into that stop (CSS :has, mirrored for focus by the script)', () => {
+    for (let i = 0; i < 5; i++) assert.ok(CSS.includes(`.qbi-lane:has(.qbi-stop[data-i="${i}"] .qbi-hit:is(:hover, :focus-visible)) .qbi-seg[data-i="${i}"]`));
+    assert.ok(CSS.includes('.qbi-lane.is-hl-2 .qbi-seg[data-i="2"]'));
+    assert.match(JS, /lane\.classList\.toggle\('is-hl-' \+ li\.dataset\.i, onOff\)/);
   });
-  test('laptop: card size follows the viewport height too, so the ring fits a 720px-high screen', () => {
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*width:\s*clamp\(\d+px,\s*min\([^)]*vw,[^)]*vh\)/);
+  test('targets stay still: no transform, translate or animation on stops, symbols or labels', () => {
+    const insp = CSS.slice(CSS.indexOf('Inspect the evidence (KAN-164'), CSS.indexOf('/* Detail dialog'));
+    const rules = insp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\.qbi-hit::after \{[^}]*\}/, '');   // the +/− cue is centred with a translate
+    assert.doesNotMatch(rules, /transform|translate|animation|@keyframes/);
+  });
+
+  // The dialog wiring, run against fakes: from 768px a click opens the record in the dialog; closing returns focus
+  function sandbox(wide) {
+    const listeners = {};
+    const el = (tag, cls) => {
+      const e = { tag, className: cls || '', children: [], attrs: {}, style: {}, listeners: {}, open: false, dataset: {}, textContent: '',
+        classList: { set: new Set(), toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, add(c) { this.set.add(c); }, contains(c) { return this.set.has(c); } },
+        setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, getAttribute(k) { return this.attrs[k]; },
+        addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
+        dispatch(t, ev) { (this.listeners[t] || []).forEach((f) => f(ev || { preventDefault() { this.dp = true; } })); },
+        append(...k) { this.children.push(...k); }, appendChild(k) { this.children.push(k); return k; },
+        cloneNode() { return { ...this, id: '' }; }, focus() { focused = this; }, matches() { return false; },
+        querySelector: () => null, querySelectorAll: () => [], closest: () => null };
+      return e;
+    };
+    let focused = null;
+    const h4 = el('h4'); const lane = el('div', 'qbi-lane'); const li = el('li', 'qbi-stop'); li.dataset = { i: '3', cat: 'run' };
+    const hit = el('summary', 'qbi-hit'); const rec = el('details', 'qbi-rec'); const sym = el('svg', 'qbi-sym');
+    hit.querySelector = (q) => (q === '.qbi-sym' ? sym : null);
+    li.querySelector = (q) => ({ '.qbi-hit': hit, '.qbi-rec': rec }[q]);
+    li.querySelectorAll = () => [h4];
+    li.closest = () => lane;
+    let dialog = null;
+    const insp = el('section', 'qbi'); insp.querySelectorAll = (q) => (q === '.qbi-stop' ? [li] : []); insp.querySelector = () => null;
+    insp.appendChild = (k) => { dialog = k; return k; };
+    const document = {
+      documentElement: el('html'), hidden: false,
+      querySelector: (q) => (q === '[data-qbi]' ? insp : null),
+      createElement: (t) => { const e = el(t); if (t === 'dialog') { e.showModal = () => { e.open = true; }; e.close = () => { e.open = false; e.dispatch('close'); }; } if (t === 'div') { e.querySelector = (q) => (q === 'h4' ? h4 : null); } return e; },
+      addEventListener() {},
+    };
+    const mq = (m) => ({ matches: m, addEventListener() {} });
+    const window = { matchMedia: (q) => mq(/min-width: 768px/.test(q) ? wide : false), addEventListener() {}, innerHeight: 800, CSS: { escape: (s) => s } };
+    const ctx = { window, document, location: { hash: '' }, requestAnimationFrame: (f) => f(0), CSS: window.CSS, IntersectionObserver: undefined };
+    vm.runInNewContext(JS, ctx);
+    return { hit, rec, li, lane, get dialog() { return dialog; }, get focused() { return focused; } };
+  }
+  test('from 768px: a click opens the record in the dialog (not in place); Close returns focus to the stop', () => {
+    const s = sandbox(true);
+    let prevented = false;
+    s.hit.dispatch('click', { preventDefault() { prevented = true; } });
+    assert.ok(prevented, 'the details does not toggle');
+    assert.equal(s.dialog.open, true);
+    assert.equal(s.dialog.attrs['aria-labelledby'], 'qbi-dialog-h');
+    s.dialog.close();
+    assert.equal(s.focused, s.hit, 'focus returns to the stop');
+  });
+  test('under 768px a tap opens the record in place (the click is not intercepted)', () => {
+    const s = sandbox(false);
+    let prevented = false;
+    s.hit.dispatch('click', { preventDefault() { prevented = true; } });
+    assert.equal(prevented, false);
+    assert.equal(s.dialog.open, false);
+    assert.equal(s.hit.attrs['aria-haspopup'], undefined);
+  });
+  test('keyboard focus on a stop highlights its segment and blur clears it', () => {
+    const s = sandbox(true);
+    s.hit.dispatch('focus'); assert.ok(s.lane.classList.contains('is-hl-3'));
+    s.hit.dispatch('blur'); assert.ok(!s.lane.classList.contains('is-hl-3'));
   });
 });
 
-describe('built page', () => {
-  test('index.html carries the single orbit with its pictures', () => {
-    assert.match(INDEX, /src="\.\/media\/orbit\/request\.svg"/);
-    assert.doesNotMatch(INDEX, /data-qbi-cat\b/);
+describe('motion: one entry trace, and only with motion allowed', () => {
+  test('the routes reveal once on entry (clip-path, IntersectionObserver, disconnect); symbols never animate', () => {
+    assert.match(CSS, /\.qbi\.is-armed \.qbi-route \{ clip-path: inset\(0 100% 0 0\); \}/);
+    assert.match(CSS, /\.qbi\.is-armed\.is-drawn \.qbi-route \{ clip-path: inset\(0 0 0 0\); transition: clip-path 1300ms/);
+    assert.match(JS, /io\.disconnect\(\);/);
+    assert.match(JS, /const still = \(\) => reduced \|\| html\.classList\.contains\('qb-motion-off'\);/);
+    assert.match(JS, /if \(!still\(\) && 'IntersectionObserver' in window\)/);
+  });
+  test('reduced motion and qb-motion-off: fully drawn (the arming class has no effect), no transitions', () => {
+    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{ \.qbi-seg, \.qbi-node \{ transition: none; \} \.qbi\.is-armed \.qbi-route \{ clip-path: none; \} \}/);
+    assert.match(CSS, /\.qb-motion-off \.qbi\.is-armed \.qbi-route \{ clip-path: none; \}/);
+  });
+  test('without JavaScript nothing is armed: the markup has no is-armed class', () => {
+    assert.doesNotMatch(BODY, /is-armed|is-drawn/);
   });
 });
 
-describe('owner 2026-12-09: pucks float on the page, shine and turn on hover, and the ring is taller', () => {
-  test('on the orbit a card is the puck alone: transparent, no border, no box shadow, round', () => {
-    const m = CSS.match(/\.qbi\.is-orbit \.qbi-card\s*\{[^}]*\}/);
-    assert.ok(m);
-    assert.match(m[0], /background:\s*transparent/);
-    assert.match(m[0], /border:\s*0/);
-    assert.match(m[0], /border-radius:\s*50%/);
-    assert.match(m[0], /overflow:\s*visible/);
-    assert.doesNotMatch(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*box-shadow:\s*0 calc/);
+describe('phones: two vertical tracks, every record a tap away', () => {
+  const phone = CSS.slice(CSS.indexOf('@media (max-width: 767px) {\n  .qbi-note'));
+  test('the stretched route is hidden; a vertical rail runs through the stops, dashed for the later path', () => {
+    assert.match(phone, /\.qbi-route \{ display: none; \}/);
+    assert.match(phone, /\.qbi-stops::before \{[^}]*border-left: 1\.5px solid #141414;/);
+    assert.match(phone, /\.qbi-track-later \.qbi-stops::before \{ border-left-style: dashed; \}/);
   });
-  test('hover and keyboard focus turn the puck in 3D and sweep a glare across it', () => {
-    assert.match(CSS, /@keyframes qbi-turn\s*\{[^@]*rotateY\(/);
-    assert.match(CSS, /@keyframes qbi-glare\s*\{/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:hover\) \.qbi-pic,\s*\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:focus-visible\) \.qbi-pic\s*\{[^}]*animation:\s*qbi-turn/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card::after\s*\{[^}]*border-radius:\s*50%/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:hover\)::after,\s*\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:focus-visible\)::after\s*\{[^}]*animation:\s*qbi-glare/);
-    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.qbi-card[^{]*\{\s*animation:\s*none/);
+  test('each stop is a 56px row with its symbol, label and source, and a +/− cue; source links are 44px everywhere', () => {
+    assert.match(phone, /\.qbi-hit \{[^}]*min-height: 56px;/);
+    assert.match(phone, /\.qbi-rec\[open\] > \.qbi-hit::after \{ content: "\\2212"; \}/);
+    assert.match(CSS, /^\.qbi-detail p > a \{ display: inline-flex; align-items: center; min-height: 44px; \}/m, 'in place and in the dialog, at every width');
   });
-  test('the wide ring is taller: a taller stage and the full height used for the vertical radius', () => {
-    const m = CSS.match(/\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*height:\s*clamp\((\d+)px/);
-    assert.ok(m && +m[1] >= 560, m && m[1]);
-    assert.match(JS, /let b = H;/);
+});
+
+describe('the thin line into the results section', () => {
+  test('a 1px hairline leaves the section at --qbh-route-x, the hero text edge where the results line arrives (36px on phones)', () => {
+    assert.match(CSS, /^\.qbi \{ position: relative; --qbh-route-x: calc\(var\(--gutter, 24px\) \+ clamp\(28px, 6vw, 96px\)\); \}/m);
+    assert.match(CSS, /@media \(max-width: 767px\) \{[\s\S]*?\.qbi \{ --qbh-route-x: 36px; \}/);
+    assert.match(block('.qbi::after'), /left: var\(--qbh-route-x\); bottom: 0; width: 1px;/);
   });
 });

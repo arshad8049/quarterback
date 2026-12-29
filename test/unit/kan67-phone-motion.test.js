@@ -27,10 +27,10 @@ test('no Pause or Play control in any partial or the built pages', () => {
   assert.doesNotMatch(EV, /Pause the recording|Pause the orbit|userPaused/);
   assert.doesNotMatch(IX, /Pause the logo strip|userPlay|playBtn/);
 });
-// KAN-164 11488 play, then (owner 2026-12-29) the coil keeps rolling at every width (phones included) while on screen, in
-// a visible tab and with motion allowed
+// KAN-164 11494: the original coil runs at every width (phones included) while on screen, in a visible tab, with motion
+// allowed and unless the visitor pressed Pause motion
 test('the coil runs whenever it is on screen, the tab is visible and motion is allowed (phones included)', () => {
-  assert.match(IX, /const running = \(\) => onScreen && !document\.hidden && !still\(\);/);
+  assert.match(IX, /const running = \(\) => onScreen && !document\.hidden && !still\(\) && !paused;/);
   assert.match(IX, /const still = \(\) => reduced\(\) \|\| document\.documentElement\.classList\.contains\('qb-motion-off'\);/);
 });
 test('the scroll-linked magnify runs on phones and is eased toward its scroll target (smooth)', () => {

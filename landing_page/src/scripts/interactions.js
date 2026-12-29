@@ -448,31 +448,23 @@
 
 
   /* ── Hero coil (owner decision 2026-11-10): an original generative drawing, no background. A stack of
-     halftone-dotted discs (mint rim, blue body, violet base). Each disc is pre-rendered once; a frame is only drawImage calls.
-     KAN-164 owner direction 11488 (supersedes the endless travelling wave and the 2026-12-10 always-animating rule): the coil
-     draws one football play, then holds. 0–1s the rings fan out and the three markers line up · 1–2.5s the routes weave
-     down through the rings with a slight turn of the coil · 2.5–3.5s two routes land with checks, the third stops one ring
-     early and its dashed amber target appears · 3.5–4.5s one chalk stroke circles the empty spot.
-     Owner 2026-12-29 (after 11490): no Replay button; once the play has landed the coil keeps rolling (a gentle travelling
-     wave around the registered pose) and the routes come alive: a pulse of light runs down each route and bursts like a
-     small supernova on the two checked endpoints, while the third pulse stops short and fizzles amber at the empty target.
-     One rAF loop drives all of it; it pauses while off screen or in a hidden tab and resumes where it was. Under reduced
-     motion (at load or toggled) or qb-motion-off only the finished frame is drawn, with no pulses. The route layers are
-     SVG in src/home-hero.html, generated for the final fanned pose below (discs evenly spaced over the box); their markup
-     is the finished play, so without this script the play still reads. ── */
+     halftone-dotted discs (mint rim, blue body, violet base) rides a slow travelling wave, so the discs bunch and spread
+     like a coil. Each disc is pre-rendered once; a frame is only drawImage calls.
+     KAN-164 owner direction 11494 (supersedes the 11488/11492 one-pass play, the rolling half-ring wave and the route
+     pulses): the original loop is back, unchanged in compression, expansion, travelling depth and tempo (0.00055 rad/ms,
+     0.2 rad of phase per ring, about 11.4 s a cycle, scale 0.9–1.0). A light seam moves around the curved surface so the
+     turn has a visible reference: on each disc the dots inside a narrow band are drawn again, brighter, where the band
+     crosses the front of the cylinder, and faint where it passes behind (the next disc then covers it). The band leans a
+     little per ring, so the seam reads as a helix turning on an upright cylinder. The bare coil leads (no route overlay;
+     the three-route play moved into the transition to the finding). It runs while on screen in a visible tab with motion
+     allowed; the discreet Pause/Play motion button (aria-pressed) stops and resumes it; under reduced motion or qb-motion-off
+     one still frame is drawn and the button is hidden. ── */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil && coil.getContext) {
     const ctx = coil.getContext('2d');
     const N = 14;
-    const playEl = document.querySelector('[data-qbh-play]');
-    const pop = playEl && playEl.querySelector('[data-qbh-pin-pop]');
-    const q = (sel) => (playEl ? Array.from(playEl.querySelectorAll(sel)) : []);
-    const routes = q('.qbh-play-r'), marks = q('.qbh-play-m'), ends = q('.qbh-play-end'), ticks = q('.qbh-play-tick');
-    const miss = q('.qbh-play-miss'), chalk = q('.qbh-play-chalk'), stub = q('.qbh-play-stub');
-    const tracks = q('.qbh-play-track'), fxG = playEl && playEl.querySelector('.qbh-play-fx');
-    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, builtW = 0;
-    let elapsed = 0, lastT = 0, finished = false;
-    const END = 4500;
+    const toggle = document.querySelector('[data-qbh-motion]');
+    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0, paused = false, held = 2600;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
     // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint) and the
@@ -480,10 +472,6 @@
     // on the next line; test/unit/kan67-mono.test.js allowlists exactly that line (the rest use rgb()/rgba() helpers).
     const MINT = [178, 238, 218], SKY = [84, 184, 236], BLUE = [64, 72, 255], VIOLET = [96, 60, 236], DEEP = [40, 12, 150], LAV = [181, 160, 255];
     const rgba = (c, a) => 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
-    const clamp = (v) => Math.max(0, Math.min(1, v));
-    const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
-    const outBack = (t) => { t = clamp(t); const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
-    const span = (t, a, b) => clamp((t - a) / (b - a));
     const build = () => {
       const r = coil.getBoundingClientRect();
       if (!r.width) return false;
@@ -523,127 +511,47 @@
       }
       return true;
     };
-    // one frame of the play at time t (ms); t >= END is the held, finished frame the SVG markup was generated for
+    const SEAM = 0.00031;   // rad/ms: one turn of the seam in about 20 s, slower than the wave so the two read apart
     const draw = (t) => {
       ctx.clearRect(0, 0, cw, ch);
       const travel = ch - sh, cx = cw / 2;
+      const ys = [];
+      for (let i = 0; i < N; i++) ys.push(travel * (0.5 - 0.5 * Math.cos(t * 0.00055 - i * 0.2)));
+      // floor: a soft lavender glow under the stack
       const fy = ch - sh * 0.32, floor = ctx.createRadialGradient(cx, fy, 0, cx, fy, sw * 0.5);
       floor.addColorStop(0, rgba(LAV, 0.16)); floor.addColorStop(1, rgba(LAV, 0));
       ctx.save(); ctx.translate(cx, fy); ctx.scale(1, 0.28); ctx.translate(-cx, -fy); ctx.fillStyle = floor; ctx.fillRect(0, fy - sw * 0.5, cw, sw); ctx.restore();
       for (let i = 0; i < N; i++) {
-        // 0–1s: the rings fan out from a tight stack at the top, the lower rings a beat later
-        const f = ease(span(t, i * 22, 700 + i * 22));
-        const y = travel * (i / (N - 1)) * f;
-        // 1–2.5s: a slight turn, a lateral sway that runs down the coil and settles to the registered pose
-        const turn = Math.sin(Math.PI * span(t, 900, 2500)) * (1 - span(t, 1700, 2500));
-        const dx = Math.sin(i * 0.55 - t * 0.004) * 7 * dpr * turn;
-        // after the play: the coil keeps rolling, a travelling wave of about half a ring's spacing around the pose
-        const roll = t > END ? ease(span(t, END, END + 1400)) * (travel / (N - 1)) * 0.5 * Math.sin((t - END) * 0.0017 - i * 0.48) : 0;
-        ctx.drawImage(sprites[i], (cw - sw) / 2 + dx, y + roll, sw, sh);
+        const s = 0.9 + 0.1 * Math.sin(t * 0.00055 - i * 0.2);
+        const w = sw * s, h = sh * s, x = (cw - w) / 2, y = ys[i] + (sh - h) / 2;
+        ctx.drawImage(sprites[i], x, y, w, h);
+        // the seam: the same dots again inside a narrow band, lighter where it faces the viewer, faint behind
+        const a = t * SEAM + i * 0.07, front = Math.cos(a);
+        const bx = cx + (w / 2 - 4 * dpr) * Math.sin(a), bw = Math.max(6, w * 0.07 * (0.45 + 0.55 * Math.abs(front)));
+        ctx.save();
+        ctx.beginPath(); ctx.rect(bx - bw / 2, y, bw, h); ctx.clip();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = front > 0 ? 0.25 + 0.6 * front : 0.12 * (1 + front);
+        ctx.drawImage(sprites[i], x, y, w, h);
+        ctx.restore();
       }
     };
-    // the SVG layers at time t: markers line up, routes draw (each part in its share of 1–2.5s), endpoints, target, chalk
-    const svgAt = (t) => {
-      marks.forEach((m, k) => { const v = outBack(span(t, 250 + k * 180, 650 + k * 180)); m.style.opacity = clamp(v * 2).toFixed(3); m.style.transformBox = 'fill-box'; m.style.transformOrigin = 'center'; m.style.transform = `scale(${Math.max(0, v).toFixed(3)})`; });
-      const rt = span(t, 1000, 2500);
-      routes.forEach((r) => {
-        const k = +r.dataset.r, t0 = +r.dataset.t0, t1 = +r.dataset.t1;
-        const own = clamp((clamp(rt * (1 + k * 0.06) - k * 0.03) - t0) / Math.max(0.0001, t1 - t0));
-        // in front of the rings the route draws on; behind them (dashed) it fades in over the same share of time
-        if (r.classList.contains('is-back')) r.style.opacity = (0.6 * own).toFixed(3);
-        else r.style.strokeDashoffset = (1 - own).toFixed(4);
-      });
-      ends.forEach((e, k) => { const v = outBack(span(t, 2500 + k * 160, 2900 + k * 160)); e.style.transformBox = 'fill-box'; e.style.transformOrigin = 'center'; e.style.transform = `scale(${Math.max(0, v).toFixed(3)})`; e.style.opacity = clamp(v * 2).toFixed(3); });
-      ticks.forEach((k2, k) => { k2.style.strokeDashoffset = (1 - span(t, 2800 + k * 160, 3100 + k * 160)).toFixed(4); });
-      stub.forEach((s) => { s.style.opacity = span(t, 2450, 2650).toFixed(3); });
-      miss.forEach((m) => { m.style.opacity = span(t, 2900, 3300).toFixed(3); });
-      chalk.forEach((c) => { c.style.strokeDashoffset = (1 - ease(span(t, 3500, 4300))).toFixed(4); });
-      // the slight turn of the whole drawing, routes included, so the layers stay registered with the discs
-      if (pop) pop.style.rotate = (Math.sin(Math.PI * span(t, 900, 2500)) * -2.2).toFixed(3) + 'deg';
-    };
-    /* The supernova: SVG built once into the empty .qbh-play-fx group (decorative, aria-hidden with its SVG). A comet is a
-       copy of a route's full track drawn as one short bright dash that slides along it; a burst is a ring plus eight rays
-       that expand and fade at a checked endpoint; the fizzle is an amber ring and falling sparks at the empty target. */
-    const NS = 'http://www.w3.org/2000/svg';
-    const mk = (tag, cls, attrs, parent) => { const e = document.createElementNS(NS, tag); e.setAttribute('class', cls); for (const k in attrs) e.setAttribute(k, attrs[k]); e.style.opacity = '0'; (parent || fxG).appendChild(e); return e; };
-    const fx = { comets: [], bursts: [], fizz: null, built: false };
-    const buildFx = () => {
-      if (fx.built || !fxG || !tracks.length) return;
-      fx.built = true;
-      tracks.forEach((tr, k) => { const c = mk('path', 'qbh-play-comet' + (k === 2 ? ' is-short' : ''), { d: tr.getAttribute('d') }); fx.comets.push({ el: c, len: tr.getTotalLength() }); });
-      const burstAt = (x, y, cls, rays) => {
-        const g = mk('g', cls, {});
-        const ring = mk('circle', cls + '-ring', { cx: x, cy: y, r: 8 }, g); ring.style.opacity = '';
-        const lines = [];
-        for (let i = 0; i < rays; i++) { const l = mk('line', cls + '-ray', {}, g); l.style.opacity = ''; lines.push({ el: l, a: (i / rays) * Math.PI * 2 + 0.2 }); }
-        return { g, ring, lines, x: +x, y: +y };
-      };
-      ends.forEach((e) => { const c = e.querySelector('circle'); fx.bursts.push(burstAt(c.getAttribute('cx'), c.getAttribute('cy'), 'qbh-play-burst', 8)); });
-      if (miss[0]) fx.fizz = burstAt(miss[0].getAttribute('cx'), miss[0].getAttribute('cy'), 'qbh-play-fizz', 6);
-    };
-    const burst = (b, age, size, fall) => {
-      const e = clamp(age / 800);
-      if (age < 0 || e >= 1) { b.g.style.opacity = '0'; return; }
-      const o = 1 - e, k = 1 - Math.pow(1 - e, 3);
-      b.g.style.opacity = o.toFixed(3);
-      b.ring.setAttribute('r', (8 + size * k).toFixed(2));
-      b.lines.forEach(({ el, a }) => {
-        const r0 = 10 + size * 0.35 * k, r1 = 13 + size * k, dy = fall * e * e;
-        el.setAttribute('x1', (b.x + Math.cos(a) * r0).toFixed(2)); el.setAttribute('y1', (b.y + Math.sin(a) * r0 + dy).toFixed(2));
-        el.setAttribute('x2', (b.x + Math.cos(a) * r1).toFixed(2)); el.setAttribute('y2', (b.y + Math.sin(a) * r1 + dy).toFixed(2));
-      });
-    };
-    const CYCLE = 3600, TRAVEL = 1500;
-    const fxAt = (t) => {
-      buildFx();
-      if (!fx.built) return;
-      // the landings of the play itself burst once (2.5–3.3s)
-      let land = [t - 2500, t - 2660], fizz = t - 2950;
-      fx.comets.forEach((c) => { c.el.style.opacity = '0'; });
-      if (t > END + 400) {
-        const local = (t - END - 400) % CYCLE;
-        fx.comets.forEach((c, k) => {
-          const p = (local - k * 420) / TRAVEL;
-          if (p <= 0 || p >= 1) return;
-          const tail = c.len * 0.16, pos = ease(p) * c.len;
-          c.el.style.strokeDasharray = tail.toFixed(1) + ' ' + (c.len + tail).toFixed(1);
-          c.el.style.strokeDashoffset = (tail - pos).toFixed(1);
-          c.el.style.opacity = (Math.min(1, p * 8) * (1 - span(p, 0.9, 1) * 0.6)).toFixed(3);
-        });
-        const arrive = (k) => local - k * 420 - TRAVEL;
-        land = [arrive(0), arrive(1)]; fizz = arrive(2);
-      }
-      fx.bursts.forEach((b, k) => burst(b, land[k], 36, 0));
-      if (fx.fizz) burst(fx.fizz, fizz, 16, 18);
-    };
-    const fxClear = () => { if (!fx.built) return; fx.comets.forEach((c) => { c.el.style.opacity = '0'; }); fx.bursts.concat(fx.fizz ? [fx.fizz] : []).forEach((b) => { b.g.style.opacity = '0'; }); };
-    const finish = () => {
-      [...routes, ...marks, ...ends, ...ticks, ...miss, ...chalk, ...stub].forEach((e) => { e.removeAttribute('style'); });
-      if (pop) pop.style.removeProperty('rotate');
-    };
+    const loop = (t) => { raf2 = 0; if (!t0) t0 = t - held; held = t - t0; draw(held); if (running()) raf2 = requestAnimationFrame(loop); };
     const still = () => reduced() || document.documentElement.classList.contains('qb-motion-off');
-    const running = () => onScreen && !document.hidden && !still();
-    // one frame of everything at elapsed time t: the play until END, then the rolling coil and the pulses
-    const frame = (t) => {
-      draw(t);
-      if (t < END) { finished = false; svgAt(t); } else if (!finished) { finished = true; finish(); }
-      fxAt(t);
-    };
-    const loop = (now) => {
-      raf2 = 0;
-      elapsed += lastT ? Math.min(64, now - lastT) : 16;
-      // keep the clock small on a long visit: the rolling and the pulses repeat every 61.2s (17 x 3.6s)
-      if (elapsed > END + 61200 + 400) elapsed -= 61200;
-      lastT = now;
-      frame(elapsed);
-      if (running()) raf2 = requestAnimationFrame(loop); else lastT = 0;
-    };
+    const running = () => onScreen && !document.hidden && !still() && !paused;
     const start = () => {
       if (!sprites.length && !build()) return;
-      if (still()) { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; draw(END); finish(); finished = true; fxClear(); return; }
-      if (running()) { if (!raf2) { lastT = 0; frame(elapsed); raf2 = requestAnimationFrame(loop); } }
-      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; frame(elapsed); }
+      if (toggle) toggle.hidden = still();
+      if (running()) { if (!raf2) { t0 = 0; raf2 = requestAnimationFrame(loop); } }
+      // The still (reduced motion, paused, off screen, hidden tab): the frame where it stopped (the opening frame when still)
+      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(still() ? 2600 : held); }
     };
+    if (toggle) toggle.addEventListener('click', () => {
+      paused = !paused;
+      toggle.setAttribute('aria-pressed', String(paused));
+      toggle.querySelector('[data-qbh-motion-label]').textContent = paused ? 'Play motion' : 'Pause motion';
+      start();
+    });
     let rs = 0;
     // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
     window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (coil.getBoundingClientRect().width !== builtW) sprites = []; start(); }, 150); }, { passive: true });
@@ -651,8 +559,8 @@
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', start);
     if ('MutationObserver' in window) new MutationObserver(start).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
-    // capture hook (evidence tooling): paint the frame at t ms and hold it until the next start()
-    window.qbHeroPlay = { at: (t) => { elapsed = t; if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); frame(elapsed); }, done: () => elapsed >= END, END };
+    // capture hook (evidence tooling): paint the frame at t ms of the cycle
+    window.qbHeroCoil = { at: (t) => { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); held = t; draw(t); }, paused: () => paused };
     start();
   }
 })();

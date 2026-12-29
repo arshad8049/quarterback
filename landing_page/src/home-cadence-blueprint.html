@@ -18,6 +18,14 @@
      relevant lines, Send to myself (native share sheet on tap, Copy link, a selectable field) and "Show the full example" for
      the other steps. Without JavaScript every panel, the link field and the whole narrative show. -->
 <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
+  <!-- KAN-164 owner direction 11494: the three-route play moved here from the hero, as the transition into the finding.
+       Three hollow markers (what was requested) run their routes; two land with checks (in the patch), the third stops one
+       step short of its dashed amber target and one chalk stroke circles the gap. Drawn once when it scrolls into view
+       (cadence-finding.js adds .is-armed, then .is-drawn); without JavaScript or under reduced motion it is simply drawn.
+       One image with a text alternative; no extra text box, two small axis labels. -->
+  <figure class="cbp-play" data-cbp-play>
+    <svg class="cbp-play-svg" viewBox="0 0 640 220" role="img" aria-labelledby="cbp-play-t" focusable="false"><title id="cbp-play-t">Example play: three things requested; two routes reach the patch; the third stops short of its target.</title><text class="cbp-play-ax" x="28" y="18">Requested</text><text class="cbp-play-ax" x="612" y="18" text-anchor="end">In the patch</text><path class="cbp-play-r" style="--d:0" pathLength="1" d="M40 60C250 60 370 180 596 180"/><path class="cbp-play-r" style="--d:1" pathLength="1" d="M40 120C260 120 360 60 596 60"/><path class="cbp-play-r" style="--d:2" pathLength="1" d="M40 180C250 180 380 120 528 120"/><path class="cbp-play-stub" d="M528 110V130"/><circle class="cbp-play-m" cx="40" cy="60" r="8"/><circle class="cbp-play-m" cx="40" cy="120" r="8"/><circle class="cbp-play-m" cx="40" cy="180" r="8"/><g class="cbp-play-end" style="--d:0"><circle cx="604" cy="180" r="9"/><path d="M599.5 180.5l3 3 6-6.5"/></g><g class="cbp-play-end" style="--d:1"><circle cx="604" cy="60" r="9"/><path d="M599.5 60.5l3 3 6-6.5"/></g><circle class="cbp-play-miss" cx="604" cy="120" r="11"/><path class="cbp-play-chalk" pathLength="1" d="M628 112C634 132 612 146 592 140C572 134 574 106 594 100C612 94 628 102 632 116"/></svg>
+  </figure>
   <div class="cbp-track">
     <div class="cbp-frame">
       <div class="cbp-head">

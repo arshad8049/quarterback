@@ -12,9 +12,9 @@
  *     public PR and commit links for #35 #36 #37 #38 #40 #46; "merged" is never "private-beta qualified".
  *   - developers: "Where it stands, December 8, 2026"; #24 and #25 moved from "In review, not merged" to merged.
  *   - no blue, indigo or violet; no em dashes in visible copy; no internal ticket labels.
- *   - owner feedback 2026-12-09: the section is a grid of 4 to 6 summary tiles (headline <= 6 words, one summary line
- *     <= 15 words, a key figure), each with decorative abstract SVG art that animates on hover, keyboard focus and tap
- *     (200 to 600 ms transitions in src/styles/results.css), off under reduced motion; longer detail behind <details>.
+ *   - KAN-164 owner direction 11494 (supersedes the 2026-12-09 summary tiles): "One task. Two accepted patches." as one
+ *     full-width diagram, two equal lanes to the independent grader, the grader checks under a hairline, unmeasured work
+ *     apart; the text edge matches the hero; lines draw once on entry, off under reduced motion; longer detail in <details>.
  * Pure file checks: no network, no browser.
  */
 const { test, describe } = require('node:test');
@@ -64,19 +64,20 @@ const RCSS = fs.existsSync(path.join(LP, CSS_FILE)) ? read(CSS_FILE) : '';
 const RCSS_NC = RCSS.replace(/\/\*[\s\S]*?\*\//g, '');
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 
-// owner feedback (2026-12-09): the section is a grid of short summary tiles, each with abstract art and a hover/focus/tap animation
-const TILES = [...noComments(RESULT).matchAll(/<li\b[^>]*class="qbh-result-card qbh-tile[^"]*"[^>]*>[\s\S]*?<\/li>\s*(?=<li\b|<\/ul>)/g)].map((m) => m[0]);
-const tile = (k) => TILES.find((t) => new RegExp(`data-tile="${k}"`).test(t)) || '';
+// KAN-164 owner direction 11494 supersedes the 2026-12-09 summary tiles: one full-width diagram (.qbr-play) with two equal
+// lanes, the grader checks under one hairline (.qbr-calib), unmeasured work in its own block (.qbr-unmeasured)
+const block = (cls) => { const h = noComments(RESULT); const i = h.indexOf(`<div class="${cls}">`); if (i < 0) return ''; let d = 0, j = i; const re = /<\/?div\b[^>]*>/g; re.lastIndex = i; let m; while ((m = re.exec(h))) { d += m[0][1] === '/' ? -1 : 1; if (!d) { j = m.index + m[0].length; break; } } return h.slice(i, j); };
+const FIG = (noComments(RESULT).match(/<figure class="qbr-fig[\s\S]*?<\/figure>/) || [''])[0];
+const LANES = [...FIG.matchAll(/<li class="qbr-lane">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
 const visible = (h) => text(withoutDetails(h));
 
-describe('home: "What we have tested" (replaces "Reading the result")', () => {
-  test('the old headline is gone and the section is "What we have tested", same section id and dark card design', () => {
+describe('home: "Results so far" (replaces "Reading the result")', () => {
+  test('the old headlines are gone; the section keeps its id and dark design; KAN-164 11494 heading and label', () => {
     assert.doesNotMatch(RT, /Reading the result/);
     assert.doesNotMatch(RT, /What it tells you/);
-    assert.match(RESULT, /<section id="result" class="qbh-sec qbh-sec-ink"/);
-    assert.match(RESULT, /<h2 id="result-h" class="qbh-h2">What we have tested\.?<\/h2>/);
-    assert.match(RESULT, /class="qbh-result-card/);
-    assert.match(RESULT, /class="qbh-result-list"/);
+    assert.match(RESULT, /<section id="result" class="qbh-sec qbh-sec-ink qbr"/);
+    assert.match(RESULT, /<h2 id="result-h" class="qbh-h2 qbr-h">One task\. Two accepted patches\.<\/h2>/);
+    assert.match(RT_VISIBLE, /Previously seen task · One attempt per setup/);
   });
 
   test('the two 10995 sentences, word for word', () => {
@@ -84,51 +85,55 @@ describe('home: "What we have tested" (replaces "Reading the result")', () => {
     assert.ok(RT.includes('Still unknown: whether Quarterback improves success, reduces review work or saves money on fresh tasks.'), 'Still unknown sentence');
   });
 
-  test('paired marks: Claude Code alone and with Quarterback, each 1 of 1 tasks evaluated, one attempt each (manifest values, in the pair tile)', () => {
-    const pair = visible(tile('pair'));
-    for (const id of ['axios-5892-claude-only', 'axios-5892-claude-qb']) {
+  test('paired marks: Claude Code alone and with Quarterback, each 1 of 1 tasks evaluated, one attempt each (manifest values, on the lanes)', () => {
+    const lanes = LANES.map(text);
+    for (const [i, id] of ['axios-5892-claude-only', 'axios-5892-claude-qb'].entries()) {
       const e = E[id];
       assert.equal(e.denominator_unit, 'tasks evaluated');
-      assert.ok(pair.includes(`${e.value} of ${e.denominator} ${e.denominator_unit}`), `${id}: "${e.value} of ${e.denominator} ${e.denominator_unit}" visible in the pair tile`);
+      assert.ok(lanes[i].includes(`${e.value} of ${e.denominator} ${e.denominator_unit}`), `${id}: "${e.value} of ${e.denominator} ${e.denominator_unit}" on its lane`);
+      assert.match(lanes[i], /one attempt/i);
       assert.ok(RESULT.includes(e.public_source), `${id}: links its public source`);
     }
-    assert.match(pair, /Claude Code alone/);
-    assert.match(pair, /Claude Code with Quarterback/);
-    assert.match(pair, /one previously seen task/i);
-    assert.match(pair, /one attempt each/i);
+    assert.match(lanes[0], /^Claude Code alone /);
+    assert.match(lanes[1], /^Claude Code with Quarterback /);
   });
 
-  test('11002 item 2: the material limits are visible beside the comparison, not only behind a tap', () => {
+  test('11002 item 2 and 11494: the limits are visible beside the comparison, not only behind a tap', () => {
     for (const must of [/previously seen task/i, /automatic checklist drafting (was )?skipped/i, /model-written/i, /AI-reviewed/i,
-      /preparation time and cost (were )?not measured/i, /no advantage/i]) {
+      /preparation time and cost (were )?not measured/i, /No advantage established\./, /fresh tasks/i]) {
       assert.match(RT_VISIBLE, must, `visible limit ${must}`);
     }
   });
 
   test('tap or focus reveals task, outcome and evidence link (native <details>)', () => {
     const det = [...RESULT.matchAll(/<details\b[\s\S]*?<\/details>/g)].map((m) => m[0]);
-    const pair = det.find((d) => /axios-5892/.test(d));
+    const pair = det.find((d) => /axios-5892/.test(d) && /Outcome/.test(d));
     assert.ok(pair, 'a <details> with the task');
     assert.match(text(pair), /Task/);
-    assert.match(text(pair), /Outcome/);
     assert.ok(pair.includes(E['axios-5892-claude-only'].public_source), 'evidence link inside the reveal');
+    assert.match(RESULT, /<a href="\.\/developers#example">How checks and outcomes work<\/a>/, 'methodology link');
   });
 
-  test('11002 item 3: a separate calibration tile, the same patch repeated, grader checks not agent tasks', () => {
+  test('11002 item 3 and 11494: "How we checked the grader", the same patch repeated, grader checks on one task, not agent tasks', () => {
     const empty = E['axios-5892-calibration-empty-rejected'], ref = E['axios-5892-calibration-reference-accepted'];
-    const g = visible(tile('grader'));
-    assert.ok(g.includes(empty.value_text), empty.value_text);
-    assert.ok(g.includes(ref.value_text), ref.value_text);
-    assert.match(g, /same empty patch/i);
-    assert.match(g, /same reference patch/i);
-    assert.match(g, /grader checks/i);
-    assert.match(g, /not agent tasks/i);
+    const c = block('qbr-calib');
+    assert.ok(c, 'a separate calibration block');
+    assert.match(c, /<h3 class="qbr-h3">How we checked the grader<\/h3>/);
+    const g = visible(c);
+    assert.ok(g.includes(`Same empty patch ${empty.value_text}`), empty.value_text);
+    assert.ok(g.includes(`Same reference patch ${ref.value_text}`), ref.value_text);
+    assert.match(g, /Repeated checks on one task/);
+    assert.match(g, /grader checks, not agent tasks/i);
     assert.doesNotMatch(RT, /six (distinct )?tasks? (were )?(checked|graded|calibrat)/i);
-    assert.ok(RESULT.includes(empty.public_source), 'calibration evidence link');
-    assert.match(RESULT, /class="qbh-result-card[^"]*qbh-calib/, 'calibration is its own card');
+    assert.ok(c.includes(empty.public_source), 'calibration evidence link');
+    // three marks per row, decorative: crosses for the empty patch, ticks for the reference patch
+    const rows = [...c.matchAll(/<li class="qbr-row">([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+    assert.equal(rows.length, 2);
+    for (const r of rows) assert.equal((r.match(/<svg class="qbr-mark"/g) || []).length, 3);
+    assert.match(rows[0], /<span class="qbr-marks" aria-hidden="true">/);
   });
 
-  test('planned measurements read "not measured" (never 0, no bars) and sit in a table', () => {
+  test('planned measurements read "not measured" (never 0, no bars) and sit in a table; unmeasured work is its own block', () => {
     const planned = M.entries.filter((e) => e.status === 'planned_measurement');
     assert.equal(planned.length, 6);
     const tables = [...RESULT.matchAll(/<table\b[\s\S]*?<\/table>/g)].map((m) => m[0]);
@@ -138,12 +143,15 @@ describe('home: "What we have tested" (replaces "Reading the result")', () => {
     assert.ok(cells.filter((c) => c === 'not measured').length >= 6, 'six "not measured" cells');
     for (const c of cells) assert.doesNotMatch(c, /^\s*0\b/, `a cell reads as zero: ${c}`);
     assert.doesNotMatch(RESULT, /<progress\b|<meter\b|qbh-bar|role="meter"|role="progressbar"/);
-    assert.match(visible(tile('unmeasured')), /not measured/i, '"not measured" is its own visible tile');
+    const u = block('qbr-unmeasured');
+    assert.ok(u, 'its own block');
+    assert.match(visible(u), /not measured/i);
+    assert.doesNotMatch(block('qbr-calib') + FIG, /not measured|paused/i, 'kept apart from the measured results');
     assert.match(RT, /We will not convert subscription usage into dollar savings without comparable cost records\./);
   });
 
   test('the six-task expansion is "paused, not run" and the 12-item check is "not started"; never 0/12', () => {
-    const u = visible(tile('unmeasured'));
+    const u = visible(block('qbr-unmeasured'));
     assert.match(u, /six fresh tasks/i);
     assert.match(u, /paused, not run/i);
     assert.match(u, /not started/i);
@@ -155,7 +163,7 @@ describe('home: "What we have tested" (replaces "Reading the result")', () => {
     assert.doesNotMatch(RT, /100\s*%|\d\s*%|success rate|win rate/i);
     assert.doesNotMatch(RT, /—/);
     assert.doesNotMatch(RT, /KAN-\d+/);
-    assert.doesNotMatch(RESULT, /workflow illustration|illustration/i);
+    assert.doesNotMatch(noComments(RESULT), /workflow illustration|illustration/i);
   });
 
   test('an accessible table alternative carries every paired and calibration value', () => {
@@ -170,122 +178,98 @@ describe('home: "What we have tested" (replaces "Reading the result")', () => {
     }
   });
 
-  test('the October 15 run is a labelled History tile, not the headline', () => {
+  test('the October 15 run is a labelled History line, not the headline', () => {
     const h2 = RESULT.match(/<h2[\s\S]*?<\/h2>/)[0];
     assert.doesNotMatch(h2, /October|e01b3273/);
     assert.doesNotMatch(RESULT, /qbh-verdict">Verified/);
-    const hist = tile('history').match(/<p\b[^>]*>[^<]*History[^]*?<\/p>/);
-    assert.ok(hist, 'a History line in the history tile');
-    assert.match(hist[0], /October 15, 2026/);
+    const hist = RESULT.match(/<p class="qbr-hist">[\s\S]*?<\/p>/);
+    assert.ok(hist, 'a History line');
+    assert.match(text(hist[0]), /^History: Earlier sample run, October 15, 2026/);
     assert.match(hist[0], /2026-10-15-hero-run/);
   });
 });
 
-describe('home: "What we have tested" is a grid of short summary tiles with abstract art', () => {
-  test('4 to 6 tiles in one list: pair, grader, limits, unmeasured, history', () => {
-    assert.match(RESULT, /<ul class="qbh-tiles"/);
-    assert.ok(TILES.length >= 4 && TILES.length <= 6, `${TILES.length} tiles`);
-    for (const k of ['pair', 'grader', 'limits', 'unmeasured', 'history']) assert.ok(tile(k), `a "${k}" tile`);
+describe('KAN-164 11494: the diagram explains the result', () => {
+  test('retired: the summary tiles, Venn art, decorative grids, dashboard cards and checkmark banners', () => {
+    const h = noComments(RESULT);
+    assert.doesNotMatch(h, /qbh-tile|qbh-tiles|qbh-art-|qbh-result-card|<pattern\b|qbh-dots/);
+    assert.doesNotMatch(RCSS_NC, /qbh-tile|qbh-art-|radial-gradient/);
   });
-
-  test('each tile: a headline of at most 6 words and one summary line of at most 15 words', () => {
-    for (const t of TILES) {
-      const hs = [...t.matchAll(/<h3 class="qbh-tile-h">([\s\S]*?)<\/h3>/g)];
-      assert.equal(hs.length, 1, 'one headline');
-      assert.ok(words(text(hs[0][1])) <= 6, `headline too long: ${text(hs[0][1])}`);
-      const ps = [...t.matchAll(/<p class="qbh-tile-sum">([\s\S]*?)<\/p>/g)];
-      assert.equal(ps.length, 1, 'one summary line');
-      assert.ok(words(text(ps[0][1])) <= 15, `summary too long (${words(text(ps[0][1]))}): ${text(ps[0][1])}`);
-    }
+  test('one figure: the same starting point, two lanes, the independent grader', () => {
+    assert.equal((noComments(RESULT).match(/<figure\b/g) || []).length, 1);
+    assert.match(FIG, /<p class="qbr-start">[\s\S]*Same task[\s\S]*<\/p>\s*<ul class="qbr-lanes" role="list">/);
+    assert.match(FIG, /<\/ul>\s*<p class="qbr-end">[\s\S]*Independent grader/);
+    assert.match(FIG, /<figcaption class="qbr-cap" id="qbr-fig-cap">/);
+    assert.match(FIG, /<figure class="qbr-fig qb-reveal" aria-labelledby="qbr-fig-cap">/);
   });
-
-  test('the default view is short: no table outside <details>, at most 200 visible words', () => {
+  test('equal weight, equal finish, no winner: identical lane markup apart from the setup name', () => {
+    assert.equal(LANES.length, 2);
+    const shape = (l) => l.replace(/<span class="qbr-lane-name">[^<]*<\/span>/, '');
+    assert.equal(shape(LANES[0]), shape(LANES[1]));
+    for (const l of LANES) assert.match(l, /<span class="qbr-acc"><span class="qbr-tick" aria-hidden="true"><\/span>Accepted<\/span>/);
+    assert.doesNotMatch(FIG, /winner|better|faster|best|wins?\b|is-win|is-best/i);
+    assert.doesNotMatch(RCSS_NC, /\.qbr-lane:(first|last|nth)-child/, 'no lane styled differently');
+  });
+  test('the lines are decorative; every label is real text', () => {
+    for (const l of LANES) assert.match(l, /<span class="qbr-line" aria-hidden="true"><\/span>/);
+    assert.match(RESULT, /<span class="qbr-in" aria-hidden="true"><\/span>/);
+    for (const n of FIG.match(/<span class="qbr-node[^"]*"[^>]*>/g)) assert.match(n, /aria-hidden="true"/);
+  });
+  test('the default view stays short: no table outside <details>, at most 230 visible words', () => {
     assert.doesNotMatch(withoutDetails(RESULT), /<table\b/);
-    assert.ok(words(RT_VISIBLE) <= 200, `${words(RT_VISIBLE)} visible words`);
-  });
-
-  test('each tile has decorative abstract art: inline SVG, aria-hidden, no text or numbers inside', () => {
-    for (const t of TILES) {
-      const svgs = [...t.matchAll(/<svg\b[^>]*class="qbh-tile-art[^"]*"[^>]*>([\s\S]*?)<\/svg>/g)];
-      assert.equal(svgs.length, 1, 'one art piece per tile');
-      const open = svgs[0][0].match(/<svg\b[^>]*>/)[0];
-      assert.match(open, /aria-hidden="true"/);
-      assert.match(open, /focusable="false"/);
-      assert.doesNotMatch(svgs[0][1], /<text\b|<title\b|<tspan\b|<foreignObject\b/);
-      assert.equal(svgs[0][1].replace(/<[^>]*>/g, '').trim(), '', 'no text nodes in the art');
-    }
-  });
-
-  test('the art matches what each tile is about', () => {
-    const art = (k) => (tile(k).match(/<svg\b[^>]*class="qbh-tile-art[\s\S]*?<\/svg>/) || [''])[0];
-    assert.ok((art('pair').match(/<circle\b/g) || []).length >= 2, 'pair: two matched rings');
-    assert.ok((art('grader').match(/class="qbh-art-tick"/g) || []).length >= 3, 'grader: three ticks');
-    assert.match(art('unmeasured'), /stroke-dasharray/, 'unmeasured: a dashed empty outline');
-    assert.match(art('history'), /<path\b[^>]*d="M[^"]*[AQC]/, 'history: a timeline arc');
-  });
-
-  test('every tile can be focused by tap (tabindex="-1") and holds a keyboard-focusable control', () => {
-    for (const t of TILES) {
-      assert.match(t.match(/<li\b[^>]*>/)[0], /tabindex="-1"/);
-      assert.match(t, /<summary\b|<a\b/);
-    }
+    assert.ok(words(RT_VISIBLE) <= 230, `${words(RT_VISIBLE)} visible words`);
   });
 });
 
-describe('results.css: hover, focus and tap animation; reduced motion; mobile', () => {
+describe('results.css: left edge, the route in, entry drawing, motion off, phones', () => {
   test('index.html loads results.css after home.css', () => {
     const links = [...read('index.html').matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map((m) => m[1]);
     assert.ok(links.includes(CSS_FILE), 'results.css linked');
     assert.ok(links.indexOf('src/styles/home.css') < links.indexOf(CSS_FILE));
   });
-
-  test('the art animates on hover, keyboard focus and tap (focus-within / focus)', () => {
-    for (const s of [':hover', ':focus-within', ':focus']) assert.ok(RCSS_NC.includes(`.qbh-tile${s}`), `.qbh-tile${s}`);
-    assert.match(RCSS_NC, /stroke-dashoffset/);
-    assert.match(RCSS_NC, /transform/);
+  test('the text edge matches the hero: clamp(28px, 6vw, 96px) inside the gutter, 20px on phones; no centred max-width', () => {
+    assert.match(RCSS_NC, /\.qbr \{ --qbr-pad: clamp\(28px, 6vw, 96px\);[^}]*padding-left: var\(--qbr-pad\);/);
+    assert.match(read('src/styles/home.css'), /\.qbh-hero-copy \{[^}]*padding: clamp\(48px, 7vw, 112px\) clamp\(28px, 6vw, 96px\);/);
+    assert.match(RCSS_NC, /\.qbr \.qbr-wrap \{ position: relative; max-width: none; \}/);
+    assert.match(RCSS_NC, /@media \(max-width: 767px\) \{\s*\.qbr \{ --qbr-pad: 20px; \}/);
   });
-
-  test('every transition lasts 200 to 600 ms', () => {
+  test('a thin route comes in from the section above on that edge and resumes into the diagram', () => {
+    assert.match(RCSS_NC, /\.qbr-in \{ position: absolute; top: 0; left: calc\(var\(--qbr-pad\) - 0\.5px\); width: 1px;/);
+    assert.match(RCSS_NC, /\.qbr-play::before \{[^}]*left: -0\.5px;/);
+  });
+  test('the paths draw once on entry (transitions only, 300 to 600 ms), and are drawn without JS (.qb-js scoped)', () => {
+    assert.match(RCSS_NC, /\.qb-js \.qbr-fig:not\(\.qb-visible\) \.qbr-line/);
+    assert.doesNotMatch(RCSS_NC, /@keyframes|animation\s*:/, 'no looping animation, no counters');
     const durs = [...RCSS_NC.matchAll(/transition(?:-duration)?\s*:\s*([^;}]+)/g)].map((m) => m[1]).filter((v) => !/^\s*none/.test(v));
-    assert.ok(durs.length > 0, 'transitions present');
-    for (const v of durs) {
-      for (const d of v.split(',').map((x) => x.trim().match(/\b(\d*\.?\d+)(ms|s)\b/)).filter(Boolean)) {
-        const ms = d[2] === 's' ? parseFloat(d[1]) * 1000 : parseFloat(d[1]);
-        assert.ok(ms >= 200 && ms <= 600, `${v}: ${ms}ms`);
-      }
+    assert.ok(durs.length > 0);
+    for (const v of durs) for (const part of v.split(',')) {
+      const d = part.trim().match(/\b(\d*\.?\d+)(ms|s)\b/); if (!d) continue;
+      const ms = d[2] === 's' ? parseFloat(d[1]) * 1000 : parseFloat(d[1]);
+      assert.ok(ms >= 300 && ms <= 600, `${v}: ${ms}ms`);
     }
   });
-
   test('motion is fully off under prefers-reduced-motion and the in-page motion switch', () => {
     const i = RCSS_NC.indexOf('@media (prefers-reduced-motion: reduce)');
     assert.ok(i >= 0, 'a reduced-motion block');
-    const block = RCSS_NC.slice(i, i + 800);
-    assert.match(block, /\.qbh-tile-art[^{]*\{[^}]*transition:\s*none/);
-    assert.match(block, /transform:\s*none/);
-    assert.match(RCSS_NC, /\.qb-motion-off [^{]*\.qbh-tile-art[^{]*\{[^}]*transition:\s*none/);
-    assert.doesNotMatch(RCSS_NC, /@keyframes|animation\s*:/, 'transitions only, no looping animation');
+    assert.match(RCSS_NC.slice(i, i + 600), /\.qbr-line[^{]*\{[^}]*transition: none !important; transform: none !important; opacity: 1 !important;/);
+    assert.match(RCSS_NC, /\.qb-motion-off \.qbr-line[^{]*\{[^}]*transition: none !important; transform: none !important;/);
   });
-
-  test('mobile: one column, tap targets at least 44px, no fixed widths that overflow 320px', () => {
-    assert.match(RCSS_NC, /@media \(max-width: 767px\)\s*\{[\s\S]*?\.qbh-tiles\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
-    assert.match(RCSS_NC, /\.qbh-tile summary\s*\{[^}]*min-height:\s*(4[4-9]|[5-9]\d)px/);
-    assert.match(RCSS_NC, /\.qbh-tile a\s*\{[^}]*min-height:\s*(4[4-9]|[5-9]\d)px/);
+  test('phones: stacked identical lanes on one trunk, two plain grader rows, 44px targets, no fixed widths over 240px', () => {
+    assert.match(RCSS_NC, /@media \(max-width: 899px\) \{[\s\S]*?\.qbr-play \{ grid-template-columns: minmax\(0, 1fr\); \}[\s\S]*?\.qbr-lanes \{[^}]*border-left: 1px solid/);
+    assert.match(RCSS_NC, /\.qbr summary \{[^}]*min-height: 44px/);
+    assert.match(RCSS_NC, /\.qbr a \{[^}]*min-height: 44px/);
     for (const m of RCSS_NC.matchAll(/(?:^|[;{\s])(?:min-)?width:\s*(\d+)px/g)) assert.ok(Number(m[1]) <= 240, `fixed width ${m[1]}px`);
+  });
+  test('light ink on black: neutrals only, shape and dash tell states apart', () => {
+    assert.doesNotMatch(RCSS_NC, /var\(--(mint|mint-text|orange|orange-text)\)/);
+    assert.match(RCSS_NC, /\.qbr-open-ring \{[^}]*border: 1\.5px dashed/, 'not measured: a dashed open ring');
+    assert.match(RCSS_NC, /\.qbr-open-v \{[^}]*font-style: italic/, 'not measured reads in italics, a result upright');
   });
 });
 
 const PROG = read('src/home-progress.html');
 const PT = text(PROG);
-describe('results.css: owner 2026-12-09, white and charcoal', () => {
-  test('the tiles read no mint or orange token and carry no warm or green literal', () => {
-    assert.doesNotMatch(RCSS_NC, /var\(--(mint|mint-text|orange|orange-text)\)/);
-    assert.doesNotMatch(RCSS_NC, /rgba\(\s*(224|110|111)\s*,|#f0a77a|#6b7470|#3a4340|#333b38|#f5f5f2/i);
-  });
-  test('the art is drawn in white on near-black, and the limits figure is told apart by italics, not hue', () => {
-    assert.match(RCSS_NC, /\.qbh-art-ring \{ stroke: var\(--hi\);/);
-    assert.match(RCSS_NC, /\.qbh-tile\[data-tile="limits"\] \.qbh-tile-fig dd strong \{[^}]*font-style: italic/);
-  });
-});
+// KAN-164 11494: the 2026-12-09 tile palette checks moved into 'results.css: left edge, the route in, ...' (neutrals only)
 
 describe('home: progress section, current and dated', () => {
   test('dated December 8, 2026; the stale November 24 status and "nothing shipped" text are gone', () => {

@@ -1,130 +1,163 @@
-<!-- INSPECT THE EVIDENCE (KAN-67). One orbit, two kinds of card, each labelled: records of the pinned rehearsal (run
-     0e9eede7, evidence at d30deb8; same run as #open-run) and changes merged into main after that rehearsal. Card
-     excerpts are text copied from the files; "…" marks a cut. Each card face is a white puck pictogram only (media/orbit/, no text
-     on the face); the title and evidence open in the detail view. Without JavaScript or with reduced motion: a blueprint and one grid with every detail visible.
-     evidence.js: the tilted orbit on wide screens, a compact rotating ring below 900px; Previous/Next on both; no Pause button (owner 2026-12-10), hover, focus and touch hold it. -->
+<!-- INSPECT THE EVIDENCE (KAN-67; redrawn for KAN-164 owner direction 11494). The glossy orbit of ten bevelled pucks is
+     retired: one wide vector play diagram in the Cadence login's art direction (white canvas, charcoal strokes, open circles,
+     route arrows, short dashed traces, restrained lavender/mint/lime accents set in evidence.css). Two distinct labelled paths:
+     "Recorded run · 18 Nov 2026" (run 0e9eede7, files pinned at d30deb8) joins Request → Checklist → Checks → Patch → Run and
+     ends in a route arrow; "Later engineering changes" (merged into main 28 Nov to 8 Dec 2026) is its own dashed track with its
+     own start and an end bar: it never continues from Run and is never drawn as steps of the rehearsal.
+     Each stop is a native <details>: a small original symbol on the path (prompt branching into checklist lines, checks
+     aligned with marks, a split diff rejoining at a terminal; a clearing trace, a gate, a memory trace, a magnified trace, a
+     sign-off mark) and a permanent text label; the record (title, kind, file, excerpt copied from the file, detail and its
+     source link) is inside. Without JavaScript every record opens in place. evidence.js, from 768px: a click opens the record
+     in the existing detail dialog and returns focus to its stop (under 768px it opens in place); the routes trace
+     once on entry (off under reduced motion and qb-motion-off). Hover or keyboard focus highlights the one route segment
+     that leads into a stop (CSS). Targets never move. Under 768px the tracks run vertically with every record a tap away.
+     The section ends with a hairline at --qbh-route-x that the results section continues. -->
 <section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>
   <div class="qbh-wrap">
     <header class="qbi-head">
       <p class="qbh-eyebrow">The same run, file by file, and what merged after it</p>
-      <h2 id="inspect-h" class="qbi-h"><span class="qbi-static">Inspect the evidence.</span><span class="qbi-live" aria-hidden="true">Inspect the <span class="qbi-words"><span data-w="0">request</span><span data-w="1">checklist</span><span data-w="2">checks</span><span data-w="3">patch</span><span data-w="4">run</span><span data-w="5">cleanup</span><span data-w="6">safety</span><span data-w="7">memory</span><span data-w="8">diagnostics</span><span data-w="9">approvals</span></span></span></h2>
+      <h2 id="inspect-h" class="qbi-h">Inspect the evidence.</h2>
     </header>
-    <div class="qbi-controls" data-qbi-controls hidden>
-      <button type="button" class="qbh-marquee-btn" data-qbi-prev>Previous</button>
-      <button type="button" class="qbh-marquee-btn" data-qbi-next>Next</button>
-    </div>
 
-    <svg class="qbi-blueprint" viewBox="0 0 640 150" role="img" aria-label="Request, checklist, checks, patch and run are five records of one run.">
-      <ellipse cx="320" cy="68" rx="270" ry="42"/>
-      <g><circle cx="320" cy="26" r="5"/><circle cx="577" cy="55" r="5"/><circle cx="479" cy="102" r="5"/><circle cx="161" cy="102" r="5"/><circle cx="63" cy="55" r="5"/></g>
-      <g><text x="320" y="15">Request</text><text x="577" y="40">Checklist</text><text x="479" y="126">Checks</text><text x="161" y="126">Patch</text><text x="63" y="40">Run</text><text x="320" y="73">Run 0e9eede7</text></g>
-    </svg>
+    <p class="qbi-note">The first path is run 0e9eede7, a supervised rehearsal on 18 Nov 2026: five records, each copied from a file pinned at d30deb8. The second path is five changes merged into main after that rehearsal, 28 Nov to 8 Dec 2026; none was part of that run, and merged code is not private-beta qualification. Open a stop for its evidence.</p>
 
-    <p class="qbi-note">Five cards are records of run 0e9eede7, a supervised rehearsal on 18 Nov 2026, each copied from a file pinned at d30deb8. Five are changes merged into main after that rehearsal, 28 Nov to 8 Dec 2026; none was part of that run, and merged code is not private-beta qualification. Open a card for its evidence.</p>
-
-    <div class="qbi-stage">
-      <ul class="qbi-cards" data-qbi-cards>
-        <li class="qbi-card" data-word="0" data-cat="run">
-          <img class="qbi-pic" src="./media/orbit/request.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Request</h4>
-            <p class="qbi-kind">Run 0e9eede7</p>
-            <p class="qbi-file">manifest.redacted.json</p>
-            <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
-            <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="1" data-cat="run">
-          <img class="qbi-pic" src="./media/orbit/checklist.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Checklist</h4>
-            <p class="qbi-kind">Run 0e9eede7</p>
-            <p class="qbi-file">velora-duration-contract.json</p>
-            <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
-            <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="2" data-cat="run">
-          <img class="qbi-pic" src="./media/orbit/checks.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Checks</h4>
-            <p class="qbi-kind">Run 0e9eede7</p>
-            <p class="qbi-file">replay.txt</p>
-            <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced</p>
-            <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="3" data-cat="run">
-          <img class="qbi-pic" src="./media/orbit/patch.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Patch</h4>
-            <p class="qbi-kind">Run 0e9eede7</p>
-            <p class="qbi-file">candidate.diff</p>
-            <p class="qbi-crop">  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;</p>
-            <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="4" data-cat="run">
-          <img class="qbi-pic" src="./media/orbit/run.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Run</h4>
-            <p class="qbi-kind">Run 0e9eede7</p>
-            <p class="qbi-file">README.md</p>
-            <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
-            <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="5" data-cat="progress">
-          <img class="qbi-pic" src="./media/orbit/cleanup.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Cleanup</h4>
-            <p class="qbi-kind">Merged after the run</p>
-            <p class="qbi-file">Merged 28 Nov 2026 · #35</p>
-            <p class="qbi-crop">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
-            <div class="qbi-detail"><p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/35">Pull request #35</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="6" data-cat="progress">
-          <img class="qbi-pic" src="./media/orbit/safety.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Beta safety controls</h4>
-            <p class="qbi-kind">Merged after the run</p>
-            <p class="qbi-file">Merged 28 Nov 2026 · #38</p>
-            <p class="qbi-crop">A run is blocked when Docker's live-restore is on or cannot be read.</p>
-            <div class="qbi-detail"><p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href="https://github.com/arshad8049/quarterback/pull/38">Pull request #38</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="7" data-cat="progress">
-          <img class="qbi-pic" src="./media/orbit/memory.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Memory failure detection</h4>
-            <p class="qbi-kind">Merged after the run</p>
-            <p class="qbi-file">Merged 28 Nov 2026 · #40</p>
-            <p class="qbi-crop">Out-of-memory failures are classified even when Docker does not flag them.</p>
-            <div class="qbi-detail"><p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href="https://github.com/arshad8049/quarterback/pull/40">Pull request #40</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="8" data-cat="progress">
-          <img class="qbi-pic" src="./media/orbit/diagnostics.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Failure diagnostics</h4>
-            <p class="qbi-kind">Merged after the run</p>
-            <p class="qbi-file">Merged 8 Dec 2026 · #46</p>
-            <p class="qbi-crop">Setup failures now record the category, exit code and signal.</p>
-            <div class="qbi-detail"><p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/46">Pull request #46</a></p></div>
-          </div>
-        </li>
-        <li class="qbi-card" data-word="9" data-cat="progress">
-          <img class="qbi-pic" src="./media/orbit/approval.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
-          <div class="qbi-body">
-            <h4>Approval safeguards</h4>
-            <p class="qbi-kind">Merged after the run</p>
-            <p class="qbi-file">Merged 8 Dec 2026 · #36, #37</p>
-            <p class="qbi-crop">A checklist that contradicts a call example in the request is rejected.</p>
-            <div class="qbi-detail"><p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/36">Pull request #36</a> · <a href="https://github.com/arshad8049/quarterback/pull/37">Pull request #37</a></p></div>
-          </div>
-        </li>
-      </ul>
+    <div class="qbi-play">
+      <section class="qbi-track qbi-track-run" aria-labelledby="qbi-t-run">
+        <header class="qbi-track-head"><h3 id="qbi-t-run" class="qbi-track-h">Recorded run · 18 Nov 2026</h3><p class="qbi-track-sub">Run 0e9eede7 · supervised rehearsal · files pinned at d30deb8</p></header>
+        <div class="qbi-lane">
+          <svg class="qbi-route" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="qbi-start" d="M14 40V60"/><path class="qbi-seg" data-i="0" d="M14 50H100"/><path class="qbi-seg" data-i="1" d="M100 50C170 20 230 20 300 50"/><path class="qbi-seg" data-i="2" d="M300 50C370 80 430 80 500 50"/><path class="qbi-seg" data-i="3" d="M500 50C570 20 630 20 700 50"/><path class="qbi-seg" data-i="4" d="M700 50C770 80 830 80 900 50"/><path class="qbi-seg qbi-tail" d="M900 50H982"/><path class="qbi-arrow" d="M970 41L986 50L970 59"/></svg>
+          <ol class="qbi-stops">
+          <li class="qbi-stop" data-i="0" data-cat="run" id="qbi-request">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><rect x="13" y="21" width="22" height="16" rx="3"/><path d="M18 26l3 3-3 3M24 32h5"/><path class="qbi-thin" d="M35 25c6 0 8-4 14-4M35 29h14M35 33c6 0 8 4 14 4"/><path d="M17 37l-2 6 6-6"/></svg><span class="qbi-lab">Request</span><span class="qbi-src">manifest.redacted.json</span></summary>
+              <div class="qbi-body">
+              <h4>Request</h4>
+              <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+              <p class="qbi-file">manifest.redacted.json</p>
+              <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
+              <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="1" data-cat="run" id="qbi-checklist">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-thin" d="M8 32c5 0 6-9 10-9M8 32h10M8 32c5 0 6 9 10 9"/><circle cx="21" cy="23" r="2.4"/><circle cx="21" cy="32" r="2.4"/><circle cx="21" cy="41" r="2.4"/><path d="M27 23h20M27 32h16M27 41h18"/></svg><span class="qbi-lab">Checklist</span><span class="qbi-src">velora-duration-contract.json</span></summary>
+              <div class="qbi-body">
+              <h4>Checklist</h4>
+              <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+              <p class="qbi-file">velora-duration-contract.json</p>
+              <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
+              <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="2" data-cat="run" id="qbi-checks">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-dash" d="M20 14v36"/><circle class="qbi-lime" cx="20" cy="22" r="3"/><circle class="qbi-lime" cx="20" cy="32" r="3"/><circle class="qbi-lime" cx="20" cy="42" r="3"/><path d="M28 22l3 3 6-7M28 32l3 3 6-7M28 42l3 3 6-7"/></svg><span class="qbi-lab">Checks</span><span class="qbi-src">replay.txt</span></summary>
+              <div class="qbi-body">
+              <h4>Checks</h4>
+              <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+              <p class="qbi-file">replay.txt</p>
+              <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced</p>
+              <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="3" data-cat="run" id="qbi-patch">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path d="M9 32h9M46 32h9"/><path class="qbi-mint-s" d="M18 32c4 0 5-8 10-8h8c5 0 6 8 10 8"/><path class="qbi-dash" d="M18 32c4 0 5 8 10 8h8c5 0 6-8 10-8"/><path class="qbi-thin" d="M30 21v6M27 24h6M28 43h5"/></svg><span class="qbi-lab">Patch</span><span class="qbi-src">candidate.diff</span></summary>
+              <div class="qbi-body">
+              <h4>Patch</h4>
+              <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+              <p class="qbi-file">candidate.diff</p>
+              <p class="qbi-crop">  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;</p>
+              <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="4" data-cat="run" id="qbi-run">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><rect x="15" y="19" width="34" height="26" rx="3"/><path d="M15 25h34"/><path d="M20 31l4 3-4 3M27 37h8"/><path class="qbi-thin" d="M8 32h7"/></svg><span class="qbi-lab">Run</span><span class="qbi-src">README.md</span></summary>
+              <div class="qbi-body">
+              <h4>Run</h4>
+              <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+              <p class="qbi-file">README.md</p>
+              <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
+              <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
+              </div>
+            </details>
+          </li>
+          </ol>
+        </div>
+      </section>
+      <section class="qbi-track qbi-track-later" aria-labelledby="qbi-t-later">
+        <header class="qbi-track-head"><h3 id="qbi-t-later" class="qbi-track-h">Later engineering changes</h3><p class="qbi-track-sub">Merged into main 28 Nov – 8 Dec 2026 · not part of the run</p></header>
+        <div class="qbi-lane">
+          <svg class="qbi-route" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="qbi-start" d="M14 40V60"/><path class="qbi-seg" data-i="0" d="M14 50H100"/><path class="qbi-seg" data-i="1" d="M100 50C170 20 230 20 300 50"/><path class="qbi-seg" data-i="2" d="M300 50C370 80 430 80 500 50"/><path class="qbi-seg" data-i="3" d="M500 50C570 20 630 20 700 50"/><path class="qbi-seg" data-i="4" d="M700 50C770 80 830 80 900 50"/><path class="qbi-seg qbi-tail" d="M900 50H972"/><path class="qbi-bar" d="M976 38V62"/></svg>
+          <ol class="qbi-stops">
+          <li class="qbi-stop" data-i="0" data-cat="progress" id="qbi-cleanup">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><rect x="12" y="24" width="9" height="9" rx="1.5"/><rect class="qbi-dash" x="27" y="24" width="9" height="9" rx="1.5"/><rect class="qbi-dash qbi-faint" x="42" y="24" width="9" height="9" rx="1.5"/><path class="qbi-thin" d="M12 43c10 6 26 6 40-3"/><path class="qbi-thin" d="M47 37l5 3-4 4"/></svg><span class="qbi-lab">Cleanup</span><span class="qbi-src">28 Nov 2026 · #35</span></summary>
+              <div class="qbi-body">
+              <h4>Cleanup</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 28 Nov 2026 · #35</p>
+              <p class="qbi-crop">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
+              <div class="qbi-detail"><p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/35">Pull request #35</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="1" data-cat="progress" id="qbi-safety">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path d="M19 16v32M45 16v32"/><path class="qbi-lav-s" d="M19 29h26"/><path class="qbi-thin" d="M19 35h26"/><path class="qbi-dash" d="M8 44h48"/></svg><span class="qbi-lab">Safety</span><span class="qbi-src">28 Nov 2026 · #38</span></summary>
+              <div class="qbi-body">
+              <h4>Beta safety controls</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 28 Nov 2026 · #38</p>
+              <p class="qbi-crop">A run is blocked when Docker's live-restore is on or cannot be read.</p>
+              <div class="qbi-detail"><p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href="https://github.com/arshad8049/quarterback/pull/38">Pull request #38</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="2" data-cat="progress" id="qbi-memory">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-lav-s qbi-dash" d="M11 19h42"/><path d="M11 45h7v-6h7v-6h7v-6h7v-5h6"/><path class="qbi-thin" d="M47 17l4 4M51 17l-4 4"/></svg><span class="qbi-lab">Memory</span><span class="qbi-src">28 Nov 2026 · #40</span></summary>
+              <div class="qbi-body">
+              <h4>Memory failure detection</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 28 Nov 2026 · #40</p>
+              <p class="qbi-crop">Out-of-memory failures are classified even when Docker does not flag them.</p>
+              <div class="qbi-detail"><p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href="https://github.com/arshad8049/quarterback/pull/40">Pull request #40</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="3" data-cat="progress" id="qbi-diagnostics">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-thin" d="M8 38h6l3-6 4 11 3-8h5"/><circle class="qbi-mint-f" cx="38" cy="28" r="10"/><circle cx="38" cy="28" r="10"/><path d="M45 35l7 7"/><path class="qbi-thin" d="M33 28l3-4 3 7 3-3"/></svg><span class="qbi-lab">Diagnostics</span><span class="qbi-src">8 Dec 2026 · #46</span></summary>
+              <div class="qbi-body">
+              <h4>Failure diagnostics</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 8 Dec 2026 · #46</p>
+              <p class="qbi-crop">Setup failures now record the category, exit code and signal.</p>
+              <div class="qbi-detail"><p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/46">Pull request #46</a></p></div>
+              </div>
+            </details>
+          </li>
+          <li class="qbi-stop" data-i="4" data-cat="progress" id="qbi-approval">
+            <details class="qbi-rec">
+              <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path d="M11 40c4-11 7 3 10-5s6-6 8 1 4-3 7-3"/><path class="qbi-thin" d="M11 46h42"/><path class="qbi-mint-s" d="M40 24l4 4 9-10"/></svg><span class="qbi-lab">Approval</span><span class="qbi-src">8 Dec 2026 · #36, #37</span></summary>
+              <div class="qbi-body">
+              <h4>Approval safeguards</h4>
+              <p class="qbi-kind">Merged after the run</p>
+              <p class="qbi-file">Merged 8 Dec 2026 · #36, #37</p>
+              <p class="qbi-crop">A checklist that contradicts a call example in the request is rejected.</p>
+              <div class="qbi-detail"><p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/36">Pull request #36</a> · <a href="https://github.com/arshad8049/quarterback/pull/37">Pull request #37</a></p></div>
+              </div>
+            </details>
+          </li>
+          </ol>
+        </div>
+      </section>
     </div>
   </div>
 </section>
