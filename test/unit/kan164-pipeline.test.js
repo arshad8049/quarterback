@@ -38,7 +38,7 @@ describe('KAN-164 section 2: the pipeline steps', () => {
       ['01', 'lime', 'Draft the contract', 'AI turns the request into requirements you can edit and approve.'],
       ['02', 'lavender', 'Capture the patch', 'A coding agent works from the approved contract, or you link a GitHub PR.'],
       ['03', 'mint', 'Review with AI', 'Compare each requirement with the changed lines. See the missing field even when the total looks right.'],
-      ['04', 'peach', 'Check the next revision', 'Send the finding to your agent. Review the fix against the same contract.'],
+      ['04', 'peach', 'Check the next revision', 'Copy the brief into your agent. Check the fix against the same contract.'],
     ];
     steps.forEach((s, i) => {
       const [n, tone, h, p] = want[i];

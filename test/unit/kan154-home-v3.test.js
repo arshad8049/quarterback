@@ -304,7 +304,7 @@ describe('KAN-158 page order and walkthrough', () => {
       ['Draft the contract', 'AI turns the request into requirements you can edit and approve.'],
       ['Capture the patch', 'A coding agent works from the approved contract, or you link a GitHub PR.'],
       ['Review with AI', 'Compare each requirement with the changed lines. See the missing field even when the total looks right.'],
-      ['Check the next revision', 'Send the finding to your agent. Review the fix against the same contract.'],
+      ['Check the next revision', 'Copy the brief into your agent. Check the fix against the same contract.'],  // senior 11484 copy polish
     ]);
     assert.match(W, new RegExp(`<a class="qbh-btn qbh-btn-dark" href="${CAD}">Open Cadence ↗</a>`));
     for (const m of W.matchAll(/href="https:\/\/cadence\.quarterbackdev\.com\/auth\/github\/login"[^>]*>([\s\S]*?)<\/a>/g)) assert.match(inner(m[1]), /Continue with GitHub/);
