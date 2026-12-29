@@ -6,7 +6,7 @@
  *     interaction; phones get their own eyebrow and headline from the same markup.
  *   - Removed: the repeated Open Cadence (the nav keeps it), the icon tiles, the C3 tag, leader and example box.
  *   - KAN-164 11494: the bare original coil leads (0a5c079's travelling loop plus a turning light seam, a discreet
- *     Pause motion button); the caption and art link to the same finding as the action. 11496 deleted the detached
+ *     Pause motion button, removed by the owner 2026-12-29 with the Example pill); the caption and art link to the same finding as the action. 11496 deleted the detached
  *     three-route diagram; selecting a requirement lights its lines inside the code example instead.
  */
 const { test, describe } = require('node:test');
@@ -97,27 +97,23 @@ describe('KAN-164 11494 the bare coil leads (supersedes the 11488/11492 play ove
     assert.match(coilJs, /ctx\.globalAlpha = front > 0 \? 0\.25 \+ 0\.6 \* front : 0\.12 \* \(1 \+ front\);/);
     assert.doesNotMatch(coilJs, /rotate\(|ctx\.transform\(|setTransform\(/, 'the cylinder stays upright');
   });
-  test('the caption and the art link to the finding, like the action; labelled Example', () => {
+  test('the caption and the art link to the finding, like the action (owner 2026-12-29: no Example pill)', () => {
     const link = stage.match(/<a class="qbh-play-link" href="#ai-review">([\s\S]*?)<\/a>/);
     assert.ok(link);
     assert.match(link[1], /<canvas class="qbh-coil"/);
-    assert.match(link[1], /<span class="qbh-play-cap"><span class="qbh-play-ex">Example<\/span> <span class="qbh-play-t">3 requested\. 2 in the patch\.<\/span>/);
+    assert.match(link[1], /<span class="qbh-play-cap"><span class="qbh-play-t">3 requested\. 2 in the patch\.<\/span>/);
+    assert.doesNotMatch(hero, /qbh-play-ex|>Example</);
   });
-  test('a discreet accessible pause/resume: a real button outside the link, aria-pressed, 44px, hidden without JS or when still', () => {
-    const b = stage.match(/<button class="qbh-motion" type="button" data-qbh-motion aria-pressed="false" hidden>([\s\S]*?)<\/button>/);
-    assert.ok(b);
-    assert.match(b[1], /<span data-qbh-motion-label>Pause motion<\/span>/);
-    assert.ok(stage.indexOf('data-qbh-motion') > stage.indexOf('</a>', stage.indexOf('qbh-play-link')), 'not nested in the link');
-    assert.match(css, /\.qbh \.qbh-motion \{[^}]*min-width: 44px; min-height: 44px;/);
-    assert.match(coilJs, /toggle\.setAttribute\('aria-pressed', String\(paused\)\);/);
-    assert.match(coilJs, /paused \? 'Play motion' : 'Pause motion'/);
-    assert.match(coilJs, /if \(toggle\) toggle\.hidden = still\(\);/);
+  test('owner 2026-12-29 (after 11497): no Pause motion button; the coil still stops off screen, hidden or when still', () => {
+    assert.doesNotMatch(hero, /qbh-motion|data-qbh-motion|Pause motion/);
+    assert.doesNotMatch(css, /qbh-motion/);
+    assert.doesNotMatch(coilJs, /toggle|paused/);
   });
 });
 
 describe('KAN-164 11494 the coil\'s motion', () => {
-  test('runs only on screen, in a visible tab, with motion allowed and not paused; one rAF loop; no interval or scroll capture', () => {
-    assert.match(coilJs, /const running = \(\) => onScreen && !document\.hidden && !still\(\) && !paused;/);
+  test('runs only on screen, in a visible tab, with motion allowed; one rAF loop; no interval or scroll capture', () => {
+    assert.match(coilJs, /const running = \(\) => onScreen && !document\.hidden && !still\(\);/);
     assert.match(coilJs, /const still = \(\) => reduced\(\) \|\| document\.documentElement\.classList\.contains\('qb-motion-off'\);/);
     assert.equal((coilJs.match(/requestAnimationFrame\(loop\)/g) || []).length, 2);
     assert.doesNotMatch(coilJs, /setInterval|addEventListener\('(wheel|touchmove)'|scrollTo|scrollBy/);

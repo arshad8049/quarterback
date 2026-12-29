@@ -457,14 +457,12 @@
      crosses the front of the cylinder, and faint where it passes behind (the next disc then covers it). The band leans a
      little per ring, so the seam reads as a helix turning on an upright cylinder. The bare coil leads (no route overlay;
      the detached three-route diagram was later deleted, owner 11496). It runs while on screen in a visible tab with motion
-     allowed; the discreet Pause/Play motion button (aria-pressed) stops and resumes it; under reduced motion or qb-motion-off
-     one still frame is drawn and the button is hidden. ── */
+     allowed; under reduced motion or qb-motion-off one still frame is drawn. (Owner 2026-12-29: no Pause button.) ── */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil && coil.getContext) {
     const ctx = coil.getContext('2d');
     const N = 14;
-    const toggle = document.querySelector('[data-qbh-motion]');
-    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0, paused = false, held = 2600;
+    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0, held = 2600;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
     // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint) and the
@@ -538,20 +536,13 @@
     };
     const loop = (t) => { raf2 = 0; if (!t0) t0 = t - held; held = t - t0; draw(held); if (running()) raf2 = requestAnimationFrame(loop); };
     const still = () => reduced() || document.documentElement.classList.contains('qb-motion-off');
-    const running = () => onScreen && !document.hidden && !still() && !paused;
+    const running = () => onScreen && !document.hidden && !still();
     const start = () => {
       if (!sprites.length && !build()) return;
-      if (toggle) toggle.hidden = still();
       if (running()) { if (!raf2) { t0 = 0; raf2 = requestAnimationFrame(loop); } }
-      // The still (reduced motion, paused, off screen, hidden tab): the frame where it stopped (the opening frame when still)
+      // The still (reduced motion, off screen, hidden tab): the frame where it stopped (the opening frame when still)
       else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(still() ? 2600 : held); }
     };
-    if (toggle) toggle.addEventListener('click', () => {
-      paused = !paused;
-      toggle.setAttribute('aria-pressed', String(paused));
-      toggle.querySelector('[data-qbh-motion-label]').textContent = paused ? 'Play motion' : 'Pause motion';
-      start();
-    });
     let rs = 0;
     // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
     window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (coil.getBoundingClientRect().width !== builtW) sprites = []; start(); }, 150); }, { passive: true });
@@ -560,7 +551,7 @@
     if ('MutationObserver' in window) new MutationObserver(start).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
     // capture hook (evidence tooling): paint the frame at t ms of the cycle
-    window.qbHeroCoil = { at: (t) => { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); held = t; draw(t); }, paused: () => paused };
+    window.qbHeroCoil = { at: (t) => { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); held = t; draw(t); } };
     start();
   }
 })();

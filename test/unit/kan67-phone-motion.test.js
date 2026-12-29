@@ -19,8 +19,8 @@ const CSS = read('src/styles/home.css');
 const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
 
 // KAN-164 owner revision 11496 supersedes rule 2 for the evidence orbit: it has a visible Pause (Previous and Next too), so
-// continuous motion can be stopped; the logo strip and the recording still have none (the hero coil's discreet
-// "Pause motion" is pinned in kan164-hero.test.js)
+// continuous motion can be stopped; the logo strip and the recording still have none (the hero coil has none either:
+// owner 2026-12-29, pinned in kan164-hero.test.js)
 test('no Pause or Play control on the logo strip or the recording; the orbit has exactly one Pause toggle', () => {
   for (const f of ['src/home-logos.html', 'index.html', 'developers.html']) {
     const s = strip(read(f));
@@ -33,9 +33,9 @@ test('no Pause or Play control on the logo strip or the recording; the orbit has
   assert.doesNotMatch(IX, /Pause the logo strip|userPlay|playBtn/);
 });
 // KAN-164 11494: the original coil runs at every width (phones included) while on screen, in a visible tab, with motion
-// allowed and unless the visitor pressed Pause motion
+// allowed (owner 2026-12-29: no Pause motion button)
 test('the coil runs whenever it is on screen, the tab is visible and motion is allowed (phones included)', () => {
-  assert.match(IX, /const running = \(\) => onScreen && !document\.hidden && !still\(\) && !paused;/);
+  assert.match(IX, /const running = \(\) => onScreen && !document\.hidden && !still\(\);/);
   assert.match(IX, /const still = \(\) => reduced\(\) \|\| document\.documentElement\.classList\.contains\('qb-motion-off'\);/);
 });
 test('the scroll-linked magnify runs on phones and is eased toward its scroll target (smooth)', () => {

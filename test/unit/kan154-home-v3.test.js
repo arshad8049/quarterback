@@ -410,7 +410,7 @@ describe('KAN-160 truth and scope', () => {
 
       // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
 
-      'src/scripts/interactions.js': 'cdcef6aae537d72f155cec12b9466ecb601b1d7a58dfb69fad465b1cba88c990',
+      'src/scripts/interactions.js': '2251545358d602d51d530b6407c8bc803cd2ba3a3a34eae0306a0c8fbbc7e31e',
       'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
       // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
 
