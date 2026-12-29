@@ -40,9 +40,13 @@ export function pull(n, over = {}) {
   return {
     number: n, title: `PR ${n}`, body: 'author text', state: 'open', html_url: `https://github.com/alice/app/pull/${n}`,
     additions: 1, deletions: 1, changed_files: 1, draft: false, updated_at: '2026-12-23T09:00:00Z',
-    user: { login: 'alice' }, head: { sha: HEAD }, base: { sha: BASE }, ...over,
+    user: { login: 'alice' }, head: { sha: HEAD }, ...over,
+    // KAN-149 11440: like GitHub's REST payload, the base repository says explicitly that it is public unless a test
+    // sets base.repo itself (including repo: undefined for an absent field).
+    base: { repo: PUBLIC_REPO(n), ...(over.base || { sha: BASE }) },
   };
 }
+export const PUBLIC_REPO = () => ({ private: false, visibility: 'public' });
 export const DIFF = 'diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-x\n+y\n';
 
 // A small, mutable fake GitHub. Every call is recorded in world.calls.
@@ -57,10 +61,10 @@ export function ghWorld() {
     userInstalls: { 101: [9001], 202: [9002] },
     installs: {
       9001: { account: { login: 'alice', type: 'User' }, suspended_at: null, repos: [
-        { id: 11, full_name: 'alice/app', private: false, default_branch: 'main' },
-        { id: 12, full_name: 'alice/secret', private: true, default_branch: 'main' },
-        { id: 13, full_name: 'alice/lib', private: false, default_branch: 'main' }] },
-      9002: { account: { login: 'bob', type: 'User' }, suspended_at: null, repos: [{ id: 21, full_name: 'bob/tool', private: false, default_branch: 'main' }] },
+        { id: 11, full_name: 'alice/app', private: false, visibility: 'public', default_branch: 'main' },
+        { id: 12, full_name: 'alice/secret', private: true, visibility: 'private', default_branch: 'main' },
+        { id: 13, full_name: 'alice/lib', private: false, visibility: 'public', default_branch: 'main' }] },
+      9002: { account: { login: 'bob', type: 'User' }, suspended_at: null, repos: [{ id: 21, full_name: 'bob/tool', private: false, visibility: 'public', default_branch: 'main' }] },
     },
     pulls: { 'alice/app': [pull(7)], 'alice/lib': [], 'bob/tool': [], 'octo/pub': [pull(3, { html_url: 'https://github.com/octo/pub/pull/3' })] },
     instTokens: {},
@@ -72,6 +76,11 @@ export function ghWorld() {
     prReviews: [],
     reviewStatus: 200,
     diffText: null, // overrides DIFF for every PR diff request
+    // KAN-149 11459 c: GET /repos/:o/:r for a repository added by name. repoIds gives its immutable GitHub id;
+    // repoMeta[full] overrides the answer: { status } answers that HTTP status, other fields replace the repository's
+    // (e.g. { private: true, visibility: 'private', _owner_readable: true } = now private, still readable by its owner).
+    repoIds: { 'octo/pub': 31 },
+    repoMeta: {},
     jwts: [],
     publicKey: null,
   };
@@ -144,13 +153,16 @@ export function ghWorld() {
     }
     if ((m = p.match(/^\/repos\/([^/]+)\/([^/]+)(\/pulls(?:\/(\d+))?)?$/))) {
       const full = `${m[1]}/${m[2]}`;
-      const repoDef = Object.values(w.installs).flatMap(i => i.repos).find(r => r.full_name === full) || (w.pulls[full] ? { full_name: full, private: false, default_branch: 'main' } : null);
+      let repoDef = Object.values(w.installs).flatMap(i => i.repos).find(r => r.full_name === full) || (w.pulls[full] ? { ...(w.repoIds[full] ? { id: w.repoIds[full] } : {}), full_name: full, private: false, visibility: 'public', default_branch: 'main' } : null);
+      const meta = !m[3] ? w.repoMeta[full] : null;
+      if (meta && meta.status) return res(meta.status, { message: 'Fake status' });
+      if (meta) repoDef = { ...(repoDef || { full_name: full }), ...meta };
       if (!repoDef) return res(404, { message: 'Not Found' });
-      if (repoDef.private) {
+      if (repoDef.private && !repoDef._owner_readable) {
         const inst = bearer && w.instTokens[bearer];
         if (!inst || !w.installs[inst].repos.includes(repoDef)) return res(404, { message: 'Not Found' });
       }
-      if (!m[3]) return res(200, { ...repoDef, html_url: `https://github.com/${full}` });
+      if (!m[3]) return res(200, { ...Object.fromEntries(Object.entries(repoDef).filter(([k]) => !k.startsWith('_'))), html_url: `https://github.com/${full}` });
       const list = w.pulls[full] || [];
       if (!m[4]) return res(200, list.filter(x => x.state === 'open'));
       const pr = list.find(x => x.number === Number(m[4]));

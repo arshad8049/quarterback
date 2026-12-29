@@ -22,7 +22,7 @@ async function aliceWithReview(t) {
   return { a, app, lib, q, link, rev };
 }
 const prPayload = (action, over = {}, prOver = {}) => ({
-  action, installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false },
+  action, installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' },
   pull_request: pull(7, prOver), ...over,
 });
 
@@ -167,8 +167,8 @@ test('pull_request events: opened/closed update the inbox; unknown repos, privat
     inbox = (await a.json('/api/inbox')).json;
     assert.ok(!inbox.entries.some(e => e.number === 8), 'closed PRs leave the open inbox');
     assert.equal((await a.json('/api/inbox?state=all')).json.entries.find(e => e.number === 8).state, 'merged');
-    await sendWebhook(t, 'pull_request', { ...prPayload('opened', {}, { number: 30 }), repository: { id: 12, full_name: 'alice/secret', private: true } });
-    await sendWebhook(t, 'pull_request', { ...prPayload('opened', {}, { number: 31 }), repository: { id: 99, full_name: 'alice/other', private: false } });
+    await sendWebhook(t, 'pull_request', { ...prPayload('opened', {}, { number: 30 }), repository: { id: 12, full_name: 'alice/secret', private: true, visibility: 'private' } });
+    await sendWebhook(t, 'pull_request', { ...prPayload('opened', {}, { number: 31 }), repository: { id: 99, full_name: 'alice/other', private: false, visibility: 'public' } });
     inbox = (await a.json('/api/inbox?state=all')).json;
     assert.ok(!inbox.entries.some(e => e.number === 30 || e.number === 31));
     const none = await sendWebhook(t, 'pull_request', { ...prPayload('opened'), installation: { id: 7777 } });

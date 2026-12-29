@@ -124,7 +124,7 @@ test('re-review: a check finding that is fixed on the new head is resolved; one 
   n = 1;
   // The fix head: fake GitHub now serves a new head sha for the PR JSON.
   const gh2 = fakeGitHub({
-    'https://api.github.com/repos/octo/demo/pulls/7|json': () => ({ status: 200, body: { number: 7, title: 't', body: '', state: 'open', html_url: 'https://github.com/octo/demo/pull/7', additions: 1, deletions: 1, changed_files: 1, user: { login: 'octocat' }, head: { sha: heads[1] }, base: { sha: 'b'.repeat(40) } } }),
+    'https://api.github.com/repos/octo/demo/pulls/7|json': () => ({ status: 200, body: { number: 7, title: 't', body: '', state: 'open', html_url: 'https://github.com/octo/demo/pull/7', additions: 1, deletions: 1, changed_files: 1, user: { login: 'octocat' }, head: { sha: heads[1] }, base: { sha: 'b'.repeat(40), repo: { private: false, visibility: 'public' } } } }),
     'https://api.github.com/repos/octo/demo/pulls/7|diff': () => ({ status: 200, body: diffs[1] }),
   });
   h.deps.fetchGitHub = gh2;
