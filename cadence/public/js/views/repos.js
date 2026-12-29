@@ -11,6 +11,8 @@ const STATUS = {
   removed: ['warn', 'alert', 'Removed from installation'],
   revoked: ['danger', 'lock', 'Access revoked'],
   suspended: ['warn', 'alert', 'Installation suspended'],
+  quarantined: ['danger', 'lock', 'Quarantined — no longer public'], // KAN-149 11440 Q2
+  superseded: ['warn', 'lock', 'Earlier history unavailable'], // KAN-149 11475: an older record, added again as a new connection
 };
 export const APP_PERMISSIONS = ['Contents', 'Metadata', 'Pull requests'];
 const section = (id, title, sub, ...body) => h('section', { class: 'section pg-group', 'aria-labelledby': id },
@@ -84,7 +86,8 @@ export async function reposView(ctx) {
       const res = await api.addRepo(v);
       const name = (res.repo && res.repo.full_name) || v;
       pendingHint = res.install_hint ? { ...res.install_hint, full_name: name } : null;
-      toast(res.repo && res.repo.source === 'github-app' ? `Connected ${name} via GitHub.` : `Added ${name}.`, 'success');
+      if (res.notice) toast(res.notice, 'info'); // 11475: re-added as a new connection; earlier history unavailable
+      else toast(res.repo && res.repo.source === 'github-app' ? `Connected ${name} via GitHub.` : `Added ${name}.`, 'success');
       ctx.rerender();
     }, (e2) => { inlineError(err, e2, input); input.focus(); });
   });
@@ -99,7 +102,7 @@ export async function reposView(ctx) {
     }));
     const [kind, ic, text] = STATUS[r.status || 'active'] || STATUS.active;
     const status = r.fixture ? fixturePill()
-      : r.source === 'github-app' ? statusEl(kind, ic, text, { 'data-testid': 'repo-status', title: r.status_reason || '' })
+      : r.source === 'github-app' || r.status === 'quarantined' || r.status === 'superseded' ? statusEl(kind, ic, text, { 'data-testid': 'repo-status', title: r.status_reason || '' })
         : statusEl('muted', 'repo', 'Public, read by name');
     return h('div', { class: 't-row pg-row pg-repos', role: 'listitem', 'data-testid': 'repo-row' },
       h('div', { class: 't-main' },

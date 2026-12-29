@@ -1,6 +1,8 @@
 # KAN-149 · Private repositories and developer workflows (design)
 
-Status: **design only**. Nothing in this document is built unless it says "today". Cadence today serves **public
+Status: **design only, private access not enabled**. Owner decisions P1–P5 were delegated and made in KAN-149
+11420; section 11 implements them and supersedes any conflicting proposal in sections 3–9 (for example the 30-day
+retention choice in section 5). Nothing in this document is built unless it says "today". Cadence today serves **public
 GitHub.com repositories only**, refuses private ones (`422 private_repo_unsupported`), runs with hosted AI off in
 production, and never writes to a repository. Widening access is an owner decision (section 9); this document
 does not make it.
@@ -160,7 +162,7 @@ deterministic findings; a one-byte change to the diff changes the digest and mar
 - CLI: unit tests for the binding computation against a fixture git repo; parity test with the web export.
 - UI: the "Private" label on repo rows and review headers; retention setting; delete flows with confirmation.
 
-## 9. Owner decisions needed (not decided here)
+## 9. Owner decisions (decided in 11420; see section 11)
 
 - **P1** Offer private repositories at all, and to whom first (allowlist, plan tier).
 - **P2** Default diff retention for private repos (proposal: 7 days) and whether public repos get one too.
@@ -176,3 +178,207 @@ deterministic findings; a one-byte change to the diff changes the digest and mar
 - Org policy variance (SAML-protected orgs, IP allowlists) may block installation tokens; the error must say
   so plainly rather than fall back to user tokens.
 - A local CLI can be modified by its user; uploaded findings stay labelled as self-reported.
+
+## 11. Decisions P1–P5 (KAN-149 11420) and how they are implemented
+
+Delegated owner decisions, recorded verbatim in substance:
+
+| # | Decision | Where it lives |
+|---|---|---|
+| P1 | Invite-only **personal** private-repo pilot, for **explicitly selected repositories**, after the public beta. No public plan entitlement yet. | `privateAccess()`: `pilot.invited` (GitHub logins) and `pilot.selected[login]` (GitHub repo ids). Anything else → `private_repo_unsupported`. |
+| P2 | Private diff retention **at most 7 days from ingestion**, earlier on reset, disconnect or delete. Deletion covers excerpts, caches, jobs, backups/rollback paths and derived copies. Public retention unchanged. Deletion is promised only with proof. | `privateRetention()`, `stripExcerpts()`, `privateDeletionPlan()`, `deletionProof()`. |
+| P3 | Private code stays out of models, **including prompts, paths and metadata**, for the pilot. | `modelEgressAllowed()` (false for any private repo, with no pilot override), `modelInputLeaks()`. |
+| P4 | No org installations in the pilot. | `privateAccess()` requires `account_type === "User"` and the installation account to be the signed-in login. |
+| P5 | CLI diff upload off; local review stays local. | `CLI_DIFF_UPLOAD = false`; `cliUploadPlan()` uploads **nothing** for a private repo, and digests plus slim findings (file, line, kind, criterion id) for a public one. |
+
+Activation conditions (11420): design and fakes only until permission review, deletion and isolation tests,
+disclosures, and a **separate activation approval**. No access expansion.
+
+### 11.1 Today (built in this slice)
+
+- `worker/private-policy.js` is the **single gate**. Every refusal site in `worker/github.js` and
+  `worker/domain.js` calls `isPrivate()` / `privateRefused()`; a test scans `worker/` and fails if any other file
+  reads `.private` or `visibility`.
+- The worker only ever uses `DISABLED_PILOT` (`enabled: false`, frozen). `pilotConfig(env)` ignores `env`: no
+  environment variable can turn private access on, and a test sets several plausible ones to prove it. Enabling
+  is a reviewed code change.
+- **Explicit public evidence only (senior 11440).** `visibilityOf()` returns `public` only for
+  `private === false` **and** `visibility === "public"` (exact lowercase string). `private === true` with
+  `visibility` `private`/`internal` is a *confirmed* private/internal repository. Everything else (absent fields,
+  `null`, wrong types, unknown or differently cased strings, contradictions such as `private: false` with
+  `visibility: "private"` or `private: true` with `visibility: "public"`) is `unconfirmed` and refused like a private
+  repository. GitHub's REST repository objects (`GET /repos/{o}/{r}`, installation repository lists, a pull
+  request's `base.repo`) and webhook `repository` objects all carry both `private` and `visibility`; a public
+  repository is `"private": false, "visibility": "public"`, so legitimate public flows are unchanged.
+  The earlier rule (private only if `private` was truthy or `visibility` said private/internal) treated `{}`,
+  `{private: null}` and `{visibility: "unknown"}` as public and model-eligible; the senior reproduced that in 11440.
+- Normalized records keep the evidence: the installation-list cache and slimmed webhooks store
+  `normalizeVisibility()` (`private` boolean plus `visibility` = `public`/`private`/`internal`/`unconfirmed`), so
+  re-checking a normalized record gives the same answer as GitHub's object. A webhook without explicit public
+  evidence is skipped (`noop`, reason `visibility_unconfirmed`, nothing written); the next inbox refresh re-reads.
+- **Q3:** `internal` is restricted and never eligible for the personal pilot (`privateAccess` rule
+  `internal_restricted`, even when selected in an enabled pilot fixture). **Q1:** for anything not explicitly
+  public the CLI uploads nothing: no diff, no digests, no binding metadata, no findings.
+- Refusal stays the existing closed-set code `422 private_repo_unsupported` (webhooks: `noop`, nothing written;
+  `POST /api/repos` for a repo outside the user's installations keeps `404 repo_not_found` so it does not
+  confirm that a private repo exists). No new error codes. The installations API adds a `visibility` field to each
+  repository (`private` stays a boolean and is `true` for anything not explicitly public).
+- Tests: `test/kan149-private-guards.test.js` (fake GitHub, every ingestion path, no storage write of a refused
+  repo's name or PR title), `test/kan149-private-policy.test.js` (pure P1–P5 fixtures) and
+  `test/kan149-11440-visibility.test.js` (14 not-explicitly-public shapes on every ingestion path, normalized records,
+  token routing, Q1, Q3).
+
+### 11.1a Loss of public visibility (senior 11440 Q2, built; separate from the classification fix)
+
+- **Confirmed loss** = GitHub says, consistently, `private: true` with `visibility` `private` or `internal`, on the
+  installation recheck (`verifyRepo`, before every protected route, inbox refresh and automatic re-review), a
+  `pull_request` webhook, or the inbox PR list (every PR's `base.repo`, also for repos added by name).
+- On a confirmed loss the repository is **quarantined** at once (status `quarantined`): every review route (read,
+  diff, export, export.json, the model route, decisions, evidence, publish), re-review, new reviews, links, imports,
+  inbox refresh and webhooks are refused with `403 repo_access_revoked`; queued jobs are cancelled and the alarm
+  runs none; the repo's inbox entries are hidden. Deleting a review stays allowed.
+- An **auditable purge** is queued in `github.purge_queue` (trigger `visibility_lost`, `status: queued`,
+  `live_deletion: false`) listing review ids, job ids, inbox keys and request links, and covering diffs, reviews,
+  jobs, inbox entries, request links, `legacy_state_v1` and retained `rollback_state_v1:*` copies. Events
+  `repo.quarantined` and `purge.queued` record it. **No live deletion is approved, so the worker never executes the
+  queue**; `test/kan149-11440-lifecycle.test.js` runs the plan on a copy of fake storage and checks
+  `deletionProof` and that no copy of the code remains.
+- **Not a confirmed loss:** a failed or rate-limited lookup, or an incomplete/contradictory payload. Processing is
+  blocked (`502`/`503`/`422`) and nothing is quarantined, queued or deleted; access returns when GitHub answers
+  with explicit public evidence.
+- The two open points above were ruled in 11459 (section 11.1b).
+
+### 11.1b Senior 11459 rulings (built)
+
+- **(a) Reconnect.** A quarantined record is never reactivated and stays inaccessible. `POST /api/github/repos` and
+  `POST /api/repos` answer `409 conflict` for a quarantined repository unless the body says `reconnect: true` **and**
+  every purge entry queued for it has status `completed` (set only by a separately approved executor; the worker
+  never sets it, so today a reconnect is not possible live) **and** GitHub confirms explicit public visibility in
+  that same call. A reconnect makes a fresh record (new id) with the same immutable `github_repo_id`,
+  `generation` = previous + 1 and `previous_repo_id`. Content the old purge captured stays unavailable. An old purge
+  cannot reach new data: `quarantine.js purgeScope()` limits it to the ids it captured, inbox entries still owned by
+  the old record, and rollback copies up to `queued_at` (`privateDeletionPlan(..., { rollback_until })`); a later
+  generation's inbox entry replaces, never merges into, an older record's entry. Repos added by name now record
+  `github_repo_id`.
+- **(b) Projections.** `worker/quarantine.js` (pure, also loaded by the mock API) works out what is restricted: the
+  quarantined record's requests (by `repo_id`, or imported from one of its PRs), every link to a held name or
+  captured by a purge, their reviews and jobs. Every route touching them answers a generic `403
+  repo_access_revoked` ("This content is unavailable…", no names). Reads answer from `visibleState()`: request
+  lists and detail, review lists, review pages, exports, events, overview, Insights, policies and the inbox leave
+  them out, with counts computed without them; mixed requests keep their other links. Write responses carrying a
+  request drop restricted links. `/api/repos` still lists the quarantined record with its status. The browser drops
+  cached PR descriptions and the search index on that 403, and shows an "Unavailable" placeholder.
+- **(c) Repos added by name** are rechecked with `GET /repos/{owner}/{repo}` (private, visibility, id) at content
+  access (review routes, request detail), ingestion (links, imports, new reviews, re-reviews, inbox refresh), job
+  execution (queued refresh jobs, automatic jobs) and the model route; one lookup per repository per request.
+  Confirmed private/internal quarantines; incomplete evidence → 422; another repository id under the name → 403;
+  404, 5xx, unreachable, rate limited → blocked with that error. None of these quarantine, queue or delete.
+- **(d) Deletion stays disabled.** `PURGE_EXECUTION_ENABLED = false`, `purgeExecutionAllowed(env)` ignores env; purge
+  entries carry `execution: "disabled"` and `approval: "separate_approval_required"`; no worker module references the
+  plan/scope/proof functions (source-scan test). Fixture purges run on copies of fake storage only.
+
+### 11.1c Senior 11469 identity rulings (built)
+
+- **Identity before anything else.** For a repository added by name, `github.js lookupNamed` uses GitHub's answer to
+  `GET /repos/{owner}/{repo}` only when its `id` is a positive safe integer **equal** to the stored `github_repo_id`.
+  That is checked before any visibility decision, persistence, quarantine or queueing; the lookup never binds or
+  writes an id. Absent or malformed id (missing, `null`, `0`, negative, fractional, string, above
+  `Number.MAX_SAFE_INTEGER`) -> `502 github_error`; another id -> `403 repo_access_revoked`. Either way the record,
+  its jobs and the purge queue are unchanged. Only a private/internal answer for the stored id quarantines, and the
+  purge entry carries that id. The senior's two cases are reproduced exactly in `test/kan149-11469-identity.test.js`.
+- **Initial add and reconnect** (`domain.js addRepo`) need a valid id before the visibility check, or nothing is
+  stored (502). A reconnect whose id differs from the quarantined record's is `409 conflict`.
+- **Older records with no trustworthy binding.** A `github-public` record stored before the id was recorded has no
+  `github_repo_id`. It is never bound on first use and never quarantined on an answer that cannot be tied to it:
+  every content boundary answers `403 repo_access_revoked` ("added before Cadence recorded which GitHub repository it
+  is. Add it again from Repositories to confirm it."). A bound record is never rebound.
+- **Re-adding an older record (senior 11475).** Today's id is never assigned to an unverified older record on its
+  name alone (the name can change hands). Adding the name again, on explicit public evidence with a valid id, creates
+  a FRESH `github-public` record for that id; connecting it through the GitHub App does the same (`github-app`). The
+  older record is marked `status:"superseded"` and kept (nothing deleted): it never gets an id, is never matched by
+  name again (add, import, PR-link resolution, App connect, inbox) and answers `403 repo_access_revoked` with no
+  GitHub call. At that moment every link that belonged to it (request `repo_id`) or to its name is pinned to it
+  (`link.repo_ref`), so old reviews, exports, re-reviews and queued jobs never resolve by name to the fresh record;
+  a new link on a request filed under it is refused too. This holds across a reload (it is stored state). The add
+  answer carries `notice` ("added again as a new connection … earlier history is unavailable … Nothing was
+  deleted."), shown as a toast; the Repositories row shows "Earlier history unavailable". A private or id-less
+  answer changes nothing. Restoring old history needs independent, trustworthy identity evidence (not built).
+- **Similar paths audited.** Installation recheck and webhooks already match by id (`verifyRepo` finds the
+  installation repository by `github_repo_id`; `pull_request` deliveries by `repository.id`; installation lists drop
+  items without a positive id). Changed: `connectRepo` refuses (409) to rebind an existing record to another id, and
+  the PR-list read (`listPulls`) refuses (403, nothing ingested, quarantined or queued) when a list item's base
+  repository carries an id other than the stored one; items without an id rely on the identity check made just
+  before in the same request.
+- **Follow-up (not built, per 11469).** PR links to repositories that are not in the repository registry, and list
+  freshness. Requirements recorded for it: fresh public identity from GitHub before serving stored review content
+  or sending it to a model for a link outside the registry; stored list results are never presented as fresh
+  visibility proof (list routes answer from stored state and say nothing about current visibility).
+
+### 11.2 Data handling for the pilot (design)
+
+**Stored for a private repo** (same records as public, plus): `repos[].private = true`, `ingested_at` on every
+`diff:` and on every review that quotes code.
+
+**Never stored**: PR bodies (already display-only), file contents outside the diff, anything from a repository
+that is not explicitly selected (webhooks for unselected private repos are `noop` before any write).
+
+**Retention (P2).** `private_diff_retention_days` per workspace, integer 1–7, default 7; any other value means 7.
+The clock starts at **ingestion** (the diff fetch), not at review time, and is never extended by a re-review: a
+re-review is a new ingestion with its own clock. An unknown ingestion time counts as expired. A DO alarm runs
+`privateDeletionPlan(keys, {trigger: "retention_expired"})`: `diff:<id>` and the repo's `job:<id>` are deleted,
+`rev:<id>` is rewritten through `stripExcerpts()` (citation `quote` text removed wherever nested; prose findings,
+file and line stay), and the review shows "diff expired". Public repositories keep today's retention.
+
+**Derived copies.** Citation quotes in reviews, re-review prior citations, AI records (none for private: P3),
+queued jobs, the in-memory diff cache (`KEEP_DIFFS`, dropped on the same request), exports (user downloads, not
+stored), `legacy_state_v1` and `rollback_state_v1:*` (whole blobs that cannot be edited, so any private deletion
+deletes them). The provider's point-in-time recovery window (up to about 30 days) is outside Cadence's control
+and must be in the disclosure; it is the reason "deleted" is worded "deleted from Cadence storage".
+
+**Earlier deletion triggers.** `review_deleted`, `request_deleted`, `repo_disconnected`, `repo_access_revoked`
+(membership check or webhook), `workspace_reset`, `account_deleted`. Each runs the plan for that scope; all but
+`retention_expired` delete the review records too.
+
+**Proof before promise.** `privateDeletionPlan()` classifies every storage key; any key it does not recognise makes
+`can_promise: false` and the UI must not say "deleted". After the delete, `deletionProof(keysAfter, plan)` must
+return `proven: true` (no planned key remains, no rewritten record still quotes code) before the activity log
+records "deleted". Tests enumerate storage after each trigger against an allowlist (as the reset test does).
+
+**Redaction and models (P3).** No model call for a private repository, whatever the AI switches say: the AI route
+checks `modelEgressAllowed(repo)` server-side before admission, and the draft flow refuses a request bound to a
+private repo. Defence in depth: before any provider call, `modelInputLeaks(prompt, markers)` with the workspace's
+private repo names, file paths, PR titles and cited lines must return `[]`, else the call is refused with an
+existing closed-set code. Logs keep the closed-set codes only (`worker/log.js`); a pilot test spies `console` and
+asserts no private marker appears.
+
+**Permissions (P1, P4).** GitHub App scopes unchanged (Metadata, Contents, Pull requests: read). Private access
+only through an installation on the signed-in user's **personal** account, never via the user OAuth token alone
+(`installationFor()` already skips private repos), never an org installation, never a suspended installation.
+Membership re-check (≤ 5 min cache) runs on every protected action; loss of access triggers
+`repo_access_revoked` deletion.
+
+**Consent and disclosure.** Before the first private connect: a one-time consent screen per repository naming
+the repository, what is stored, the retention chosen (≤ 7 days), that no model sees it, that the CLI keeps
+private reviews local, the backup window, and how to delete. Consent is recorded as `{repo_id, version of the
+disclosure text, at}` in the workspace; changing the disclosure text requires new consent. Privacy policy and
+terms updated and owner-reviewed before activation.
+
+**Audit.** Activity events (no code, no paths): `private.consented`, `private.connected`, `private.diff_ingested`
+(review id, ingestion time), `private.diff_expired`, `private.deleted` (trigger, key count, `proven`),
+`private.refused` (closed-set code only). Events are capped like today's and are themselves deleted on
+`account_deleted`.
+
+**CLI (P5).** `qb cadence check` on a private repository runs entirely locally and uploads nothing, not even the
+binding. On a public repository it may upload the binding and slim findings; never the diff (`CLI_DIFF_UPLOAD`
+stays false; turning it on would need a new decision).
+
+### 11.3 What activation would need (none of it done)
+
+1. Permission review of the App on a personal account with one owner-controlled private test repository.
+2. Retention alarm, deletion triggers and `deletionProof` wired, with storage-enumeration tests per trigger.
+3. Cross-workspace isolation tests with a private fixture (user B cannot read user A's private review by id).
+4. Server-side P3 check in the AI and draft routes plus the `modelInputLeaks` pre-flight, tested with AI on in a
+   fake provider.
+5. Consent screen, disclosure text, privacy policy update, owner review.
+6. A code change replacing `DISABLED_PILOT` for staging only, with the invited logins and selected repo ids, and
+   the **separate activation approval** recorded on KAN-149.

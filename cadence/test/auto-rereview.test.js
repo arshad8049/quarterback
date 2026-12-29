@@ -26,7 +26,7 @@ async function aliceWithReview(t) {
 let tick = 0;
 const nextTs = () => new Date(Date.UTC(2026, 11, 23, 9, 0, 0) + 1000 * ++tick).toISOString().replace('.000Z', 'Z');
 const prPayload = (action, head, over = {}, ts = nextTs()) => ({
-  action, installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false },
+  action, installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' },
   pull_request: pull(7, { head: { sha: head }, updated_at: ts }), ...over,
 });
 // The PR moves on GitHub, then GitHub tells us.
@@ -187,7 +187,7 @@ test('an unlinked PR only updates the inbox; opened on a linked PR with a new he
   try {
     const { a } = await aliceWithReview(t);
     t.world.pulls['alice/app'].push(pull(8, { head: { sha: HEAD2 } }));
-    await sendWebhook(t, 'pull_request', { action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(8, { head: { sha: HEAD2 } }) });
+    await sendWebhook(t, 'pull_request', { action: 'opened', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(8, { head: { sha: HEAD2 } }) });
     assert.equal(autoJobs(t).length, 0, 'no job for a PR no request links');
     assert.ok((await a.json('/api/inbox')).json.entries.some(e => e.key === 'alice/app#8'));
     t.world.pulls['alice/app'][0].head.sha = sha('e');
@@ -204,7 +204,7 @@ const baseState = user => ({
   reviews: [], events: [], diffs: {}, github: { user },
 });
 const deps = { now: () => new Date().toISOString(), randomId: () => Math.random().toString(16).slice(2, 10) };
-const msg = (delivery) => ({ delivery, event: 'pull_request', action: 'synchronize', installation_id: 9001, repository: { id: 11, private: false }, pull_request: pull(7, { head: { sha: HEAD2 } }) });
+const msg = (delivery) => ({ delivery, event: 'pull_request', action: 'synchronize', installation_id: 9001, repository: { id: 11, private: false, visibility: 'public' }, pull_request: pull(7, { head: { sha: HEAD2 } }) });
 
 test('guest workspaces never get automatic re-review jobs', () => {
   const s = baseState(null);

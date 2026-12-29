@@ -9,7 +9,7 @@ const WS = 'gh:101';
 const sha = c => c.repeat(40);
 let tick = 0;
 const ts = () => new Date(Date.UTC(2026, 11, 28, 12, 0, 0) + 1000 * ++tick).toISOString().replace('.000Z', 'Z');
-const prPayload = head => ({ action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(7, { head: { sha: head }, updated_at: ts() }) });
+const prPayload = head => ({ action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(7, { head: { sha: head }, updated_at: ts() }) });
 
 async function seed(t) {
   const a = t.jar();

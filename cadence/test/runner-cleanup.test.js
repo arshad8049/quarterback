@@ -246,7 +246,7 @@ describe('alarm: the workspace alarm prunes expired runner records', () => {
 
 describe('alarm: automatic re-review rearm is not regressed', () => {
   const GH = 'gh:101';
-  const prPayload = (head) => ({ action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false }, pull_request: pull(7, { head: { sha: head }, updated_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }) });
+  const prPayload = (head) => ({ action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' }, pull_request: pull(7, { head: { sha: head }, updated_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }) });
   async function seedGh(t) {
     const a = t.jar();
     await t.signIn(a, 'code-alice');
@@ -256,7 +256,11 @@ describe('alarm: automatic re-review rearm is not regressed', () => {
     const link = (await a.json(`/api/requests/${q.id}/links`, { method: 'POST', body: { pr_url: 'https://github.com/alice/app/pull/7' } })).json.link;
     await a.json('/api/reviews', { method: 'POST', body: { request_id: q.id, link_id: link.id } });
     t.world.pulls['alice/app'][0].head.sha = HEAD2;
-    assert.equal((await sendWebhook(t, 'pull_request', prPayload(HEAD2))).status, 200);
+    const wh = await sendWebhook(t, 'pull_request', prPayload(HEAD2));
+    assert.equal(wh.status, 200);
+    // the seed must really queue the automatic re-review: a no-op delivery (e.g. KAN-149 11440 visibility_unconfirmed)
+    // would leave no job and make the alarm assertions below fail for the wrong reason
+    assert.deepEqual([wh.json.applied, wh.json.noop], [1, 0], 'the synchronize delivery is applied, not a no-op');
     return a;
   }
   const jobs = (m) => [...m].filter(([k]) => k.startsWith('job:')).map(([, v]) => v);
