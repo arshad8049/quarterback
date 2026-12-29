@@ -94,8 +94,8 @@
        it), the icon tiles, the C3 tag, leader and example box are gone; the atx/founders directory link is a quiet credit
        under the hero; the CLI link lives with the evidence section and the Technology navigation.
        KAN-164 owner direction 11494 (supersedes the 11488/11492 hero motion): the bare coil leads. interactions.js runs the
-       original travelling coil (0a5c079's loop) with a light seam turning around it; the three-route play moved into the
-       transition to the finding (src/home-cadence-blueprint.html). The coil and its caption link to the finding (#ai-review),
+       original travelling coil (0a5c079's loop) with a light seam turning around it. Owner 11496 deleted the detached
+       three-route diagram entirely: the hero runs straight from the credit into the contract-to-patch walkthrough. The coil and its caption link to the finding (#ai-review),
        like the action. "Pause motion" (aria-pressed) is a discreet control for the continuous motion, shown only when the
        script runs and motion is allowed. Under reduced motion the canvas holds one still frame; without JavaScript a still of that same frame
        (media/coil-still.webp, inside <noscript> so script visitors never download it) stands in for the canvas. -->
@@ -147,14 +147,6 @@
        relevant lines, Send to myself (native share sheet on tap, Copy link, a selectable field) and "Show the full example" for
        the other steps. Without JavaScript every panel, the link field and the whole narrative show. -->
   <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
-    <!-- KAN-164 owner direction 11494: the three-route play moved here from the hero, as the transition into the finding.
-         Three hollow markers (what was requested) run their routes; two land with checks (in the patch), the third stops one
-         step short of its dashed amber target and one chalk stroke circles the gap. Drawn once when it scrolls into view
-         (cadence-finding.js adds .is-armed, then .is-drawn); without JavaScript or under reduced motion it is simply drawn.
-         One image with a text alternative; no extra text box, two small axis labels. -->
-    <figure class="cbp-play" data-cbp-play>
-      <svg class="cbp-play-svg" viewBox="0 0 640 220" role="img" aria-labelledby="cbp-play-t" focusable="false"><title id="cbp-play-t">Example play: three things requested; two routes reach the patch; the third stops short of its target.</title><text class="cbp-play-ax" x="28" y="18">Requested</text><text class="cbp-play-ax" x="612" y="18" text-anchor="end">In the patch</text><path class="cbp-play-r" style="--d:0" pathLength="1" d="M40 60C250 60 370 180 596 180"/><path class="cbp-play-r" style="--d:1" pathLength="1" d="M40 120C260 120 360 60 596 60"/><path class="cbp-play-r" style="--d:2" pathLength="1" d="M40 180C250 180 380 120 528 120"/><path class="cbp-play-stub" d="M528 110V130"/><circle class="cbp-play-m" cx="40" cy="60" r="8"/><circle class="cbp-play-m" cx="40" cy="120" r="8"/><circle class="cbp-play-m" cx="40" cy="180" r="8"/><g class="cbp-play-end" style="--d:0"><circle cx="604" cy="180" r="9"/><path d="M599.5 180.5l3 3 6-6.5"/></g><g class="cbp-play-end" style="--d:1"><circle cx="604" cy="60" r="9"/><path d="M599.5 60.5l3 3 6-6.5"/></g><circle class="cbp-play-miss" cx="604" cy="120" r="11"/><path class="cbp-play-chalk" pathLength="1" d="M628 112C634 132 612 146 592 140C572 134 574 106 594 100C612 94 628 102 632 116"/></svg>
-    </figure>
     <div class="cbp-track">
       <div class="cbp-frame">
         <div class="cbp-head">
@@ -624,167 +616,197 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-INSPECT → edit: src/home-inspect.html -->
   <!-- ============================================================ -->
-  <!-- INSPECT THE EVIDENCE (KAN-67; redrawn for KAN-164 owner direction 11494). The glossy orbit of ten bevelled pucks is
-       retired: one wide vector play diagram in the Cadence login's art direction (white canvas, charcoal strokes, open circles,
-       route arrows, short dashed traces, restrained lavender/mint/lime accents set in evidence.css). Two distinct labelled paths:
-       "Recorded run · 18 Nov 2026" (run 0e9eede7, files pinned at d30deb8) joins Request → Checklist → Checks → Patch → Run and
-       ends in a route arrow; "Later engineering changes" (merged into main 28 Nov to 8 Dec 2026) is its own dashed track with its
-       own start and an end bar: it never continues from Run and is never drawn as steps of the rehearsal.
-       Each stop is a native <details>: a small original symbol on the path (prompt branching into checklist lines, checks
-       aligned with marks, a split diff rejoining at a terminal; a clearing trace, a gate, a memory trace, a magnified trace, a
-       sign-off mark) and a permanent text label; the record (title, kind, file, excerpt copied from the file, detail and its
-       source link) is inside. Without JavaScript every record opens in place. evidence.js, from 768px: a click opens the record
-       in the existing detail dialog and returns focus to its stop (under 768px it opens in place); the routes trace
-       once on entry (off under reduced motion and qb-motion-off). Hover or keyboard focus highlights the one route segment
-       that leads into a stop (CSS). Targets never move. Under 768px the tracks run vertically with every record a tap away.
-       The section ends with a hairline at --qbh-route-x that the results section continues. -->
+  <!-- EXPLORE THE EVIDENCE (#inspect). KAN-67 orbit, restored by KAN-164 owner revision 11496 (supersedes the 11494 two-path
+       diagram): the original elliptical orbit, depth, slow turn, selection and source details are back; the art is new. Each
+       planet is a flat Cadence play symbol drawn for a round silhouette (deep green ink, warm ivory, electric lime, lavender,
+       mint; thick round-ended strokes; two or three bold shapes; no glass, bevels, stock icons or shadows). Colours come from
+       classes in evidence.css (one token line), so the art has no colour literals.
+       Ten records: five from the recorded run 0e9eede7 (18 Nov 2026, files pinned at d30deb8) and five later changes merged into
+       main after it (28 Nov – 8 Dec 2026). Each card says which ("Recorded run" or "Later change") with one useful sentence;
+       dates, files, hashes, excerpts and links sit inside its details. The list at the end reaches every record directly.
+       evidence.js: the tilted orbit at 900px and up (the title and the selected record in its middle), a compact ring below
+       900px with the selected planet in front and its detail under the ring; Pause, Previous and Next; hover, keyboard focus
+       and touch selection hold the ring. Without JavaScript or under reduced motion: every card in a still grid. -->
   <section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>
     <div class="qbh-wrap">
       <header class="qbi-head">
-        <p class="qbh-eyebrow">The same run, file by file, and what merged after it</p>
-        <h2 id="inspect-h" class="qbi-h">Inspect the evidence.</h2>
+        <p class="qbh-eyebrow">One recorded run, file by file, and what merged after it</p>
+        <h2 id="inspect-h" class="qbi-h">Explore the evidence</h2>
       </header>
-  
-      <p class="qbi-note">The first path is run 0e9eede7, a supervised rehearsal on 18 Nov 2026: five records, each copied from a file pinned at d30deb8. The second path is five changes merged into main after that rehearsal, 28 Nov to 8 Dec 2026; none was part of that run, and merged code is not private-beta qualification. Open a stop for its evidence.</p>
-  
-      <div class="qbi-play">
-        <section class="qbi-track qbi-track-run" aria-labelledby="qbi-t-run">
-          <header class="qbi-track-head"><h3 id="qbi-t-run" class="qbi-track-h">Recorded run · 18 Nov 2026</h3><p class="qbi-track-sub">Run 0e9eede7 · supervised rehearsal · files pinned at d30deb8</p></header>
-          <div class="qbi-lane">
-            <svg class="qbi-route" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="qbi-start" d="M14 40V60"/><path class="qbi-seg" data-i="0" d="M14 50H100"/><path class="qbi-seg" data-i="1" d="M100 50C170 20 230 20 300 50"/><path class="qbi-seg" data-i="2" d="M300 50C370 80 430 80 500 50"/><path class="qbi-seg" data-i="3" d="M500 50C570 20 630 20 700 50"/><path class="qbi-seg" data-i="4" d="M700 50C770 80 830 80 900 50"/><path class="qbi-seg qbi-tail" d="M900 50H982"/><path class="qbi-arrow" d="M970 41L986 50L970 59"/></svg>
-            <ol class="qbi-stops">
-            <li class="qbi-stop" data-i="0" data-cat="run" id="qbi-request">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><rect x="13" y="21" width="22" height="16" rx="3"/><path d="M18 26l3 3-3 3M24 32h5"/><path class="qbi-thin" d="M35 25c6 0 8-4 14-4M35 29h14M35 33c6 0 8 4 14 4"/><path d="M17 37l-2 6 6-6"/></svg><span class="qbi-lab">Request</span><span class="qbi-src">manifest.redacted.json</span></summary>
-                <div class="qbi-body">
-                <h4>Request</h4>
-                <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+      <div class="qbi-controls" data-qbi-controls hidden>
+        <button type="button" class="qbi-btn" data-qbi-pause aria-pressed="false"><span class="qbi-pause-i" aria-hidden="true"></span><span data-qbi-pause-label>Pause</span></button>
+        <button type="button" class="qbi-btn" data-qbi-prev>Previous</button>
+        <button type="button" class="qbi-btn" data-qbi-next>Next</button>
+      </div>
+      <div class="qbi-stage">
+        <ul class="qbi-cards" data-qbi-cards>
+          <li class="qbi-card" id="qbi-request" data-word="0" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><path class="ps-iv w6" d="M24 72l12 12M36 72L24 84M42 82l11 11M53 82L42 93"/><circle class="ps-la w6" cx="88" cy="80" r="8"/><path class="ps-li w7" d="M38 62c8-16 18-13 27-19s11-14 19-21"/><path class="ps-li w7" d="M76 20h13v13"/></svg>
+            <div class="qbi-body">
+              <h4>Request</h4>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">The plain-language request, stored word for word in the run manifest.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
                 <p class="qbi-file">manifest.redacted.json</p>
                 <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
                 <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="1" data-cat="run" id="qbi-checklist">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-thin" d="M8 32c5 0 6-9 10-9M8 32h10M8 32c5 0 6 9 10 9"/><circle cx="21" cy="23" r="2.4"/><circle cx="21" cy="32" r="2.4"/><circle cx="21" cy="41" r="2.4"/><path d="M27 23h20M27 32h16M27 41h18"/></svg><span class="qbi-lab">Checklist</span><span class="qbi-src">velora-duration-contract.json</span></summary>
-                <div class="qbi-body">
-                <h4>Checklist</h4>
-                <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-checklist" data-word="1" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-la" cx="60" cy="60" r="57"/><rect class="pf-ink" x="22" y="34" width="34" height="13" rx="6.5" transform="rotate(-10 39 40)"/><rect class="pf-ink" x="34" y="54" width="34" height="13" rx="6.5" transform="rotate(-10 51 60)"/><rect class="pf-ink" x="46" y="74" width="34" height="13" rx="6.5" transform="rotate(-10 63 80)"/><rect class="ps-ink w4 dot" x="62" y="91" width="30" height="12" rx="6" transform="rotate(-10 77 97)"/></svg>
+            <div class="qbi-body">
+              <h4>Checklist</h4>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">Seven checks for three criteria, plus the files that may change.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
                 <p class="qbi-file">velora-duration-contract.json</p>
                 <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
                 <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="2" data-cat="run" id="qbi-checks">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-dash" d="M20 14v36"/><circle class="qbi-lime" cx="20" cy="22" r="3"/><circle class="qbi-lime" cx="20" cy="32" r="3"/><circle class="qbi-lime" cx="20" cy="42" r="3"/><path d="M28 22l3 3 6-7M28 32l3 3 6-7M28 42l3 3 6-7"/></svg><span class="qbi-lab">Checks</span><span class="qbi-src">replay.txt</span></summary>
-                <div class="qbi-body">
-                <h4>Checks</h4>
-                <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-checks" data-word="2" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-iv ps-ink w3" cx="60" cy="60" r="57"/><path class="ps-ink w7" d="M20 80l7 7 12-13"/><path class="ps-ink w7" d="M44 62l7 7 12-13"/><path class="ps-mi-dk w8" d="M68 44l8 8 16-18"/></svg>
+            <div class="qbi-body">
+              <h4>Checks</h4>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">Replaying the record reproduces the stored verdict, without running Claude or the tests again.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
                 <p class="qbi-file">replay.txt</p>
                 <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced</p>
                 <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="3" data-cat="run" id="qbi-patch">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path d="M9 32h9M46 32h9"/><path class="qbi-mint-s" d="M18 32c4 0 5-8 10-8h8c5 0 6 8 10 8"/><path class="qbi-dash" d="M18 32c4 0 5 8 10 8h8c5 0 6-8 10-8"/><path class="qbi-thin" d="M30 21v6M27 24h6M28 43h5"/></svg><span class="qbi-lab">Patch</span><span class="qbi-src">candidate.diff</span></summary>
-                <div class="qbi-body">
-                <h4>Patch</h4>
-                <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-patch" data-word="3" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><rect class="pf-mi" x="16" y="34" width="66" height="22" rx="11"/><path class="ps-ink w6" d="M66 45h-12M60 39v12"/><rect class="pf-la" x="40" y="66" width="66" height="22" rx="11"/><path class="ps-ink w6" d="M56 77h14"/></svg>
+            <div class="qbi-body">
+              <h4>Patch</h4>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">The captured change to <code>src/duration.js</code> and its test file, never applied by Quarterback.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
                 <p class="qbi-file">candidate.diff</p>
                 <p class="qbi-crop">  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;</p>
                 <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="4" data-cat="run" id="qbi-run">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><rect x="15" y="19" width="34" height="26" rx="3"/><path d="M15 25h34"/><path d="M20 31l4 3-4 3M27 37h8"/><path class="qbi-thin" d="M8 32h7"/></svg><span class="qbi-lab">Run</span><span class="qbi-src">README.md</span></summary>
-                <div class="qbi-body">
-                <h4>Run</h4>
-                <p class="qbi-kind">Run 0e9eede7 · 18 Nov 2026</p>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-run" data-word="4" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><path class="ps-iv w8" d="M28 42l18 15-18 15"/><rect class="pf-li" x="54" y="68" width="34" height="10" rx="5"/><path class="ps-la w5" d="M30 90h22"/></svg>
+            <div class="qbi-body">
+              <h4>Run</h4>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">One supervised rehearsal on the owner’s Mac, verified on attempt 1 of 3.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
                 <p class="qbi-file">README.md</p>
                 <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
                 <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
-                </div>
               </details>
-            </li>
-            </ol>
-          </div>
-        </section>
-        <section class="qbi-track qbi-track-later" aria-labelledby="qbi-t-later">
-          <header class="qbi-track-head"><h3 id="qbi-t-later" class="qbi-track-h">Later engineering changes</h3><p class="qbi-track-sub">Merged into main 28 Nov – 8 Dec 2026 · not part of the run</p></header>
-          <div class="qbi-lane">
-            <svg class="qbi-route" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="qbi-start" d="M14 40V60"/><path class="qbi-seg" data-i="0" d="M14 50H100"/><path class="qbi-seg" data-i="1" d="M100 50C170 20 230 20 300 50"/><path class="qbi-seg" data-i="2" d="M300 50C370 80 430 80 500 50"/><path class="qbi-seg" data-i="3" d="M500 50C570 20 630 20 700 50"/><path class="qbi-seg" data-i="4" d="M700 50C770 80 830 80 900 50"/><path class="qbi-seg qbi-tail" d="M900 50H972"/><path class="qbi-bar" d="M976 38V62"/></svg>
-            <ol class="qbi-stops">
-            <li class="qbi-stop" data-i="0" data-cat="progress" id="qbi-cleanup">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><rect x="12" y="24" width="9" height="9" rx="1.5"/><rect class="qbi-dash" x="27" y="24" width="9" height="9" rx="1.5"/><rect class="qbi-dash qbi-faint" x="42" y="24" width="9" height="9" rx="1.5"/><path class="qbi-thin" d="M12 43c10 6 26 6 40-3"/><path class="qbi-thin" d="M47 37l5 3-4 4"/></svg><span class="qbi-lab">Cleanup</span><span class="qbi-src">28 Nov 2026 · #35</span></summary>
-                <div class="qbi-body">
-                <h4>Cleanup</h4>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-cleanup" data-word="5" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-mi" cx="60" cy="60" r="57"/><path class="ps-ink w7" d="M28 30l-8 54"/><path class="ps-ink w7 o70" d="M48 30l-8 54"/><path class="ps-ink w7 o40" d="M68 30l-8 54"/><path class="ps-ink w7 o15" d="M88 30l-8 54"/><path class="ps-iv w6" d="M30 96c18 6 40 4 58-8"/></svg>
+            <div class="qbi-body">
+              <h4>Cleanup</h4>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
                 <p class="qbi-kind">Merged after the run</p>
                 <p class="qbi-file">Merged 28 Nov 2026 · #35</p>
                 <p class="qbi-crop">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
                 <div class="qbi-detail"><p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/35">Pull request #35</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="1" data-cat="progress" id="qbi-safety">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path d="M19 16v32M45 16v32"/><path class="qbi-lav-s" d="M19 29h26"/><path class="qbi-thin" d="M19 35h26"/><path class="qbi-dash" d="M8 44h48"/></svg><span class="qbi-lab">Safety</span><span class="qbi-src">28 Nov 2026 · #38</span></summary>
-                <div class="qbi-body">
-                <h4>Beta safety controls</h4>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-safety" data-word="6" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><path class="ps-iv w7" d="M32 28v66M88 28v66"/><path class="ps-li w7" d="M32 48h56M32 72h56"/><circle class="pf-la" cx="74" cy="60" r="7"/></svg>
+            <div class="qbi-body">
+              <h4>Beta safety controls</h4>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">A run is blocked when Docker’s live-restore is on or cannot be read.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
                 <p class="qbi-kind">Merged after the run</p>
                 <p class="qbi-file">Merged 28 Nov 2026 · #38</p>
                 <p class="qbi-crop">A run is blocked when Docker's live-restore is on or cannot be read.</p>
                 <div class="qbi-detail"><p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href="https://github.com/arshad8049/quarterback/pull/38">Pull request #38</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="2" data-cat="progress" id="qbi-memory">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-lav-s qbi-dash" d="M11 19h42"/><path d="M11 45h7v-6h7v-6h7v-6h7v-5h6"/><path class="qbi-thin" d="M47 17l4 4M51 17l-4 4"/></svg><span class="qbi-lab">Memory</span><span class="qbi-src">28 Nov 2026 · #40</span></summary>
-                <div class="qbi-body">
-                <h4>Memory failure detection</h4>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-memory" data-word="7" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-iv ps-ink w3" cx="60" cy="60" r="57"/><rect class="pf-ink" x="24" y="76" width="58" height="16" rx="5"/><rect class="pf-la" x="34" y="57" width="56" height="16" rx="5"/><rect class="pf-mi-dk" x="28" y="38" width="44" height="16" rx="5"/><path class="ps-ink w4 dash" d="M18 28h84"/></svg>
+            <div class="qbi-body">
+              <h4>Memory failure detection</h4>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">Out-of-memory failures are classified even when Docker does not flag them.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
                 <p class="qbi-kind">Merged after the run</p>
                 <p class="qbi-file">Merged 28 Nov 2026 · #40</p>
                 <p class="qbi-crop">Out-of-memory failures are classified even when Docker does not flag them.</p>
                 <div class="qbi-detail"><p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href="https://github.com/arshad8049/quarterback/pull/40">Pull request #40</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="3" data-cat="progress" id="qbi-diagnostics">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path class="qbi-thin" d="M8 38h6l3-6 4 11 3-8h5"/><circle class="qbi-mint-f" cx="38" cy="28" r="10"/><circle cx="38" cy="28" r="10"/><path d="M45 35l7 7"/><path class="qbi-thin" d="M33 28l3-4 3 7 3-3"/></svg><span class="qbi-lab">Diagnostics</span><span class="qbi-src">8 Dec 2026 · #46</span></summary>
-                <div class="qbi-body">
-                <h4>Failure diagnostics</h4>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-diagnostics" data-word="8" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-la" cx="60" cy="60" r="57"/><path class="ps-ink w6" d="M14 74h18l7-15 9 30 9-24 6 9h40"/><circle class="ps-iv w7" cx="72" cy="50" r="18"/><path class="ps-ink w8" d="M85 63l13 13"/></svg>
+            <div class="qbi-body">
+              <h4>Failure diagnostics</h4>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">Setup failures now record the category, exit code and signal.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
                 <p class="qbi-kind">Merged after the run</p>
                 <p class="qbi-file">Merged 8 Dec 2026 · #46</p>
                 <p class="qbi-crop">Setup failures now record the category, exit code and signal.</p>
                 <div class="qbi-detail"><p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/46">Pull request #46</a></p></div>
-                </div>
               </details>
-            </li>
-            <li class="qbi-stop" data-i="4" data-cat="progress" id="qbi-approval">
-              <details class="qbi-rec">
-                <summary class="qbi-hit"><svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"/><path d="M11 40c4-11 7 3 10-5s6-6 8 1 4-3 7-3"/><path class="qbi-thin" d="M11 46h42"/><path class="qbi-mint-s" d="M40 24l4 4 9-10"/></svg><span class="qbi-lab">Approval</span><span class="qbi-src">8 Dec 2026 · #36, #37</span></summary>
-                <div class="qbi-body">
-                <h4>Approval safeguards</h4>
+            </div>
+          </li>
+          <li class="qbi-card" id="qbi-approval" data-word="9" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-iv ps-ink w3" cx="60" cy="60" r="57"/><path class="ps-ink w7" d="M30 22v62M90 22v62"/><circle class="pf-ink" cx="60" cy="58" r="20"/><path class="ps-li w7" d="M50 58l7 7 13-14"/></svg>
+            <div class="qbi-body">
+              <h4>Approval safeguards</h4>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">A checklist that contradicts a call example in the request is rejected.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
                 <p class="qbi-kind">Merged after the run</p>
                 <p class="qbi-file">Merged 8 Dec 2026 · #36, #37</p>
                 <p class="qbi-crop">A checklist that contradicts a call example in the request is rejected.</p>
                 <div class="qbi-detail"><p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/36">Pull request #36</a> · <a href="https://github.com/arshad8049/quarterback/pull/37">Pull request #37</a></p></div>
-                </div>
               </details>
-            </li>
-            </ol>
-          </div>
-        </section>
+            </div>
+          </li>
+        </ul>
       </div>
+      <nav class="qbi-index" aria-label="All ten evidence records">
+        <p class="qbi-index-h">All ten records <span class="qbi-key"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Recorded run <span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Later change</span></p>
+        <ol class="qbi-list">
+          <li><a href="#qbi-request" data-qbi-pick="0"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Request</a></li>
+          <li><a href="#qbi-checklist" data-qbi-pick="1"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Checklist</a></li>
+          <li><a href="#qbi-checks" data-qbi-pick="2"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Checks</a></li>
+          <li><a href="#qbi-patch" data-qbi-pick="3"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Patch</a></li>
+          <li><a href="#qbi-run" data-qbi-pick="4"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Run</a></li>
+          <li><a href="#qbi-cleanup" data-qbi-pick="5"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Cleanup</a></li>
+          <li><a href="#qbi-safety" data-qbi-pick="6"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Beta safety controls</a></li>
+          <li><a href="#qbi-memory" data-qbi-pick="7"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Memory failure detection</a></li>
+          <li><a href="#qbi-diagnostics" data-qbi-pick="8"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Failure diagnostics</a></li>
+          <li><a href="#qbi-approval" data-qbi-pick="9"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Approval safeguards</a></li>
+        </ol>
+      </nav>
     </div>
   </section>
 
@@ -792,143 +814,82 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-RESULT → edit: src/home-result.html -->
   <!-- ============================================================ -->
-  <!-- RESULTS SO FAR (KAN-67 10995, corrections 11002; KAN-164 owner direction 11494 supersedes the summary tiles of 2026-12-09).
-       Every number is copied from src/data/evidence-manifest.json (manifest 2026-12-08.1); test/unit/kan67-results.test.js checks each one against it.
-       Pair: axios-5892-claude-only, axios-5892-claude-qb (1 of 1 tasks evaluated, one attempt per setup, run 44211149405).
-       Calibration: axios-5892-calibration-empty-rejected / -reference-accepted (the same patch repeated 3 times; grader checks, run 43750792626).
-       Not measured: six-task-expansion (halted), l1-12-item-evaluation (not started), the six planned_measurement entries.
-       History: the October 15 run e01b3273 (3fc08fd) is archived, not the headline. Its record: landing_page/evidence/2026-10-15-hero-run.
-       11494: the black section keeps its heading and left edge on the hero's text edge. A thin route comes in from the evidence
-       section above (.qbr-in), passes the heading and runs into one full-width diagram in light ink: the same starting point
-       splits into two equal paths (Claude Code alone, Claude Code with Quarterback); both end at the independent grader with
-       "Accepted". Same classes, same size, no winner. Under one hairline, "How we checked the grader": the same empty patch
-       rejected 3 of 3 times and the same reference patch accepted 3 of 3 times, labelled as repeated checks on one task.
-       Unmeasured work is its own block ("not measured", never zero, no percentages). Limits stay visible; supporting detail
-       (task and evidence, methodology, planned measurements, the full table) sits in native <details>.
-       The paths draw once on entry through the site's .qb-reveal (interactions.js adds .qb-visible); without JavaScript, under
-       reduced motion or with qb-motion-off they are drawn from the start (src/styles/results.css). Lines are decorative
-       (aria-hidden); every label is real text. Phones (under 768px): the same paths stacked at identical width, then two
-       plain grader rows. -->
-  <section id="result" class="qbh-sec qbh-sec-ink qbr" aria-labelledby="result-h">
-    <span class="qbr-in" aria-hidden="true"></span>
-    <div class="qbh-wrap qbr-wrap">
-      <header class="qbr-head">
-        <p class="qbh-eyebrow">Results so far</p>
-        <h2 id="result-h" class="qbh-h2 qbr-h">One task. Two accepted patches.</h2>
-        <p class="qbr-label">Previously seen task · One attempt per setup</p>
+  <!-- PRODUCT UPDATE, 29 Dec 2026 (KAN-164 owner revision 11496). One editorial section replaces the homepage's "Results so far"
+       comparison and the Dec 8 progress feed; both moved, with their numbers, caveats and table, to research.html#homepage-record.
+       The date is written here, never taken from the visitor's clock. #progress is this section; #result stays resolvable as
+       an anchor at its top for older inbound links.
+       Lead: a real staged demo, kept apart from the illustrative 120/20 walkthrough above. Public repository
+       arshad8049/cadence-demo-stock PR #1: revision bf1ded4 used int() on 2.5 x 5 = 12.5 and returned 12 while the approved rule
+       (C2, CADENCE-REQUEST.md) says round up to 13; the next commit 3fb6113 restored math.ceil (13) and the report still has no
+       safety_units field. Cadence's AI review flagged the rounding change and the missing field in staging on 24 Dec 2026 (the
+       review output itself is not published; the code and the rule are). The same day's wider staging exercise also produced
+       false flags on updated test expectations (5, on a JavaScript demo); that limit is disclosed in "Source and limits".
+       Dated lines: production private beta 28 Dec (PR #119 merged the automatic recheck rearm; AI review and drafting off and in
+       development); a controlled recovery test (automated, simulated roll-forward; no users or traffic); PR #129 merged 29 Dec,
+       pending release. No accuracy, savings, customer or benchmark claim, no future tense.
+       Illustration: 13 unit squares; revision A has 12 solid and a 13th outlined in lime; the next commit fills the 13th and leaves
+       a dashed safety_units slot open. Decorative SVG (aria-hidden); every count and label is real text. Static: no counters,
+       no ticker, no autoplay. Phones: headline, then the illustration, then the lead, the dated lines and the goal. -->
+  <section id="progress" class="qbh-sec qbp" aria-labelledby="progress-h">
+    <span id="result" class="qbp-anchor" aria-hidden="true"></span>
+    <div class="qbh-wrap qbp-wrap">
+      <header class="qbp-head">
+        <p class="qbp-eyebrow"><span>Product update</span> · <time datetime="2026-12-29">29 Dec 2026</time></p>
+        <h2 id="progress-h" class="qbp-h">Tests passed. The order was one unit short.</h2>
       </header>
+      <p class="qbp-lead">On a Python demo PR, 2.5 units a day for 5 days came to 12.5. The approved rule said round up to 13. The patch returned 12. In staging, Cadence’s AI flagged the rounding change and the missing safety stock field.</p>
   
-      <figure class="qbr-fig qb-reveal" aria-labelledby="qbr-fig-cap">
-        <div class="qbr-play">
-          <p class="qbr-start"><span class="qbr-node" aria-hidden="true"></span><span class="qbr-start-t">Same task</span><span class="qbr-start-s">axios-5892, open source</span></p>
-          <ul class="qbr-lanes" role="list">
-            <li class="qbr-lane">
-              <span class="qbr-line" aria-hidden="true"></span>
-              <span class="qbr-lane-name">Claude Code alone</span>
-              <span class="qbr-lane-fig">1 of 1 tasks evaluated · one attempt</span>
-              <span class="qbr-acc"><span class="qbr-tick" aria-hidden="true"></span>Accepted</span>
-            </li>
-            <li class="qbr-lane">
-              <span class="qbr-line" aria-hidden="true"></span>
-              <span class="qbr-lane-name">Claude Code with Quarterback</span>
-              <span class="qbr-lane-fig">1 of 1 tasks evaluated · one attempt</span>
-              <span class="qbr-acc"><span class="qbr-tick" aria-hidden="true"></span>Accepted</span>
-            </li>
-          </ul>
-          <p class="qbr-end"><span class="qbr-node qbr-node-grader" aria-hidden="true"></span><span class="qbr-start-t">Independent grader</span><span class="qbr-start-s">November 18, 2026</span></p>
+      <figure class="qbp-fig" aria-labelledby="qbp-cap">
+        <p class="qbp-tag">Staging demo · <time datetime="2026-12-24">24 Dec 2026</time></p>
+        <div class="qbp-state qbp-a">
+          <p class="qbp-step">The patch</p>
+          <svg class="qbp-units" viewBox="0 0 500 42" aria-hidden="true" focusable="false"><rect class="qbp-u" x="4" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="42" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="80" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="118" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="156" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="194" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="232" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="270" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="308" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="346" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="384" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="422" y="6" width="30" height="30" rx="6"/><rect class="qbp-u-miss" x="460" y="6" width="30" height="30" rx="6"/></svg>
+          <p class="qbp-count"><strong>12 returned</strong> <span class="qbp-sl">/</span> 13 required</p>
+          <p class="qbp-note">Flagged: rounding changed · <code>safety_units</code> missing</p>
         </div>
-        <figcaption class="qbr-cap" id="qbr-fig-cap"><strong>Observed:</strong> both setups solved one previously seen task; the independent grader accepted both patches.</figcaption>
+        <div class="qbp-state qbp-b">
+          <p class="qbp-step">The next commit</p>
+          <svg class="qbp-units" viewBox="0 0 500 42" aria-hidden="true" focusable="false"><rect class="qbp-u" x="4" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="42" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="80" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="118" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="156" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="194" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="232" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="270" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="308" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="346" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="384" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="422" y="6" width="30" height="30" rx="6"/><rect class="qbp-u-lime" x="460" y="6" width="30" height="30" rx="6"/></svg>
+          <p class="qbp-count"><strong>13 returned</strong> <span class="qbp-sl">/</span> 13 required</p>
+          <p class="qbp-note qbp-open"><span class="qbp-slot" aria-hidden="true"></span>Rounding fixed · <code>safety_units</code> still open</p>
+        </div>
+        <figcaption class="qbp-cap" id="qbp-cap">A real staged review of a public demo repository, separate from the illustrative example above.</figcaption>
+        <details class="qbp-src">
+          <summary>Source and limits</summary>
+          <p>Demo: a public Python repository. Revision bf1ded4 used int() and returned 12; the next commit 3fb6113 restored math.ceil and returned 13, still without <code>safety_units</code>. The approved rule is C2 in the repository’s request file. The PR’s own tests passed on both revisions.</p>
+          <ul class="qbp-srcs" aria-label="Public sources">
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/pull/1">cadence-demo-stock PR #1</a></li>
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/commit/bf1ded4a98c79634a7309e5453dbcdb82be9cd7d">Revision bf1ded4</a></li>
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/commit/3fb611370205e22b4764a45a3b07ed6aae42048f">Next commit 3fb6113</a></li>
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/blob/bf1ded4a98c79634a7309e5453dbcdb82be9cd7d/CADENCE-REQUEST.md">Approved rule (CADENCE-REQUEST.md)</a></li>
+          </ul>
+          <p>Reviewed in Cadence staging on 24 Dec 2026, one review per revision. The code and the rule are public; the review output is not published.</p>
+          <p>Limits: one demo, not an accuracy rate. In the wider staging exercise the same day, on a JavaScript demo, the AI also flagged updated test expectations as removed tests 5 times; those false flags stay on record. Hosted AI review is in development and is off in the private beta.</p>
+        </details>
       </figure>
   
-      <div class="qbr-limits">
-        <p class="qbr-noadv"><span class="qbr-noadv-t">No advantage established.</span> Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.</p>
-        <ul class="qbr-limit-list" role="list">
-          <li><strong>Still unknown:</strong> whether Quarterback improves success, reduces review work or saves money on fresh tasks.</li>
-          <li><strong>Contract preparation:</strong> automatic checklist drafting skipped; the checklist was model-written and AI-reviewed.</li>
-          <li><strong>Effort and cost:</strong> preparation time and cost not measured.</li>
-        </ul>
-        <div class="qbr-more">
-          <details class="qbh-more-info qbh-result-more">
-            <summary>Task and evidence</summary>
-            <dl class="qbh-result-list">
-              <div><dt>Task</dt><dd>axios-5892, an open-source JavaScript task we had already worked on.</dd></div>
-              <div><dt>Outcome</dt><dd>The independent grader accepted the patch from each setup, one attempt each. November 18, 2026.</dd></div>
-              <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run record on GitHub</a></dd></div>
-            </dl>
-          </details>
-          <p class="qbr-link"><a href="./developers#example">How checks and outcomes work</a></p>
-        </div>
-      </div>
+      <ol class="qbp-log" aria-label="Recent milestones">
+        <li class="qbp-line">
+          <p class="qbp-when"><span class="qbp-kind">Live · Private beta</span> <time datetime="2026-12-28">28 Dec</time></p>
+          <p class="qbp-what">Invited developers can link a public GitHub PR, review it against approved requirements and get an automatic rules-based recheck on new commits. Hosted AI review and drafting are in development.</p>
+          <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/pull/119">PR #119</a></p>
+        </li>
+        <li class="qbp-line">
+          <p class="qbp-when"><span class="qbp-kind">Recovery drill</span> <span class="qbp-label">Controlled recovery test</span></p>
+          <p class="qbp-what"><strong>10 simultaneous page loads. One recovered review.</strong> After a simulated roll-forward, one re-review ran and no duplicate was created. An automated test, with no users or real traffic.</p>
+          <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/blob/bf75d74952c36c54dde3a55f65afe5397e9b94f1/cadence/test/auto-rearm-hardening.test.js#L49">Test source</a></p>
+        </li>
+        <li class="qbp-line">
+          <p class="qbp-when"><span class="qbp-kind">Merged</span> <time datetime="2026-12-29">29 Dec</time> <span class="qbp-label">Pending release</span></p>
+          <p class="qbp-what"><strong>Cadence now checks repository identity before linking earlier history.</strong> When an old connection lacks a verified GitHub ID, reconnecting starts fresh. Earlier history stays blocked.</p>
+          <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/pull/129">PR #129</a></p>
+        </li>
+      </ol>
   
-      <div class="qbr-calib">
-        <h3 class="qbr-h3">How we checked the grader</h3>
-        <p class="qbr-label">Repeated checks on one task · grader checks, not agent tasks</p>
-        <ul class="qbr-rows" role="list">
-          <li class="qbr-row">
-            <span class="qbr-row-name">Same empty patch</span>
-            <span class="qbr-marks" aria-hidden="true"><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg></span>
-            <strong class="qbr-row-fig">3 of 3 rejected</strong>
-          </li>
-          <li class="qbr-row">
-            <span class="qbr-row-name">Same reference patch</span>
-            <span class="qbr-marks" aria-hidden="true"><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg></span>
-            <strong class="qbr-row-fig">3 of 3 accepted</strong>
-          </li>
-        </ul>
-        <details class="qbh-more-info qbh-result-more">
-          <summary>How it was checked</summary>
-          <p>Each patch was submitted 3 times, November 15, 2026. These are grader checks, not agent tasks or customer results. No model ran.</p>
-          <p><a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626">Calibration run on GitHub</a></p>
-        </details>
-      </div>
-  
-      <div class="qbr-unmeasured">
-        <h3 class="qbr-h3">Not measured yet</h3>
-        <ul class="qbr-open" role="list">
-          <li><span class="qbr-open-ring" aria-hidden="true"></span><span class="qbr-open-name">Six fresh tasks</span><span class="qbr-open-v">Paused, not run</span></li>
-          <li><span class="qbr-open-ring" aria-hidden="true"></span><span class="qbr-open-name">Drafting check</span><span class="qbr-open-v">Not started</span></li>
-        </ul>
-        <p class="qbr-note">Nothing recorded, so no numbers: each reads not measured, never zero.</p>
-        <details class="qbh-more-info qbh-result-more">
-          <summary>Planned measurements</summary>
-          <p>The six-task comparison stopped before any task ran. The 12-item check of the local drafting model never started; that is not a failure.</p>
-          <div class="qbh-table-scroll">
-          <table class="qbh-result-table">
-            <caption>Planned measurements</caption>
-            <thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Fresh tasks independently graded solved</th><td>not measured</td></tr>
-              <tr><th scope="row">False approvals (Quarterback passed, independent grader rejected)</th><td>not measured</td></tr>
-              <tr><th scope="row">Human interventions during a run</th><td>not measured</td></tr>
-              <tr><th scope="row">Active review time</th><td>not measured</td></tr>
-              <tr><th scope="row">Total time, including checklist preparation</th><td>not measured</td></tr>
-              <tr><th scope="row">Recorded usage and cost</th><td>not measured</td></tr>
-            </tbody>
-          </table>
-          </div>
-          <p class="qbh-result-note">We will not convert subscription usage into dollar savings without comparable cost records.</p>
-        </details>
-      </div>
-  
-      <div class="qbr-foot">
-        <p class="qbr-hist">History: <a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Earlier sample run, October 15, 2026</a> <span class="qbr-hist-n">Archived for the record; not part of the current result.</span></p>
-        <details class="qbh-more-info qbh-result-more qbh-result-alt">
-          <summary>All results as a table</summary>
-          <div class="qbh-table-scroll">
-            <table class="qbh-result-table">
-              <caption>Results so far, as text</caption>
-              <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">Claude Code alone</th><td>1 of 1 tasks evaluated solved</td><td>One previously seen task, one attempt. November 18, 2026.</td></tr>
-                <tr><th scope="row">Claude Code with Quarterback</th><td>1 of 1 tasks evaluated solved</td><td>Same task, same grader, one attempt. No advantage shown.</td></tr>
-                <tr><th scope="row">Grader check: empty patch</th><td>3 of 3 rejected</td><td>The same empty patch 3 times. Not an agent task. November 15, 2026.</td></tr>
-                <tr><th scope="row">Grader check: reference patch</th><td>3 of 3 accepted</td><td>The same reference patch 3 times. Not an agent task. November 15, 2026.</td></tr>
-                <tr><th scope="row">Six fresh tasks</th><td>not measured</td><td>Paused, not run.</td></tr>
-                <tr><th scope="row">Drafting check</th><td>not measured</td><td>Not started.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </details>
+      <div class="qbp-goal">
+        <p class="qbp-goal-k">The goal</p>
+        <p class="qbp-goal-t">Every requirement traced from the original request to the code that changed, the checks that ran and the decision a reviewer made.</p>
+        <p class="qbp-actions"><a class="qbp-cta" href="#ai-review">See the AI review example <span aria-hidden="true">↑</span></a><a class="qbp-link" href="#beta">Request an invitation</a><a class="qbp-link" href="./research.html#homepage-record">Earlier results and engineering log</a></p>
       </div>
     </div>
   </section>
@@ -937,87 +898,9 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-PROGRESS → edit: src/home-progress.html -->
   <!-- ============================================================ -->
-  <!-- PROGRESS, dated 2026-12-08 (UTC merge dates). Every item is in src/data/evidence-manifest.json engineering_progress
-       (approval-safeguards #36 344218d + #37 86ddb82; memory-detection #40 824d41f; diagnostics #46 be2f07e; safety #38 3e31f2f;
-       cleanup #35 bb56ff6) and the 4-of-50 figure is the manifest entry oom-diagnostic-unreported (run 45503431684, b661872).
-       "Merged" = merged into main: not a packaged release and not private-beta qualification (the beta safety work is still in progress).
-       Cleanup is bounded to the run's own managed containers (KAN-67 11002 item 4).
-       Earlier evidence: pair run 44211149405 (2026-11-18 00:50 UTC); rehearsal run 0e9eede7; diagnostic c5399f25 (333.8 s, the OLD
-       whole-checklist method, KAN-67 10757; no public record).
-       Status dots: a solid charcoal (#141414) dot = merged and accepted (owner 2026-12-09: neutral white and charcoal); the half-filled dot = merged,
-       still in progress (KAN-67 review of 6ba2514: the earlier steel-coloured dots broke the site colour rule).
-       Not mentioned on purpose: PR #27 (merged as 7f938da, not a user-visible release), any success rate, any newer single-run time. -->
-  <section id="progress" class="qbh-sec qbh-sec-light" aria-labelledby="progress-h">
-    <div class="qbh-wrap">
-      <header class="qbh-head qb-reveal">
-        <p class="qbh-eyebrow">Progress · December 8, 2026</p>
-        <h2 id="progress-h" class="qbh-h2">Where Quarterback stands.</h2>
-        <p class="qbh-sub">Each card links to the public record it describes. Merged work is on the main branch; it is not a packaged release, and the beta is not yet qualified.</p>
-      </header>
-  
-      <div class="qbh-cards">
-        <article class="qbh-card qb-reveal" style="--d:0" aria-labelledby="pg-1">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#141414"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
-          <h3 class="qbh-h3" id="pg-1">Approval safeguards</h3>
-          <p class="qbh-card-text">Quarterback now rejects a checklist whose checks contradict a call example written in the request. Automatic checklist drafting is still not reliable enough for self-service use.</p>
-          <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-12-08">December 8, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>These consistency checks only. Not general understanding of requests or beta readiness.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/36">PR #36</a> (<a href="https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10">344218d</a>), <a href="https://github.com/arshad8049/quarterback/pull/37">PR #37</a> (<a href="https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0">86ddb82</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/48158962075">test run</a></dd></div>
-          </dl>
-          <details class="qbh-more-info">
-            <summary>What the tests covered</summary>
-            <p>On commit 86ddb82: 91 of 91 integration tests passed, and unit tests passed on Node 20, 22 and 24 with 0 failures. These are engineering tests of that exact version, not product accuracy.</p>
-          </details>
-        </article>
-  
-        <article class="qbh-card qb-reveal" style="--d:1" aria-labelledby="pg-2">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#141414"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
-          <h3 class="qbh-h3" id="pg-2">Memory failures</h3>
-          <p class="qbh-card-text">We reproduced a case where Docker misses a memory-killed process. Quarterback now detects it from evidence tied to that container. Setup and infrastructure failures also record a category, exit code and signal.</p>
-          <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time>; diagnostics <time datetime="2026-12-08">December 8, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>The diagnostic sample below is not a customer failure rate.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/40">PR #40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d">824d41f</a>), <a href="https://github.com/arshad8049/quarterback/pull/46">PR #46</a> (<a href="https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2">be2f07e</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd></div>
-          </dl>
-          <details class="qbh-more-info">
-            <summary>What the diagnostic measured</summary>
-            <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4, November 24, 2026. In 4 of 50 iterations, Docker had not reported the kill within the five seconds we observed. It is a diagnostic sample, not a customer failure rate, and says nothing about how often this happens in real use.</p>
-          </details>
-        </article>
-  
-        <article class="qbh-card qb-reveal" style="--d:2" aria-labelledby="pg-3">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#141414" stroke-width="1.5"/><path d="M6 1.75a4.25 4.25 0 0 1 0 8.5z" fill="#141414"/></svg><span>Status: <strong>Merged; beta qualification still in progress</strong></span></p>
-          <h3 class="qbh-h3" id="pg-3">Beta safety</h3>
-          <p class="qbh-card-text">Runs are blocked when Docker's live-restore setting is on or unreadable. A limited scan for copied credentials can hold a patch, and a held patch is never reported as a pass. A run is recorded as finished only after Docker confirms the run's own managed containers are gone. Private-code use is not qualified.</p>
-          <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>Merged safety controls are not private-beta qualification. The scan is not proof a patch contains no secrets.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/38">PR #38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5">3e31f2f</a>), cleanup <a href="https://github.com/arshad8049/quarterback/pull/35">PR #35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c">bb56ff6</a>)</dd></div>
-          </dl>
-        </article>
-      </div>
-  
-      <div class="qbh-history qb-reveal" id="progress-history" role="group" aria-labelledby="history-h">
-        <details class="qb-collapse qb-collapse-head" data-qb-collapse open><summary><h3 class="qbh-h3" id="history-h">Earlier evidence</h3></summary>
-        <ul>
-          <li>
-            <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One supervised rehearsal</strong></p>
-            <p>On a Mac, with a hand-written checklist: verified on the first attempt in 136 seconds. Setup was assisted and the sandbox was already installed. The owner signed off the checklist after the run. One run, not a reliability rate. <a href="https://github.com/arshad8049/quarterback/tree/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal">Redacted evidence</a></p>
-          </li>
-          <li>
-            <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One side-by-side comparison</strong></p>
-            <p>On one task we had already worked on, Claude Code alone and Claude Code with Quarterback both passed an independent grader. This does not show an advantage for Quarterback. The checklist was written by a model and reviewed by an AI reviewer. Research on new tasks is paused; no new-task results exist. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run</a>, <a href="./research.html">evaluation notes</a></p>
-          </li>
-          <li>
-            <p class="qbh-history-what"><time datetime="2026-11">November 2026</time><strong>An older drafting method</strong></p>
-            <p>A diagnostic of the older method, which wrote the whole checklist in one model reply: a test request was still blocked. It is not a current speed. Its raw record is not public; the published <a href="./developers#evidence">drafting measurements</a> are from November 4.</p>
-          </li>
-        </ul>
-        </details>
-      </div>
-    </div>
-  </section>
+  <!-- PROGRESS (KAN-164 owner revision 11496, 29 Dec 2026): the Dec 8 progress feed is retired from the homepage. The current
+       product story, with #progress, lives in src/home-result.html; the Dec 8 items, their PR and commit links and the earlier
+       evidence moved to research.html#homepage-progress. This partial is intentionally empty (build.js still lists it). -->
 
 
   <!-- ============================================================ -->

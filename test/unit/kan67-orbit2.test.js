@@ -1,223 +1,162 @@
 /**
- * "Inspect the evidence" as one vector play diagram (KAN-164 owner direction 11494; supersedes the KAN-67 orbit of glossy
- * pucks, its stock pictograms, shadows, changing centre word and turning ring). Pure file checks plus the dialog wiring
- * in a vm sandbox with fakes:
- *   - two distinct labelled paths: "Recorded run · 18 Nov 2026" (Request, Checklist, Checks, Patch, Run; a solid route
- *     ending in an arrow) and "Later engineering changes" (Cleanup, Safety, Memory, Diagnostics, Approval; its own
- *     dashed track with its own start and an end bar); the second never continues the first;
- *   - an original symbol on each stop and a permanent text label; no coins, icon tiles, shields, gradients or images;
- *   - each stop is a native <details> (no JS: every record opens in place); from 768px a click opens the existing
- *     detail dialog and Close returns focus to the stop; hover or keyboard focus highlights the one segment into it;
- *   - the routes trace once on entry, never under reduced motion or qb-motion-off; nothing else moves;
- *   - phones: two vertical tracks, 44px+ targets, no route animation; the section ends in a hairline at --qbh-route-x.
+ * "Explore the evidence" (#inspect), KAN-164 owner revision 11496: the KAN-67 orbit is restored (elliptical track, depth,
+ * slow turn, selection, source details) with new art. Supersedes the 11494 two-path diagram. Pure file checks on
+ * src/home-inspect.html, src/scripts/evidence.js and src/styles/evidence.css (content: kan67-orbit.test.js).
+ *   - Ten flat Cadence planets: one disc and two to four bold shapes each, colours only through palette classes (deep green
+ *     ink, warm ivory, lime, lavender, mint), round-ended strokes, no glass, bevels, stock icons, images or shadows.
+ *   - The title "Explore the evidence"; the record being read shows its name, "Recorded run" or "Later change" and one
+ *     sentence; dates, files, hashes and links stay in its details (dialog on the wide ring, in place on the compact ring).
+ *   - Pause on hover, keyboard focus and touch; a visible Pause, Previous and Next; an accessible list of all ten that
+ *     selects without chasing a moving planet; reduced motion, off-screen pause and no JS give the still grid.
+ *   - The 11494 paths, their long intro and the hairline into results are gone.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 
 const LP = path.join(__dirname, '..', '..', 'landing_page');
 const read = (f) => fs.readFileSync(path.join(LP, f), 'utf8');
 const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
-const BODY = strip(read('src/home-inspect.html'));
-const CSS = read('src/styles/evidence.css');
+const H = strip(read('src/home-inspect.html'));
 const JS = read('src/scripts/evidence.js');
-const track = (key) => (BODY.match(new RegExp(`<section class="qbi-track qbi-track-${key}"[\\s\\S]*?</section>`)) || [''])[0];
-const labels = (t) => [...t.matchAll(/<span class="qbi-lab">([^<]+)<\/span>/g)].map((m) => m[1]);
-const block = (sel) => (CSS.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`)) || [])[1] || '';
+const INSP = JS.slice(JS.indexOf('── Explore the evidence (#inspect).'));
+const CSS = read('src/styles/evidence.css');
+const QCSS = CSS.slice(CSS.indexOf('── Explore the evidence (#inspect).'));
+const PLANETS = H.match(/<svg class="qbi-pic qbi-planet"[\s\S]*?<\/svg>/g) || [];
+const IDS = ['request', 'checklist', 'checks', 'patch', 'run', 'cleanup', 'safety', 'memory', 'diagnostics', 'approval'];
+const planet = (id) => { const c = (H.match(new RegExp(`<li class="qbi-card" id="qbi-${id}"[\\s\\S]*?</li>`)) || [''])[0]; return (c.match(/<svg class="qbi-pic qbi-planet"[\s\S]*?<\/svg>/) || [''])[0]; };
+const shapes = (svg) => (svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').match(/<(path|circle|rect|ellipse|line|polyline|polygon)\b[^>]*>/g) || []);
 
-describe('the orbit is retired', () => {
-  test('no pucks, orbit, ring, changing word, Previous/Next or card buttons', () => {
-    assert.doesNotMatch(BODY, /qbi-card|qbi-pic|qbi-cards|qbi-stage|qbi-live|qbi-words|data-qbi-prev|data-qbi-next|qbi-blueprint/);
-    assert.doesNotMatch(CSS, /is-orbit|is-compact|qbi-turn|qbi-glare|box-shadow: 0 14px|--qbi-tilt/);
-    assert.doesNotMatch(JS, /arcTable|TURN = |angleOf|phase|is-orbit|qbi-open/);
+describe('11496: the 11494 diagram is gone; the orbit section is back', () => {
+  test('no two horizontal paths, stops, long intro paragraph or hairline into results', () => {
+    assert.doesNotMatch(H, /qbi-track|qbi-stop|qbi-note|qbi-play|qbi-route|--qbh-route-x/);
+    assert.doesNotMatch(CSS, /qbi-track|qbi-stop|--qbh-route-x|qbi-exit/);
+    assert.doesNotMatch(H, /The first path is run/);
   });
-  test('heading keeps one stable name and the section keeps its id', () => {
-    assert.match(BODY, /<section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>/);
-    assert.match(BODY, /<h2 id="inspect-h" class="qbi-h">Inspect the evidence\.<\/h2>/);
+  test('heading "Explore the evidence" (#inspect, accessible name), one short eyebrow', () => {
+    assert.match(H, /<section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>/);
+    assert.match(H, /<h2 id="inspect-h" class="qbi-h">Explore the evidence<\/h2>/);
+    const eb = (H.match(/<p class="qbh-eyebrow">([^<]*)<\/p>/) || ['', ''])[1];
+    assert.ok(eb && eb.split(/\s+/).length <= 12, eb);
+  });
+  test('the original orbit engine is restored: arc-length spacing, tilt counter-rotation, depth, one slow revolution', () => {
+    assert.match(INSP, /const TURN = 58000, STOP_MS = 250, RESUME_MS = 2500, SEEK_MS = 600;/);
+    assert.match(INSP, /const buildArc = \(\) => \{/);
+    assert.match(INSP, /rotateZ\(' \+ \(-tilt\) \+ 'deg\)/, 'symbols stay upright as planets orbit');
+    assert.match(INSP, /d = \(Math\.sin\(a\) \+ 1\) \/ 2;/);
+    assert.match(QCSS, /\.qbi\.is-orbit \.qbi-cards \{ --qbi-tilt: -12deg;[^}]*perspective: 1400px;/);
+    assert.match(QCSS, /\.qbi\.is-orbit \.qbi-stage \{[^}]*overflow: clip;[^}]*touch-action: pan-y;/);
   });
 });
 
-describe('two distinct labelled paths', () => {
-  test('"Recorded run · 18 Nov 2026" joins Request, Checklist, Checks, Patch, Run and ends in a route arrow', () => {
-    const t = track('run');
-    assert.match(t, /<h3 id="qbi-t-run" class="qbi-track-h">Recorded run · 18 Nov 2026<\/h3>/);
-    assert.match(t, /<p class="qbi-track-sub">Run 0e9eede7 · supervised rehearsal · files pinned at d30deb8<\/p>/);
-    assert.deepEqual(labels(t), ['Request', 'Checklist', 'Checks', 'Patch', 'Run']);
-    assert.match(t, /<path class="qbi-arrow" /);
-    assert.doesNotMatch(t, /qbi-bar/);
-  });
-  test('"Later engineering changes" is its own track: own heading, own start, dashed, an end bar, no arrow', () => {
-    const t = track('later');
-    assert.match(t, /<h3 id="qbi-t-later" class="qbi-track-h">Later engineering changes<\/h3>/);
-    assert.match(t, /<p class="qbi-track-sub">Merged into main 28 Nov – 8 Dec 2026 · not part of the run<\/p>/);
-    assert.deepEqual(labels(t), ['Cleanup', 'Safety', 'Memory', 'Diagnostics', 'Approval']);
-    assert.match(t, /<path class="qbi-start" /);
-    assert.match(t, /<path class="qbi-bar" /);
-    assert.doesNotMatch(t, /qbi-arrow/);
-    assert.match(CSS, /\.qbi-track-later \.qbi-seg \{ stroke-dasharray: 5 6;/);
-  });
-  test('the second path never continues the first: two separate SVG routes, each starting at its own left edge', () => {
-    const routes = BODY.match(/<svg class="qbi-route"[\s\S]*?<\/svg>/g);
-    assert.equal(routes.length, 2);
-    for (const r of routes) { assert.match(r, /<path class="qbi-start" d="M14 40V60"\/>/); assert.match(r, /class="qbi-seg" data-i="0" d="M14 50H100"/); }
-    assert.ok(BODY.indexOf('qbi-track-run') < BODY.indexOf('qbi-track-later'));
-    assert.equal((BODY.match(/<section class="qbi-track /g) || []).length, 2);
-  });
-  test('each path has five route segments, one leading into each stop', () => {
-    for (const k of ['run', 'later']) for (let i = 0; i < 5; i++) assert.match(track(k), new RegExp(`class="qbi-seg" data-i="${i}"`));
-  });
-});
-
-describe('original symbols with permanent labels', () => {
-  const syms = BODY.match(/<svg class="qbi-sym"[\s\S]*?<\/svg>/g) || [];
-  test('ten inline symbols, each decorative, sized, on an open node circle', () => {
-    assert.equal(syms.length, 10);
-    for (const s of syms) {
-      assert.match(s, /^<svg class="qbi-sym" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false"><circle class="qbi-node" cx="32" cy="32" r="29"\/>/);
-      assert.doesNotMatch(s, /<image|<text|gradient|filter|href=|fill="#|stroke="#/, 'drawn strokes only; colours come from evidence.css');
+describe('11496: ten flat Cadence planets', () => {
+  test('ten round planets, decorative, upright, one disc plus two to four bold shapes, no text inside', () => {
+    assert.equal(PLANETS.length, 10);
+    for (const p of PLANETS) {
+      assert.match(p, /^<svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-(ink|iv|la|mi)( ps-ink w3)?" cx="60" cy="60" r="57"\/>/);
+      const n = shapes(p).length - 1;
+      assert.ok(n >= 2 && n <= 5, `two or three bold shapes (a few strokes may be split): ${n}`);
+      assert.doesNotMatch(p, /<text|<image|<rect[^>]*width="1[0-9]{2}"|Gradient|filter|<use|opacity="/, 'no text, picture, card, gradient or effect');
+      assert.doesNotMatch(p, /\s(fill|stroke)="#/, 'colours only through palette classes');
     }
   });
-  test('the symbols match the brief: prompt branching into lines, checks on marks, a split diff rejoining, a terminal; clearing, gate, memory, magnified trace, sign-off', () => {
-    const s = (id) => (BODY.match(new RegExp(`id="qbi-${id}"[\\s\\S]*?</svg>`)) || [''])[0];
-    assert.match(s('request'), /<rect x="13" y="21" width="22" height="16" rx="3"\/>/);
-    assert.match(s('checklist'), /M8 32c5 0 6-9 10-9M8 32h10M8 32c5 0 6 9 10 9/);
-    assert.equal((s('checks').match(/class="qbi-lime"/g) || []).length, 3);
-    assert.match(s('patch'), /qbi-mint-s[\s\S]*qbi-dash/);
-    assert.match(s('run'), /<rect x="15" y="19" width="34" height="26" rx="3"\/>/);
-    assert.match(s('cleanup'), /qbi-dash qbi-faint/);
-    assert.match(s('safety'), /class="qbi-lav-s" d="M19 29h26"/);
-    assert.match(s('memory'), /M11 45h7v-6h7v-6h7v-6h7v-5h6/);
-    assert.match(s('diagnostics'), /<path d="M45 35l7 7"\/>/);
-    assert.match(s('approval'), /class="qbi-mint-s" d="M40 24l4 4 9-10"/);
+  test('palette: one token line with deep green ink, warm ivory, lime, lavender and mint; strokes round-ended; no shadow or glass', () => {
+    assert.match(CSS, /^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-lime: #D5F63D; --qbi-ink: #13201F; --qbi-ivory: #F0F3E8; --qbi-mint-dk: #1F6B5E; \}$/m);
+    assert.match(QCSS, /\.qbi-planet \[class\*="ps-"\] \{ fill: none; stroke-linecap: round; stroke-linejoin: round; \}/);
+    assert.doesNotMatch(QCSS, /drop-shadow|box-shadow: 0 \d|radial-gradient|glare|qbi-turn|rotateY|bevel/i);
   });
-  test('no coins, icon tiles or shields; no glossy shading', () => {
-    assert.doesNotMatch(BODY, /shield|coin|qbh-flow-tile|cbp-tile|rx="20"/i);
-    assert.doesNotMatch(CSS.slice(CSS.indexOf('Inspect the evidence (KAN-164')), /gradient|box-shadow|drop-shadow/);
+  test('Request: two ivory Xs, a lavender O and a hooked lime route arrow on dark green', () => {
+    const p = planet('request');
+    assert.match(p, /<circle class="pf-ink" cx="60" cy="60" r="57"\/>/);
+    assert.match(p, /<path class="ps-iv w6" d="M24 72l12 12M36 72L24 84M42 82l11 11M53 82L42 93"\/>/);
+    assert.match(p, /<circle class="ps-la w6"/);
+    assert.equal((p.match(/class="ps-li w7"/g) || []).length, 2, 'route and its hooked head');
   });
-  test('accents: lavender, mint and lime only, as tokens on one line, used for symbol details', () => {
-    assert.match(CSS, /^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-mint-ink: #0F6A4F; --qbi-lime: #D5F63D; \}/m);
+  test('Checklist: three chunky marks and a dotted fourth slot, no score', () => {
+    const p = planet('checklist');
+    assert.equal((p.match(/<rect class="pf-ink"/g) || []).length, 3);
+    assert.equal((p.match(/<rect class="ps-ink w4 dot"/g) || []).length, 1);
+    assert.doesNotMatch(p, /\d\s*\/\s*\d|<text/);
   });
-});
-
-describe('interaction', () => {
-  test('every stop is a native <details> whose summary is the target (no JS: it opens in place)', () => {
-    const stops = BODY.match(/<li class="qbi-stop"[\s\S]*?<\/li>/g);
-    assert.equal(stops.length, 10);
-    for (const s of stops) assert.match(s, /<details class="qbi-rec">\s*<summary class="qbi-hit"><svg class="qbi-sym"[\s\S]*?<span class="qbi-lab">[^<]+<\/span><span class="qbi-src">[^<]+<\/span><\/summary>\s*<div class="qbi-body">/);
+  test('Approval: the lime check between upright goalposts', () => {
+    const p = planet('approval');
+    assert.match(p, /<path class="ps-ink w7" d="M30 22v62M90 22v62"\/>/);
+    assert.match(p, /<circle class="pf-ink" cx="60" cy="58" r="20"\/><path class="ps-li w7"/);
   });
-  test('stops carry stable ids for direct links, and a direct link opens its record', () => {
-    for (const id of ['request', 'checklist', 'checks', 'patch', 'run', 'cleanup', 'safety', 'memory', 'diagnostics', 'approval']) assert.match(BODY, new RegExp(`id="qbi-${id}"`));
-    assert.match(JS, /window\.addEventListener\('hashchange', openHash\)/);
-  });
-  test('hover or keyboard focus highlights only the segment into that stop (CSS :has, mirrored for focus by the script)', () => {
-    for (let i = 0; i < 5; i++) assert.ok(CSS.includes(`.qbi-lane:has(.qbi-stop[data-i="${i}"] .qbi-hit:is(:hover, :focus-visible)) .qbi-seg[data-i="${i}"]`));
-    assert.ok(CSS.includes('.qbi-lane.is-hl-2 .qbi-seg[data-i="2"]'));
-    assert.match(JS, /lane\.classList\.toggle\('is-hl-' \+ li\.dataset\.i, onOff\)/);
-  });
-  test('targets stay still: no transform, translate or animation on stops, symbols or labels', () => {
-    const insp = CSS.slice(CSS.indexOf('Inspect the evidence (KAN-164'), CSS.indexOf('/* Detail dialog'));
-    const rules = insp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\.qbi-hit::after \{[^}]*\}/, '');   // the +/− cue is centred with a translate
-    assert.doesNotMatch(rules, /transform|translate|animation|@keyframes/);
-  });
-
-  // The dialog wiring, run against fakes: from 768px a click opens the record in the dialog; closing returns focus
-  function sandbox(wide) {
-    const listeners = {};
-    const el = (tag, cls) => {
-      const e = { tag, className: cls || '', children: [], attrs: {}, style: {}, listeners: {}, open: false, dataset: {}, textContent: '',
-        classList: { set: new Set(), toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, add(c) { this.set.add(c); }, contains(c) { return this.set.has(c); } },
-        setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, getAttribute(k) { return this.attrs[k]; },
-        addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
-        dispatch(t, ev) { (this.listeners[t] || []).forEach((f) => f(ev || { preventDefault() { this.dp = true; } })); },
-        append(...k) { this.children.push(...k); }, appendChild(k) { this.children.push(k); return k; },
-        cloneNode() { return { ...this, id: '' }; }, focus() { focused = this; }, matches() { return false; },
-        querySelector: () => null, querySelectorAll: () => [], closest: () => null };
-      return e;
-    };
-    let focused = null;
-    const h4 = el('h4'); const lane = el('div', 'qbi-lane'); const li = el('li', 'qbi-stop'); li.dataset = { i: '3', cat: 'run' };
-    const hit = el('summary', 'qbi-hit'); const rec = el('details', 'qbi-rec'); const sym = el('svg', 'qbi-sym');
-    hit.querySelector = (q) => (q === '.qbi-sym' ? sym : null);
-    li.querySelector = (q) => ({ '.qbi-hit': hit, '.qbi-rec': rec }[q]);
-    li.querySelectorAll = () => [h4];
-    li.closest = () => lane;
-    let dialog = null;
-    const insp = el('section', 'qbi'); insp.querySelectorAll = (q) => (q === '.qbi-stop' ? [li] : []); insp.querySelector = () => null;
-    insp.appendChild = (k) => { dialog = k; return k; };
-    const document = {
-      documentElement: el('html'), hidden: false,
-      querySelector: (q) => (q === '[data-qbi]' ? insp : null),
-      createElement: (t) => { const e = el(t); if (t === 'dialog') { e.showModal = () => { e.open = true; }; e.close = () => { e.open = false; e.dispatch('close'); }; } if (t === 'div') { e.querySelector = (q) => (q === 'h4' ? h4 : null); } return e; },
-      addEventListener() {},
-    };
-    const mq = (m) => ({ matches: m, addEventListener() {} });
-    const window = { matchMedia: (q) => mq(/min-width: 768px/.test(q) ? wide : false), addEventListener() {}, innerHeight: 800, CSS: { escape: (s) => s } };
-    const ctx = { window, document, location: { hash: '' }, requestAnimationFrame: (f) => f(0), CSS: window.CSS, IntersectionObserver: undefined };
-    vm.runInNewContext(JS, ctx);
-    return { hit, rec, li, lane, get dialog() { return dialog; }, get focused() { return focused; } };
-  }
-  test('from 768px: a click opens the record in the dialog (not in place); Close returns focus to the stop', () => {
-    const s = sandbox(true);
-    let prevented = false;
-    s.hit.dispatch('click', { preventDefault() { prevented = true; } });
-    assert.ok(prevented, 'the details does not toggle');
-    assert.equal(s.dialog.open, true);
-    assert.equal(s.dialog.attrs['aria-labelledby'], 'qbi-dialog-h');
-    s.dialog.close();
-    assert.equal(s.focused, s.hit, 'focus returns to the stop');
-  });
-  test('under 768px a tap opens the record in place (the click is not intercepted)', () => {
-    const s = sandbox(false);
-    let prevented = false;
-    s.hit.dispatch('click', { preventDefault() { prevented = true; } });
-    assert.equal(prevented, false);
-    assert.equal(s.dialog.open, false);
-    assert.equal(s.hit.attrs['aria-haspopup'], undefined);
-  });
-  test('keyboard focus on a stop highlights its segment and blur clears it', () => {
-    const s = sandbox(true);
-    s.hit.dispatch('focus'); assert.ok(s.lane.classList.contains('is-hl-3'));
-    s.hit.dispatch('blur'); assert.ok(!s.lane.classList.contains('is-hl-3'));
+  test('the other seven follow the brief: steps, diff strips, terminal, field marks, gate, stack, lens', () => {
+    assert.equal((planet('checks').match(/<path class="ps-(ink|mi-dk) w[78]" d="M\d+ \d+l\d+ \d+ \d+-\d+"\/>/g) || []).length, 3, 'three stepped checks');
+    const pt = planet('patch'); assert.match(pt, /<rect class="pf-mi"/); assert.match(pt, /<rect class="pf-la"/); assert.match(pt, /M66 45h-12M60 39v12/, 'cut-out plus'); assert.match(pt, /M56 77h14/, 'cut-out minus');
+    assert.match(planet('run'), /<path class="ps-iv w8" d="M28 42l18 15-18 15"\/><rect class="pf-li"/, 'chevron and lime cursor');
+    assert.match(planet('cleanup'), /o70[\s\S]*o40[\s\S]*o15/, 'fading field marks');
+    assert.match(planet('safety'), /M32 28v66M88 28v66[\s\S]*M32 48h56M32 72h56/, 'a closed gate');
+    const mem = planet('memory'); assert.equal((mem.match(/<rect /g) || []).length, 3); assert.match(mem, /class="ps-ink w4 dash" d="M18 28h84"/, 'limit line');
+    const dg = planet('diagnostics'); assert.match(dg, /<path class="ps-ink w6" d="M14 74h18/); assert.match(dg, /<circle class="ps-iv w7"/, 'pulse under a lens');
   });
 });
 
-describe('motion: one entry trace, and only with motion allowed', () => {
-  test('the routes reveal once on entry (clip-path, IntersectionObserver, disconnect); symbols never animate', () => {
-    assert.match(CSS, /\.qbi\.is-armed \.qbi-route \{ clip-path: inset\(0 100% 0 0\); \}/);
-    assert.match(CSS, /\.qbi\.is-armed\.is-drawn \.qbi-route \{ clip-path: inset\(0 0 0 0\); transition: clip-path 1300ms/);
-    assert.match(JS, /io\.disconnect\(\);/);
-    assert.match(JS, /const still = \(\) => reduced \|\| html\.classList\.contains\('qb-motion-off'\);/);
-    assert.match(JS, /if \(!still\(\) && 'IntersectionObserver' in window\)/);
+describe('11496: reading, selection and details', () => {
+  test('the readout shows the name, "Recorded run" or "Later change" and one sentence; details behind a button', () => {
+    assert.match(INSP, /read\.innerHTML = '<p class="qbi-read-t"><\/p><p class="qbi-read-k"><\/p><p class="qbi-read-s"><\/p>'/);
+    assert.match(INSP, /rT\.textContent = field\(c, 'h4'\)\.textContent;/);
+    assert.match(INSP, /rK\.textContent = field\(c, '\.qbi-label'\)\.textContent;/);
+    assert.match(INSP, /rS\.innerHTML = field\(c, '\.qbi-sum'\)\.innerHTML;/);
+    assert.match(INSP, /fill\(hover >= 0 \? hover : focus >= 0 \? focus : selected >= 0 \? selected : front\);/);
   });
-  test('reduced motion and qb-motion-off: fully drawn (the arming class has no effect), no transitions', () => {
-    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{ \.qbi-seg, \.qbi-node \{ transition: none; \} \.qbi\.is-armed \.qbi-route \{ clip-path: none; \} \}/);
-    assert.match(CSS, /\.qb-motion-off \.qbi\.is-armed \.qbi-route \{ clip-path: none; \}/);
+  test('wide ring: details in a modal dialog that returns focus to its opener; compact ring: details in place', () => {
+    assert.match(INSP, /dlg\.addEventListener\('close', \(\) => \{ if \(opener\) opener\.focus\(\{ preventScroll: true \}\); kick\(\); \}\);/);
+    assert.match(INSP, /if \(compact\) \{\s*const open = rMore\.hidden;[\s\S]*?rBtn\.setAttribute\('aria-expanded', String\(open\)\);/);
+    assert.match(INSP, /\['\.qbi-pic', 'h4', '\.qbi-label', '\.qbi-sum', '\.qbi-more'\]/);
   });
-  test('without JavaScript nothing is armed: the markup has no is-armed class', () => {
-    assert.doesNotMatch(BODY, /is-armed|is-drawn/);
+  test('a click or tap selects a planet (front, held); the selected front planet opens its details', () => {
+    assert.match(INSP, /b\.addEventListener\('click', \(\) => \{ if \(selected === i && front === i && !seek\) details\(i, b\); else select\(i\); \}\);/);
+    assert.match(INSP, /const select = \(i\) => \{[\s\S]*?selected = i; syncPause\(\);\s*if \(mode === 'orbit'\) toFront\(i\);/);
+  });
+  test('hover, keyboard focus, touch, a selection or Pause hold the ring; Play clears the selection', () => {
+    assert.match(INSP, /const paused = \(\) => userPaused \|\| selected >= 0;/);
+    assert.match(INSP, /const held = \(\) => paused\(\) \|\| hover >= 0 \|\| focus >= 0 \|\| dlg\.open \|\| touching;/);
+    assert.match(INSP, /if \(paused\(\)\) \{ userPaused = false; selected = -1;/);
+    assert.match(INSP, /pauseBtn\.setAttribute\('aria-pressed', String\(p\)\);\s*pauseLabel\.textContent = p \? 'Play' : 'Pause';/);
+  });
+  test('controls: Pause, Previous and Next, hidden without the script, 44px targets', () => {
+    const ctl = (H.match(/<div class="qbi-controls" data-qbi-controls hidden>[\s\S]*?<\/div>/) || [''])[0];
+    assert.match(ctl, /<button type="button" class="qbi-btn" data-qbi-pause aria-pressed="false">[\s\S]*<span data-qbi-pause-label>Pause<\/span><\/button>/);
+    assert.match(ctl, /data-qbi-prev>Previous<\/button>/);
+    assert.match(ctl, /data-qbi-next>Next<\/button>/);
+    assert.match(QCSS, /\.qbh \.qbi-btn \{[^}]*min-width: 44px; min-height: 44px;/);
+    assert.match(QCSS, /\.qbi-more summary \{[^}]*min-height: 44px;/);
+    assert.match(QCSS, /\.qbh main \.qbi-list a \{[^}]*min-height: 44px;/);
+    assert.match(QCSS, /\.qbh main \.qbi-detail p > a, \.qbh main \.qbi-read-more a \{[^}]*min-height: 44px;/);
+  });
+  test('the list reaches all ten without chasing a moving planet: in the orbit a link selects, in the grid it jumps', () => {
+    assert.match(INSP, /picks\.forEach\(\(a, i\) => a\.addEventListener\('click', \(e\) => \{\s*if \(mode !== 'orbit'\) return;\s*e\.preventDefault\(\);\s*select\(i\);/);
+    assert.match(INSP, /picks\.forEach\(\(a, i\) => \{ if \(i === selected\) a\.setAttribute\('aria-current', 'true'\);/);
+  });
+  test('a direct link to a record selects it and aims the view at the ring', () => {
+    assert.match(INSP, /const fromHash = \(e\) => \{/);
+    assert.match(INSP, /window\.addEventListener\('hashchange', fromHash\);/);
+    assert.match(INSP, /window\.addEventListener\('load', \(\) => setTimeout\(\(\) => \{ if \(!moved && mode === 'orbit'\) aim\(\); \}, 300\)\);/);
   });
 });
 
-describe('phones: two vertical tracks, every record a tap away', () => {
-  const phone = CSS.slice(CSS.indexOf('@media (max-width: 767px) {\n  .qbi-note'));
-  test('the stretched route is hidden; a vertical rail runs through the stops, dashed for the later path', () => {
-    assert.match(phone, /\.qbi-route \{ display: none; \}/);
-    assert.match(phone, /\.qbi-stops::before \{[^}]*border-left: 1\.5px solid #141414;/);
-    assert.match(phone, /\.qbi-track-later \.qbi-stops::before \{ border-left-style: dashed; \}/);
+describe('11496: phones, motion and fallbacks', () => {
+  test('compact ring below 900px: the selected planet in front and large, controls under it, then the readout', () => {
+    assert.match(INSP, /const small = want === 'orbit' && !wide\.matches;/);
+    assert.match(INSP, /else if \(mode === 'orbit'\) \{ wrap\.insertBefore\(head, wrap\.firstChild\); stage\.after\(ctl\); ctl\.after\(read\); \}/);
+    assert.match(INSP, /const sc = compact \? 0\.6 \+ 0\.4 \* d : 0\.82 \+ 0\.18 \* d;/);
+    assert.match(QCSS, /\.qbi\.is-compact \.qbi-controls \.qbi-btn \{ flex: 1 1 0;/);
   });
-  test('each stop is a 56px row with its symbol, label and source, and a +/− cue; source links are 44px everywhere', () => {
-    assert.match(phone, /\.qbi-hit \{[^}]*min-height: 56px;/);
-    assert.match(phone, /\.qbi-rec\[open\] > \.qbi-hit::after \{ content: "\\2212"; \}/);
-    assert.match(CSS, /^\.qbi-detail p > a \{ display: inline-flex; align-items: center; min-height: 44px; \}/m, 'in place and in the dialog, at every width');
+  test('reduced motion or no script: the still grid with every record, its sentence and details; no controls', () => {
+    assert.match(INSP, /const want = reduced \? 'grid' : 'orbit';/);
+    assert.match(INSP, /if \(mode === 'grid'\) buttons\[i\]\.remove\(\); else c\.appendChild\(buttons\[i\]\);/);
+    assert.match(QCSS, /^\.qbi-cards \{ display: grid;/m);
+    assert.match(QCSS, /^\.qbi\.is-orbit \.qbi-body \{ display: none; \}$/m);
+    assert.match(QCSS, /^\.qbi-read \{ display: none; \}$/m);
   });
-});
-
-describe('the thin line into the results section', () => {
-  test('a 1px hairline leaves the section at --qbh-route-x, the hero text edge where the results line arrives (36px on phones)', () => {
-    assert.match(CSS, /^\.qbi \{ position: relative; --qbh-route-x: calc\(var\(--gutter, 24px\) \+ clamp\(28px, 6vw, 96px\)\); \}/m);
-    assert.match(CSS, /@media \(max-width: 767px\) \{[\s\S]*?\.qbi \{ --qbh-route-x: 36px; \}/);
-    assert.match(block('.qbi::after'), /left: var\(--qbh-route-x\); bottom: 0; width: 1px;/);
+  test('paused off screen and in hidden tabs; one shared frame loop, no interval', () => {
+    assert.match(INSP, /new IntersectionObserver\(\(es\) => \{ visible = es\[0\]\.isIntersecting; kick\(\); \}\)\.observe\(stage\)/);
+    assert.match(INSP, /if \(mode !== 'orbit' \|\| !visible\) return false;/);
+    assert.match(JS, /if \(more && !document\.hidden\) raf = requestAnimationFrame\(tick\);/);
+    assert.doesNotMatch(JS, /setInterval/);
   });
 });

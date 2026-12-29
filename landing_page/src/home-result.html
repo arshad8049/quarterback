@@ -1,140 +1,79 @@
-<!-- RESULTS SO FAR (KAN-67 10995, corrections 11002; KAN-164 owner direction 11494 supersedes the summary tiles of 2026-12-09).
-     Every number is copied from src/data/evidence-manifest.json (manifest 2026-12-08.1); test/unit/kan67-results.test.js checks each one against it.
-     Pair: axios-5892-claude-only, axios-5892-claude-qb (1 of 1 tasks evaluated, one attempt per setup, run 44211149405).
-     Calibration: axios-5892-calibration-empty-rejected / -reference-accepted (the same patch repeated 3 times; grader checks, run 43750792626).
-     Not measured: six-task-expansion (halted), l1-12-item-evaluation (not started), the six planned_measurement entries.
-     History: the October 15 run e01b3273 (3fc08fd) is archived, not the headline. Its record: landing_page/evidence/2026-10-15-hero-run.
-     11494: the black section keeps its heading and left edge on the hero's text edge. A thin route comes in from the evidence
-     section above (.qbr-in), passes the heading and runs into one full-width diagram in light ink: the same starting point
-     splits into two equal paths (Claude Code alone, Claude Code with Quarterback); both end at the independent grader with
-     "Accepted". Same classes, same size, no winner. Under one hairline, "How we checked the grader": the same empty patch
-     rejected 3 of 3 times and the same reference patch accepted 3 of 3 times, labelled as repeated checks on one task.
-     Unmeasured work is its own block ("not measured", never zero, no percentages). Limits stay visible; supporting detail
-     (task and evidence, methodology, planned measurements, the full table) sits in native <details>.
-     The paths draw once on entry through the site's .qb-reveal (interactions.js adds .qb-visible); without JavaScript, under
-     reduced motion or with qb-motion-off they are drawn from the start (src/styles/results.css). Lines are decorative
-     (aria-hidden); every label is real text. Phones (under 768px): the same paths stacked at identical width, then two
-     plain grader rows. -->
-<section id="result" class="qbh-sec qbh-sec-ink qbr" aria-labelledby="result-h">
-  <span class="qbr-in" aria-hidden="true"></span>
-  <div class="qbh-wrap qbr-wrap">
-    <header class="qbr-head">
-      <p class="qbh-eyebrow">Results so far</p>
-      <h2 id="result-h" class="qbh-h2 qbr-h">One task. Two accepted patches.</h2>
-      <p class="qbr-label">Previously seen task · One attempt per setup</p>
+<!-- PRODUCT UPDATE, 29 Dec 2026 (KAN-164 owner revision 11496). One editorial section replaces the homepage's "Results so far"
+     comparison and the Dec 8 progress feed; both moved, with their numbers, caveats and table, to research.html#homepage-record.
+     The date is written here, never taken from the visitor's clock. #progress is this section; #result stays resolvable as
+     an anchor at its top for older inbound links.
+     Lead: a real staged demo, kept apart from the illustrative 120/20 walkthrough above. Public repository
+     arshad8049/cadence-demo-stock PR #1: revision bf1ded4 used int() on 2.5 x 5 = 12.5 and returned 12 while the approved rule
+     (C2, CADENCE-REQUEST.md) says round up to 13; the next commit 3fb6113 restored math.ceil (13) and the report still has no
+     safety_units field. Cadence's AI review flagged the rounding change and the missing field in staging on 24 Dec 2026 (the
+     review output itself is not published; the code and the rule are). The same day's wider staging exercise also produced
+     false flags on updated test expectations (5, on a JavaScript demo); that limit is disclosed in "Source and limits".
+     Dated lines: production private beta 28 Dec (PR #119 merged the automatic recheck rearm; AI review and drafting off and in
+     development); a controlled recovery test (automated, simulated roll-forward; no users or traffic); PR #129 merged 29 Dec,
+     pending release. No accuracy, savings, customer or benchmark claim, no future tense.
+     Illustration: 13 unit squares; revision A has 12 solid and a 13th outlined in lime; the next commit fills the 13th and leaves
+     a dashed safety_units slot open. Decorative SVG (aria-hidden); every count and label is real text. Static: no counters,
+     no ticker, no autoplay. Phones: headline, then the illustration, then the lead, the dated lines and the goal. -->
+<section id="progress" class="qbh-sec qbp" aria-labelledby="progress-h">
+  <span id="result" class="qbp-anchor" aria-hidden="true"></span>
+  <div class="qbh-wrap qbp-wrap">
+    <header class="qbp-head">
+      <p class="qbp-eyebrow"><span>Product update</span> · <time datetime="2026-12-29">29 Dec 2026</time></p>
+      <h2 id="progress-h" class="qbp-h">Tests passed. The order was one unit short.</h2>
     </header>
+    <p class="qbp-lead">On a Python demo PR, 2.5 units a day for 5 days came to 12.5. The approved rule said round up to 13. The patch returned 12. In staging, Cadence’s AI flagged the rounding change and the missing safety stock field.</p>
 
-    <figure class="qbr-fig qb-reveal" aria-labelledby="qbr-fig-cap">
-      <div class="qbr-play">
-        <p class="qbr-start"><span class="qbr-node" aria-hidden="true"></span><span class="qbr-start-t">Same task</span><span class="qbr-start-s">axios-5892, open source</span></p>
-        <ul class="qbr-lanes" role="list">
-          <li class="qbr-lane">
-            <span class="qbr-line" aria-hidden="true"></span>
-            <span class="qbr-lane-name">Claude Code alone</span>
-            <span class="qbr-lane-fig">1 of 1 tasks evaluated · one attempt</span>
-            <span class="qbr-acc"><span class="qbr-tick" aria-hidden="true"></span>Accepted</span>
-          </li>
-          <li class="qbr-lane">
-            <span class="qbr-line" aria-hidden="true"></span>
-            <span class="qbr-lane-name">Claude Code with Quarterback</span>
-            <span class="qbr-lane-fig">1 of 1 tasks evaluated · one attempt</span>
-            <span class="qbr-acc"><span class="qbr-tick" aria-hidden="true"></span>Accepted</span>
-          </li>
-        </ul>
-        <p class="qbr-end"><span class="qbr-node qbr-node-grader" aria-hidden="true"></span><span class="qbr-start-t">Independent grader</span><span class="qbr-start-s">November 18, 2026</span></p>
+    <figure class="qbp-fig" aria-labelledby="qbp-cap">
+      <p class="qbp-tag">Staging demo · <time datetime="2026-12-24">24 Dec 2026</time></p>
+      <div class="qbp-state qbp-a">
+        <p class="qbp-step">The patch</p>
+        <svg class="qbp-units" viewBox="0 0 500 42" aria-hidden="true" focusable="false"><rect class="qbp-u" x="4" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="42" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="80" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="118" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="156" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="194" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="232" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="270" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="308" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="346" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="384" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="422" y="6" width="30" height="30" rx="6"/><rect class="qbp-u-miss" x="460" y="6" width="30" height="30" rx="6"/></svg>
+        <p class="qbp-count"><strong>12 returned</strong> <span class="qbp-sl">/</span> 13 required</p>
+        <p class="qbp-note">Flagged: rounding changed · <code>safety_units</code> missing</p>
       </div>
-      <figcaption class="qbr-cap" id="qbr-fig-cap"><strong>Observed:</strong> both setups solved one previously seen task; the independent grader accepted both patches.</figcaption>
+      <div class="qbp-state qbp-b">
+        <p class="qbp-step">The next commit</p>
+        <svg class="qbp-units" viewBox="0 0 500 42" aria-hidden="true" focusable="false"><rect class="qbp-u" x="4" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="42" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="80" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="118" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="156" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="194" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="232" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="270" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="308" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="346" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="384" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="422" y="6" width="30" height="30" rx="6"/><rect class="qbp-u-lime" x="460" y="6" width="30" height="30" rx="6"/></svg>
+        <p class="qbp-count"><strong>13 returned</strong> <span class="qbp-sl">/</span> 13 required</p>
+        <p class="qbp-note qbp-open"><span class="qbp-slot" aria-hidden="true"></span>Rounding fixed · <code>safety_units</code> still open</p>
+      </div>
+      <figcaption class="qbp-cap" id="qbp-cap">A real staged review of a public demo repository, separate from the illustrative example above.</figcaption>
+      <details class="qbp-src">
+        <summary>Source and limits</summary>
+        <p>Demo: a public Python repository. Revision bf1ded4 used int() and returned 12; the next commit 3fb6113 restored math.ceil and returned 13, still without <code>safety_units</code>. The approved rule is C2 in the repository’s request file. The PR’s own tests passed on both revisions.</p>
+        <ul class="qbp-srcs" aria-label="Public sources">
+          <li><a href="https://github.com/arshad8049/cadence-demo-stock/pull/1">cadence-demo-stock PR #1</a></li>
+          <li><a href="https://github.com/arshad8049/cadence-demo-stock/commit/bf1ded4a98c79634a7309e5453dbcdb82be9cd7d">Revision bf1ded4</a></li>
+          <li><a href="https://github.com/arshad8049/cadence-demo-stock/commit/3fb611370205e22b4764a45a3b07ed6aae42048f">Next commit 3fb6113</a></li>
+          <li><a href="https://github.com/arshad8049/cadence-demo-stock/blob/bf1ded4a98c79634a7309e5453dbcdb82be9cd7d/CADENCE-REQUEST.md">Approved rule (CADENCE-REQUEST.md)</a></li>
+        </ul>
+        <p>Reviewed in Cadence staging on 24 Dec 2026, one review per revision. The code and the rule are public; the review output is not published.</p>
+        <p>Limits: one demo, not an accuracy rate. In the wider staging exercise the same day, on a JavaScript demo, the AI also flagged updated test expectations as removed tests 5 times; those false flags stay on record. Hosted AI review is in development and is off in the private beta.</p>
+      </details>
     </figure>
 
-    <div class="qbr-limits">
-      <p class="qbr-noadv"><span class="qbr-noadv-t">No advantage established.</span> Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.</p>
-      <ul class="qbr-limit-list" role="list">
-        <li><strong>Still unknown:</strong> whether Quarterback improves success, reduces review work or saves money on fresh tasks.</li>
-        <li><strong>Contract preparation:</strong> automatic checklist drafting skipped; the checklist was model-written and AI-reviewed.</li>
-        <li><strong>Effort and cost:</strong> preparation time and cost not measured.</li>
-      </ul>
-      <div class="qbr-more">
-        <details class="qbh-more-info qbh-result-more">
-          <summary>Task and evidence</summary>
-          <dl class="qbh-result-list">
-            <div><dt>Task</dt><dd>axios-5892, an open-source JavaScript task we had already worked on.</dd></div>
-            <div><dt>Outcome</dt><dd>The independent grader accepted the patch from each setup, one attempt each. November 18, 2026.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run record on GitHub</a></dd></div>
-          </dl>
-        </details>
-        <p class="qbr-link"><a href="./developers#example">How checks and outcomes work</a></p>
-      </div>
-    </div>
+    <ol class="qbp-log" aria-label="Recent milestones">
+      <li class="qbp-line">
+        <p class="qbp-when"><span class="qbp-kind">Live · Private beta</span> <time datetime="2026-12-28">28 Dec</time></p>
+        <p class="qbp-what">Invited developers can link a public GitHub PR, review it against approved requirements and get an automatic rules-based recheck on new commits. Hosted AI review and drafting are in development.</p>
+        <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/pull/119">PR #119</a></p>
+      </li>
+      <li class="qbp-line">
+        <p class="qbp-when"><span class="qbp-kind">Recovery drill</span> <span class="qbp-label">Controlled recovery test</span></p>
+        <p class="qbp-what"><strong>10 simultaneous page loads. One recovered review.</strong> After a simulated roll-forward, one re-review ran and no duplicate was created. An automated test, with no users or real traffic.</p>
+        <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/blob/bf75d74952c36c54dde3a55f65afe5397e9b94f1/cadence/test/auto-rearm-hardening.test.js#L49">Test source</a></p>
+      </li>
+      <li class="qbp-line">
+        <p class="qbp-when"><span class="qbp-kind">Merged</span> <time datetime="2026-12-29">29 Dec</time> <span class="qbp-label">Pending release</span></p>
+        <p class="qbp-what"><strong>Cadence now checks repository identity before linking earlier history.</strong> When an old connection lacks a verified GitHub ID, reconnecting starts fresh. Earlier history stays blocked.</p>
+        <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/pull/129">PR #129</a></p>
+      </li>
+    </ol>
 
-    <div class="qbr-calib">
-      <h3 class="qbr-h3">How we checked the grader</h3>
-      <p class="qbr-label">Repeated checks on one task · grader checks, not agent tasks</p>
-      <ul class="qbr-rows" role="list">
-        <li class="qbr-row">
-          <span class="qbr-row-name">Same empty patch</span>
-          <span class="qbr-marks" aria-hidden="true"><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg></span>
-          <strong class="qbr-row-fig">3 of 3 rejected</strong>
-        </li>
-        <li class="qbr-row">
-          <span class="qbr-row-name">Same reference patch</span>
-          <span class="qbr-marks" aria-hidden="true"><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg><svg class="qbr-mark" viewBox="0 0 24 24" width="24" height="24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-7"/></svg></span>
-          <strong class="qbr-row-fig">3 of 3 accepted</strong>
-        </li>
-      </ul>
-      <details class="qbh-more-info qbh-result-more">
-        <summary>How it was checked</summary>
-        <p>Each patch was submitted 3 times, November 15, 2026. These are grader checks, not agent tasks or customer results. No model ran.</p>
-        <p><a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626">Calibration run on GitHub</a></p>
-      </details>
-    </div>
-
-    <div class="qbr-unmeasured">
-      <h3 class="qbr-h3">Not measured yet</h3>
-      <ul class="qbr-open" role="list">
-        <li><span class="qbr-open-ring" aria-hidden="true"></span><span class="qbr-open-name">Six fresh tasks</span><span class="qbr-open-v">Paused, not run</span></li>
-        <li><span class="qbr-open-ring" aria-hidden="true"></span><span class="qbr-open-name">Drafting check</span><span class="qbr-open-v">Not started</span></li>
-      </ul>
-      <p class="qbr-note">Nothing recorded, so no numbers: each reads not measured, never zero.</p>
-      <details class="qbh-more-info qbh-result-more">
-        <summary>Planned measurements</summary>
-        <p>The six-task comparison stopped before any task ran. The 12-item check of the local drafting model never started; that is not a failure.</p>
-        <div class="qbh-table-scroll">
-        <table class="qbh-result-table">
-          <caption>Planned measurements</caption>
-          <thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Fresh tasks independently graded solved</th><td>not measured</td></tr>
-            <tr><th scope="row">False approvals (Quarterback passed, independent grader rejected)</th><td>not measured</td></tr>
-            <tr><th scope="row">Human interventions during a run</th><td>not measured</td></tr>
-            <tr><th scope="row">Active review time</th><td>not measured</td></tr>
-            <tr><th scope="row">Total time, including checklist preparation</th><td>not measured</td></tr>
-            <tr><th scope="row">Recorded usage and cost</th><td>not measured</td></tr>
-          </tbody>
-        </table>
-        </div>
-        <p class="qbh-result-note">We will not convert subscription usage into dollar savings without comparable cost records.</p>
-      </details>
-    </div>
-
-    <div class="qbr-foot">
-      <p class="qbr-hist">History: <a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Earlier sample run, October 15, 2026</a> <span class="qbr-hist-n">Archived for the record; not part of the current result.</span></p>
-      <details class="qbh-more-info qbh-result-more qbh-result-alt">
-        <summary>All results as a table</summary>
-        <div class="qbh-table-scroll">
-          <table class="qbh-result-table">
-            <caption>Results so far, as text</caption>
-            <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Claude Code alone</th><td>1 of 1 tasks evaluated solved</td><td>One previously seen task, one attempt. November 18, 2026.</td></tr>
-              <tr><th scope="row">Claude Code with Quarterback</th><td>1 of 1 tasks evaluated solved</td><td>Same task, same grader, one attempt. No advantage shown.</td></tr>
-              <tr><th scope="row">Grader check: empty patch</th><td>3 of 3 rejected</td><td>The same empty patch 3 times. Not an agent task. November 15, 2026.</td></tr>
-              <tr><th scope="row">Grader check: reference patch</th><td>3 of 3 accepted</td><td>The same reference patch 3 times. Not an agent task. November 15, 2026.</td></tr>
-              <tr><th scope="row">Six fresh tasks</th><td>not measured</td><td>Paused, not run.</td></tr>
-              <tr><th scope="row">Drafting check</th><td>not measured</td><td>Not started.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </details>
+    <div class="qbp-goal">
+      <p class="qbp-goal-k">The goal</p>
+      <p class="qbp-goal-t">Every requirement traced from the original request to the code that changed, the checks that ran and the decision a reviewer made.</p>
+      <p class="qbp-actions"><a class="qbp-cta" href="#ai-review">See the AI review example <span aria-hidden="true">↑</span></a><a class="qbp-link" href="#beta">Request an invitation</a><a class="qbp-link" href="./research.html#homepage-record">Earlier results and engineering log</a></p>
     </div>
   </div>
 </section>

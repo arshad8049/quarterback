@@ -51,7 +51,8 @@ const COIL_FILE = 'src/scripts/interactions.js';
 const COIL = ['[84, 184, 236]', '[64, 72, 255]', '[96, 60, 236]', '[40, 12, 150]', '[181, 160, 255]'];
 function blueIn(src, file = '') {
   const out = [];
-  for (const m of src.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi)) {
+  // KAN-164 11496: "PR #119" / "PR #129" are pull-request numbers, not colours
+  for (const m of src.matchAll(/(?<!PR )#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi)) {
     const v = m[0].toLowerCase();
     if (BANNED.includes(v) || isBlueViolet(v)) out.push(v);
   }
@@ -123,10 +124,9 @@ describe('no blue, indigo or violet', () => {
     assert.deepEqual(blueIn(ok), []);
     assert.deepEqual(blueIn('const A = [0, 2, 4], B = [226, 250, 236];', 'src/scripts/x.js'), []);
   });
-  test('progress: an accepted status dot is neutral charcoal, not blue (owner 2026-12-09: white and charcoal only)', () => {
-    const p = read('src/home-progress.html');
-    assert.doesNotMatch(p, /#2f5f7d/i);
-    assert.equal((p.match(/<circle cx="6" cy="6" r="5" fill="#141414"\/>/g) || []).length, 2);
+  // KAN-164 11496 retired the homepage progress cards (and their dots); the update and the archive carry no blue
+  test('progress: no blue status colour in the update or the archived log (owner 2026-12-09: white and charcoal only)', () => {
+    for (const f of ['src/home-progress.html', 'src/home-result.html', 'research.html']) assert.doesNotMatch(read(f), /#2f5f7d/i, f);
   });
   test('the slice 1 palette (tokens.css) is not loaded and not shipped', () => {
     for (const html of Object.values(PAGES)) assert.doesNotMatch(html, /tokens\.css|system\.css/);

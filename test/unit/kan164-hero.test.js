@@ -6,8 +6,8 @@
  *     interaction; phones get their own eyebrow and headline from the same markup.
  *   - Removed: the repeated Open Cadence (the nav keeps it), the icon tiles, the C3 tag, leader and example box.
  *   - KAN-164 11494: the bare original coil leads (0a5c079's travelling loop plus a turning light seam, a discreet
- *     Pause motion button); the three-route play moved into the transition to the finding; the caption and art link to
- *     the same finding as the action.
+ *     Pause motion button); the caption and art link to the same finding as the action. 11496 deleted the detached
+ *     three-route diagram; selecting a requirement lights its lines inside the code example instead.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -133,32 +133,31 @@ describe('KAN-164 11494 the coil\'s motion', () => {
   });
 });
 
-describe('KAN-164 11494 the three-route play moved into the transition to the finding', () => {
+describe('KAN-164 11496: no detached diagram; cause and effect inside the code example', () => {
   const story = noComments(read('src/home-cadence-blueprint.html'));
-  const fig = (story.match(/<figure class="cbp-play" data-cbp-play>[\s\S]*?<\/figure>/) || [''])[0];
   const SC = read('src/styles/cadence-blueprint.css'), FJ = read('src/scripts/cadence-finding.js');
-  test('sits at the start of the story, before the example track, as one image with a text alternative', () => {
-    assert.ok(fig);
-    assert.ok(story.indexOf('data-cbp-play') < story.indexOf('class="cbp-track"'));
-    assert.match(fig, /role="img" aria-labelledby="cbp-play-t"/);
-    assert.match(fig, /<title id="cbp-play-t">Example play: three things requested; two routes reach the patch; the third stops short of its target\.<\/title>/);
+  test('the crossing-lines diagram is gone: no markup, styles, script or reserved height', () => {
+    for (const [f, src] of [['story', story], ['css', SC], ['js', FJ], ['hero', hero]]) assert.doesNotMatch(src, /cbp-play|data-cbp-play|Requested[\s\S]{0,80}In the patch/, f);
+    assert.match(story, /^<section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">\s*<div class="cbp-track">/m, 'the walkthrough starts straight after the credit');
   });
-  test('three hollow markers, three routes, two checked ends, the third stops short of a dashed amber target, one chalk circle', () => {
-    assert.equal((fig.match(/class="cbp-play-m"/g) || []).length, 3);
-    assert.equal((fig.match(/class="cbp-play-r"/g) || []).length, 3);
-    assert.equal((fig.match(/<g class="cbp-play-end"/g) || []).length, 2);
-    assert.equal((fig.match(/class="cbp-play-miss"/g) || []).length, 1);
-    assert.equal((fig.match(/class="cbp-play-chalk"/g) || []).length, 1);
-    const ends = [...fig.matchAll(/d="M40 \d+C[^"]* (\d+) (\d+)"/g)].map((m) => +m[1]);
-    assert.deepEqual(ends.sort((x, y) => x - y), [528, 596, 596], 'two routes reach the patch column, one stops short');
-    assert.match(SC, /\.cbp-play-miss \{[^}]*stroke: var\(--cbp-amber\);[^}]*stroke-dasharray:/);
+  test('selecting a requirement lights its exact lines: C1 → 13, C2 → 14, C3 → 17–19 and the missing field, then revision B fills it', () => {
+    assert.match(FJ, /const LINES = \{ 1: \['13'\], 2: \['14'\], 3: \['17', '18', '19'\] \};/);
+    assert.match(FJ, /if \(c === '3' && revB\) \{ const gap = revB\.querySelector\('\.cbp-ins'\); if \(gap\) gap\.classList\.add\('is-sel-b'\); \}/);
+    assert.match(SC, /@keyframes cbp-fill \{ 0%, 55% \{[^}]*var\(--cbp-amber\)[^}]*\} 100% \{[^}]*var\(--cbp-mint\)/, 'amber, then mint');
+    assert.match(SC, /@media \(prefers-reduced-motion: reduce\) \{ \.cbp-ln\.is-sel-a, \.cbp-ln\.is-sel-b \{ transition: none; animation: none; \} \}/, 'no delay under reduced motion');
+    assert.match(SC, /\.cbp-ln\.is-sel-a \{[^}]*var\(--cbp-amber\)/);
+    assert.match(SC, /\.cbp-ln\.is-sel-b \{[^}]*var\(--cbp-mint\)/);
   });
-  test('drawn once on entry only with motion allowed; drawn without JS, under reduced motion and on a direct link', () => {
-    assert.match(FJ, /if \(window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \|\| document\.documentElement\.classList\.contains\('qb-motion-off'\)\) return;/);
-    assert.match(FJ, /if \(fig\.getBoundingClientRect\(\)\.top < window\.innerHeight\) return;/);
-    assert.match(FJ, /io\.disconnect\(\);/);
-    assert.match(SC, /\.cbp-play\.is-armed \.cbp-play-r, \.cbp-play\.is-armed \.cbp-play-chalk \{ stroke-dashoffset: 1; \}/);
-    assert.doesNotMatch(SC, /^\.cbp-play-r \{[^}]*stroke-dashoffset: 1/m, 'undrawn only when armed');
+  test('rows become buttons only with the script (role, tabindex, aria-pressed, Enter/Space); the 3D view jumps to the beat', () => {
+    assert.doesNotMatch(story, /class="cbp-row"[^>]*role=/, 'plain text without JS');
+    assert.match(FJ, /row\.setAttribute\('role', 'button'\);/);
+    assert.match(FJ, /row\.setAttribute\('aria-pressed', 'false'\);/);
+    assert.match(FJ, /if \(e\.key === 'Enter' \|\| e\.key === ' '\)/);
+    assert.match(FJ, /if \(api && api\.mode\(\) === '3d'\) \{ api\.go\(BEAT\[c\]\); return; \}/);
+    assert.match(FJ, /const BEAT = \{ 1: 0\.48, 2: 0\.52, 3: 0\.62 \};/);
+  });
+  test('#ai-review still lands on the finding', () => {
+    assert.match(story, /<article class="cbp-finding" id="ai-review" tabindex="-1"/);
   });
 });
 

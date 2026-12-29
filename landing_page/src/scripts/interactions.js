@@ -456,7 +456,7 @@
      turn has a visible reference: on each disc the dots inside a narrow band are drawn again, brighter, where the band
      crosses the front of the cylinder, and faint where it passes behind (the next disc then covers it). The band leans a
      little per ring, so the seam reads as a helix turning on an upright cylinder. The bare coil leads (no route overlay;
-     the three-route play moved into the transition to the finding). It runs while on screen in a visible tab with motion
+     the detached three-route diagram was later deleted, owner 11496). It runs while on screen in a visible tab with motion
      allowed; the discreet Pause/Play motion button (aria-pressed) stops and resumes it; under reduced motion or qb-motion-off
      one still frame is drawn and the button is hidden. ── */
   const coil = document.querySelector('[data-qbh-coil]');

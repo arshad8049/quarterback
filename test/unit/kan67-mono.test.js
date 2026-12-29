@@ -112,9 +112,13 @@ const ALLOW = [
   { file: 'src/home-hero.html', lines: [/<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the card tiles revolving around the coil' },
   { file: 'index.html', lines: [/<svg class="qbh-flow-tile" /, /<svg class="cbp-tile" /, /<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the same tiles in the built homepage' },
   { file: 'src/styles/home-v3.css', lines: [/^\.qbh-flow \{ --qbh-c-lime: #D5F63D; --qbh-c-lavender: #B5A0FF; --qbh-c-mint: #88E4CF; --qbh-c-peach: #FFC5B2; \}$/], why: 'owner 2026-12-26: the four Cadence tone tokens, walkthrough only' },
-  // KAN-164 owner direction 11494: the evidence diagram uses the Cadence login accents (lavender, mint, lime) on symbol
-  // details only; the four values are tokens on one line, every other colour in evidence.css stays neutral
-  { file: 'src/styles/evidence.css', lines: [/^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-mint-ink: #0F6A4F; --qbi-lime: #D5F63D; \}/], why: 'owner 11494: Cadence login accents in the evidence play diagram' },
+  // KAN-164 owner revision 11496: the orbit's planets use the Cadence "Call the play" palette (deep green ink, warm ivory,
+  // electric lime, lavender, mint and a darker mint for contrast on ivory); the six values are tokens on one line, the art
+  // takes them through classes, and every other colour in evidence.css stays neutral
+  { file: 'src/styles/evidence.css', lines: [/^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-lime: #D5F63D; --qbi-ink: #13201F; --qbi-ivory: #F0F3E8; --qbi-mint-dk: #1F6B5E; \}$/], why: 'owner 11496: the Cadence planet palette in the evidence orbit' },
+  // KAN-164 owner revision 11496: the 29 Dec product update uses the Cadence login palette (deep green ink, warm ivory and its
+  // tints, lime, mint) as tokens on one line; every other colour in results.css stays neutral
+  { file: 'src/styles/results.css', lines: [/^\.qbp \{ --qbp-ink: #10201c; --qbp-ivory: #f0f3e8; /], why: 'owner 11496: Cadence palette tokens for the dated product update' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
@@ -215,7 +219,7 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     const cut = cutSections(html);
     for (const s of ['HOME-HERO', 'HOME-BLUEPRINT', 'HOME-INSPECT', 'HOME-RESULT', 'HOME-PROGRESS', 'BETA-CTA', 'FOOTER']) assert.match(cut, new RegExp(`SECTION: ${s} `));
     assert.doesNotMatch(cut, /qbh-logo-list/);
-    assert.match(cut, /qbi-play/);   // KAN-164 11494: the evidence diagram replaced the orbit stage
+    assert.match(cut, /qbi-planet/);   // KAN-164 11496: the orbit and its planets are scanned too
   });
 });
 
@@ -270,14 +274,12 @@ describe('tokens: charcoal, near-black surfaces, neutral greys, white, a neutral
 
 /* ───────────────────────── status without hue ───────────────────────── */
 describe('status stays readable without hue', () => {
-  test('progress cards: merged = a filled dot, still in progress = an outlined half-filled dot', () => {
-    const tags = [...read('src/home-progress.html').matchAll(/<p class="qbh-card-tag">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
-    assert.ok(tags.length >= 3);
-    const merged = tags.filter((t) => /Merged, accepted after review/.test(t));
-    const prog = tags.filter((t) => /still in progress/.test(t));
-    assert.ok(merged.length >= 1 && prog.length >= 1);
-    for (const t of merged) assert.match(t, /<circle [^>]*fill="#[0-9a-f]{3,6}"(?![^>]*stroke=)/i);
-    for (const t of prog) { assert.match(t, /<circle [^>]*fill="none" stroke=/); assert.match(t, /<path [^>]*fill="#/); }
+  // KAN-164 11496 retired the homepage progress cards; the archived log on research.html says its status in words
+  test('archived progress log: each status is written out, never a colour alone', () => {
+    const r = read('research.html');
+    const log = (r.match(/<div id="homepage-progress">[\s\S]*?<\/section>/) || [''])[0];
+    assert.ok((log.match(/Merged, accepted after review/g) || []).length >= 2);
+    assert.match(log, /Merged; beta qualification still in progress/);
   });
   test('diffs: removed lines are struck through, added lines are bold (no red/green)', () => {
     const main = read('src/styles/main.css'), home = read('src/styles/home.css');
@@ -289,11 +291,14 @@ describe('status stays readable without hue', () => {
     assert.match(home, /\.qbh-add \{[^}]*font-weight: 600/);
   });
   // KAN-164 11494 supersedes the results tiles: states in the results diagram differ by shape, dash and style, not hue
-  test('results: not measured is a dashed open ring in italics; a measured result is an upright figure', () => {
-    const r = read('src/styles/results.css');
-    assert.match(r, /\.qbr-open-ring \{[^}]*border: 1\.5px dashed/);
-    assert.match(r, /\.qbr-open-v \{[^}]*font-style: italic/);
-    assert.match(r, /\.qbr-row-fig \{[^}]*font-weight: 600/);
+  // KAN-164 11496: the product update tells its two states apart by shape and text, not hue alone
+  test('product update: the missing 13th unit is a dashed outline, the filled one solid; the open field a dashed slot; counts in text', () => {
+    const r = read('src/styles/results.css'), h = read('src/home-result.html');
+    assert.match(r, /\.qbp-u-miss \{ fill: none;[^}]*stroke-dasharray/);
+    assert.match(r, /\.qbp-u-lime \{ fill: var\(--qbp-lime\); \}/);
+    assert.match(r, /\.qbp-slot \{[^}]*border: 1\.5px dashed/);
+    assert.match(h, /<strong>12 returned<\/strong>/);
+    assert.match(h, /<strong>13 returned<\/strong>/);
   });
   test('developers progress tags differ by weight and shade, and each has its own label', () => {
     const m = read('src/styles/main.css').match(/\.qbx-tag-now \{ ([^}]*) \} \.qbx-tag-fix \{ ([^}]*) \} \.qbx-tag-eval \{ ([^}]*) \}/);

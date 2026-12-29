@@ -18,13 +18,18 @@ const EV = read('src/scripts/evidence.js');
 const CSS = read('src/styles/home.css');
 const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
 
-test('no Pause or Play control in any partial or the built pages', () => {
-  for (const f of ['src/home-hero.html', 'src/home-logos.html', 'src/home-inspect.html', 'index.html', 'developers.html']) {
+// KAN-164 owner revision 11496 supersedes rule 2 for the evidence orbit: it has a visible Pause (Previous and Next too), so
+// continuous motion can be stopped; the logo strip and the recording still have none (the hero coil's discreet
+// "Pause motion" is pinned in kan164-hero.test.js)
+test('no Pause or Play control on the logo strip or the recording; the orbit has exactly one Pause toggle', () => {
+  for (const f of ['src/home-logos.html', 'index.html', 'developers.html']) {
     const s = strip(read(f));
     assert.doesNotMatch(s, /data-qbh-coil-play|data-qbh-marquee-btn|data-qbi-play/, f);
     assert.doesNotMatch(s, /<button[^>]*>\s*(Pause|Play)( animation)?\s*<\/button>/i, f);
   }
-  assert.doesNotMatch(EV, /Pause the recording|Pause the orbit|userPaused/);
+  const insp = strip(read('src/home-inspect.html'));
+  assert.equal((insp.match(/data-qbi-pause aria-pressed="false"/g) || []).length, 1);
+  assert.doesNotMatch(EV, /Pause the recording/);
   assert.doesNotMatch(IX, /Pause the logo strip|userPlay|playBtn/);
 });
 // KAN-164 11494: the original coil runs at every width (phones included) while on screen, in a visible tab, with motion
