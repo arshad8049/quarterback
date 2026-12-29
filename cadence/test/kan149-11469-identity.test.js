@@ -258,17 +258,17 @@ test('11469: a record added by name before the id was recorded is blocked (never
       assert.ok(!r.text.includes(CODE));
       assert.equal(snap(t), before, `${meta.visibility}: nothing bound, quarantined, queued or changed`);
       assert.equal(ws(t).state.repos.find(x => x.id === n.added.id).github_repo_id, undefined);
-      // Re-binding: adding it again records the id GitHub returns now, only with explicit public evidence.
+      // 11475: adding it again never binds this record; a private answer changes nothing at all.
       const again = await n.a.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
       if (meta.private) {
         assert.ok(again.status >= 400, again.text);
         assert.equal(snap(t), before, 'a private answer binds nothing');
         continue;
       }
-      assert.equal(again.status, 200, again.text);
-      assert.equal(again.json.repo.id, n.added.id, 'the same record');
-      assert.equal(again.json.repo.github_repo_id, 31, 'bound to the id GitHub returned');
-      assert.equal((await n.a.json(`/api/reviews/${n.rev.id}`)).status, 200);
+      assert.equal(again.status, 201, again.text);
+      assert.notEqual(again.json.repo.id, n.added.id, 'a fresh record, not the older one');
+      assert.equal(ws(t).state.repos.find(x => x.id === n.added.id).github_repo_id, undefined, 'the older record is never bound');
+      assert.equal((await n.a.json(`/api/reviews/${n.rev.id}`)).status, 403, 'its history stays unavailable');
     } finally { t.restore(); }
   }
 });
@@ -282,6 +282,21 @@ test('11469: re-adding a bound record whose name now answers with another id is 
     const r = await n.a.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
     assert.ok(r.status === 200 && r.json.repo.github_repo_id === 31 || r.status === 409, r.text);
     assert.equal(snap(t), before);
+  } finally { t.restore(); }
+});
+
+test('11475: re-adding a bound record whose id still matches (31) returns the same record and keeps its history', async () => {
+  const t = await setup();
+  try {
+    const n = await namedWorld(t);
+    const before = snap(t);
+    t.world.repoMeta['octo/pub'] = { id: 31, ...PUBLIC };
+    const r = await n.a.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.repo.id, n.added.id);
+    assert.equal(r.json.notice, undefined, 'no history notice for a known matched id');
+    assert.equal(snap(t), before);
+    assert.equal((await n.a.json(`/api/reviews/${n.rev.id}`)).status, 200);
   } finally { t.restore(); }
 });
 
@@ -319,4 +334,114 @@ test('11469 similar path: an inbox refresh never quarantines on PR-list evidence
     assert.equal(ws(t).state.repos.find(x => x.id === n.added.id).status, 'quarantined');
     assert.equal(purgeQueue(t)[0].github_repo_id, 31);
   } finally { t.restore(); }
+});
+
+// ---------------------------------------------------------------- senior 11475: re-adding an older record
+// An older record (github-public with no stored id) is never given today's id on its name alone. Adding the name
+// again makes a FRESH record bound to the confirmed public id. The older record, and every link, review, export and
+// queued job that belonged to it or to its name before the re-add, stay isolated from the fresh record (including
+// lookups by name and GitHub App connect), are preserved (nothing deleted) and stay blocked, across a reload.
+const SAMPLE_WORDS = /history/i;
+async function legacyWorld(t) {
+  const n = await namedWorld(t);
+  // an import made by name before the re-add: also history of that name
+  const imp = await n.a.json('/api/imports', { method: 'POST', body: { pr_url: 'https://github.com/octo/pub/pull/4' } });
+  assert.ok(imp.status < 300, imp.text);
+  delete ws(t).state.repos.find(x => x.id === n.added.id).github_repo_id; // production legacy storage
+  return { ...n, imported: imp.json.request };
+}
+async function oldStaysBlocked(t, n, label) {
+  for (const path of [`/api/reviews/${n.rev.id}`, `/api/reviews/${n.rev.id}/diff`, `/api/reviews/${n.rev.id}/export`, `/api/requests/${n.q.id}`]) {
+    const r = await n.a.json(path);
+    assert.equal(r.status, 403, `${label} ${path}: ${r.text}`);
+    assert.ok(!r.text.includes(CODE) && !r.text.includes(PR_TITLE), `${label} ${path}: no content`);
+  }
+  const rr = await n.a.json(`/api/requests/${n.q.id}/links/${n.link.id}/rereview`, { method: 'POST', body: {} });
+  assert.equal(rr.status, 403, `${label} re-review of an old link: ${rr.text}`);
+  const nl = await n.a.json(`/api/requests/${n.q.id}/links`, { method: 'POST', body: { pr_url: 'https://github.com/octo/pub/pull/4' } });
+  assert.equal(nl.status, 403, `${label} new link on an old request: ${nl.text}`);
+  const old = ws(t).state.repos.find(x => x.id === n.added.id);
+  assert.ok(old, `${label}: the older record is preserved`);
+  assert.equal(old.github_repo_id, undefined, `${label}: the older record is never bound`);
+  assert.ok(map(t).has(`diff:${n.rev.id}`), `${label}: nothing deleted`);
+  assert.ok(ws(t).state.reviews.some(r => r.id === n.rev.id), `${label}: the old review is kept`);
+  const job = (ws(t).state.jobs || []).find(j => j.id === 'job_named_11469');
+  assert.equal(job.repo_id, n.added.id, `${label}: the queued job still belongs to the older record`);
+  assert.deepEqual(purgeQueue(t), [], `${label}: no purge`);
+}
+async function freshWorks(t, n, fresh, label) {
+  const q = await approvedRequest(n.a, { title: 'Fresh request', repo_id: fresh.id });
+  const l = await n.a.json(`/api/requests/${q.id}/links`, { method: 'POST', body: { pr_url: 'https://github.com/octo/pub/pull/3' } });
+  assert.ok(l.json.link, `${label} link: ${l.text}`);
+  const rv = await n.a.json('/api/reviews', { method: 'POST', body: { request_id: q.id, link_id: l.json.link.id } });
+  assert.equal(rv.status, 201, `${label} new review: ${rv.text}`);
+  const g = await n.a.json(`/api/reviews/${rv.json.review.id}`);
+  assert.equal(g.status, 200, `${label} read new review: ${g.text}`);
+  return { q, rev: rv.json.review };
+}
+
+for (const [label, id] of [['senior case: the name now answers id 99', 99], ['unchanged name: still answers id 31', 31]]) {
+  test(`11475 ${label} -> re-add makes a fresh record; old reviews stay blocked; new reviews work; across reload`, async () => {
+    const t = await setup();
+    try {
+      const n = await legacyWorld(t);
+      t.world.repoMeta['octo/pub'] = { id, ...PUBLIC };
+      assert.equal((await n.a.json(`/api/reviews/${n.rev.id}`)).status, 403, 'blocked before the re-add');
+      const again = await n.a.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
+      assert.equal(again.status, 201, again.text);
+      const fresh = again.json.repo;
+      assert.notEqual(fresh.id, n.added.id, 'a fresh record');
+      assert.equal(fresh.github_repo_id, id, 'bound to the confirmed public id');
+      assert.equal((fresh.status || 'active'), 'active');
+      assert.ok(typeof again.json.notice === 'string' && SAMPLE_WORDS.test(again.json.notice), `the user is told prior history is unavailable: ${again.text}`);
+      await oldStaysBlocked(t, n, 'after re-add');
+      // the import made by name before the re-add is history too
+      const ir = n.imported;
+      const ig = await n.a.json(`/api/requests/${ir.id}`);
+      assert.equal(ig.status, 403, `pre-re-add import stays blocked: ${ig.text}`);
+      const nw = await freshWorks(t, n, fresh, 'after re-add');
+      // repeated adds return the fresh record, never the older one
+      const third = await n.a.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
+      assert.equal(third.status, 200, third.text);
+      assert.equal(third.json.repo.id, fresh.id);
+      // a new import by name lands on the fresh record
+      const imp = await n.a.json('/api/imports', { method: 'POST', body: { pr_url: 'https://github.com/octo/pub/pull/3' } });
+      assert.ok(imp.status < 300, imp.text);
+      assert.equal(imp.json.request.repo_id, fresh.id, 'name lookups resolve to the fresh record');
+      // reload: memory gone, storage kept
+      t.ns.restart(WS);
+      await oldStaysBlocked(t, n, 'after reload');
+      assert.equal((await n.a.json(`/api/reviews/${nw.rev.id}`)).status, 200, 'new review still works after reload');
+    } finally { t.restore(); }
+  });
+}
+
+test('11475: connecting the name through the GitHub App makes a fresh record and never binds or reuses the older one', async () => {
+  const t = await setup();
+  try {
+    const n = await legacyWorld(t);
+    t.world.repoMeta['octo/pub'] = { id: 77, ...PUBLIC };
+    t.world.installs[9001].repos.push({ id: 77, full_name: 'octo/pub', private: false, visibility: 'public', default_branch: 'main' });
+    const r = await n.a.json('/api/github/repos', { method: 'POST', body: { installation_id: 9001, repo_id: 77 } });
+    assert.equal(r.status, 201, r.text);
+    assert.notEqual(r.json.repo.id, n.added.id);
+    assert.equal(r.json.repo.source, 'github-app');
+    assert.equal(r.json.repo.github_repo_id, 77);
+    assert.equal(ws(t).state.repos.find(x => x.id === n.added.id).source, 'github-public', 'the older record is untouched');
+    await oldStaysBlocked(t, n, 'after App connect');
+  } finally { t.restore(); }
+});
+
+test('11475: a re-add GitHub does not confirm as public, or with no valid id, changes nothing about the older record', async () => {
+  for (const meta of [{ id: 99, ...PRIVATE, _owner_readable: true }, { id: null, ...PUBLIC }]) {
+    const t = await setup();
+    try {
+      const n = await legacyWorld(t);
+      const before = snap(t);
+      t.world.repoMeta['octo/pub'] = meta;
+      const r = await n.a.json('/api/repos', { method: 'POST', body: { full_name: 'octo/pub' } });
+      assert.ok(r.status >= 400, r.text);
+      assert.equal(snap(t), before, `${JSON.stringify(meta)}: nothing changed`);
+    } finally { t.restore(); }
+  }
 });
