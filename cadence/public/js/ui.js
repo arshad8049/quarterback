@@ -117,11 +117,11 @@ export async function busy(btn, fn, onError) {
 }
 
 // ---------------- layout pieces ----------------
-export function pageHeader({ title, eyebrow, subtitle, actions, badges, truncate }) {
-  return h('header', { class: ['page-header', truncate && 'page-header-truncate'] },
+export function pageHeader({ title, eyebrow, subtitle, actions, badges }) {
+  return h('header', { class: 'page-header' },
     h('div', { class: 'page-header-main' },
       eyebrow ? h('div', { class: 'eyebrow' }, eyebrow) : null,
-      h('div', { class: 'page-title-row' }, h('h1', { class: ['page-title', truncate && 'page-title-truncate'], text: title, title: truncate ? title : null }), badges ? h('div', { class: 'page-badges' }, badges) : null),
+      h('div', { class: 'page-title-row' }, h('h1', { class: 'page-title', text: title }), badges ? h('div', { class: 'page-badges' }, badges) : null),
       subtitle ? h('p', { class: 'page-subtitle' }, subtitle) : null),
     actions ? h('div', { class: 'page-actions' }, actions) : null);
 }

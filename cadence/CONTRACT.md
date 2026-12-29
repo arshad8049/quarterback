@@ -447,9 +447,27 @@ X-Frame-Options DENY, X-Content-Type-Options nosniff and Referrer-Policy no-refe
   `export_sha256 = "sha256:" + SHA-256(canonical JSON of the object without export_sha256)`. Verify with `verifyExportText` /
   `verifyExportJson` in `worker/rereview.js` or by recomputing as described.
 - KAN-141 closure audit: every string in both exports goes through the shared redaction rules (`public/js/redact.js`, without link
-  stripping) before the digest is computed, so dummy secrets and local paths in user-entered text never leave Cadence; SHAs, digests,
-  repo-relative paths and URLs are unchanged and stored records are untouched. `qb_evidence.provenance` (additive) =
-  `{run_id, qb_revision, agent, started_at, finished_at, received_at, uploaded_by}`; the text export prints it as a `Provenance:` line.
+  stripping) before the digest is computed, so the secret shapes and local paths those rules recognise in user-entered text are
+  removed from exports. Redaction is pattern-based (see Redaction, "Limits"): it does not guarantee that every secret is removed.
+  SHAs, digests, repo-relative paths and URLs are unchanged and stored records are untouched.
+- `qb_evidence.provenance` (senior 11349: file-reported run details stay separate from what Cadence recorded) =
+  `{reported_by_file: {label:"reported by the uploaded file (unverified)", run_id, qb_revision, agent, started_at, finished_at},
+  recorded_by_cadence: {label:"recorded by Cadence", received_at, uploaded_by}}`. `received_at` and `uploaded_by` are set by the
+  server at upload; same-named fields in the file are ignored. `uploaded_by` is null for evidence stored before it was recorded.
+  Nothing under `reported_by_file` is verified: a run ID from the uploaded file cannot authenticate itself, and `verified` stays
+  `"unknown"` until a trusted source independently matches run ID, base, head and patch digest (deferred, KAN-141). The text export
+  prints `  Reported by the uploaded file (unverified): run …, QB revision …, agent …, run <start> → <finish>` and
+  `  Recorded by Cadence: received at <time>, attached by <user|unknown>`.
+- Compatibility (senior 11416): `cadence-review-export/1` stays additive. The seven flat keys shipped in #111 (production
+  51ad541 / bf75d74) — `qb_evidence.provenance.{run_id, qb_revision, agent, started_at, finished_at, received_at, uploaded_by}` —
+  are kept as **deprecated aliases** next to the two blocks. They are copied from the same canonical values (`run_id` …
+  `finished_at` = `reported_by_file.*`, `received_at`, `uploaded_by` = `recorded_by_cadence.*`), so they are equal in every
+  export, also after redaction, and null where the block is null. The text export keeps the #111 line
+  `  Provenance: run …, QB revision …, agent …, run <start> → <finish>; attached by <user|unknown> at <time>` (deprecated) and
+  prints the two labelled lines after it. Exports made before this change (flat keys only, one `Provenance:` line) still verify
+  unchanged (fixture `test/fixtures/exports/export-111-provenance.*`). Transition: new consumers read `reported_by_file` /
+  `recorded_by_cadence`; existing #111 readers keep working unchanged. The aliases and the legacy line are removed only together
+  with a new schema version (an export `schema_version` greater than 1 or a new `cadence-review-export/N` id), never within /1.
 - KAN-143 (senior 11205): a gated AI result keeps the model's answer in both forms. JSON: `criteria[].ai.model_status` + `criteria[].ai.gate`,
   and `model_status`, `status`, `gate` on that criterion's AI finding (also in `unresolved`). Text: after `AI (advisory): <status> — <model text>`
   the lines `    Model said: at-risk (model text kept as recorded above)`, `    Cadence test check: needs human review|kept at-risk — <message>` and

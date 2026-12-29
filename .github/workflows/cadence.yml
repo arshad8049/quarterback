@@ -20,9 +20,28 @@ jobs:
       run:
         working-directory: cadence
     steps:
+      # KAN-146 senior 11445: full history so the 51ad541 rollback drills (test/baseline.js) can load the
+      # real baseline Worker from git; nothing is vendored.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       - name: Fixture module matches the archived diff, and API tests
-        run: node --test --test-reporter=spec test/*.test.js
+        env:
+          CADENCE_REQUIRE_BASELINE: '1'
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test --test-reporter=spec test/*.test.js | tee "$RUNNER_TEMP/cadence-api.txt"
+      - name: Both 51ad541 rollback drills executed and passed (11445)
+        shell: bash
+        run: |
+          for n in 1 2; do
+            line=$(grep -E "^\s*✔ baseline 51ad541 drill $n:" "$RUNNER_TEMP/cadence-api.txt" || true)
+            if [ -z "$line" ] || grep -q '# SKIP' <<<"$line"; then
+              echo "::error::baseline 51ad541 drill $n did not execute and pass"; exit 1
+            fi
+            echo "drill $n ran: $line"
+          done

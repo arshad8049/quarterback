@@ -56,15 +56,23 @@ function plainReason(m) {
 }
 // Ruling 11175: an uploaded file is self-reported, so it is always labelled imported and unverified.
 export const QB_TRUST_LABEL = 'Imported — unverified';
+// KAN-153 11415 ruling 2: binding is three-state. "match" only when the Worker proved it, "mismatch" when it said no
+// (or gave reasons), otherwise "unknown" — never shown as a match. binding_title is the card's sentence; it never
+// repeats the old head, which the review page shows as metadata by the head.
+const TRUST_NOTE = `${QB_TRUST_LABEL}: Cadence has not run these checks, so they cannot pass or fail any criterion.`;
 export function qbBindingSummary(qb, { superseded = false, headSha = null } = {}) {
   if (!qb) return null;
-  const bound = (qb.bound ?? qb.matches_link) === true;
-  const reasons = bound ? [] : (qb.mismatch || qb.problems || []).map(plainReason);
+  const flag = qb.bound ?? qb.matches_link;
+  const bound = flag === true;
+  const mismatches = qb.mismatch || qb.problems || [];
+  const binding = bound ? 'match' : flag === false || mismatches.length ? 'mismatch' : 'unknown';
+  const reasons = bound ? [] : mismatches.map(plainReason);
   if (!bound) for (const p of (qb.binding && qb.binding.problems) || []) reasons.push(`QB reported: ${p}`);
-  const title = superseded ? `Applies to old head ${sh(headSha || (qb.binding && qb.binding.head_sha))}`
-    : bound ? `Identifiers match this PR head. ${QB_TRUST_LABEL}: Cadence has not run these checks, so they cannot pass or fail any criterion.`
-      : "Not bound: this QB run was not checked against this PR's code, so it cannot pass or fail any criterion.";
-  return { bound, title, reasons, old_head: !!superseded, trust_label: QB_TRUST_LABEL };
+  const binding_title = binding === 'match' ? (superseded ? `Identifiers match the head this review covered. ${TRUST_NOTE}` : `Identifiers match this PR head. ${TRUST_NOTE}`)
+    : binding === 'mismatch' ? "Not bound: this QB run was not checked against this PR's code, so it cannot pass or fail any criterion."
+      : 'Binding unknown: the file does not show which code this QB run tested, so it cannot pass or fail any criterion.';
+  const title = superseded ? `Applies to old head ${sh(headSha || (qb.binding && qb.binding.head_sha))}` : binding_title;
+  return { bound, binding, title, binding_title, reasons, old_head: !!superseded, trust_label: QB_TRUST_LABEL };
 }
 
 // KAN-134: a review replaced by a newer PR head is "superseded"; "stale" is kept for requirement-version changes.

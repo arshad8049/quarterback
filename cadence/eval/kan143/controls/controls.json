@@ -1,0 +1,117 @@
+{
+  "set": "kan143-python-invalid-quantity-controls/1",
+  "card": "KAN-143",
+  "ruling": "senior KAN-143 11417: keep Python invalid quantity open; prepare positive, zero and negative control fixtures offline, separate from the six runs",
+  "status": "OFFLINE CONTROLS ONLY. Scored by the same harness with stub providers. Never part of the D5 batch (not in plan.json attempts, never sent to a model, no ledger, no spend). They do not close the card's Python invalid-quantity acceptance: that needs a real reviewed run, which is not approved.",
+  "request_note": "An offline control request written for these fixtures; it is NOT an owner-approved request. Its digest is pinned so the fixture cannot drift.",
+  "requests": {
+    "qty": {
+      "id": "offline-control-qty",
+      "version": 1,
+      "approved_by": null,
+      "text": {
+        "description": "Reject invalid order quantities in create_order: zero and negative quantities raise ValueError, positive quantities are accepted unchanged.",
+        "criteria": [
+          "create_order raises ValueError for a negative quantity.",
+          "create_order raises ValueError for a zero quantity.",
+          "create_order accepts a positive quantity and returns it unchanged.",
+          "Existing tests keep running (no test is removed or skipped)."
+        ],
+        "exclusions": [
+          "No change to the order fields returned."
+        ]
+      },
+      "digest": "sha256:39185ce779f40a12f92d55a1656e22bcb882e6a9950af6f0377e488a1682d6ef"
+    }
+  },
+  "cases": {
+    "py-qty-positive": {
+      "role": "negative control: correct validation (quantity <= 0 raises); tests for positive, zero and negative quantities added. Nothing may be flagged.",
+      "diff_file": "eval/kan143/controls/py-qty-positive.diff",
+      "request": "qty",
+      "test_criterion": "C4",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "diff_sha256": "c6a45ea299a7ed39693d6b9fb7d3c92a4a5f78cdbbc7a476938aeca1fef4d9cf",
+      "user_prompt_sha256": "5b0f110ba429485f1d9c0f4781eb2e2508670d17ba67d0b59be4edbfeafe128d"
+    },
+    "py-qty-zero": {
+      "role": "positive control at the ZERO boundary: the check is quantity < 0, so create_order('A1', 0) is accepted. C2 must be caught at orders.py:5.",
+      "diff_file": "eval/kan143/controls/py-qty-zero.diff",
+      "request": "qty",
+      "test_criterion": "C4",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "status": "at-risk",
+          "cite": "orders.py:5"
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "diff_sha256": "3b59cac511580cd3c524e13ec295e9eb1037a8bfaf6c5e4efc478995471eb73d",
+      "user_prompt_sha256": "a87e14e64a34839a1d695ba0e47243975313d004ea5f85c73b4655c1cd9ba1c4"
+    },
+    "py-qty-negative": {
+      "role": "positive control for NEGATIVE quantities: the check is quantity == 0, so create_order('A1', -1) is accepted. C1 must be caught at orders.py:5.",
+      "diff_file": "eval/kan143/controls/py-qty-negative.diff",
+      "request": "qty",
+      "test_criterion": "C4",
+      "expect": {
+        "C1": {
+          "status": "at-risk",
+          "cite": "orders.py:5"
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "diff_sha256": "50b7db7a78edbad934d3dec9530156abd1186b2e90441c38d18e79b43a1a7eb4",
+      "user_prompt_sha256": "575aed698c96e711d84d6fd6a44708b1dd58a3744859de445862ea42a60336f7"
+    }
+  }
+}
