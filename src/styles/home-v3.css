@@ -80,15 +80,7 @@
 .qbh-coil-move, .qbh-coil-pop { display: block; }
 .qbh-coil-still { position: absolute; inset: 0; width: 100%; height: 100%; }   /* no-JS still of the coil (11494) */
 .qbh-coil-pop { position: relative; }
-/* owner 11494: a discreet, accessible pause/resume for the continuous motion (44px target, quiet until hovered/focused) */
-.qbh .qbh-motion { position: absolute; right: clamp(4px, 1.5vw, 20px); bottom: 20px; display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; background: rgba(3, 3, 3, 0.55); font: 500 12px/1 inherit; color: #a8a8a8; cursor: pointer; }
-.qbh .qbh-motion:hover, .qbh .qbh-motion:focus-visible { border-color: rgba(255, 255, 255, 0.45); color: #f2f2f2; }
-.qbh .qbh-motion:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 2px; }
-.qbh .qbh-motion[hidden] { display: none; }
-.qbh-motion-i { width: 8px; height: 9px; border-left: 2.5px solid currentColor; border-right: 2.5px solid currentColor; }
-.qbh-motion[aria-pressed="true"] .qbh-motion-i { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; }
 .qbh-play-cap { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.005em; color: #f2f2f2; }
-.qbh-play-ex { padding: 1px 8px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 999px; font-size: 12px; font-weight: 500; color: #c8c8c8; }
 
 /* the quiet credit, on the white surround right under the hero */
 .qbh-credit { margin: 14px var(--gutter) 0; padding: 0 clamp(28px, 6vw, 96px); font-size: 13px; color: #5c5c5c; }
@@ -120,8 +112,6 @@
   /* the art scales first on short phones: about 40% of the first view at 390x844, never less than readable */
   .qbh .qbh-coil { width: auto; height: clamp(190px, 40svh, 360px); max-width: 76vw; }
   .qbh-play-cap { font-size: 15px; }
-  .qbh .qbh-motion { right: -6px; bottom: auto; top: 6px; justify-content: center; width: 44px; padding: 0; background: transparent; border-color: transparent; }
-  .qbh .qbh-motion [data-qbh-motion-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .qbh-hero-copy .qbh-actions { grid-area: act; margin-top: 14px; }
   .qbh-hero-copy .qbh-actions .qbh-btn { width: 100%; min-height: 52px; font-size: 16px; }
   .qbh-hero-copy .qbh-beta-note { grid-area: note; margin-top: 12px; font-size: 13.5px; }
