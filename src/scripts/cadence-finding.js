@@ -122,21 +122,49 @@
   apply();
 })();
 
-/* KAN-164 owner direction 11494: draw the three-route play once when it scrolls into view (the transition into the finding).
-   Only with motion allowed and IntersectionObserver available; otherwise the markup is the drawn play. Never delays
-   navigation: the hero action and the graphic still jump straight to #ai-review. */
+/* KAN-164 owner direction 11496: cause and effect inside the actual code example. Selecting a requirement in the contract
+   (click, Enter or Space on its row) lights the exact lines it is about: C1 → line 13, C2 → line 14 (blue); C3 → the
+   return object, lines 17–19 of revision A, and its missing field (amber); then revision B's added line 19 fills the gap
+   (mint) without implying a test pass or approval. In the 3D view the selection jumps to that requirement's comparison
+   beat instead (the scroll-driven scene already draws the connector). Rows get button semantics only when this script
+   runs; without JavaScript the contract is plain text with its per-row results. */
 (function () {
   'use strict';
-  const fig = document.querySelector('[data-cbp-play]');
-  if (!fig || !('IntersectionObserver' in window) || !window.matchMedia) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('qb-motion-off')) return;
-  if (fig.getBoundingClientRect().top < window.innerHeight) return;   // already in view on arrival (direct link): leave it drawn
-  fig.classList.add('is-armed');
-  const io = new IntersectionObserver((es) => {
-    if (!es.some((e) => e.isIntersecting)) return;
-    io.disconnect();
-    requestAnimationFrame(() => fig.classList.add('is-drawn'));
-  }, { threshold: 0.4 });
-  io.observe(fig);
+  const root = document.querySelector('[data-cadence-story]');
+  if (!root) return;
+  const rows = Array.from(root.querySelectorAll('.cbp-contract .cbp-row'));
+  const diff = root.querySelector('.cbp-diff'), revB = root.querySelector('.cbp-retcode');
+  if (!rows.length || !diff) return;
+  const BEAT = { 1: 0.48, 2: 0.52, 3: 0.62 };
+  const LINES = { 1: ['13'], 2: ['14'], 3: ['17', '18', '19'] };
+  const motionOK = () => !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && !document.documentElement.classList.contains('qb-motion-off');
+  const clear = () => {
+    root.querySelectorAll('.is-sel-a, .is-sel-b, .is-sel-c').forEach((e) => e.classList.remove('is-sel-a', 'is-sel-b', 'is-sel-c'));
+    rows.forEach((r) => r.setAttribute('aria-pressed', 'false'));
+  };
+  const select = (row) => {
+    const c = row.dataset.c, was = row.getAttribute('aria-pressed') === 'true';
+    const api = window.qbCadenceStory;
+    if (api && api.mode() === '3d') { api.go(BEAT[c]); return; }
+    clear();
+    if (was) return;
+    row.setAttribute('aria-pressed', 'true');
+    const cls = c === '3' ? 'is-sel-a' : 'is-sel-c';
+    LINES[c].forEach((n) => { const ln = diff.querySelector('.cbp-ln[data-line="' + n + '"]'); if (ln) ln.classList.add(cls); });
+    // revision B fills the gap: amber, then mint after a beat (a CSS animation; immediate under reduced motion)
+    if (c === '3' && revB) { const gap = revB.querySelector('.cbp-ins'); if (gap) gap.classList.add('is-sel-b'); }
+    const first = diff.querySelector('.' + cls);
+    if (first && first.scrollIntoView) { const r = first.getBoundingClientRect(); if (r.top < 80 || r.bottom > window.innerHeight) first.scrollIntoView({ block: 'center', behavior: motionOK() ? 'smooth' : 'auto' }); }
+  };
+  rows.forEach((row) => {
+    row.setAttribute('role', 'button');
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('aria-pressed', 'false');
+    row.setAttribute('aria-label', (row.querySelector('.cbp-id') || {}).textContent + ': ' + (row.querySelector('.cbp-txt') || {}).textContent + ' Show the lines it is about.');
+    row.classList.add('is-selectable');
+    row.addEventListener('click', () => select(row));
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(row); } });
+  });
+  window.qbCadenceSelect = { select: (c) => { const r = rows.find((x) => x.dataset.c === String(c)); if (r) select(r); }, clear };
 })();
 

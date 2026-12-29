@@ -359,25 +359,15 @@
 .qbh .cbp-story .cbp-tab:hover, .qbh .cbp-story .cbp-send-copy:hover, .qbh .cbp-story .cbp-more:hover { background: rgba(255, 255, 255, 0.1) !important; box-shadow: none !important; transform: none !important; }
 .qbh .cbp-story .cbp-tab[aria-selected="true"]:hover, .qbh .cbp-story .cbp-send-btn:hover { background: #ffffff !important; box-shadow: none !important; transform: none !important; }
 
-/* ── KAN-164 owner direction 11494: the three-route play, the transition into the finding (moved from the hero) ──
-   Light chalk routes on the story's black, mint checks, an amber dashed target. Drawn once on entry; static otherwise. */
-.cbp-play { max-width: 1020px; margin: 0 auto clamp(28px, 4vw, 48px); padding: 0; }
-.cbp-play-svg { display: block; width: 100%; max-width: 720px; height: auto; margin: 0 auto; overflow: visible; }
-.cbp-play-ax { font: 500 13px/1 var(--cbp-mono); letter-spacing: 0.04em; fill: #a8a8a8; }
-.cbp-play-r { fill: none; stroke: #f4f4f4; stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 0; }
-.cbp-play-m { fill: #030303; stroke: #f4f4f4; stroke-width: 2; }
-.cbp-play-stub { fill: none; stroke: #f4f4f4; stroke-width: 2; stroke-linecap: round; }
-.cbp-play-end circle { fill: var(--cbp-mint); }
-.cbp-play-end path { fill: none; stroke: #062a22; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.cbp-play-miss { fill: none; stroke: var(--cbp-amber); stroke-width: 2; stroke-dasharray: 4 3.5; }
-.cbp-play-chalk { fill: none; stroke: #f7f7f7; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 0; opacity: 0.9; }
-/* armed (script running, motion allowed, not yet seen): undrawn; drawn: each route traces in turn, then the ends land */
-.cbp-play.is-armed .cbp-play-r, .cbp-play.is-armed .cbp-play-chalk { stroke-dashoffset: 1; }
-.cbp-play.is-armed .cbp-play-end, .cbp-play.is-armed .cbp-play-miss, .cbp-play.is-armed .cbp-play-stub { opacity: 0; }
-.cbp-play.is-drawn .cbp-play-r { stroke-dashoffset: 0; transition: stroke-dashoffset 900ms cubic-bezier(.3, .7, .2, 1) calc(var(--d) * 160ms); }
-.cbp-play.is-drawn .cbp-play-end { opacity: 1; transition: opacity 260ms ease calc(900ms + var(--d) * 160ms); }
-.cbp-play.is-drawn .cbp-play-stub { opacity: 1; transition: opacity 200ms ease 1220ms; }
-.cbp-play.is-drawn .cbp-play-miss { opacity: 1; transition: opacity 300ms ease 1300ms; }
-.cbp-play.is-drawn .cbp-play-chalk { stroke-dashoffset: 0; transition: stroke-dashoffset 700ms ease 1600ms; }
-@media (max-width: 767px) { .cbp-play { margin-bottom: 22px; } .cbp-play-ax { font-size: 15px; } }
+/* KAN-164 owner direction 11496: selecting a requirement lights its exact lines in the code example (cadence-finding.js) */
+.cbp-row.is-selectable { cursor: pointer; border-radius: 6px; }
+.cbp-row.is-selectable:hover { background: rgba(255, 255, 255, 0.04); }
+.cbp-row.is-selectable:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 2px; }
+.cbp-row[aria-pressed="true"] { background: rgba(255, 255, 255, 0.06); }
+.cbp-ln.is-sel-c { background: rgba(138, 180, 255, 0.16); box-shadow: inset 3px 0 var(--cbp-blue); }
+.cbp-ln.is-sel-a { background: rgba(242, 180, 90, 0.16); box-shadow: inset 3px 0 var(--cbp-amber); transition: background 300ms ease, box-shadow 300ms ease; }
+.cbp-ln.is-sel-b { background: rgba(136, 228, 207, 0.18); box-shadow: inset 3px 0 var(--cbp-mint); animation: cbp-fill 1300ms ease both; }
+@keyframes cbp-fill { 0%, 55% { background: rgba(242, 180, 90, 0.16); box-shadow: inset 3px 0 var(--cbp-amber); } 100% { background: rgba(136, 228, 207, 0.18); box-shadow: inset 3px 0 var(--cbp-mint); } }
+@media (prefers-reduced-motion: reduce) { .cbp-ln.is-sel-a, .cbp-ln.is-sel-b { transition: none; animation: none; } }
+.qb-motion-off .cbp-ln.is-sel-a, .qb-motion-off .cbp-ln.is-sel-b { transition: none; animation: none; }
 
