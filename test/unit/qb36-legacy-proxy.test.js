@@ -125,14 +125,19 @@ test('KAN-143 11417: no Worker, UI or CI entry reaches the eval adapter; only th
   }
 });
 
-test('KAN-143 11417: the eval adapter refuses by default and without every owner switch, and nothing is fetched', async () => {
+// 11457: the refusal case runs against a deliberately UNCLEARED fixture of the adapter (cadence/test/kan143-clearance-loader.mjs
+// loads it with SENIOR_CODE_CLEARANCE = null and nothing else changed), so it holds whatever the shipping constant is and
+// never depends on that constant being null. The shipping guard itself has no test override.
+test('KAN-143 11417/11457: the eval adapter (UNCLEARED fixture) refuses by default and without every owner switch, and nothing is fetched', async () => {
   const { pathToFileURL } = require('url');
+  require('node:module').register(pathToFileURL(path.join(ROOT, 'cadence', 'test', 'kan143-clearance-loader.mjs')).href, pathToFileURL(__filename), { data: { clearance: 'uncleared' } });
   const live = await import(pathToFileURL(path.join(ROOT, KAN143_LIVE_ADAPTER)).href);
+  assert.equal(live.QBTEST_FIXTURE, 'uncleared', 'the deliberately uncleared fixture is loaded (never the shipping constant)');
   let fetched = 0;
   const spy = async () => { fetched++; throw new Error('no network in this test'); };
   const realFetch = globalThis.fetch; globalThis.fetch = spy;
   try {
-    assert.equal(live.SENIOR_CODE_CLEARANCE, null, 'no senior code clearance is recorded in this change');
+    assert.equal(live.SENIOR_CODE_CLEARANCE, null, 'the fixture carries no clearance');
     const refusedWith = (env, now) => { try { live.createLiveProvider(env, { now, fetch: spy }); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
     // by default (no env at all)
     const bare = refusedWith({}, new Date('2026-12-30T16:10:00Z'));
@@ -162,6 +167,16 @@ test('KAN-143 11417: the eval adapter refuses by default and without every owner
     assert.equal(fs.existsSync(LEDGER), ledgerBefore, 'a refused start writes no ledger');
     assert.equal(fetched, 0, 'no request left the process');
   } finally { globalThis.fetch = realFetch; }
+});
+
+// 11457: the shipping switch is exactly one line, `null` (off) or one non-empty string literal naming the clearance, so
+// the activation is a single reviewed one-line diff and no test asserts which of the two it is.
+test('KAN-143 11457: the shipping SENIOR_CODE_CLEARANCE is one line, null or a single non-empty string literal', () => {
+  const src = fs.readFileSync(path.join(ROOT, KAN143_LIVE_ADAPTER), 'utf8');
+  const lines = src.split('\n').filter(l => /SENIOR_CODE_CLEARANCE\s*=/.test(l));
+  assert.equal(lines.length, 1, 'assigned exactly once');
+  assert.match(lines[0], /^export const SENIOR_CODE_CLEARANCE = (null|'[^'\\]+');$/);
+  assert.doesNotMatch(src, /process\.env\.[A-Z_]*CLEARANCE|QBTEST_/, 'no environment or test override of the clearance in the shipping adapter');
 });
 
 test('KAN-139 exception: the Cadence AI provider is imported only by the AI routes, whose gate refuses guests', async () => {

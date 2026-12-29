@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawnSandboxed, D5_IN_WINDOW } from './kan143-sandbox.mjs';
 import {
   runPlan, memoryLedger, fileLedger, sanitize, assertLiveAllowed, strictEvalProvider, d5LedgerPath, prepareOutput,
   executeBatch, loadPlan, verifyInputs, attemptReserveUsd,
@@ -358,11 +358,12 @@ test('11438 ledger: two concurrent PROCESSES with different output paths -> exac
       console.log(JSON.stringify({ ran: true, calls: p.calls }));
     } catch (e) { console.log(JSON.stringify({ ran: false, calls: p.calls, err: e.message })); }
   `;
-  const child = out => new Promise((resolve, reject) => {
-    const c = spawn(process.execPath, ['--input-type=module', '-e', script, out], { env: { PATH: process.env.PATH, KAN143_TEST_ENV: JSON.stringify(LIVE_ENV), KAN143_TEST_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
-    let s = ''; let e = ''; c.stdout.on('data', d => { s += d; }); c.stderr.on('data', d => { e += d; });
-    c.on('error', reject); c.on('close', () => { try { resolve(JSON.parse(s.trim().split('\n').at(-1))); } catch { reject(new Error('child: ' + s + e)); } });
-  });
+  // 11457: both children run in the sandbox (offline, simulated clock, the shared temporary home).
+  const child = async out => {
+    const r = await spawnSandboxed(['--input-type=module', '-e', script, out], { env: { KAN143_TEST_ENV: JSON.stringify(LIVE_ENV), KAN143_TEST_HOME: home }, now: D5_IN_WINDOW, home });
+    assert.deepEqual(r.network, []); assert.deepEqual(r.unsandboxed, []); assert.equal(r.realLedgerChanged, false);
+    try { return JSON.parse(r.stdout.trim().split('\n').at(-1)); } catch { throw new Error('child: ' + r.stdout + r.stderr); }
+  };
   const [a, b] = await Promise.all([child(path.join(tmp(), 'a')), child(path.join(tmp(), 'b'))]);
   assert.equal([a, b].filter(x => x.ran).length, 1, JSON.stringify([a, b]));
   assert.equal(a.calls + b.calls, 6);

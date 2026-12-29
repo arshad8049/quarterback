@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { assertLiveAllowed, verifyInputs, loadPlan, runPlan, sanitize, scoreCriterion, attemptReserveUsd, memoryLedger, d5LedgerPath, D5 } from '../eval/kan143/harness.mjs';
 import { recordedStub, errorStub, fixedStub } from '../eval/kan143/stubs.mjs';
+import { runSandboxed, RUN_MJS, BEFORE_D5, D5_IN_WINDOW, AFTER_D5 } from './kan143-sandbox.mjs';
 
 const DIR = new URL('../eval/kan143/', import.meta.url);
 // 11417: the delegated D5 window (Dec 30 2026, 16:00-17:00 UTC), $0.50 total, first-failure, a dedicated key.
@@ -70,17 +70,29 @@ test('the guard refuses any Cadence staging/production host in the eval env', ()
   }
 });
 
-test('the CLI --live exits non-zero and sends nothing, with and without the owner env', () => {
-  const LEDGER = d5LedgerPath(); const before = fs.existsSync(LEDGER);
-  const run = env => { try { execFileSync(process.execPath, [new URL('run.mjs', DIR).pathname, '--live'], { env: { PATH: process.env.PATH, ...env }, stdio: 'pipe' }); return { code: 0, err: '' }; } catch (e) { return { code: e.status, err: String(e.stderr) }; } };
-  const bare = run({});
-  assert.equal(bare.code, 3); assert.match(bare.err, /live evaluation refused/);
-  const flagOnly = run({ KAN143_EVAL_LIVE: 'yes' });
-  assert.equal(flagOnly.code, 3); assert.match(flagOnly.err, /KAN143_EVAL_MAX_USD/);
-  // Every other switch set: outside the fixed D5 window (and before code clearance) it is still refused.
-  const all = run({ ...OK_ENV });
-  assert.equal(all.code, 3); assert.match(all.err, /live evaluation refused|not wired/); assert.doesNotMatch(all.err, /placeholder-not-a-key/);
-  assert.equal(fs.existsSync(LEDGER), before, 'a refused start writes no ledger');
+// 11457: the CLI runs only in the sandbox (temporary home, offline, simulated clock) and against a deliberately UNCLEARED
+// adapter fixture, so the result does not depend on today's date or on the shipping clearance constant.
+test('the CLI --live exits non-zero and sends nothing, with and without the owner env, before, inside and after the D5 window', () => {
+  for (const now of [BEFORE_D5, D5_IN_WINDOW, AFTER_D5]) {
+    const run = env => {
+      const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kan143-cli-')), 'out');
+      const r = runSandboxed([RUN_MJS, '--live', '--out', out], { env, now, clearance: 'uncleared' });
+      assert.deepEqual(r.network, [], `${now}: nothing left the process`);
+      assert.deepEqual(r.unsandboxed, []);
+      assert.equal(r.sandboxLedgerWritten, false, `${now}: a refused start writes no ledger`);
+      assert.equal(r.realLedgerChanged, false);
+      assert.equal(fs.existsSync(path.join(out, 'result.json')), false);
+      return r;
+    };
+    const bare = run({});
+    assert.equal(bare.code, 3); assert.match(bare.stderr, /live evaluation refused/);
+    const flagOnly = run({ KAN143_EVAL_LIVE: 'yes' });
+    assert.equal(flagOnly.code, 3); assert.match(flagOnly.stderr, /KAN143_EVAL_MAX_USD/);
+    // Every owner switch set: outside the window the guard refuses; inside it the uncleared adapter refuses.
+    const all = run({ ...OK_ENV });
+    assert.equal(all.code, 3); assert.doesNotMatch(all.stderr, /placeholder-not-a-key/);
+    assert.match(all.stderr, now === D5_IN_WINDOW ? /^live evaluation refused: no senior code clearance is recorded[^;]*$/m : /live evaluation refused: .*now is outside the D5 window/);
+  }
 });
 
 test('harness sources name no network host and never call fetch; ONLY live-provider.mjs imports the paid provider (QB-36, 11417)', () => {
