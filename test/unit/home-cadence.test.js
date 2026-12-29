@@ -35,7 +35,8 @@ test('nav: one "Open Cadence ↗" that opens Cadence; #beta is reachable from th
 test('the Cadence walkthrough follows the story and precedes the logo strip, in monochrome play/flag shapes', () => {
   assert.match(read('build.js'), /'home-cadence-blueprint', 'home-cadence', 'home-logos'/);
   const html = read('src/home-cadence.html');
-  assert.match(html, /<section class="qbh-sec qbh-flow" id="cadence-workflow"/);
+  // KAN-164: the section keeps qbh-sec qbh-flow and adds its own cpl scope class for the pipeline artifacts
+  assert.match(html, /<section class="qbh-sec qbh-flow cpl" id="cadence-workflow"/);
   assert.match(html, /class="qbh-flow-play"/);
   assert.match(html, /class="qbh-flow-flag"/);
   const idx = read('index.html');

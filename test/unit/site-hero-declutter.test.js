@@ -5,6 +5,8 @@
  *   - Kept: the "Check the code against the plan." H1, the atx/founders kicker link and its card, Open Cadence to the
  *     login, the private-beta notice, the coil and its seven tiles.
  *   - At most two short lines of body copy under the H1 (lead + one footnote); no new badge or pill.
+ * KAN-164 (product preview) supersedes the H1, the one-sentence lead, the beta wording and the 45-word budget: the owner
+ * and senior specified longer copy plus a C3 finding preview beside the coil. The budget now caps that specified copy.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,7 +23,7 @@ const words = (s) => s.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
 
 const URL = 'https://www.atxfc.org/startups/quarterback';
 const CAD = 'https://cadence.quarterbackdev.com/login';
-const BUDGET = 45; // was 63 before the declutter
+const BUDGET = 80; // KAN-164 supersedes 45 (was 63 before the declutter): the specified copy plus the C3 preview is 79 words
 
 describe('homepage hero: less text in the first viewport', () => {
   const hero = read('src/home-hero.html');
@@ -32,11 +34,12 @@ describe('homepage hero: less text in the first viewport', () => {
     assert.ok(n > 0 && n <= BUDGET, `${n} words: ${visible(copy)}`);
   });
 
-  test('the lead is one short sentence (at most 16 words)', () => {
+  test('the lead is the KAN-164 supporting copy: three short sentences, at most 24 words', () => {
+    // KAN-164 supersedes "one short sentence (at most 16 words)"
     const lead = text((hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/) || [''])[0]);
     assert.ok(lead, 'a lead');
-    assert.equal((lead.match(/[.!?](\s|$)/g) || []).length, 1, lead);
-    assert.ok(words(lead) <= 16, `${words(lead)} words`);
+    assert.equal((lead.match(/[.!?](\s|$)/g) || []).length, 3, lead);
+    assert.ok(words(lead) <= 24, `${words(lead)} words`);
   });
 
   test('no more than one footnote line under the actions', () => {
@@ -45,12 +48,13 @@ describe('homepage hero: less text in the first viewport', () => {
   });
 
   test('kept: H1, atx/founders link and card, Open Cadence to the login, beta notice, coil and tiles', () => {
-    assert.equal(text((hero.match(/<h1[\s\S]*?<\/h1>/) || [''])[0]), 'Check the code against the plan.');
+    // KAN-164 supersedes the H1, the action order and the beta wording
+    assert.equal(text((hero.match(/<h1[\s\S]*?<\/h1>/) || [''])[0]), 'AI code review against the contract you approved.');
     assert.match(hero, new RegExp(`<a class="qbh-atx" href="${URL}" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">`));
     assert.match(hero, /<span class="qbh-atx-card" id="qbh-atx-card" role="tooltip">/);
     assert.ok(hero.indexOf('class="qbh-atx"') < hero.indexOf('<h1'), 'kicker link above the H1');
-    assert.match(hero, new RegExp(`<a href="${CAD}" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>`));
-    assert.match(text((hero.match(/<p class="qbh-beta-note">[\s\S]*?<\/p>/) || [''])[0]), /^Private beta · invited (GitHub )?accounts/);
+    assert.match(hero, new RegExp(`<a href="${CAD}" class="qbh-btn qbh-btn-outline">Open Cadence ↗</a>`));
+    assert.match(text((hero.match(/<p class="qbh-beta-note">[\s\S]*?<\/p>/) || [''])[0]), /^Private beta · Invited GitHub accounts\. AI drafting and review are in development\./);
     assert.equal((hero.match(/<canvas class="qbh-coil" data-qbh-coil/g) || []).length, 1, 'the coil');
     assert.equal((hero.match(/<svg class="qbh-hint-tile"/g) || []).length, 7, 'its seven tiles');
   });

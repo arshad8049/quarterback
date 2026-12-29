@@ -28,11 +28,14 @@ describe('KAN-162 Option A: atx/founders link in the hero', () => {
   const hero = read('src/home-hero.html');
   const kicker = (hero.match(/<p class="qbh-kicker">[\s\S]*?<\/p>/) || [''])[0];
 
-  test('the "New" badge is gone; the kicker keeps "Quarterback Cadence" and adds the directory link', () => {
+  test('the "New" badge is gone; the kicker names Quarterback Cadence and keeps the directory link', () => {
+    // KAN-164 supersedes the one-line kicker: the eyebrow is "Quarterback Cadence · Product preview" and the directory link
+    // moves to its own line (the "/" separator stays in the markup, aria-hidden, and is hidden by CSS)
     assert.doesNotMatch(noComments(hero), /qbh-new|>New</);
-    assert.match(kicker, /<span class="qbh-kicker-name">Quarterback Cadence<\/span>/);
+    assert.match(kicker, /<span class="qbh-kicker-name">Quarterback Cadence · Product preview<\/span>/);
     assert.match(kicker, /<span class="qbh-kicker-sep" aria-hidden="true">\/<\/span>/);
-    assert.equal(visible(kicker), 'Quarterback Cadence / Featured in the atx/founders startup directory ↗');
+    assert.match(read('src/styles/home-v3.css'), /^\.qbh-kicker-sep \{ display: none; \}$/m);
+    assert.equal(visible(kicker).replace(' / ', ' '), 'Quarterback Cadence · Product preview Featured in the atx/founders startup directory ↗');
   });
 
   test('the link: exact listing URL, new tab with noopener noreferrer, decorative arrow, new-tab note for screen readers', () => {
@@ -53,10 +56,11 @@ describe('KAN-162 Option A: atx/founders link in the hero', () => {
 
   test('the link sits above the H1, so it shows from first paint; H1, actions and beta notice kept', () => {
     assert.ok(hero.indexOf('class="qbh-atx"') < hero.indexOf('<h1'), 'above the H1');
-    assert.equal(text((hero.match(/<h1[\s\S]*?<\/h1>/) || [''])[0]), 'Check the code against the plan.');
-    assert.match(hero, new RegExp(`<a href="${CAD}" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>`));
-    assert.match(hero, /<a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓<\/a>/);
-    assert.match(hero, /<p class="qbh-beta-note">Private beta · invited GitHub accounts · /);
+    // KAN-164 supersedes the H1, the action order and the beta wording
+    assert.equal(text((hero.match(/<h1[\s\S]*?<\/h1>/) || [''])[0]), 'AI code review against the contract you approved.');
+    assert.match(hero, /<a href="#ai-review" class="qbh-btn qbh-btn-light">See the AI review ↓<\/a>/);
+    assert.match(hero, new RegExp(`<a href="${CAD}" class="qbh-btn qbh-btn-outline">Open Cadence ↗</a>`));
+    assert.match(hero, /<p class="qbh-beta-note">Private beta · Invited GitHub accounts\. AI drafting and review are in development\. /);
     assert.equal((hero.match(/<canvas class="qbh-coil" data-qbh-coil/g) || []).length, 1, 'the coil');
     assert.equal((hero.match(/<svg class="qbh-hint-tile"/g) || []).length, 7, 'its seven tiles');
   });

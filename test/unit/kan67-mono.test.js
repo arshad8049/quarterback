@@ -115,7 +115,22 @@ const ALLOW = [
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
+  // KAN-164 supersedes "monochrome" for the AI-review story, the pipeline section and the hero's C3 finding preview only:
+  // blue = correspondence, amber = a gap, mint = the changed line (always with text and shape). Only those three hue
+  // families pass, and only in these files; every other colour in them must still be neutral.
+  { file: 'src/styles/cadence-blueprint.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the AI review story' },
+  { file: 'src/styles/cadence-pipeline.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the pipeline artifacts and comparison' },
+  { file: 'src/styles/home-v3.css', lines: [/^\s*\.qbh-finding/], hues: 'kan164', why: 'KAN-164: the amber C3 finding preview beside the coil' },
 ];
+// KAN-164 hue families (HSL hue, degrees): blue ~224 (#8ab4ff, #2f5bff), amber ~36 (#f2b45a), mint ~163 (#88e4cf)
+const KAN164_HUES = [[214, 234], [28, 44], [153, 172]];
+const hueOf = ([r, g, b]) => {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return null;
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60; return h < 0 ? h + 360 : h;
+};
+const kan164Hue = (rgb) => { const h = hueOf(rgb); return h != null && KAN164_HUES.some(([a, b]) => h >= a && h <= b); };
 // In the built homepage the strip and the orbit section are cut out by their SECTION markers before the scan
 const BUILT_CUT = ['home-logos']; // the orbit section is neutral now (glass objects, owner 2026-12-09)
 const cutSections = (html) => BUILT_CUT.reduce((h, s) => {
@@ -123,11 +138,13 @@ const cutSections = (html) => BUILT_CUT.reduce((h, s) => {
   return h.replace(re, (m) => m.replace(/[^\n]/g, ' '));
 }, html);
 
-function allowed(file, srcLine) {
+function allowed(file, srcLine, rgb) {
   return ALLOW.some((a) => {
     if (a.dir && file.startsWith(a.dir)) return true;
     if (a.file !== file) return false;
-    return !a.lines || a.lines.some((re) => re.test(srcLine));
+    if (a.lines && !a.lines.some((re) => re.test(srcLine))) return false;
+    if (a.hues) return !!rgb && kan164Hue(rgb);   // KAN-164: only the three hue families, never "the whole file"
+    return true;
   });
 }
 
@@ -135,7 +152,7 @@ function offenders(file) {
   let src = read(file);
   if (file === 'index.html' || file === 'developers.html') src = cutSections(src);
   const lines = src.split('\n'), ext = path.extname(file);
-  return colourLiterals(src, ext).filter((c) => !neutral(c.rgb) && !allowed(file, lines[c.line - 1] || ''))
+  return colourLiterals(src, ext).filter((c) => !neutral(c.rgb) && !allowed(file, lines[c.line - 1] || '', c.rgb))
     .map((c) => `${file}:${c.line} ${c.lit}  ${(lines[c.line - 1] || '').trim().slice(0, 110)}`);
 }
 
@@ -172,6 +189,12 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     });
   }
 
+  test('KAN-164: the story/pipeline allowance admits only the blue, amber and mint families', () => {
+    for (const ok of [[138, 180, 255], [47, 91, 255], [242, 180, 90], [136, 228, 207], [15, 106, 79]]) assert.ok(allowed('src/styles/cadence-blueprint.css', '', ok), `allowed ${ok}`);
+    for (const no of [[181, 160, 255], [255, 0, 0], [213, 246, 61], [255, 105, 180]]) assert.ok(!allowed('src/styles/cadence-blueprint.css', '', no), `rejected ${no}`);
+    assert.ok(!allowed('src/styles/home.css', '', [242, 180, 90]), 'not outside the KAN-164 files');
+    assert.ok(!allowed('src/styles/home-v3.css', '.qbh-hero { color: #f2b45a; }', [242, 180, 90]), 'home-v3: only the finding-preview rules');
+  });
   test('the allowlist is exact: the coil lines it names still exist and carry the owner note', () => {
     const js = read('src/scripts/interactions.js');
     assert.match(js, /owner 2026-12-26: Cadence landing colours, subtle/);

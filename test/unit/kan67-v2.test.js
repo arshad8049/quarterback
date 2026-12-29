@@ -92,7 +92,18 @@ describe('no blue, indigo or violet', () => {
   // owner 2026-12-26: the walkthrough's Cadence card tiles (lavender strokes) are the one exception besides the coil
   const CADENCE_ART = /<svg class="qbh-flow-tile" |<svg class="cbp-tile" |<div class="qbh-coil-hints" |^\.qbh-flow \{ --qbh-c-lime: /;
   const scanned = (f) => read(f).split('\n').filter((l) => !(['src/home-cadence.html', 'src/home-cadence-blueprint.html', 'src/home-hero.html', 'index.html', 'src/styles/home-v3.css'].includes(f) && CADENCE_ART.test(l))).join('\n');
-  for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(scanned(f), f), []));
+  // KAN-164 supersedes "no blue" for the AI-review story and the pipeline section only: one correspondence blue family
+  // (HSL hue 214–234, e.g. #8ab4ff, #2f5bff), always paired with text and shape. Indigo, violet and purple stay banned there.
+  const KAN164_BLUE = ['src/styles/cadence-blueprint.css', 'src/styles/cadence-pipeline.css'];
+  const toRgb = (v) => { const m = v.match(/^#([0-9a-f]+)$/i); if (m) { let h = m[1]; if (h.length <= 4) h = h.slice(0, 3).split('').map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); } const n = v.match(/([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/); return n ? [+n[1], +n[2], +n[3]] : null; };
+  const hue = ([r0, g0, b0]) => { const mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0), d = mx - mn; if (!d) return -1; let h = mx === r0 ? ((g0 - b0) / d) % 6 : mx === g0 ? (b0 - r0) / d + 2 : (r0 - g0) / d + 4; h *= 60; return h < 0 ? h + 360 : h; };
+  const correspondenceBlue = (v) => { const c = toRgb(v); if (!c) return false; const h = hue(c); return h >= 214 && h <= 234; };
+  for (const f of files) test(`${f}`, () => assert.deepEqual(blueIn(scanned(f), f).filter((v) => !(KAN164_BLUE.includes(f) && correspondenceBlue(v))), []));
+  test('KAN-164: the correspondence-blue allowance admits only hue 214–234, and only in the story and pipeline styles', () => {
+    for (const v of ['#8ab4ff', '#2f5bff', '#2a55c9', '#eaf0ff', 'rgba(138, 180, 255']) assert.ok(correspondenceBlue(v), v);
+    for (const v of ['#4636d8', '#6366f1', '#7c3aed', '#b5a0ff', '#2f5f7d']) assert.ok(!correspondenceBlue(v), v);
+    assert.deepEqual(KAN164_BLUE, ['src/styles/cadence-blueprint.css', 'src/styles/cadence-pipeline.css']);
+  });
   test('the colour check itself catches the slice 1 accent and its family', () => {
     assert.deepEqual(blueIn('a{color:#4636d8;background:#4338CA;border-color:#5753C9} b{color:#6366F1;fill:#7C3AED;box-shadow:0 0 0 3px rgba(70, 54, 216, 0.28)}').length, 6);
   });
@@ -136,11 +147,11 @@ describe('the existing site stays', () => {
     assert.match(read('build.js'), /\{\{ORBIT\}\}/);
     assert.match(strip(PAGES['developers.html']), /<svg[^>]*class="[^"]*orbit/i);
   });
-  // KAN-155 (homepage V3) replaces the headline; the no-pill rule is unchanged
-  test('home hero: no "Supervised demos" pill; headline is the owner 2026-12-26 copy', () => {
+  // KAN-155 (homepage V3) replaced the headline; KAN-164 supersedes the owner 2026-12-26 copy. The no-pill rule is unchanged
+  test('home hero: no "Supervised demos" pill; headline is the KAN-164 copy', () => {
     const hero = strip(read('src/home-hero.html'));
     assert.doesNotMatch(hero, /Supervised demos|qbh-label/);
-    assert.match(hero, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code<\/span> <span class="qbh-nowrap">against the plan\.<\/span><\/h1>/);
+    assert.match(hero, /<h1 id="hero-h" class="qbh-h1">AI code review against the contract you approved\.<\/h1>/);
   });
 });
 
