@@ -93,7 +93,7 @@
 .cbp-finding:focus { outline: none; }
 .cbp-finding:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 3px; }
 .cbp-ftop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 10px !important; }
-.cbp-ftop-l { display: inline-flex; align-items: center; gap: 8px; }
+.cbp-ftop-l { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .cbp-cite { padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px; font: 500 12px/1.6 var(--cbp-mono); color: #eaeaea; white-space: nowrap; }
 .cbp-fh { margin-bottom: 6px !important; font-size: 21px; font-weight: 600; line-height: 1.25; letter-spacing: -0.015em; color: #ffffff; }
 .cbp-fbody { margin-bottom: 12px !important; font-size: 15px; color: #d2d2d2; }
@@ -115,6 +115,29 @@
 .cbp-ffoot .cbp-hand { flex-basis: auto; }
 .cbp-hand[open] { flex-basis: 100%; }
 
+/* KAN-164 11488: the hero's open dashed amber circle, repeated where C3 is introduced; solid mint once revision B returns the field
+   (no check mark: the field appears, nothing has been tested or approved) */
+.cbp-ring { display: inline-block; flex: none; width: 0.95em; height: 0.95em; margin-right: 0.4em; border: 1.5px dashed var(--cbp-amber); border-radius: 50%; vertical-align: -0.12em; box-sizing: border-box; }
+.cbp-ring.is-solid { border-style: solid; border-color: var(--cbp-mint); }
+.cbp-done::before { display: none; }
+.cbp-done .cbp-ring { margin-right: 0; width: 8px; height: 8px; }
+.cbp-fc3 { display: flex; align-items: flex-start; gap: 2px; margin-bottom: 12px !important; font-size: 15px; line-height: 1.45; color: #d2d2d2; }
+.cbp-fc3 .cbp-ring { width: 18px; height: 18px; margin: 1px 8px 0 0; border-width: 2px; }
+.cbp-fc3-k { font-weight: 600; color: var(--cbp-amber); }
+/* the two numbers and the empty slot: the total is right, the reserve is inside it, the report has no field for it */
+.cbp-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.cbp-num { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; background: #0d0c0a; }
+.cbp-num-v { font-size: 34px; font-weight: 600; line-height: 1.05; letter-spacing: -0.03em; color: #ffffff; font-variant-numeric: tabular-nums; }
+.cbp-num-k { font-size: 13px; line-height: 1.35; color: #bdbdbd; }
+.cbp-num-in .cbp-num-v { color: #dcdcdc; }
+.cbp-slot { border: 1.5px dashed var(--cbp-amber); background: rgba(242, 180, 90, 0.05); }
+.cbp-slot-v { display: block; height: 1.05em; min-height: 34px; margin-bottom: 0; border-bottom: 1.5px dashed rgba(242, 180, 90, 0.6); width: 60%; }
+.qbh .cbp-story .cbp-num-k code { font-size: 12px; }
+
+/* phones: the finding first, then Request / Patch / Fix, Send to myself and the rest of the example on request */
+.cbp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cbp-mob { display: none; }
+
 /* revision B */
 .cbp-htab { margin-bottom: 8px !important; font-size: 13px; color: #a3a3a3; display: flex; align-items: center; gap: 8px; }
 .cbp-h-a { display: none; }
@@ -133,7 +156,52 @@
 
 .cbp-story:not(.is-3d) .cbp-deco, .cbp-story:not(.is-3d) .cbp-overlay { display: none; }
 
+@media (max-width: 767px) {
+  .cbp-story:not(.is-3d) .cbp-stack { display: flex; flex-direction: column; }
+  .cbp-story:not(.is-3d) .cbp-p-find { order: -1; }
+  .cbp-story.is-short:not(.is-3d) .cbp-plane:not(.cbp-p-find) { display: none; }
+  .cbp-story:not(.is-3d) .cbp-mob { display: block; margin: 0 0 16px; }
+  .cbp-story .cbp-finding { padding-top: 18px; }
+  .cbp-story .cbp-fh { font-size: 24px; line-height: 1.2; }
+  .cbp-story .cbp-nums { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cbp-story .cbp-slot { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; }
+  .cbp-story .cbp-slot-v { flex: none; width: 64px; height: 36px; min-height: 0; border: 1.5px dashed var(--cbp-amber); border-radius: 6px; }
+  .cbp-story .cbp-num-v { font-size: 44px; }
+  .cbp-story .cbp-fbody, .cbp-story .cbp-ea { display: none; }
+  .cbp-story .cbp-ffoot { gap: 8px; }
+  .cbp-story .cbp-hand summary { min-height: 44px; }
+  .cbp-tabs:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; padding: 4px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: #0b0b0b; }
+  .cbp-tab { min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: #bdbdbd; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+  .cbp-tab[aria-selected="true"] { background: #f5f5f5; color: #0b0b0b; }
+  .cbp-pan { margin: 0 0 12px; padding: 14px 14px 12px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; background: #111111; }
+  .cbp-pan[hidden] { display: none; }
+  .cbp-pan-h { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: #a3a3a3; }
+  .cbp-mob.is-tabbed .cbp-pan-h { margin-bottom: 6px; }
+  .cbp-pan-q { margin-bottom: 10px !important; font-size: 19px; line-height: 1.4; color: #f5f5f5; }
+  .cbp-pan-q .cbp-sep { box-shadow: inset 0 -0.42em rgba(242, 180, 90, 0.22); }
+  .cbp-pan-c { display: flex; gap: 10px; font-size: 15px; color: #d2d2d2; }
+  .cbp-pan-s { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px !important; }
+  .cbp-mcode { font-size: 13px; }
+  .cbp-ln.cbp-mgap { margin: 2px 6px; border: 1px dashed var(--cbp-amber); border-radius: 4px; color: var(--cbp-amber); }
+  .cbp-mgap .cbp-ring { width: 12px; height: 12px; }
+  .cbp-send { margin: 4px 0 12px; padding: 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: #0b0b0b; }
+  .cbp-send-h { font-size: 16px; font-weight: 600; color: #f5f5f5; }
+  .cbp-send-h[hidden] { display: none; }
+  .cbp-send-btn, .cbp-send-copy, .cbp-more { min-height: 48px; padding: 0 18px; border-radius: 10px; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
+  .cbp-send-btn { width: 100%; border: 0; background: #f7f7f7; color: #0b0b0b; }
+  .cbp-send-btn[hidden], .cbp-send-copy[hidden], .cbp-more[hidden] { display: none; }
+  .cbp-send-help { margin: 8px 0 10px !important; font-size: 14px; color: #bdbdbd; }
+  .cbp-send-row { display: flex; gap: 8px; }
+  .cbp-send-url { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 8px; background: #111111; color: #eaeaea; font: 13px var(--cbp-mono); }
+  .cbp-send-copy { flex: none; border: 1px solid rgba(255, 255, 255, 0.4); background: transparent; color: #f5f5f5; }
+  .cbp-send-st { min-height: 1.4em; margin-top: 8px !important; font-size: 14px; color: #dcdcdc; }
+  .cbp-more { width: 100%; border: 1px solid rgba(255, 255, 255, 0.4); background: transparent; color: #f5f5f5; }
+  .cbp-more::after { content: " ↓"; }
+  .cbp-more[aria-expanded="true"]::after { content: " ↑"; }
+}
+
 @media (max-width: 560px) {
+  .cbp-ptag { white-space: normal; }
   .cbp-story { --cbp-pad: 16px; padding-top: 40px; padding-bottom: 40px; }
   .cbp-prompt, .cbp-contract, .cbp-patch, .cbp-slip, .cbp-finding, .cbp-hunk { padding: 14px 12px; }
   .cbp-prompt-text { font-size: 17px; }
@@ -226,6 +294,15 @@
 .cbp-story.is-3d .cbp-ea div { grid-template-columns: max-content max-content; gap: calc(7 * var(--u)); }
 .cbp-story.is-3d .cbp-ea dt { font-size: max(9.5px, calc(10 * var(--u))); }
 .qbh .cbp-story.is-3d .cbp-ea code { font-size: calc(12 * var(--u)); white-space: nowrap; }
+.cbp-story.is-3d .cbp-fc3 { gap: 0; margin-bottom: calc(5 * var(--u)) !important; font-size: calc(12.5 * var(--u)); line-height: 1.4; }
+.cbp-story.is-3d .cbp-fc3 .cbp-ring { width: calc(13 * var(--u)); height: calc(13 * var(--u)); margin: calc(1 * var(--u)) calc(7 * var(--u)) 0 0; border-width: max(1.5px, calc(1.6 * var(--u))); }
+.cbp-story.is-3d .cbp-nums { gap: calc(7 * var(--u)); margin-bottom: calc(6 * var(--u)); }
+.cbp-story.is-3d .cbp-num { flex-direction: row; align-items: center; gap: calc(7 * var(--u)); padding: calc(5 * var(--u)) calc(9 * var(--u)); border-radius: calc(7 * var(--u)); }
+.cbp-story.is-3d .cbp-num-v { font-size: calc(24 * var(--u)); }
+.cbp-story.is-3d .cbp-num-k { font-size: max(10px, calc(10.5 * var(--u))); line-height: 1.25; }
+.qbh .cbp-story.is-3d .cbp-num-k code { font-size: max(10px, calc(10.5 * var(--u))); }
+.cbp-story.is-3d .cbp-slot-v { flex: none; width: calc(30 * var(--u)); height: calc(22 * var(--u)); min-height: 0; border: max(1px, calc(1.4 * var(--u))) dashed var(--cbp-amber); border-radius: calc(4 * var(--u)); }
+.cbp-story.is-3d .cbp-gap .cbp-ring { width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin-right: calc(6 * var(--u)); }
 .cbp-story.is-3d .cbp-ffoot { gap: calc(8 * var(--u)); }
 .cbp-story.is-3d .cbp-hand { position: static; }
 .cbp-story.is-3d .cbp-hand[open] { flex-basis: auto; }
@@ -275,3 +352,9 @@
 
 /* direct links (#ai-review and the beats) land below the sticky header in the flow read */
 .cbp-story:not(.is-3d) [id] { scroll-margin-top: calc(var(--header, 64px) + 16px); }
+/* KAN-164 11488: in the 3D view the numbers and the C3 line carry the explanation; the sentence and Expected / Actual stay in the
+   flow read (and the hand-off brief keeps the expected object) */
+.cbp-story.is-3d .cbp-fbody, .cbp-story.is-3d .cbp-ea { display: none; }
+/* the site-wide button hover (main.css, !important) turns buttons light grey: keep the phone controls readable */
+.qbh .cbp-story .cbp-tab:hover, .qbh .cbp-story .cbp-send-copy:hover, .qbh .cbp-story .cbp-more:hover { background: rgba(255, 255, 255, 0.1) !important; box-shadow: none !important; transform: none !important; }
+.qbh .cbp-story .cbp-tab[aria-selected="true"]:hover, .qbh .cbp-story .cbp-send-btn:hover { background: #ffffff !important; box-shadow: none !important; transform: none !important; }

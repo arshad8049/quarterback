@@ -89,51 +89,46 @@
   <!-- SECTION: HOME-HERO → edit: src/home-hero.html -->
   <!-- ============================================================ -->
   <main id="main" tabindex="-1">
-  <!-- HOMEPAGE HERO: dark inset stage. KAN-155 (homepage V3): Cadence leads. Copy at left; the original generative "coil"
-       (canvas, drawn by interactions.js) at right (desktop) or below the copy (under 900px), unchanged: it magnifies as the
-       page scrolls (--pop), animates on phones too, is static under reduced motion. The beta notice stays while sign-in is
-       invite-only. Decoration carries no product claims.
-       Owner 2026-12-26: plain, more technical copy; Cadence named as a new product (a small outlined "New"); one quiet line keeps
-       Quarterback as its own thing. No dotted lines around the coil; seven card tiles revolve around it (hero-tiles.js).
-       KAN-162: the "New" badge became a quiet text link to Quarterback's atx/founders community startup directory listing
-       (a directory listing only: no award, backing, partnership, usage or endorsement claim; no logo; nothing loads before
-       the click). It opens in a new tab with rel="noopener noreferrer"; the arrow is decorative.
-       Owner 2026-12-27: Option A, plus a subtle hover reveal: a small static card under the link on hover (fine pointers) and
-       keyboard focus, the link's aria-describedby description (role="tooltip"); Escape hides it (src/scripts/atx-card.js).
-       Owner 2026-12-28 (declutter): the first viewport had too much text. The lead is one short sentence (the kicker already
-       names Quarterback Cadence) and the beta notice and the Quarterback line share one quiet footnote.
-       KAN-164 (product preview): the copy now leads with AI review against the approved contract. "See the AI review ↓" jumps
-       to the C3 finding in the story (#ai-review). The beta and in-development notice is visible text beside the actions (no
-       tooltip). The coil gets a purpose: a fine leader exits one turn, passes a C3 marker and ends at a finding preview card
-       (illustrative, not live). Desktop: the preview shares the coil's grid cell; under 900px it sits in normal flow under the
-       copy. The leader and marker are decorative (aria-hidden); the card text is real text. -->
+  <!-- HOMEPAGE HERO: dark inset stage. KAN-164 owner direction 11488 (supersedes the KAN-155/162/164 first-screen layout):
+       one question, one supporting line, one action, one visible disclosure. The repeated Open Cadence (the nav keeps it), the
+       revolving icon tiles, the C3 tag, its leader and the example box are gone; the atx/founders directory link is a quiet
+       credit under the hero; the CLI link lives with the evidence section and the Technology navigation.
+       The coil tells the story as a football play, "Who dropped the third route?": three hollow markers line up on the upper
+       rim, three fine routes weave down through the rings (solid where they pass in front of the rings, dashed and fainter
+       where they pass behind), two land on the lower rim with small checks, the third stops one ring early, its intended endpoint
+       stays a dashed amber circle and one chalk stroke circles the empty spot. Caption: "3 requested. 2 in the patch."
+       The whole graphic links to the same finding as the action (#ai-review). Labelled as an example.
+       interactions.js plays it once (0–1s the rings fan out and the markers line up · 1–2.5s the routes weave down with a
+       slight turn · 2.5–3.5s two land, the third falls short · 3.5–4.5s the chalk circle, then hold, with Replay). Without
+       JavaScript, under reduced motion or with qb-motion-off the SVG is the finished play (its markup is the final frame).
+       Phones (under 768px) get their own portrait composition from the same markup: the mobile eyebrow and headline, the big
+       coil (about 40% of a 390x844 first view) with its caption, one thumb-sized action and the disclosure; the supporting
+       line waits for the next view. The route layer is generated geometry for the coil's final fanned pose in its
+       380x600 box (see interactions.js: N = 14 discs, sw = 0.92w, sh = 0.6sw, inner ring at 31%). -->
   <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
     <div class="qbh-hero-copy">
-      <p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence · Product preview</span><span class="qbh-kicker-sep" aria-hidden="true">/</span><span class="qbh-atx-wrap"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a><span class="qbh-atx-card" id="qbh-atx-card" role="tooltip"><span class="qbh-atx-card-l qbh-atx-card-t">atx/founders</span><span class="qbh-atx-card-l">Austin Founders Community · startup directory</span><span class="qbh-atx-card-l">Listed under AI and developer tools · Private beta</span></span></span></p>
-      <h1 id="hero-h" class="qbh-h1">AI code review against the contract you approved.</h1>
-      <p class="qbh-lead">Describe the change. Review the requirements Cadence drafts. Then see where the pull request meets them, misses them, or needs a closer look.</p>
+      <p class="qbh-kicker"><span class="qbh-v-d">Cadence · Product preview</span><span class="qbh-v-m">Cadence · AI code review preview</span></p>
+      <h1 id="hero-h" class="qbh-h1"><span class="qbh-v-d">Did the code do everything you asked?</span><span class="qbh-v-m">What did the patch miss?</span></h1>
+      <p class="qbh-lead">AI code review compares the patch with the contract you approved.</p>
       <div class="qbh-actions">
-        <a href="#ai-review" class="qbh-btn qbh-btn-light">See the AI review ↓</a>
-        <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-outline">Open Cadence ↗</a>
+        <a href="#ai-review" class="qbh-btn qbh-btn-light">See what slipped through ↓</a>
       </div>
-      <p class="qbh-beta-note">Private beta · Invited GitHub accounts. AI drafting and review are in development. <a href="#open-run">Built on the Quarterback CLI ↓</a></p>
+      <p class="qbh-beta-note">Private beta by invitation. AI drafting and review are in development.</p>
     </div>
-    <div class="qbh-finding-cell">
-      <span class="qbh-finding-lead" aria-hidden="true"><span class="qbh-finding-exit"></span><span class="qbh-finding-mark">C3</span></span>
-      <p class="qbh-finding">
-        <span class="qbh-finding-k"><span class="qbh-finding-tag">AI review · C3</span><span class="qbh-finding-ex">Example</span></span>
-        <span class="qbh-finding-t">The total is right. The report is missing safety stock.</span>
-      </p>
-    </div>
-    <div class="qbh-coil-hints" aria-hidden="true"><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="22" y="30" width="12" height="12" rx="3"/><rect x="42" y="30" width="12" height="12" rx="3"/><rect x="62" y="30" width="12" height="12" rx="3"/></g><rect x="22" y="54" width="12" height="12" rx="3" fill="#D5F63D"/><rect x="43.5" y="55.5" width="9" height="9" rx="2" fill="none" stroke="#5E7C77" stroke-width="3"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#F0F3E8"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#B5A0FF"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="18" y="22" width="60" height="44" rx="8" fill="none" stroke="#FFC5B2" stroke-width="5"/><path d="M28 36h40M28 50h26" stroke="#F0F3E8" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/><path d="M60 72l8 8 8-8-8-8Z" fill="#D5F63D"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M48 82V58M24 20v26c0 7 5 12 12 12h24c7 0 12-5 12-12V20" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><g transform="translate(48 34) rotate(-20)"><ellipse rx="13" ry="8" fill="#FFC5B2"/><path d="M-6 0h12M-3-3v6M0-3v6M3-3v6" stroke="#13201F" stroke-width="1.8" stroke-linecap="round"/></g></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <div class="qbh-coil-wrap" aria-hidden="true">
-      <div class="qbh-coil-move" data-qbh-art-move>
-        <div class="qbh-coil-pop" data-qbh-pin-pop>
-          <canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>
-        </div>
-      </div>
+    <div class="qbh-coil-wrap qbh-playfig" data-qbh-play>
+      <a class="qbh-play-link" href="#ai-review">
+        <span class="qbh-coil-move" data-qbh-art-move>
+          <span class="qbh-coil-pop" data-qbh-pin-pop>
+            <canvas class="qbh-coil" data-qbh-coil width="380" height="600" aria-hidden="true"></canvas>
+            <svg class="qbh-play qbh-play-front" viewBox="0 0 380 600" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="qbh-play-r is-back" data-r="0" data-t0="0.287" data-t1="0.719" pathLength="1" d="M328.0 195.3L328.0 195.3L327.7 198.4L327.1 201.5L326.3 204.5L325.2 207.6L323.7 210.7L322.1 213.8L320.1 216.9L317.9 219.9L315.4 223.0L312.6 226.1L309.6 229.2L306.3 232.3L302.8 235.3L299.1 238.4L295.1 241.5L290.9 244.6L286.5 247.6L282.0 250.7L277.2 253.8L272.2 256.9L267.1 260.0L261.8 263.0L256.3 266.1L250.7 269.2L245.0 272.3L239.2 275.4L233.3 278.4L227.3 281.5L221.2 284.6L215.0 287.7L208.8 290.8L202.6 293.8L196.3 296.9L190.0 300.0L183.7 303.1L177.4 306.2L171.2 309.2L165.0 312.3L158.8 315.4L152.7 318.5L146.7 321.6L140.8 324.6L135.0 327.7L129.3 330.8L123.7 333.9L118.2 337.0L112.9 340.0L107.8 343.1L102.8 346.2L98.0 349.3L93.5 352.4L89.1 355.4L84.9 358.5L80.9 361.6L77.2 364.7L73.7 367.7L70.4 370.8L67.4 373.9L64.6 377.0L62.1 380.1L59.9 383.1L57.9 386.2L56.3 389.3L54.8 392.4L53.7 395.5L52.9 398.5L52.3 401.6L52.0 404.7L52.0 407.8"/><path class="qbh-play-r is-back" data-r="1" data-t0="0.237" data-t1="0.700" pathLength="1" d="M52.1 160.1L52.1 160.1L52.5 163.3L53.1 166.5L54.0 169.6L55.1 172.8L56.4 176.0L58.0 179.1L59.8 182.3L61.9 185.5L64.2 188.6L66.7 191.8L69.4 195.0L72.4 198.1L75.5 201.3L78.9 204.5L82.5 207.6L86.3 210.8L90.2 214.0L94.3 217.1L98.6 220.3L103.1 223.5L107.7 226.6L112.5 229.8L117.4 233.0L122.5 236.1L127.6 239.3L132.9 242.5L138.3 245.6L143.8 248.8L149.3 252.0L155.0 255.1L160.6 258.3L166.4 261.5L172.2 264.6L178.0 267.8L183.8 270.9L189.7 274.1L195.5 277.3L201.4 280.4L207.2 283.6L213.0 286.8L218.8 289.9L224.5 293.1L230.1 296.3L235.7 299.4L241.1 302.6L246.5 305.8L251.8 308.9L257.0 312.1L262.0 315.3L267.0 318.4L271.8 321.6L276.4 324.8L280.9 327.9L285.2 331.1L289.4 334.3L293.3 337.4L297.1 340.6L300.7 343.8L304.1 346.9L307.3 350.1L310.3 353.3L313.0 356.4L315.6 359.6L317.9 362.8L320.0 365.9L321.8 369.1L323.4 372.2L324.8 375.4L325.9 378.6L326.8 381.7L327.5 384.9L327.9 388.1L328.0 391.2L327.9 394.4"/><path class="qbh-play-r is-back" data-r="2" data-t0="0.188" data-t1="0.731" pathLength="1" d="M328.0 141.6L328.0 141.6L327.8 144.5L327.4 147.4L326.9 150.4L326.2 153.3L325.3 156.2L324.2 159.2L323.0 162.1L321.6 165.0L320.0 168.0L318.2 170.9L316.3 173.8L314.2 176.7L312.0 179.7L309.6 182.6L307.0 185.5L304.3 188.5L301.4 191.4L298.4 194.3L295.2 197.3L291.9 200.2L288.5 203.1L285.0 206.1L281.3 209.0L277.5 211.9L273.6 214.9L269.6 217.8L265.4 220.7L261.2 223.6L256.9 226.6L252.5 229.5L248.0 232.4L243.5 235.4L238.8 238.3L234.1 241.2L229.4 244.2L224.6 247.1L219.7 250.0L214.9 253.0L209.9 255.9L205.0 258.8L200.0 261.8L195.1 264.7L190.1 267.6L185.1 270.5L180.1 273.5L175.1 276.4L170.2 279.3L165.3 282.3L160.4 285.2L155.5 288.1L150.7 291.1L146.0 294.0L141.3 296.9L136.7 299.9L132.1 302.8L127.6 305.7L123.2 308.6L118.9 311.6L114.7 314.5L110.6 317.4L106.5 320.4L102.6 323.3L98.8 326.2L95.1 329.2L91.6 332.1L88.1 335.0L84.9 338.0L81.7 340.9L78.7 343.8L75.8 346.8L73.1 349.7L70.5 352.6L68.1 355.5L65.8 358.5L63.7 361.4L61.8 364.3L60.1 367.3L58.5 370.2L57.0 373.1L55.8 376.1L54.7 379.0L53.8 381.9L53.1 384.9L52.6 387.8L52.2 390.7L52.0 393.7L52.0 396.6"/><path class="qbh-play-r" data-r="0" data-t0="0.000" data-t1="0.287" pathLength="1" d="M123.3 53.6L128.9 56.7L134.6 59.8L140.4 62.9L146.3 66.0L152.3 69.0L158.4 72.1L164.5 75.2L170.7 78.3L177.0 81.4L183.3 84.4L189.5 87.5L195.8 90.6L202.1 93.7L208.4 96.8L214.6 99.8L220.7 102.9L226.8 106.0L232.9 109.1L238.8 112.1L244.6 115.2L250.3 118.3L255.9 121.4L261.4 124.5L266.7 127.5L271.8 130.6L276.8 133.7L281.6 136.8L286.2 139.9L290.6 142.9L294.8 146.0L298.8 149.1L302.6 152.2L306.1 155.3L309.4 158.3L312.4 161.4L315.2 164.5L317.7 167.6L319.9 170.7L321.9 173.7L323.6 176.8L325.1 179.9L326.2 183.0L327.1 186.1L327.7 189.1L328.0 192.2L328.0 195.3"/><path class="qbh-play-r" data-r="0" data-t0="0.719" data-t1="1.000" pathLength="1" d="M52.0 407.8L52.0 407.8L52.3 410.9L52.9 413.9L53.8 417.0L54.9 420.1L56.4 423.2L58.1 426.3L60.1 429.3L62.3 432.4L64.8 435.5L67.6 438.6L70.6 441.7L73.9 444.7L77.4 447.8L81.2 450.9L85.2 454.0L89.4 457.1L93.8 460.1L98.4 463.2L103.2 466.3L108.2 469.4L113.3 472.5L118.6 475.5L124.1 478.6L129.7 481.7L135.4 484.8L141.2 487.9L147.1 490.9L153.2 494.0L159.3 497.1L165.4 500.2L171.6 503.2L177.9 506.3L184.2 509.4L190.5 512.5L196.7 515.6L203.0 518.6L209.3 521.7L215.5 524.8L221.6 527.9L227.7 531.0L233.7 534.0L239.6 537.1L245.4 540.2L251.1 543.3L256.7 546.4"/><path class="qbh-play-r" data-r="1" data-t0="0.000" data-t1="0.237" pathLength="1" d="M190.0 39.9L184.1 43.0L178.3 46.2L172.5 49.4L166.7 52.5L160.9 55.7L155.3 58.8L149.6 62.0L144.1 65.2L138.6 68.3L133.2 71.5L127.9 74.7L122.7 77.8L117.7 81.0L112.8 84.2L108.0 87.3L103.4 90.5L98.9 93.7L94.6 96.8L90.4 100.0L86.5 103.2L82.7 106.3L79.1 109.5L75.7 112.7L72.5 115.8L69.6 119.0L66.8 122.2L64.3 125.3L62.0 128.5L59.9 131.7L58.1 134.8L56.5 138.0L55.1 141.2L54.0 144.3L53.1 147.5L52.5 150.7L52.1 153.8L52.0 157.0L52.1 160.1"/><path class="qbh-play-r" data-r="1" data-t0="0.700" data-t1="1.000" pathLength="1" d="M327.9 394.4L327.9 394.4L327.5 397.6L326.9 400.7L326.1 403.9L325.0 407.1L323.7 410.2L322.1 413.4L320.3 416.6L318.2 419.7L316.0 422.9L313.5 426.1L310.7 429.2L307.8 432.4L304.6 435.6L301.3 438.7L297.7 441.9L293.9 445.1L290.0 448.2L285.9 451.4L281.6 454.6L277.1 457.7L272.5 460.9L267.7 464.1L262.8 467.2L257.8 470.4L252.6 473.6L247.4 476.7L242.0 479.9L236.5 483.0L231.0 486.2L225.3 489.4L219.7 492.5L213.9 495.7L208.1 498.9L202.3 502.0L196.5 505.2L190.6 508.4L184.8 511.5L178.9 514.7L173.1 517.9L167.3 521.0L161.5 524.2L155.8 527.4L150.2 530.5L144.6 533.7L139.1 536.9L133.8 540.0L128.5 543.2L123.3 546.4"/><path class="qbh-play-r" data-r="2" data-t0="0.000" data-t1="0.188" pathLength="1" d="M256.7 53.6L261.0 56.6L265.3 59.5L269.4 62.4L273.4 65.4L277.3 68.3L281.1 71.2L284.8 74.2L288.4 77.1L291.8 80.0L295.1 83.0L298.3 85.9L301.3 88.8L304.2 91.7L306.9 94.7L309.5 97.6L311.9 100.5L314.1 103.5L316.2 106.4L318.2 109.3L319.9 112.3L321.5 115.2L322.9 118.1L324.2 121.1L325.3 124.0L326.2 126.9L326.9 129.8L327.4 132.8L327.8 135.7L328.0 138.6L328.0 141.6"/><path class="qbh-play-r" data-r="2" data-t0="0.731" data-t1="1.000" pathLength="1" d="M52.0 396.6L52.0 396.6L52.2 399.5L52.6 402.4L53.1 405.4L53.8 408.3L54.7 411.2L55.8 414.2L57.0 417.1L58.4 420.0L60.0 423.0L61.8 425.9L63.7 428.8L65.8 431.8L68.1 434.7L70.5 437.6L73.0 440.6L75.8 443.5L78.6 446.4L81.7 449.3L84.8 452.3L88.1 455.2L91.5 458.1L95.1 461.1L98.8 464.0L102.6 466.9L106.5 469.9L110.5 472.8L114.6 475.7L118.8 478.7L123.2 481.6L127.6 484.5L132.0 487.4L136.6 490.4L141.2 493.3L145.9 496.2L150.7 499.2L155.5 502.1L160.3 505.0L165.2 508.0L170.1 510.9L175.1 513.8L180.0 516.8L185.0 519.7L190.0 522.6"/><circle class="qbh-play-m" data-m="0" cx="123.3" cy="53.6" r="6.5"/><circle class="qbh-play-m" data-m="1" cx="190.0" cy="39.9" r="6.5"/><circle class="qbh-play-m" data-m="2" cx="256.7" cy="53.6" r="6.5"/><path class="qbh-play-stub" d="M184.0 522.6H196.0"/><circle class="qbh-play-miss" cx="190.0" cy="560.1" r="10"/><g class="qbh-play-end" data-e="0"><circle cx="256.7" cy="546.4" r="7"/><path class="qbh-play-tick" pathLength="1" d="M253.3 546.6l2.4 2.5l4.6-5.2"/></g><g class="qbh-play-end" data-e="1"><circle cx="123.3" cy="546.4" r="7"/><path class="qbh-play-tick" pathLength="1" d="M119.9 546.6l2.4 2.5l4.6-5.2"/></g><path class="qbh-play-chalk" pathLength="1" d="M209.0 552.1C214.0 569.1 194.0 580.1 178.0 575.1C163.0 570.1 166.0 548.1 184.0 542.1C198.0 538.1 210.0 545.1 215.0 556.1"/></svg>
+          </span>
+        </span>
+        <span class="qbh-play-cap"><span class="qbh-play-ex">Example</span> <span class="qbh-play-t">3 requested. 2 in the patch.</span><span class="qbh-sr"> See the finding.</span></span>
+      </a>
+      <button class="qbh-play-replay" type="button" data-qbh-replay hidden>Replay <span aria-hidden="true">↺</span><span class="qbh-sr"> the example</span></button>
     </div>
   </section>
+  <p class="qbh-credit"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a></p>
 
 
   <!-- ============================================================ -->
@@ -142,7 +137,7 @@
   <!-- CADENCE STORY (KAN-164, supersedes the KAN-156/157 reviewer-note story). One illustrative AI review, one continuous scene:
        the developer's request → the contract AI drafts and the developer approves (v1, pinned for both revisions) → PR #1
        revision A as a unified diff of stock.py (example code) → AI compares C1–C3 with the changed lines → the AI finding on
-       C3 (the total is right, the report is incomplete) → revision B adds one line and is reviewed against the same contract.
+       C3 (the total is right, the report is missing a field) → revision B adds one line and is reviewed against the same contract.
        Local, deterministic sample data only: no model call, no network, no GitHub write, no test run. Always labelled
        "Illustrative AI review · Product preview". The reviewer decision stays Open throughout.
        Without JavaScript, under 900x620, with reduced motion, with qb-motion-off or when it would not fit, this is a normal-flow
@@ -151,7 +146,13 @@
        track with a sticky frame, six planes in one 960x500 space (grid −90, request −45, patch 0, hunk +30, slip +55,
        finding +90), connectors in a screen-space SVG from projected anchors, six captions and a step rail.
        Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
-       data-line is the new-file line number; the diff's hunk header and removed line carry no data-line. -->
+       data-line is the new-file line number; the diff's hunk header and removed line carry no data-line.
+       KAN-164 11488: the finding repeats the hero's open dashed amber circle beside "Show the reserve separately", introduces C3,
+       and shows Total 120 (correct) and Reserve 20 (already in it) beside an empty dashed slot for the missing safety_units field;
+       revision B closes the circle (solid mint, no check: nothing tested or approved). Phones (under 768px, flow read): the
+       finding comes first (CSS order; cadence-finding.js also moves it in the DOM), then Request / Patch / Fix tabs with only the
+       relevant lines, Send to myself (native share sheet on tap, Copy link, a selectable field) and "Show the full example" for
+       the other steps. Without JavaScript every panel, the link field and the whole narrative show. -->
   <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
     <div class="cbp-track">
       <div class="cbp-frame">
@@ -175,7 +176,7 @@
           </div>
         </div>
         <div class="cbp-stage">
-          <div class="cbp-stack">
+          <div class="cbp-stack" id="cbp-stack">
             <div class="cbp-plane cbp-deco" data-cbp-plane="-90" data-cbp-key="grid" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="20" height="20" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M20 0H0V20"/></pattern><pattern id="cbp-grid-maj" width="100" height="100" patternUnits="userSpaceOnUse"><path class="cbp-gridmaj" d="M100 0H0V100"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="64%"><stop offset="0.5" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><g mask="url(#cbp-grid-mask)"><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)"/><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-maj)"/></g><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="14"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950M120 500V490M240 500V486M360 500V490M480 500V486M600 500V490M720 500V486M840 500V490"/><path class="cbp-cross" d="M14 24H34M24 14V34M926 24H946M936 14V34M14 476H34M24 466V486M926 476H946M936 466V486"/><circle class="cbp-reg" cx="24" cy="24" r="5"/><circle class="cbp-reg" cx="936" cy="24" r="5"/><circle class="cbp-reg" cx="24" cy="476" r="5"/><circle class="cbp-reg" cx="936" cy="476" r="5"/><g class="cbp-titleblock"><rect x="40" y="440" width="300" height="48" rx="3"/><path d="M40 464H340M132 440V488"/></g></svg><p class="cbp-tb"><span>CADENCE</span><span>CONTRACT v1 · PR #1</span><span>SHEET 01</span><span>stock.py · C1–C3</span></p></div>
             <div class="cbp-plane cbp-p-req" data-cbp-plane="-45" data-cbp-key="req">
               <article class="cbp-prompt" id="cbp-s1" aria-labelledby="cbp-prompt-h">
@@ -232,8 +233,14 @@
             </div>
             <div class="cbp-plane cbp-p-find" data-cbp-plane="90" data-cbp-key="find">
               <article class="cbp-finding" id="ai-review" tabindex="-1" aria-labelledby="cbp-find-h">
-                <p class="cbp-ftop"><span class="cbp-ftop-l"><span class="cbp-step-n">05</span><span class="cbp-chip cbp-risk">AI review · C3 · At risk</span></span><span class="cbp-cite">stock.py · L17–19</span></p>
-                <h3 class="cbp-fh" id="cbp-find-h">The total is right. The report is incomplete.</h3>
+                <p class="cbp-ftop"><span class="cbp-ftop-l"><span class="cbp-step-n">05</span><span class="cbp-chip cbp-risk">AI review · C3 · At risk</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></span><span class="cbp-cite">stock.py · L17–19</span></p>
+                <h3 class="cbp-fh" id="cbp-find-h">The total is right. The report is missing a field.</h3>
+                <p class="cbp-fc3"><span class="cbp-ring" aria-hidden="true"></span><span class="cbp-fc3-t"><b class="cbp-fc3-k">Show the reserve separately</b> <span class="cbp-fc3-m">C3, the third requirement you approved: return the reserve as <code>safety_units</code>.</span></span></p>
+                <div class="cbp-nums" role="group" aria-label="Example report for 10 units a day, 10 lead days, 0 on hand">
+                  <p class="cbp-num"><span class="cbp-num-v">120</span><span class="cbp-num-k">Total · correct</span></p>
+                  <p class="cbp-num cbp-num-in"><span class="cbp-num-v">20</span><span class="cbp-num-k">Reserve · already in the 120</span></p>
+                  <p class="cbp-num cbp-slot"><span class="cbp-num-v cbp-slot-v" aria-hidden="true"></span><span class="cbp-num-k"><code>safety_units</code> · not in the report</span></p>
+                </div>
                 <p class="cbp-fbody">The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.</p>
                 <dl class="cbp-ea">
                   <div class="cbp-ea-x"><dt>Expected</dt><dd><code>{"total":120,"safety_units":20}</code></dd></div>
@@ -255,6 +262,50 @@
                   </details>
                 </div>
               </article>
+              <div class="cbp-mob" data-cbp-mob>
+                <div class="cbp-tabs" data-cbp-tabs hidden>
+                  <button type="button" class="cbp-tab" id="cbp-tab-req" data-cbp-tab="req">Request</button>
+                  <button type="button" class="cbp-tab" id="cbp-tab-patch" data-cbp-tab="patch">Patch</button>
+                  <button type="button" class="cbp-tab" id="cbp-tab-fix" data-cbp-tab="fix">Fix</button>
+                </div>
+                <section class="cbp-pan" id="cbp-pan-req" data-cbp-pan="req" aria-labelledby="cbp-pan-req-h">
+                  <h4 class="cbp-pan-h" id="cbp-pan-req-h">Request · what the developer asked for</h4>
+                  <p class="cbp-pan-q">“… and <span class="cbp-ring" aria-hidden="true"></span>show the reserve <b class="cbp-sep">separately</b> on the report.”</p>
+                  <p class="cbp-pan-c"><span class="cbp-id">C3</span> <span>Return the reserve as <code>safety_units</code>. Approved in contract v1.</span></p>
+                </section>
+                <section class="cbp-pan" id="cbp-pan-patch" data-cbp-pan="patch" aria-labelledby="cbp-pan-patch-h">
+                  <h4 class="cbp-pan-h" id="cbp-pan-patch-h">Patch · revision A · stock.py L17–19</h4>
+  <pre class="cbp-code cbp-mcode" data-py="mob-a">
+  <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+  <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+  <span class="cbp-ln cbp-mgap"><span class="cbp-sign"> </span><span class="cbp-src"><span class="cbp-ring" aria-hidden="true"></span>missing: "safety_units"</span></span>
+  <span class="cbp-ln" data-line="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+  </pre>
+                  <p class="cbp-pan-s"><span class="cbp-chip cbp-chip-q">Example patch</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></p>
+                </section>
+                <section class="cbp-pan" id="cbp-pan-fix" data-cbp-pan="fix" aria-labelledby="cbp-pan-fix-h">
+                  <h4 class="cbp-pan-h" id="cbp-pan-fix-h">Fix · revision B · stock.py L17–20</h4>
+  <pre class="cbp-code cbp-mcode" data-py="mob-b">
+  <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+  <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+  <span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+  <span class="cbp-ln" data-line="20"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+  </pre>
+                  <p class="cbp-pan-s"><span class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>Field now in the report</span><span class="cbp-chip cbp-chip-dash">Tests · Not run</span><span class="cbp-chip cbp-chip-open">Reviewer decision · Open</span></p>
+                </section>
+                <div class="cbp-send" data-cbp-send>
+                  <p class="cbp-send-h" data-cbp-send-h>Send to myself</p>
+                  <button type="button" class="cbp-send-btn" data-cbp-share hidden aria-describedby="cbp-send-help">Send to myself</button>
+                  <p class="cbp-send-help" id="cbp-send-help">Open this example on your computer later.</p>
+                  <div class="cbp-send-row">
+                    <label class="cbp-sr" for="cbp-send-url">Link to this example</label>
+                    <input class="cbp-send-url" id="cbp-send-url" type="text" readonly value="https://quarterbackdev.com/#ai-review" data-cbp-url>
+                    <button type="button" class="cbp-send-copy" data-cbp-copy hidden>Copy link</button>
+                  </div>
+                  <p class="cbp-send-st" data-cbp-send-st aria-live="polite"></p>
+                </div>
+                <button type="button" class="cbp-more" data-cbp-more hidden aria-expanded="false" aria-controls="cbp-stack">Show the full example</button>
+              </div>
             </div>
             <div class="cbp-plane cbp-p-hunk" data-cbp-plane="30" data-cbp-key="hunk">
               <section class="cbp-hunk" id="cbp-s6" aria-labelledby="cbp-hunk-h">
@@ -262,11 +313,11 @@
   <pre class="cbp-code cbp-retcode" data-py="after">
   <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
   <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
-  <span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-gap" aria-hidden="true">missing · "safety_units"</span><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+  <span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-gap" aria-hidden="true"><span class="cbp-ring"></span>missing · "safety_units"</span><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
   <span class="cbp-ln cbp-close" data-line="20" data-line-a="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
   </pre>
                 <ul class="cbp-hstat">
-                  <li class="cbp-chip cbp-mint">AI review · Missing field addressed</li>
+                  <li class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>AI review · Missing field addressed</li>
                   <li class="cbp-chip cbp-chip-open">Reviewer decision · Open</li>
                   <li class="cbp-chip cbp-chip-dash">Tests · Not run</li>
                   <li><a class="cbp-back" href="#ai-review">Original finding ↑</a></li>
@@ -308,7 +359,12 @@
        benchmark, no competitor), then the hand-off to the recorded Quarterback CLI rehearsal (#open-run), described with its
        own scope: it shows nothing about AI drafting, hosted AI review, automatic ingestion or the stock.py example.
        Without JavaScript both comparison views show; cadence-compare.js adds the narrow-screen toggle.
-       Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans). -->
+       Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
+       KAN-164 11488 (phones, under 768px): the four steps read as one compact illustrated workflow (a numbered rail of title,
+       one line and tone tab; only step 03 keeps its compact hunk). The comparison and the CLI detail are expandable there:
+       their labels ("Illustrative comparison · same patch", "Recorded Quarterback CLI run") and the CLI scope sentence stay
+       visible before expansion. Without JavaScript everything stays expanded and the toggles stay hidden
+       (cadence-compare.js shows them and collapses on phones). Tablet and desktop are unchanged. -->
   <section class="qbh-sec qbh-flow cpl" id="cadence-workflow" aria-labelledby="flow-h">
     <div class="qbh-wrap">
       <div class="qbh-flow-head">
@@ -377,12 +433,14 @@
           <div>
             <h3 class="cpl-compare-h" id="cmp-h">Illustrative comparison · same patch</h3>
             <p class="cpl-compare-sub">One prompt, one example patch, one set of inputs: 10 units a day, 10 days lead time, 0 on hand.</p>
+            <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cmp-body" data-cpl-more hidden><span class="cpl-more-show">Show the comparison</span><span class="cpl-more-hide">Hide the comparison</span></button>
           </div>
+        </div>
+        <div class="cpl-compare-body" id="cmp-body" data-cpl-body>
           <div class="cpl-toggle" role="group" aria-label="Choose a view" data-cpl-toggle hidden>
             <button type="button" class="cpl-tbtn" aria-pressed="true" aria-controls="cmp-qb" data-cpl-show="qb">With Quarterback</button>
             <button type="button" class="cpl-tbtn" aria-pressed="false" aria-controls="cmp-agent" data-cpl-show="agent">Agent only</button>
           </div>
-        </div>
         <div class="cpl-views">
           <article class="cpl-view cpl-view-qb" id="cmp-qb" aria-labelledby="cmp-qb-h" data-cpl-view="qb">
             <h4 class="cpl-view-h" id="cmp-qb-h">With Quarterback</h4>
@@ -408,16 +466,21 @@
             </dl>
           </article>
         </div>
+        </div>
       </div>
   
       <div class="cpl-cli">
         <div class="cpl-cli-copy">
+          <p class="cpl-cli-label"><span class="cpl-cli-tag">Recorded Quarterback CLI run</span><span>Actual evidence, its own task</span></p>
           <p class="cpl-cli-lead">Here’s what the Quarterback CLI has already run.</p>
-          <p class="cpl-cli-text">A recorded rehearsal on November 18, 2026, with its own task: show durations under one minute as seconds only (30,000 ms → 30s), while 90,000 ms stays 1m 30s.</p>
           <p class="cpl-cli-scope">Three criteria, seven checks and one attempt apply only to that rehearsal. The recording does not show AI drafting, hosted AI review, automatic ingestion or the stock.py example.</p>
+          <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cli-body cli-steps" data-cpl-more hidden><span class="cpl-more-show">Show what was recorded</span><span class="cpl-more-hide">Hide what was recorded</span></button>
+          <div class="cpl-cli-body" id="cli-body" data-cpl-body>
+          <p class="cpl-cli-text">A recorded rehearsal on November 18, 2026, with its own task: show durations under one minute as seconds only (30,000 ms → 30s), while 90,000 ms stays 1m 30s.</p>
+          </div>
           <a class="cpl-cli-link" href="#open-run">Inspect a recorded CLI run ↓</a>
         </div>
-        <ol class="cpl-cli-steps">
+        <ol class="cpl-cli-steps" id="cli-steps" data-cpl-body>
           <li>Supplied contract and approval</li>
           <li>Context</li>
           <li>Sandboxed Claude Code</li>
@@ -1029,7 +1092,6 @@
 <script src="./src/scripts/top.js" defer></script>
 <script src="./src/scripts/cadence-blueprint.js" defer></script>
 <script src="./src/scripts/cadence-compare.js" defer></script>
-<script src="./src/scripts/hero-tiles.js" defer></script>
-<script src="./src/scripts/atx-card.js" defer></script>
+<script src="./src/scripts/cadence-finding.js" defer></script>
 </body>
 </html>

@@ -75,7 +75,7 @@
 .cpl-compare-sub { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
 .cpl-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
 .cpl-toggle[hidden] { display: none; }
-.cpl-tbtn { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font: 500 14px/1 inherit; font-family: inherit; color: var(--text-2); cursor: pointer; }
+.cpl-tbtn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font: 500 14px/1 inherit; font-family: inherit; color: var(--text-2); cursor: pointer; }
 .cpl-tbtn[aria-pressed="true"] { background: var(--text); color: var(--paper); }
 .cpl-tbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .cpl-views { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -132,3 +132,40 @@
 .cpl-cli-lead { text-wrap: balance; }
 /* diff lines in the comparison: one block per line; a wrapped line hangs past its "+" so no continuation reads as a removal */
 .cpl-dline { display: block; width: fit-content; max-width: 100%; margin: 1px 0; padding: 1px 6px 1px calc(6px + 1.3em); text-indent: -1.3em; border-radius: 4px; background: var(--cpl-mint-bg); color: var(--cpl-mint); box-sizing: border-box; }
+
+/* ── KAN-164 11488: phones (under 768px) ──
+   One compact illustrated workflow: a numbered rail, each step a tone disc, its title and one line. The per-step
+   artifacts and tiles stay on tablet and desktop; on phones only step 03 keeps its compact return hunk (the priority).
+   The comparison and the CLI detail collapse behind native "Show …" buttons (cadence-compare.js) with their labels and the
+   CLI scope sentence still visible; without JavaScript nothing collapses. */
+.cpl-more[hidden], .cpl [data-cpl-body][hidden] { display: none !important; }
+.cpl-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 12px; padding: 0 18px; border: 1px solid var(--text); border-radius: 999px; background: var(--card); font: 500 15px/1 inherit; font-family: inherit; color: var(--text); cursor: pointer; }
+.cpl-more::after { content: ""; width: 7px; height: 7px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.cpl-more[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
+.cpl-more:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cpl-more .cpl-more-hide, .cpl-more[aria-expanded="true"] .cpl-more-show { display: none; }
+.cpl-more[aria-expanded="true"] .cpl-more-hide { display: inline; }
+.cpl-compare-body > .cpl-toggle { margin-bottom: 14px; }
+.cpl-cli-body { display: grid; gap: 10px; }
+.cpl-cli-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.cpl-cli-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--text); border-radius: 999px; font-weight: 600; color: var(--text); }
+.cpl-cli-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+@media (max-width: 767px) {
+  .qbh-sec.cpl .qbh-flow-steps { border-bottom: 0; }
+  .qbh .cpl .cpl-step, .qbh .cpl .cpl-step:nth-child(n) { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 14px; row-gap: 4px; align-content: start; padding: 16px 0; border: 0; }
+  .qbh .cpl .cpl-step + .cpl-step { border-top: 0; }
+  .qbh .cpl .cpl-step > * { grid-column: 2; }
+  .qbh .cpl .cpl-step > .qbh-flow-tab { grid-column: 1; grid-row: 1 / span 3; align-self: start; justify-content: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--tone) 60%, var(--paper)); }
+  .qbh .cpl .cpl-step > .qbh-flow-tab .qbh-flow-marks, .qbh .cpl .cpl-step > .qbh-flow-tab .qbh-flow-flag { display: none; }
+  .qbh .cpl .cpl-step > .qbh-flow-tab .qbh-flow-num { font: 600 13px/1 var(--mono); }
+  /* the rail between the discs */
+  .qbh .cpl .cpl-step:not(:last-child)::before { content: ""; position: absolute; left: 19.5px; top: 60px; bottom: -12px; width: 1px; background: var(--line); }
+  .qbh .cpl .cpl-step > .qbh-flow-tile, .qbh .cpl .cpl-step:not(.cpl-step-key) > .cpl-art { display: none; }
+  .qbh .cpl .cpl-step .qbh-h3, .qbh .cpl .cpl-step-key .qbh-h3 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .qbh .cpl .cpl-step > p { font-size: 15px; line-height: 1.45; }
+  .qbh .cpl .cpl-step-key > .cpl-art { margin-top: 8px; padding: 10px; gap: 6px; }
+  .qbh .cpl .cpl-step-key > .cpl-art .cpl-code { font-size: 11.5px; }
+  .cpl .cpl-cli { margin-top: 40px; padding-top: 24px; }
+  .cpl .cpl-cli-lead { font-size: 21px; }
+  .cpl .cpl-more { align-self: start; justify-self: start; }
+}

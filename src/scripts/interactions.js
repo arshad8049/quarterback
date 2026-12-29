@@ -448,24 +448,39 @@
 
 
   /* ── Hero coil (owner decision 2026-11-10): an original generative drawing, no background. A stack of
-     halftone-dotted discs (mint rim, blue body, violet base) rides a slow travelling wave, so the discs bunch
-     and spread like a coil. Each disc is pre-rendered once; a frame is only drawImage calls. Runs only while
-     the hero is on screen and the tab is visible; under reduced motion one still frame is drawn.
-     Owner 2026-12-10 (overrides KAN-120 10989's still poster): it animates at every width, phones included, with no
-     Play or Pause button. Under reduced motion, at any width, only the still frame is drawn. ── */
+     halftone-dotted discs (mint rim, blue body, violet base). Each disc is pre-rendered once; a frame is only drawImage calls.
+     KAN-164 owner direction 11488 (supersedes the endless travelling wave and the 2026-12-10 always-animating rule): the coil
+     draws one football play, then holds. 0–1s the rings fan out and the three markers line up · 1–2.5s the routes weave
+     down through the rings with a slight turn of the coil · 2.5–3.5s two routes land with checks, the third stops one ring
+     early and its dashed amber target appears · 3.5–4.5s one chalk stroke circles the empty spot · hold, with Replay.
+     One pass at any width; it pauses while off screen or in a hidden tab and resumes where it was. Under reduced motion
+     (at load or toggled) or qb-motion-off only the finished frame is drawn and Replay stays hidden. The route layers are
+     SVG in src/home-hero.html, generated for the final fanned pose below (discs evenly spaced over the box); their markup
+     is the finished play, so without this script the play still reads. ── */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil && coil.getContext) {
     const ctx = coil.getContext('2d');
     const N = 14;
-    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0;
+    const playEl = document.querySelector('[data-qbh-play]');
+    const replay = playEl && playEl.querySelector('[data-qbh-replay]');
+    const pop = playEl && playEl.querySelector('[data-qbh-pin-pop]');
+    const q = (sel) => (playEl ? Array.from(playEl.querySelectorAll(sel)) : []);
+    const routes = q('.qbh-play-r'), marks = q('.qbh-play-m'), ends = q('.qbh-play-end'), ticks = q('.qbh-play-tick');
+    const miss = q('.qbh-play-miss'), chalk = q('.qbh-play-chalk'), stub = q('.qbh-play-stub');
+    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, builtW = 0;
+    let elapsed = 0, lastT = 0, played = false;
+    const END = 4500;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
     // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint) and the
-    // base to Cadence lavender (--l-lavender). No dotted lines around the coil (owner, later the same day): the revolving card
-    // tiles (hero-tiles.js) carry the accent instead. Every coil colour is on the next line; test/unit/kan67-mono.test.js
-    // allowlists exactly that line (the rest use rgb()/rgba() helpers).
+    // base to Cadence lavender (--l-lavender). No dotted lines around the coil (owner, later the same day). Every coil colour is
+    // on the next line; test/unit/kan67-mono.test.js allowlists exactly that line (the rest use rgb()/rgba() helpers).
     const MINT = [178, 238, 218], SKY = [84, 184, 236], BLUE = [64, 72, 255], VIOLET = [96, 60, 236], DEEP = [40, 12, 150], LAV = [181, 160, 255];
     const rgba = (c, a) => 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+    const outBack = (t) => { t = clamp(t); const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+    const span = (t, a, b) => clamp((t - a) / (b - a));
     const build = () => {
       const r = coil.getBoundingClientRect();
       if (!r.width) return false;
@@ -498,43 +513,79 @@
         rim.addColorStop(0, rgb(SKY, MINT, 0.4 + k * 0.6)); rim.addColorStop(0.5, rgb(BLUE, SKY, k)); rim.addColorStop(1, rgb(VIOLET, LAV, 0.25 + k * 0.35));
         g.strokeStyle = rim; g.lineWidth = Math.max(1.5, 1.6 * dpr);
         g.beginPath(); g.ellipse(sw / 2, sh / 2, sw / 2 - 2, sh / 2 - 2, 0, 0, Math.PI * 2); g.stroke();
-        // inner ring: a thin concentric line at 62% that gives each disc a machined face
+        // inner ring: a thin concentric line at 62% that gives each disc a machined face (the play's markers sit on it)
         g.strokeStyle = rgba(MINT, 0.12 + k * 0.22); g.lineWidth = Math.max(1, 0.8 * dpr);
         g.beginPath(); g.ellipse(sw / 2, sh / 2, sw * 0.31, sh * 0.31, 0, 0, Math.PI * 2); g.stroke();
         sprites.push(c);
       }
       return true;
     };
+    // one frame of the play at time t (ms); t >= END is the held, finished frame the SVG markup was generated for
     const draw = (t) => {
       ctx.clearRect(0, 0, cw, ch);
       const travel = ch - sh, cx = cw / 2;
-      const ys = [];
-      for (let i = 0; i < N; i++) ys.push(travel * (0.5 - 0.5 * Math.cos(t * 0.00055 - i * 0.2)));
-      // floor: a soft lavender glow under the stack
       const fy = ch - sh * 0.32, floor = ctx.createRadialGradient(cx, fy, 0, cx, fy, sw * 0.5);
       floor.addColorStop(0, rgba(LAV, 0.16)); floor.addColorStop(1, rgba(LAV, 0));
       ctx.save(); ctx.translate(cx, fy); ctx.scale(1, 0.28); ctx.translate(-cx, -fy); ctx.fillStyle = floor; ctx.fillRect(0, fy - sw * 0.5, cw, sw); ctx.restore();
       for (let i = 0; i < N; i++) {
-        const s = 0.9 + 0.1 * Math.sin(t * 0.00055 - i * 0.2);
-        const w = sw * s, h = sh * s;
-        ctx.drawImage(sprites[i], (cw - w) / 2, ys[i] + (sh - h) / 2, w, h);
+        // 0–1s: the rings fan out from a tight stack at the top, the lower rings a beat later
+        const f = ease(span(t, i * 22, 700 + i * 22));
+        const y = travel * (i / (N - 1)) * f;
+        // 1–2.5s: a slight turn, a lateral sway that runs down the coil and settles to the registered pose
+        const turn = Math.sin(Math.PI * span(t, 900, 2500)) * (1 - span(t, 1700, 2500));
+        const dx = Math.sin(i * 0.55 - t * 0.004) * 7 * dpr * turn;
+        ctx.drawImage(sprites[i], (cw - sw) / 2 + dx, y, sw, sh);
       }
     };
-    const loop = (t) => { raf2 = 0; if (!t0) t0 = t; draw(t - t0 + 2600); if (running()) raf2 = requestAnimationFrame(loop); };
-    const running = () => onScreen && !document.hidden && !reduced();
+    // the SVG layers at time t: markers line up, routes draw (each part in its share of 1–2.5s), endpoints, target, chalk
+    const svgAt = (t) => {
+      marks.forEach((m, k) => { const v = outBack(span(t, 250 + k * 180, 650 + k * 180)); m.style.opacity = clamp(v * 2).toFixed(3); m.style.transformBox = 'fill-box'; m.style.transformOrigin = 'center'; m.style.transform = `scale(${Math.max(0, v).toFixed(3)})`; });
+      const rt = span(t, 1000, 2500);
+      routes.forEach((r) => {
+        const k = +r.dataset.r, t0 = +r.dataset.t0, t1 = +r.dataset.t1;
+        const own = clamp((clamp(rt * (1 + k * 0.06) - k * 0.03) - t0) / Math.max(0.0001, t1 - t0));
+        // in front of the rings the route draws on; behind them (dashed) it fades in over the same share of time
+        if (r.classList.contains('is-back')) r.style.opacity = (0.6 * own).toFixed(3);
+        else r.style.strokeDashoffset = (1 - own).toFixed(4);
+      });
+      ends.forEach((e, k) => { const v = outBack(span(t, 2500 + k * 160, 2900 + k * 160)); e.style.transformBox = 'fill-box'; e.style.transformOrigin = 'center'; e.style.transform = `scale(${Math.max(0, v).toFixed(3)})`; e.style.opacity = clamp(v * 2).toFixed(3); });
+      ticks.forEach((k2, k) => { k2.style.strokeDashoffset = (1 - span(t, 2800 + k * 160, 3100 + k * 160)).toFixed(4); });
+      stub.forEach((s) => { s.style.opacity = span(t, 2450, 2650).toFixed(3); });
+      miss.forEach((m) => { m.style.opacity = span(t, 2900, 3300).toFixed(3); });
+      chalk.forEach((c) => { c.style.strokeDashoffset = (1 - ease(span(t, 3500, 4300))).toFixed(4); });
+      // the slight turn of the whole drawing, routes included, so the layers stay registered with the discs
+      if (pop) pop.style.rotate = (Math.sin(Math.PI * span(t, 900, 2500)) * -2.2).toFixed(3) + 'deg';
+    };
+    const finish = () => {
+      [...routes, ...marks, ...ends, ...ticks, ...miss, ...chalk, ...stub].forEach((e) => { e.removeAttribute('style'); });
+      if (pop) pop.style.removeProperty('rotate');
+    };
+    const still = () => reduced() || document.documentElement.classList.contains('qb-motion-off');
+    const running = () => onScreen && !document.hidden && !still() && !played;
+    const loop = (now) => {
+      raf2 = 0;
+      elapsed += lastT ? Math.min(64, now - lastT) : 16;
+      lastT = now;
+      if (elapsed >= END) { played = true; draw(END); finish(); if (replay) replay.hidden = false; return; }
+      draw(elapsed); svgAt(elapsed);
+      if (running()) raf2 = requestAnimationFrame(loop); else lastT = 0;
+    };
     const start = () => {
       if (!sprites.length && !build()) return;
-      if (running()) { if (!raf2) raf2 = requestAnimationFrame(loop); }
-      // The still (reduced motion, off screen, hidden tab): the opening frame
-      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(2600); }
+      if (still()) { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; draw(END); finish(); if (replay) replay.hidden = true; return; }
+      if (running()) { if (!raf2) { lastT = 0; draw(elapsed); svgAt(elapsed); raf2 = requestAnimationFrame(loop); } }
+      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; draw(played ? END : elapsed); if (!played) svgAt(elapsed); }
     };
+    // Replay hides itself while the pass runs, so keyboard focus moves to the graphic's link instead of being lost
+    if (replay) replay.addEventListener('click', () => { played = false; elapsed = 0; const link = playEl.querySelector('.qbh-play-link'); if (link) link.focus({ preventScroll: true }); replay.hidden = true; start(); });
     let rs = 0;
     // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
     window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (coil.getBoundingClientRect().width !== builtW) sprites = []; start(); }, 150); }, { passive: true });
     document.addEventListener('visibilitychange', start);
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', start);
-    onQuery(phoneQuery, start);
+    if ('MutationObserver' in window) new MutationObserver(start).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
+    window.qbHeroPlay = { at: (t) => { played = t >= END; elapsed = Math.min(END, t); if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); draw(elapsed); if (played) finish(); else svgAt(elapsed); }, done: () => played, END };
     start();
   }
 })();
