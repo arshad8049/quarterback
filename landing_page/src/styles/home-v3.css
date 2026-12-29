@@ -80,13 +80,13 @@
 .qbh-coil-move, .qbh-coil-pop { display: block; }
 .qbh-coil-still { position: absolute; inset: 0; width: 100%; height: 100%; }   /* no-JS still of the coil (11494) */
 .qbh-coil-pop { position: relative; }
-.qbh-play-cap { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.005em; color: #f2f2f2; }
 
-/* the quiet credit, on the white surround right under the hero */
-.qbh-credit { margin: 14px var(--gutter) 0; padding: 0 clamp(28px, 6vw, 96px); font-size: 13px; color: #5c5c5c; }
-.qbh main .qbh-credit a.qbh-atx { display: inline-block; min-height: 0; padding: 12px 0; color: #4a4a4a; text-decoration: none; }
-.qbh-credit .qbh-atx-name { text-decoration: underline; text-decoration-color: rgba(0, 0, 0, 0.3); text-underline-offset: 3px; }
+/* the quiet credit (owner 2026-12-29): the first line of the hero copy, above the eyebrow, light ink on the dark stage */
+.qbh .qbh-credit { margin: 0 0 18px; padding: 0; font-size: 13px; color: #a8a8a8; }
+.qbh main .qbh-credit a.qbh-atx { display: inline-block; min-height: 0; padding: 12px 0; margin: -12px 0; color: #cfcfcf; text-decoration: none; }
+.qbh-credit .qbh-atx-name { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
 .qbh main .qbh-credit a.qbh-atx:hover .qbh-atx-name { text-decoration-color: currentColor; }
+.qbh main .qbh-credit a.qbh-atx:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 2px; border-radius: 4px; }
 .qbh-credit .qbh-atx-arrow { margin-left: 3px; font-size: 12px; }
 
 @media (min-width: 900px) {
@@ -102,7 +102,7 @@
 @media (max-width: 767px) {
   .qbh-v-d { display: none; }
   .qbh-v-m { display: inline; }
-  .qbh-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "kicker" "h1" "art" "act" "note"; align-items: start; min-height: 0; padding: 22px 20px 26px; }
+  .qbh-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "credit" "kicker" "h1" "art" "act" "note"; align-items: start; min-height: 0; padding: 22px 20px 26px; }
   .qbh-hero-copy { display: contents; }
   .qbh .qbh-kicker { grid-area: kicker; margin: 0 0 10px; font-size: 14px; }
   .qbh .qbh-h1 { grid-area: h1; max-width: 12ch; font-size: clamp(32px, 9.6vw, 42px); line-height: 1.04; }
@@ -111,11 +111,10 @@
   .qbh .qbh-play-link { gap: 10px; }
   /* the art scales first on short phones: about 40% of the first view at 390x844, never less than readable */
   .qbh .qbh-coil { width: auto; height: clamp(190px, 40svh, 360px); max-width: 76vw; }
-  .qbh-play-cap { font-size: 15px; }
-  .qbh-hero-copy .qbh-actions { grid-area: act; margin-top: 14px; }
+    .qbh-hero-copy .qbh-actions { grid-area: act; margin-top: 14px; }
   .qbh-hero-copy .qbh-actions .qbh-btn { width: 100%; min-height: 52px; font-size: 16px; }
   .qbh-hero-copy .qbh-beta-note { grid-area: note; margin-top: 12px; font-size: 13.5px; }
-  .qbh-credit { margin-top: 10px; padding: 0 20px; }
+  .qbh .qbh-credit { grid-area: credit; margin: 0 0 10px; }
 }
 /* short phones (320x568 class): the art gives up height first, so the action and the disclosure stay in the first view */
 @media (max-width: 767px) and (max-height: 640px) {
@@ -125,6 +124,5 @@
 }
 /* the narrowest phones (320px): the Example label sits over the caption; the action stays on one line */
 @media (max-width: 360px) {
-  .qbh-play-cap { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
-  .qbh-hero-copy .qbh-actions .qbh-btn { padding-left: 12px; padding-right: 12px; font-size: 15px; white-space: nowrap; }
+    .qbh-hero-copy .qbh-actions .qbh-btn { padding-left: 12px; padding-right: 12px; font-size: 15px; white-space: nowrap; }
 }

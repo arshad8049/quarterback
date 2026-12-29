@@ -98,11 +98,12 @@ describe('KAN-164 11494 the bare coil leads (supersedes the 11488/11492 play ove
     assert.doesNotMatch(coilJs, /rotate\(|ctx\.transform\(|setTransform\(/, 'the cylinder stays upright');
   });
   test('the caption and the art link to the finding, like the action (owner 2026-12-29: no Example pill)', () => {
-    const link = stage.match(/<a class="qbh-play-link" href="#ai-review">([\s\S]*?)<\/a>/);
+    const link = stage.match(/<a class="qbh-play-link" href="#ai-review"[^>]*>([\s\S]*?)<\/a>/);
     assert.ok(link);
     assert.match(link[1], /<canvas class="qbh-coil"/);
-    assert.match(link[1], /<span class="qbh-play-cap"><span class="qbh-play-t">3 requested\. 2 in the patch\.<\/span>/);
-    assert.doesNotMatch(hero, /qbh-play-ex|>Example</);
+    // owner 2026-12-29: the "3 requested. 2 in the patch." caption is removed too; the link keeps an accessible name
+    assert.match(stage, /<a class="qbh-play-link" href="#ai-review" aria-label="See the AI review finding">/);
+    assert.doesNotMatch(hero, /qbh-play-ex|>Example<|qbh-play-cap|3 requested/);
   });
   test('owner 2026-12-29 (after 11497): no Pause motion button; the coil still stops off screen, hidden or when still', () => {
     assert.doesNotMatch(hero, /qbh-motion|data-qbh-motion|Pause motion/);
@@ -159,8 +160,8 @@ describe('KAN-164 11496: no detached diagram; cause and effect inside the code e
 
 describe('KAN-164 11488 phones: a portrait first visit', () => {
   const phone = css.slice(css.indexOf('/* ── Phones: an independently composed first visit ── */'));
-  test('one column in the owner\'s order: eyebrow, headline, art with caption, action, disclosure', () => {
-    assert.match(phone, /grid-template-areas: "kicker" "h1" "art" "act" "note";/);
+  test('one column in the owner\'s order: credit, eyebrow, headline, art, action, disclosure', () => {
+    assert.match(phone, /grid-template-areas: "credit" "kicker" "h1" "art" "act" "note";/);
     assert.match(phone, /\.qbh-hero-copy \{ display: contents; \}/);
   });
   test('the art takes about 40% of a 390x844 first view and scales first on short phones', () => {

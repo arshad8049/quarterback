@@ -29,13 +29,14 @@ describe('KAN-162 Option A: atx/founders link (KAN-164 11488: a quiet credit und
   const hero = read('src/home-hero.html');
   const kicker = (hero.match(/<p class="qbh-credit">[\s\S]*?<\/p>/) || [''])[0];
 
-  test('the "New" badge is gone; the credit sits right after the hero section and carries only the directory link', () => {
+  test('the "New" badge is gone; owner 2026-12-29: the credit is the first line of the hero copy and carries only the link', () => {
     assert.doesNotMatch(noComments(hero), /qbh-new|>New</);
     assert.ok(kicker, 'a credit paragraph');
-    const end = noComments(hero).indexOf('</section>');
-    assert.ok(end > 0 && noComments(hero).indexOf('<p class="qbh-credit">') > end, 'below the hero, not inside the dark stage');
+    const h = noComments(hero);
+    assert.ok(h.indexOf('<p class="qbh-credit">') > h.indexOf('<div class="qbh-hero-copy">'), 'inside the hero copy');
+    assert.ok(h.indexOf('<p class="qbh-credit">') < h.indexOf('<p class="qbh-kicker">'), 'above the eyebrow');
     assert.equal(visible(kicker), 'Featured in the atx/founders startup directory ↗');
-    assert.doesNotMatch(hero.match(/<p class="qbh-kicker">[\s\S]*?<\/p>/)[0], /atx/, 'no longer in the eyebrow');
+    assert.doesNotMatch(h.match(/<p class="qbh-kicker">[\s\S]*?<\/p>/)[0], /atx/, 'not merged into the eyebrow');
   });
 
   test('the link: exact listing URL, new tab with noopener noreferrer, decorative arrow, new-tab note for screen readers', () => {
@@ -61,16 +62,17 @@ describe('KAN-162 Option A: atx/founders link (KAN-164 11488: a quiet credit und
     assert.doesNotMatch(t, CLAIMS);
   });
 
-  test('CSS: a quiet grey text link on the white surround, no pill or glow, a 44px hit area', () => {
+  test('CSS: a quiet light-grey text link on the dark stage, no pill or glow, a 44px hit area, visible focus', () => {
     const css = read('src/styles/home-v3.css');
     const rule = (sel) => (css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`)) || [''])[0];
     const link = rule('.qbh main .qbh-credit a.qbh-atx');
     assert.ok(link, 'link rule');
-    assert.match(link, /padding: 12px 0/, '13px text + 2 x 12px padding is a 44px+ target');
+    assert.match(link, /padding: 12px 0; margin: -12px 0;/, '13px text + 2 x 12px padding is a 44px+ target without moving the layout');
     assert.match(link, /text-decoration: none/);
     assert.doesNotMatch(link, /background|border-radius: 999|box-shadow|animation|border:/);
-    assert.match(rule('.qbh-credit'), /font-size: 13px/);
+    assert.match(rule('.qbh .qbh-credit'), /font-size: 13px/);
     assert.match(rule('.qbh-credit .qbh-atx-name'), /text-decoration: underline/);
+    assert.match(rule('.qbh main .qbh-credit a.qbh-atx:focus-visible'), /outline: 2px solid/);
   });
 
   test('built homepage: one listing link with the exact href, no remote asset, developers.html has none', () => {
