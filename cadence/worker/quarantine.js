@@ -20,6 +20,15 @@ export const UNAVAILABLE_MESSAGE = 'This content is unavailable: its repository 
 export const RECONNECT_EXPLICIT_MESSAGE = 'This repository is quarantined. Reconnecting starts a new connection and never restores the quarantined content: send reconnect: true to confirm.';
 export const RECONNECT_PENDING_MESSAGE = 'This repository is quarantined and its stored content is still held for a deletion review. It can be reconnected once that review is complete.';
 
+// Senior 11469: a repository's identity is GitHub's immutable id, a positive safe integer. A GitHub answer without
+// one, or with another one than the record stores, is never used for a visibility decision, persistence, quarantine
+// or a queued purge.
+export const validRepoId = v => Number.isSafeInteger(v) && v > 0;
+export const NO_ID_MESSAGE = name => `GitHub did not return a valid repository id for ${name}, so Cadence cannot tell it is the repository you added. Try again later.`;
+export const UNBOUND_MESSAGE = name => `${name} was added before Cadence recorded which GitHub repository it is. Add it again from Repositories to confirm it.`;
+export const OTHER_REPO_MESSAGE = name => `${name} now names a different GitHub repository than the one you added. Remove it and add it again.`;
+export const RECONNECT_OTHER_MESSAGE = name => `${name} now names a different GitHub repository than the quarantined one, so it cannot be reconnected as the same repository.`;
+
 const lc = s => (typeof s === 'string' ? s.toLowerCase() : '');
 const statusOf = r => r.status || 'active';
 const linkFull = l => (l && l.source !== 'fixture' && l.pr && l.pr.owner && l.pr.repo ? lc(`${l.pr.owner}/${l.pr.repo}`) : null);

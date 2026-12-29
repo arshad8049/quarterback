@@ -36,7 +36,8 @@ function res(status, body, headers = {}) {
 export function fakeGitHub(routes = {}) {
   const calls = [];
   const all = {
-    'https://api.github.com/repos/octo/demo|json': () => res(200, { full_name: 'octo/demo', html_url: 'https://github.com/octo/demo', default_branch: 'main', private: false, visibility: 'public' }),
+    'https://api.github.com/repos/octo/demo|json': () => res(200, { id: 5150, full_name: 'octo/demo', // KAN-149 11469: GitHub's repository id
+      html_url: 'https://github.com/octo/demo', default_branch: 'main', private: false, visibility: 'public' }),
     'https://api.github.com/repos/octo/demo/pulls/7|json': () => res(200, ghPull()),
     'https://api.github.com/repos/octo/demo/pulls/7|diff': () => res(200, GH_DIFF),
     ...routes,

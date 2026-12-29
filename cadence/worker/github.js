@@ -8,7 +8,7 @@
 
 import { betaNoAi } from './ai/config.js';
 import { isPrivate, isPublic, privateRefused, visibilityOf, normalizeVisibility, confirmedNotPublic, purgeEntry, QUARANTINED, QUARANTINE_REASON } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
-import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords } from './quarantine.js'; // KAN-149 11459
+import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords, NO_ID_MESSAGE, UNBOUND_MESSAGE, OTHER_REPO_MESSAGE } from './quarantine.js'; // KAN-149 11459, 11469
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -279,6 +279,12 @@ async function listPulls(deps, repo) {
   let j;
   try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
   if (!Array.isArray(j)) fail(502, 'github_error', 'GitHub returned no pull request list.');
+  // 11469: PR-list evidence is about this repository only. The caller verified the repository's id just before
+  // (installation list or GET /repos); a list item whose base repository carries an id must carry that same id, or
+  // nothing is ingested, quarantined or queued.
+  if (j.some(p => isObj(p?.base?.repo) && p.base.repo.id !== undefined && !(posInt(repo.github_repo_id) && p.base.repo.id === repo.github_repo_id))) {
+    fail(403, 'repo_access_revoked', OTHER_REPO_MESSAGE(repo.full_name));
+  }
   if (j.some(p => isPrivate(p?.base?.repo))) {
     const e = new GhError(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
     e.visibility_lost = j.every(p => confirmedNotPublic(p?.base?.repo)); // 11440 Q2: consistent evidence only
@@ -437,9 +443,15 @@ export async function verifyRepo(dobj, repo) {
 // Senior 11459 c: a repository added by name is rechecked against GitHub's own repository record (GET /repos/{o}/{r},
 // which carries private, visibility and the immutable id) at content access, ingestion, job execution and the model
 // route. One lookup per repository per request (dobj.visChecks, reset per request and per scheduled job run).
-//   confirmed private/internal  -> quarantine (status, cancelled jobs, purge queued; nothing deleted) and 403
-//   incomplete/contradictory    -> 422 private_repo_unsupported, nothing changed
+// Senior 11469: the answer is about the repository that was added only when its id is a positive safe integer equal
+// to the stored github_repo_id. That is checked FIRST, before any visibility decision, persistence, quarantine or
+// queueing; nothing is ever bound on first use here.
+//   absent or malformed id      -> 502 github_error, nothing changed
+//   record with no stored id    -> 403 repo_access_revoked, nothing changed (stored before the id was recorded:
+//                                  no trustworthy binding; adding the repository again binds it, see domain addRepo)
 //   another repository id       -> 403 repo_access_revoked, nothing changed (the name now points elsewhere)
+//   same id, private/internal   -> quarantine (status, cancelled jobs, purge queued for this id; nothing deleted), 403
+//   same id, incomplete         -> 422 private_repo_unsupported, nothing changed
 //   404 / 5xx / unreachable / rate limited -> blocked with that error, nothing changed (not a confirmed loss)
 async function verifyNamed(dobj, repo) {
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
@@ -458,16 +470,16 @@ async function lookupNamed(dobj, repo) {
   if (r.status < 200 || r.status >= 300) fail(502, 'github_error', `GitHub returned ${r.status} for ${repo.full_name}.`);
   let j;
   try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
+  // 11469: identity before anything else.
+  if (!isObj(j) || !posInt(j.id)) fail(502, 'github_error', NO_ID_MESSAGE(repo.full_name));
+  if (!posInt(repo.github_repo_id)) fail(403, 'repo_access_revoked', UNBOUND_MESSAGE(repo.full_name));
+  if (repo.github_repo_id !== j.id) fail(403, 'repo_access_revoked', OTHER_REPO_MESSAGE(repo.full_name));
   if (confirmedNotPublic(j)) {
-    quarantineRepo(dobj.state, deps, repo, 'named_recheck', posInt(j.id) ? j.id : null);
+    quarantineRepo(dobj.state, deps, repo, 'named_recheck');
     dobj.ghDirty = true;
     fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
   }
   if (!isPublic(j)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
-  if (posInt(j.id)) {
-    if (posInt(repo.github_repo_id) && repo.github_repo_id !== j.id) fail(403, 'repo_access_revoked', `${repo.full_name} now names a different GitHub repository than the one you added. Remove it and add it again.`);
-    if (!posInt(repo.github_repo_id)) { repo.github_repo_id = j.id; dobj.ghDirty = true; }
-  }
 }
 
 async function installationToken(dobj, id) {
@@ -531,6 +543,8 @@ async function connectRepo(dobj, b, list = null) {
   // 11459 a: a quarantined record is never reactivated. It stays inaccessible; a reconnect is explicit, needs the
   // public status confirmed above (fresh installation list) and a completed disposition, and makes a fresh record.
   const existing = s.repos.find(r => repoStatus(r) !== QUARANTINED && ((r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase()));
+  // 11469: a record is never rebound to another GitHub repository id (its stored content belongs to that id).
+  if (existing && posInt(existing.github_repo_id) && existing.github_repo_id !== gr.id) fail(409, 'conflict', OTHER_REPO_MESSAGE(existing.full_name));
   const held = existing ? [] : heldRecords(s, { fullName: gr.full_name, githubId: gr.id });
   if (held.length) {
     const d = reconnectDecision(s, held, { explicit: b.reconnect });

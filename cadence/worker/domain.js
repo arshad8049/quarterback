@@ -16,7 +16,7 @@ import * as EV from './evidence.js';
 import * as SC from './scope.js';
 import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
 import { isPrivate, QUARANTINED } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
-import { reconnectDecision, nextGeneration, heldRecords } from './quarantine.js'; // KAN-149 11459 a
+import { reconnectDecision, nextGeneration, heldRecords, validRepoId, NO_ID_MESSAGE, OTHER_REPO_MESSAGE, RECONNECT_OTHER_MESSAGE } from './quarantine.js'; // KAN-149 11459 a, 11469
 
 export const SCHEMA_VERSION = 1;
 // KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
@@ -803,22 +803,34 @@ async function addRepo(state, deps, b) {
   if (!m || m[2] === '.' || m[2] === '..') fail(400, 'invalid_input', 'full_name must look like owner/name.');
   // KAN-149 11459 a: a quarantined record is never returned or reactivated; reconnecting is explicit, needs a
   // completed disposition and GitHub's public answer below, and makes a fresh record (next generation).
+  // 11469: GitHub's answer must carry a valid repository id (checked before its visibility) or nothing is stored. A
+  // record added by name before the id was recorded (no trustworthy binding) is blocked at every content boundary
+  // (github.js lookupNamed) until it is added again here, which binds the id GitHub returns now, on explicit public
+  // evidence only. A bound record is never rebound to another id.
   const live = r => (r.status || 'active') !== QUARANTINED;
+  const unbound = r => r.source === 'github-public' && !validRepoId(r.github_repo_id);
   const existing = state.repos.find(r => live(r) && r.full_name.toLowerCase() === full.toLowerCase());
-  if (existing) return { repo: existing, created: false };
-  const pending = heldRecords(state, { fullName: full });
+  if (existing && !unbound(existing)) return { repo: existing, created: false };
+  const pending = existing ? [] : heldRecords(state, { fullName: full });
   if (pending.length) { const d = reconnectDecision(state, pending, { explicit: b.reconnect }); if (!d.ok) fail(409, 'conflict', d.message); }
   const j = await ghFetch(deps, `https://api.github.com/repos/${m[1]}/${m[2]}`, GH_JSON, 'repo_not_found', `repository ${full}`);
+  const githubId = isObj(j) && validRepoId(j.id) ? j.id : null; // the immutable GitHub repository id
+  if (githubId == null) fail(502, 'github_error', NO_ID_MESSAGE(full));
   if (isPrivate(j)) fail(404, 'repo_not_found', `GitHub has no public repository ${full}.`);
   const fullName = typeof j.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(j.full_name) ? j.full_name : full;
-  const again = state.repos.find(r => live(r) && r.full_name.toLowerCase() === fullName.toLowerCase());
-  if (again) return { repo: again, created: false };
-  const githubId = Number.isSafeInteger(j.id) && j.id > 0 ? j.id : null; // 11459: the immutable GitHub repository id
+  const target = existing || state.repos.find(r => live(r) && r.full_name.toLowerCase() === fullName.toLowerCase());
+  if (target) {
+    if (unbound(target)) {
+      target.github_repo_id = githubId; // 11469: explicit re-binding of an older record
+      event(state, deps, 'repo.added', target.id, `${target.full_name} (GitHub repository id confirmed)`);
+    } else if (target.github_repo_id !== githubId) fail(409, 'conflict', OTHER_REPO_MESSAGE(target.full_name));
+    return { repo: target, created: false };
+  }
   const held = heldRecords(state, { fullName, githubId });
   if (held.length) {
     const d = reconnectDecision(state, held, { explicit: b.reconnect });
     if (!d.ok) fail(409, 'conflict', d.message);
-    if (githubId == null) fail(409, 'conflict', 'GitHub did not return the repository id, so the reconnect cannot be tied to the same repository. Try again later.');
+    if (held.some(r => r.github_repo_id !== githubId)) fail(409, 'conflict', RECONNECT_OTHER_MESSAGE(fullName));
   }
   const repo = {
     id: newId(deps, 'repo'), full_name: fullName, source: 'github-public', fixture: false, added_at: deps.now(),

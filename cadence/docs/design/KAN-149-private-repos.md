@@ -277,6 +277,33 @@ disclosures, and a **separate activation approval**. No access expansion.
   entries carry `execution: "disabled"` and `approval: "separate_approval_required"`; no worker module references the
   plan/scope/proof functions (source-scan test). Fixture purges run on copies of fake storage only.
 
+### 11.1c Senior 11469 identity rulings (built)
+
+- **Identity before anything else.** For a repository added by name, `github.js lookupNamed` uses GitHub's answer to
+  `GET /repos/{owner}/{repo}` only when its `id` is a positive safe integer **equal** to the stored `github_repo_id`.
+  That is checked before any visibility decision, persistence, quarantine or queueing; the lookup never binds or
+  writes an id. Absent or malformed id (missing, `null`, `0`, negative, fractional, string, above
+  `Number.MAX_SAFE_INTEGER`) -> `502 github_error`; another id -> `403 repo_access_revoked`. Either way the record,
+  its jobs and the purge queue are unchanged. Only a private/internal answer for the stored id quarantines, and the
+  purge entry carries that id. The senior's two cases are reproduced exactly in `test/kan149-11469-identity.test.js`.
+- **Initial add and reconnect** (`domain.js addRepo`) need a valid id before the visibility check, or nothing is
+  stored (502). A reconnect whose id differs from the quarantined record's is `409 conflict`.
+- **Older records with no trustworthy binding.** A `github-public` record stored before the id was recorded has no
+  `github_repo_id`. It is never bound on first use and never quarantined on an answer that cannot be tied to it:
+  every content boundary answers `403 repo_access_revoked` ("added before Cadence recorded which GitHub repository it
+  is. Add it again from Repositories to confirm it."). Adding it again is the explicit re-binding: the id GitHub
+  returns then is recorded on the same record, on explicit public evidence only. A bound record is never rebound.
+- **Similar paths audited.** Installation recheck and webhooks already match by id (`verifyRepo` finds the
+  installation repository by `github_repo_id`; `pull_request` deliveries by `repository.id`; installation lists drop
+  items without a positive id). Changed: `connectRepo` refuses (409) to rebind an existing record to another id, and
+  the PR-list read (`listPulls`) refuses (403, nothing ingested, quarantined or queued) when a list item's base
+  repository carries an id other than the stored one; items without an id rely on the identity check made just
+  before in the same request.
+- **Follow-up (not built, per 11469).** PR links to repositories that are not in the repository registry, and list
+  freshness. Requirements recorded for it: fresh public identity from GitHub before serving stored review content
+  or sending it to a model for a link outside the registry; stored list results are never presented as fresh
+  visibility proof (list routes answer from stored state and say nothing about current visibility).
+
 ### 11.2 Data handling for the pilot (design)
 
 **Stored for a private repo** (same records as public, plus): `repos[].private = true`, `ingested_at` on every
