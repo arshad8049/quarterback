@@ -69,7 +69,8 @@ test('11457 sandbox: temporary home for the D5 ledger, offline, simulated clock,
 const GIT_ONLY_HELPERS = new Set(['baseline.js']);
 const GIT_READS = ['rev-parse', 'ls-tree', 'show'];
 const GIT_OPTS_PIN = "const GIT_OPTS = Object.freeze({ cwd: HERE, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });";
-function gitOnly(src) {
+function gitOnly(raw) {
+  const src = raw.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n'); // whole-line comments only
   const imports = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](?:node:)?child_process['"]/g)].map(m => m[1].split(',').map(s => s.trim()).filter(Boolean));
   if (imports.length !== 1 || imports[0].length !== 1 || imports[0][0] !== 'execFileSync') return false;
   if (/require\s*\(|import\s*\(\s*['"`](?:node:)?child_process/.test(src)) return false;
@@ -104,6 +105,8 @@ test('11474: the git exemption is pinned to three read operations with fixed opt
   assert.equal(gitOnly(ok + "require('child_process');\n"), false, 'a stray require');
   assert.equal(gitOnly(ok + "await import('node:child_process');\n"), false, 'a dynamic import');
   assert.equal(gitOnly("import { execSync } from 'node:child_process';\nexecSync('git status');"), false, 'execSync');
+  assert.equal(gitOnly(ok + "execFileSync('git', ['init'], GIT_OPTS); // trailing comment\n"), false, 'code before a trailing comment is still checked');
+  assert.equal(gitOnly('// no shell here, just a comment\n' + ok), true, 'a whole-line comment is ignored');
 });
 
 test('11457 refusal case, deliberately UNCLEARED fixture: every owner switch and a dummy key, inside the simulated D5 window -> refused for want of clearance only, no ledger, no output, offline', () => {
