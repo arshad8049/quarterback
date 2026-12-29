@@ -197,7 +197,8 @@ export class WorkspaceStore {
   }
 
   // Writes what changed since the last load/save, in one transaction. Throws StoreError (nothing stored).
-  async persist(state, { extra = null } = {}) {
+  // inTxn(t): optional extra work run inside the same transaction (11460: the runner records of a workspace reset).
+  async persist(state, { extra = null, inTxn = null } = {}) {
     const L = this.limits;
     const saved = this.saved;
     const puts = new Map();
@@ -270,8 +271,8 @@ export class WorkspaceStore {
     if (!saved) puts.set(KEYS.schema, STORAGE_SCHEMA_VERSION);
     if (!saved || !saved.stub) puts.set(KEYS.compat, compatStub(state));
 
-    if (puts.size || dels.length) {
-      try { await this.commit(puts, dels); } catch { throw saveFailed(); }
+    if (puts.size || dels.length || inTxn) {
+      try { await this.commit(puts, dels, inTxn); } catch { throw saveFailed(); }
     }
     this.saved = next;
     delete state.purge_retained;
@@ -279,13 +280,14 @@ export class WorkspaceStore {
     return { puts: [...puts.keys()], deletes: dels };
   }
 
-  async commit(puts, dels) {
+  async commit(puts, dels, inTxn = null) {
     const entries = [...puts];
     const tx = typeof this.storage.transaction === 'function';
     const run = async s => {
       for (let i = 0; i < entries.length; i += CHUNK) await s.put(Object.fromEntries(entries.slice(i, i + CHUNK)));
       if (tx) { for (let i = 0; i < dels.length; i += CHUNK) await s.delete(dels.slice(i, i + CHUNK)); }
       else for (const k of dels) await s.delete(k);
+      if (inTxn) await inTxn(s);
     };
     if (tx) await this.storage.transaction(txn => run(txn));
     else await run(this.storage); // simple test fakes only; a Durable Object always has transaction()
