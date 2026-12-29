@@ -105,6 +105,17 @@ test('11474: the git exemption is pinned to three read operations with fixed opt
   assert.equal(gitOnly(ok + "require('child_process');\n"), false, 'a stray require');
   assert.equal(gitOnly(ok + "await import('node:child_process');\n"), false, 'a dynamic import');
   assert.equal(gitOnly("import { execSync } from 'node:child_process';\nexecSync('git status');"), false, 'execSync');
+});
+test('11485: an alias of the imported execFileSync cannot add a call (senior fixture, on the real baseline.js source)', () => {
+  const real = fs.readFileSync(path.join(TEST_DIR, 'baseline.js'), 'utf8');
+  assert.equal(gitOnly(real), true, 'the real helper still passes');
+  assert.equal(gitOnly(real + "\nconst read = execFileSync; read('git', ['status'], GIT_OPTS);\n"), false, 'senior 11485 alias fixture');
+  assert.equal(gitOnly(real + "\nconst { e = execFileSync } = {}; e('git', ['init'], GIT_OPTS);\n"), false, 'default-value alias');
+  assert.equal(gitOnly(real + "\nconst t = [execFileSync]; t[0]('git', ['push'], GIT_OPTS);\n"), false, 'array alias');
+  assert.equal(gitOnly(real + "\nglobalThis.x = execFileSync;\n"), false, 'global alias');
+  assert.equal(gitOnly(real + "\nconst run = (...a) => execFileSync(...a);\n"), false, 'wrapper with spread');
+  assert.equal(gitOnly(real + "\nimport { spawnSync } from 'child_process';\n"), false, 'a second child_process import');
+  assert.equal(gitOnly(real.replace("const gitShow = (commit, f) =>", "const gitShow = (commit, f, o) =>")), false, 'a changed helper definition');
   assert.equal(gitOnly(ok + "execFileSync('git', ['init'], GIT_OPTS); // trailing comment\n"), false, 'code before a trailing comment is still checked');
   assert.equal(gitOnly('// no shell here, just a comment\n' + ok), true, 'a whole-line comment is ignored');
 });
