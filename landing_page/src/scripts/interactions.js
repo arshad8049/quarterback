@@ -448,22 +448,26 @@
 
 
   /* ── Hero coil (owner decision 2026-11-10): an original generative drawing, no background. A stack of
-     halftone-dotted discs (mint rim, blue body, violet base) rides a slow travelling wave, so the discs bunch
-     and spread like a coil. Each disc is pre-rendered once; a frame is only drawImage calls. Runs only while
-     the hero is on screen and the tab is visible; under reduced motion one still frame is drawn.
-     Owner 2026-12-10 (overrides KAN-120 10989's still poster): it animates at every width, phones included, with no
-     Play or Pause button. Under reduced motion, at any width, only the still frame is drawn. ── */
+     halftone-dotted discs (mint rim, blue body, violet base) rides a slow travelling wave, so the discs bunch and spread
+     like a coil. Each disc is pre-rendered once; a frame is only drawImage calls.
+     KAN-164 owner direction 11494 (supersedes the 11488/11492 one-pass play, the rolling half-ring wave and the route
+     pulses): the original loop is back, unchanged in compression, expansion, travelling depth and tempo (0.00055 rad/ms,
+     0.2 rad of phase per ring, about 11.4 s a cycle, scale 0.9–1.0). A light seam moves around the curved surface so the
+     turn has a visible reference: on each disc the dots inside a narrow band are drawn again, brighter, where the band
+     crosses the front of the cylinder, and faint where it passes behind (the next disc then covers it). The band leans a
+     little per ring, so the seam reads as a helix turning on an upright cylinder. The bare coil leads (no route overlay;
+     the detached three-route diagram was later deleted, owner 11496). It runs while on screen in a visible tab with motion
+     allowed; under reduced motion or qb-motion-off one still frame is drawn. (Owner 2026-12-29: no Pause button.) ── */
   const coil = document.querySelector('[data-qbh-coil]');
   if (coil && coil.getContext) {
     const ctx = coil.getContext('2d');
     const N = 14;
-    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0;
+    let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, t0 = 0, builtW = 0, held = 2600;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
     // owner 2026-12-26: Cadence landing colours, subtle. The blue body stays; the rim leans to Cadence mint (--l-mint) and the
-    // base to Cadence lavender (--l-lavender). No dotted lines around the coil (owner, later the same day): the revolving card
-    // tiles (hero-tiles.js) carry the accent instead. Every coil colour is on the next line; test/unit/kan67-mono.test.js
-    // allowlists exactly that line (the rest use rgb()/rgba() helpers).
+    // base to Cadence lavender (--l-lavender). No dotted lines around the coil (owner, later the same day). Every coil colour is
+    // on the next line; test/unit/kan67-mono.test.js allowlists exactly that line (the rest use rgb()/rgba() helpers).
     const MINT = [178, 238, 218], SKY = [84, 184, 236], BLUE = [64, 72, 255], VIOLET = [96, 60, 236], DEEP = [40, 12, 150], LAV = [181, 160, 255];
     const rgba = (c, a) => 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
     const build = () => {
@@ -498,13 +502,14 @@
         rim.addColorStop(0, rgb(SKY, MINT, 0.4 + k * 0.6)); rim.addColorStop(0.5, rgb(BLUE, SKY, k)); rim.addColorStop(1, rgb(VIOLET, LAV, 0.25 + k * 0.35));
         g.strokeStyle = rim; g.lineWidth = Math.max(1.5, 1.6 * dpr);
         g.beginPath(); g.ellipse(sw / 2, sh / 2, sw / 2 - 2, sh / 2 - 2, 0, 0, Math.PI * 2); g.stroke();
-        // inner ring: a thin concentric line at 62% that gives each disc a machined face
+        // inner ring: a thin concentric line at 62% that gives each disc a machined face (the play's markers sit on it)
         g.strokeStyle = rgba(MINT, 0.12 + k * 0.22); g.lineWidth = Math.max(1, 0.8 * dpr);
         g.beginPath(); g.ellipse(sw / 2, sh / 2, sw * 0.31, sh * 0.31, 0, 0, Math.PI * 2); g.stroke();
         sprites.push(c);
       }
       return true;
     };
+    const SEAM = 0.00031;   // rad/ms: one turn of the seam in about 20 s, slower than the wave so the two read apart
     const draw = (t) => {
       ctx.clearRect(0, 0, cw, ch);
       const travel = ch - sh, cx = cw / 2;
@@ -516,25 +521,37 @@
       ctx.save(); ctx.translate(cx, fy); ctx.scale(1, 0.28); ctx.translate(-cx, -fy); ctx.fillStyle = floor; ctx.fillRect(0, fy - sw * 0.5, cw, sw); ctx.restore();
       for (let i = 0; i < N; i++) {
         const s = 0.9 + 0.1 * Math.sin(t * 0.00055 - i * 0.2);
-        const w = sw * s, h = sh * s;
-        ctx.drawImage(sprites[i], (cw - w) / 2, ys[i] + (sh - h) / 2, w, h);
+        const w = sw * s, h = sh * s, x = (cw - w) / 2, y = ys[i] + (sh - h) / 2;
+        ctx.drawImage(sprites[i], x, y, w, h);
+        // the seam: the same dots again inside a narrow band, lighter where it faces the viewer, faint behind
+        const a = t * SEAM + i * 0.07, front = Math.cos(a);
+        const bx = cx + (w / 2 - 4 * dpr) * Math.sin(a), bw = Math.max(6, w * 0.07 * (0.45 + 0.55 * Math.abs(front)));
+        ctx.save();
+        ctx.beginPath(); ctx.rect(bx - bw / 2, y, bw, h); ctx.clip();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = front > 0 ? 0.25 + 0.6 * front : 0.12 * (1 + front);
+        ctx.drawImage(sprites[i], x, y, w, h);
+        ctx.restore();
       }
     };
-    const loop = (t) => { raf2 = 0; if (!t0) t0 = t; draw(t - t0 + 2600); if (running()) raf2 = requestAnimationFrame(loop); };
-    const running = () => onScreen && !document.hidden && !reduced();
+    const loop = (t) => { raf2 = 0; if (!t0) t0 = t - held; held = t - t0; draw(held); if (running()) raf2 = requestAnimationFrame(loop); };
+    const still = () => reduced() || document.documentElement.classList.contains('qb-motion-off');
+    const running = () => onScreen && !document.hidden && !still();
     const start = () => {
       if (!sprites.length && !build()) return;
-      if (running()) { if (!raf2) raf2 = requestAnimationFrame(loop); }
-      // The still (reduced motion, off screen, hidden tab): the opening frame
-      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(2600); }
+      if (running()) { if (!raf2) { t0 = 0; raf2 = requestAnimationFrame(loop); } }
+      // The still (reduced motion, off screen, hidden tab): the frame where it stopped (the opening frame when still)
+      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; draw(still() ? 2600 : held); }
     };
     let rs = 0;
     // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
     window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (coil.getBoundingClientRect().width !== builtW) sprites = []; start(); }, 150); }, { passive: true });
     document.addEventListener('visibilitychange', start);
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', start);
-    onQuery(phoneQuery, start);
+    if ('MutationObserver' in window) new MutationObserver(start).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
+    // capture hook (evidence tooling): paint the frame at t ms of the cycle
+    window.qbHeroCoil = { at: (t) => { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); held = t; draw(t); } };
     start();
   }
 })();

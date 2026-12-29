@@ -50,6 +50,7 @@
   <link rel="stylesheet" href="./src/styles/home.css">
   <link rel="stylesheet" href="./src/styles/home-v3.css">
   <link rel="stylesheet" href="./src/styles/cadence-blueprint.css">
+  <link rel="stylesheet" href="./src/styles/cadence-pipeline.css">
   <link rel="stylesheet" href="./src/styles/results.css">
   <link rel="stylesheet" href="./src/styles/evidence.css">
   <link rel="stylesheet" href="./src/styles/blueprint.css">
@@ -87,37 +88,37 @@
   <!-- SECTION: HOME-HERO → edit: src/home-hero.html -->
   <!-- ============================================================ -->
   <main id="main" tabindex="-1">
-  <!-- HOMEPAGE HERO: dark inset stage. KAN-155 (homepage V3): Cadence leads. Copy at left; the original generative "coil"
-       (canvas, drawn by interactions.js) at right (desktop) or below the copy (under 900px), unchanged: it magnifies as the
-       page scrolls (--pop), animates on phones too, is static under reduced motion. The beta notice stays while sign-in is
-       invite-only. Decoration carries no product claims.
-       Owner 2026-12-26: plain, more technical copy; Cadence named as a new product (a small outlined "New"); one quiet line keeps
-       Quarterback as its own thing. No dotted lines around the coil; seven card tiles revolve around it (hero-tiles.js).
-       KAN-162: the "New" badge became a quiet text link to Quarterback's atx/founders community startup directory listing
-       (a directory listing only: no award, backing, partnership, usage or endorsement claim; no logo; nothing loads before
-       the click). It opens in a new tab with rel="noopener noreferrer"; the arrow is decorative.
-       Owner 2026-12-27: Option A, plus a subtle hover reveal: a small static card under the link on hover (fine pointers) and
-       keyboard focus, the link's aria-describedby description (role="tooltip"); Escape hides it (src/scripts/atx-card.js).
-       Owner 2026-12-28 (declutter): the first viewport had too much text. The lead is one short sentence (the kicker already
-       names Quarterback Cadence) and the beta notice and the Quarterback line share one quiet footnote. -->
+  <!-- HOMEPAGE HERO: dark inset stage. KAN-164 owner direction 11488 (first screen): one question, one supporting line, one
+       action, one visible disclosure; phones get their own portrait composition from the same markup (eyebrow, short
+       headline, big coil with its caption, one thumb-sized action, the disclosure). The repeated Open Cadence (the nav keeps
+       it), the icon tiles, the C3 tag, leader and example box are gone; the atx/founders directory link is a quiet credit
+       under the hero; the CLI link lives with the evidence section and the Technology navigation.
+       KAN-164 owner direction 11494 (supersedes the 11488/11492 hero motion): the bare coil leads. interactions.js runs the
+       original travelling coil (0a5c079's loop) with a light seam turning around it. Owner 11496 deleted the detached
+       three-route diagram entirely: the hero runs straight from the credit into the contract-to-patch walkthrough. The coil and its caption link to the finding (#ai-review),
+       like the action. Owner 2026-12-29 (after 11497): the "Example" pill, the "Pause motion" button and the caption are removed
+       and the atx/founders credit moves to the top of the hero copy, above the eyebrow; the
+       coil still stops off screen, in hidden tabs, under reduced motion and with qb-motion-off. Under reduced motion the canvas holds one still frame; without JavaScript a still of that same frame
+       (media/coil-still.webp, inside <noscript> so script visitors never download it) stands in for the canvas. -->
   <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
     <div class="qbh-hero-copy">
-      <p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence</span><span class="qbh-kicker-sep" aria-hidden="true">/</span><span class="qbh-atx-wrap"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a><span class="qbh-atx-card" id="qbh-atx-card" role="tooltip"><span class="qbh-atx-card-l qbh-atx-card-t">atx/founders</span><span class="qbh-atx-card-l">Austin Founders Community · startup directory</span><span class="qbh-atx-card-l">Listed under AI and developer tools · Private beta</span></span></span></p>
-      <h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code</span> <span class="qbh-nowrap">against the plan.</span></h1>
-      <p class="qbh-lead">Write the requirements, link the pull request, and review the code against each one.</p>
+      <p class="qbh-credit"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a></p>
+      <p class="qbh-kicker"><span class="qbh-v-d">Cadence · Product preview</span><span class="qbh-v-m">Cadence · AI code review preview</span></p>
+      <h1 id="hero-h" class="qbh-h1"><span class="qbh-v-d">Did the code do everything you asked?</span><span class="qbh-v-m">What did the patch miss?</span></h1>
+      <p class="qbh-lead">AI code review compares the patch with the contract you approved.</p>
       <div class="qbh-actions">
-        <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>
-        <a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓</a>
+        <a href="#ai-review" class="qbh-btn qbh-btn-light">See what slipped through ↓</a>
       </div>
-      <p class="qbh-beta-note">Private beta · invited GitHub accounts · <a href="#open-run">built on the Quarterback CLI ↓</a></p>
+      <p class="qbh-beta-note">Private beta by invitation. AI drafting and review are in development.</p>
     </div>
-    <div class="qbh-coil-hints" aria-hidden="true"><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="22" y="30" width="12" height="12" rx="3"/><rect x="42" y="30" width="12" height="12" rx="3"/><rect x="62" y="30" width="12" height="12" rx="3"/></g><rect x="22" y="54" width="12" height="12" rx="3" fill="#D5F63D"/><rect x="43.5" y="55.5" width="9" height="9" rx="2" fill="none" stroke="#5E7C77" stroke-width="3"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#F0F3E8"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#B5A0FF"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="18" y="22" width="60" height="44" rx="8" fill="none" stroke="#FFC5B2" stroke-width="5"/><path d="M28 36h40M28 50h26" stroke="#F0F3E8" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/><path d="M60 72l8 8 8-8-8-8Z" fill="#D5F63D"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M48 82V58M24 20v26c0 7 5 12 12 12h24c7 0 12-5 12-12V20" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><g transform="translate(48 34) rotate(-20)"><ellipse rx="13" ry="8" fill="#FFC5B2"/><path d="M-6 0h12M-3-3v6M0-3v6M3-3v6" stroke="#13201F" stroke-width="1.8" stroke-linecap="round"/></g></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <div class="qbh-coil-wrap" aria-hidden="true">
-      <div class="qbh-coil-move" data-qbh-art-move>
-        <div class="qbh-coil-pop" data-qbh-pin-pop>
-          <canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>
-        </div>
-      </div>
+    <div class="qbh-coil-wrap qbh-playfig" data-qbh-play>
+      <a class="qbh-play-link" href="#ai-review" aria-label="See the AI review finding">
+        <span class="qbh-coil-move" data-qbh-art-move>
+          <span class="qbh-coil-pop" data-qbh-pin-pop>
+            <canvas class="qbh-coil" data-qbh-coil width="380" height="600" aria-hidden="true"></canvas><noscript><img class="qbh-coil-still" src="./media/coil-still.webp" width="380" height="600" alt=""></noscript>
+          </span>
+        </span>
+      </a>
     </div>
   </section>
 
@@ -125,89 +126,216 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-CADENCE-BLUEPRINT → edit: src/home-cadence-blueprint.html -->
   <!-- ============================================================ -->
-  <!-- CADENCE STORY (KAN-156/157, homepage V3). One illustrative review: approved request v1 "Add safety stock", example PR #1
-       (stock.py, line 17 returns only the total) and a human reviewer's note that records C3 as a Gap. Synthetic fixture, no real
-       account, repository or user data. No model verdict, no automatic detection, no test outcome.
-       Without JavaScript, under 900x620, with reduced motion or when it would not fit, this is a normal-flow read: request,
-       diff, reviewer note, the proposed change (native details) and the Open Cadence link. cadence-blueprint.js adds .is-3d only
-       when every layer fits: a 500svh track with a sticky frame, six registered planes (one filled), a screen-space connector
-       and the six captions (owner 2026-12-26: each opens with a small card tile from the Cadence login art). Decorative planes and the overlay are aria-hidden with nothing focusable inside.
-       Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans). -->
+  <!-- CADENCE STORY (KAN-164, supersedes the KAN-156/157 reviewer-note story). One illustrative AI review, one continuous scene:
+       the developer's request → the contract AI drafts and the developer approves (v1, pinned for both revisions) → PR #1
+       revision A as a unified diff of stock.py (example code) → AI compares C1–C3 with the changed lines → the AI finding on
+       C3 (the total is right, the report is missing a field) → revision B adds one line and is reviewed against the same contract.
+       Local, deterministic sample data only: no model call, no network, no GitHub write, no test run. Always labelled
+       "Illustrative AI review · Product preview". The reviewer decision stays Open throughout.
+       Without JavaScript, under 900x620, with reduced motion, with qb-motion-off or when it would not fit, this is a normal-flow
+       read in story order: request, contract with per-row results, patch, worked example, finding (with the hand-off brief as a
+       native disclosure), revision B, then Open Cadence. cadence-blueprint.js adds .is-3d only when every layer fits: a 600svh
+       track with a sticky frame, six planes in one 960x500 space (grid −90, request −45, patch 0, hunk +30, slip +55,
+       finding +90), connectors in a screen-space SVG from projected anchors, six captions and a step rail.
+       Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
+       data-line is the new-file line number; the diff's hunk header and removed line carry no data-line.
+       KAN-164 11488: the finding repeats the hero's open dashed amber circle beside "Show the reserve separately", introduces C3,
+       and shows Total 120 (correct) and Reserve 20 (already in it) beside an empty dashed slot for the missing safety_units field;
+       revision B closes the circle (solid mint, no check: nothing tested or approved). Phones (under 768px, flow read): the
+       finding comes first (CSS order; cadence-finding.js also moves it in the DOM), then Request / Patch / Fix tabs with only the
+       relevant lines, Send to myself (native share sheet on tap, Copy link, a selectable field) and "Show the full example" for
+       the other steps. Without JavaScript every panel, the link field and the whole narrative show. -->
   <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
     <div class="cbp-track">
       <div class="cbp-frame">
         <div class="cbp-head">
-          <h2 id="cbp-h" class="cbp-h">How Cadence reviews a pull request</h2>
-          <a class="cbp-skip" href="#cadence-workflow">Skip example</a>
-        </div>
-        <div class="cbp-stage">
-          <div class="cbp-stack">
-            <div class="cbp-plane cbp-deco" data-cbp-plane="-300" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="40" height="40" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M40 0H0V40"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="62%"><stop offset="0.55" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)" mask="url(#cbp-grid-mask)"/><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950"/></svg></div>
-            <div class="cbp-plane cbp-deco" data-cbp-plane="-220" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o" data-cbp-shape="req" x="0" y="52" width="365" height="448"/><path class="cbp-dash" data-cbp-shape="req-lines" d="M24 84H150M24 116H230M24 150H320M24 172H300M24 194H260"/><rect class="cbp-o cbp-faint" data-cbp-shape="req-c3" x="24" y="380" width="317" height="56" rx="6"/></svg></div>
-            <div class="cbp-plane cbp-deco" data-cbp-plane="-110" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-bright" data-cbp-shape="c3-row" x="24" y="380" width="317" height="56" rx="6"/><path class="cbp-dash" data-cbp-shape="c3-guide" d="M0 408H18"/><circle class="cbp-dot" data-cbp-shape="c3-dot" cx="351" cy="408" r="5"/></svg><i class="cbp-mark" data-cbp-mark="c3"></i></div>
-            <div class="cbp-plane cbp-ui" data-cbp-plane="0">
-              <div class="cbp-bar">
-                <p class="cbp-crumb"><b>Cadence</b> <span class="cbp-slash">/</span> Add safety stock</p>
-                <p class="cbp-pr">PR #1 · <span class="cbp-sample">Illustrative example</span></p>
-              </div>
-              <div class="cbp-body">
-                <div class="cbp-req">
-                  <p class="cbp-label">Approved request · v1</p>
-                  <p class="cbp-title">Add safety stock</p>
-                  <p class="cbp-brief">Keep two extra days of stock in reserve. Example: 10 units a day, 10 days lead time, 0 in stock. Base 100 + reserve 20 = 120 units.</p>
-                  <ol class="cbp-reqs">
-                    <li class="cbp-row"><span class="cbp-id">C1</span><span class="cbp-txt">Reserve two extra days of stock.</span><span class="cbp-state cbp-open">Open</span></li>
-                    <li class="cbp-row"><span class="cbp-id">C2</span><span class="cbp-txt">Add the reserve to the reorder total.</span><span class="cbp-state cbp-open">Open</span></li>
-                    <li class="cbp-row is-c3" data-cbp-anchor="c3"><span class="cbp-id">C3</span><span class="cbp-txt">Show safety stock as a separate line in the reorder report.</span><span class="cbp-state cbp-gap">Gap</span></li>
-                  </ol>
-                </div>
-                <div class="cbp-diff">
-                  <p class="cbp-file"><span class="cbp-fname">stock.py</span> <span class="cbp-dim">Reorder report · lines 11–19</span></p>
-  <pre class="cbp-code" data-py="before"><span class="cbp-ln" data-line="11">def reorder_report(daily_units, lead_days, on_hand):</span>
-  <span class="cbp-ln" data-line="12">    base_units = daily_units * lead_days</span>
-  <span class="cbp-ln" data-line="13">    safety_units = daily_units * SAFETY_DAYS</span>
-  <span class="cbp-ln" data-line="14">    reorder_units = base_units + safety_units - on_hand</span>
-  <span class="cbp-ln" data-line="15"></span>
-  <span class="cbp-ln" data-line="16">    # The reorder report</span>
-  <span class="cbp-ln is-hit" data-line="17">    return {</span>
-  <span class="cbp-ln is-blk" data-line="18">        "total": reorder_units,</span>
-  <span class="cbp-ln is-blk" data-line="19">    }</span></pre>
-                  <div class="cbp-note" data-cbp-anchor="note">
-                    <p class="cbp-label">Reviewer note · C3</p>
-                    <p class="cbp-quote">The total includes the extra 20 units. The report doesn’t show them separately.</p>
-                    <p class="cbp-by"><span class="cbp-state cbp-gap">Gap</span> C3 recorded by the reviewer</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="cbp-plane cbp-deco" data-cbp-plane="110" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-faint" data-cbp-shape="gutter" x="389" y="108" width="34" height="190" rx="4"/><rect class="cbp-o cbp-bright" data-cbp-shape="hit" x="389" y="236" width="547" height="20" rx="3"/><rect class="cbp-o" data-cbp-shape="blk" x="385" y="232" width="555" height="66" rx="6"/><path class="cbp-dash" data-cbp-shape="hit-guide" d="M940 246H960"/><circle class="cbp-dot" data-cbp-shape="hit-dot" cx="379" cy="246" r="5"/><path class="cbp-dim" data-cbp-shape="dim-blk" d="M946 236V298M941 236H951M941 298H951"/></svg><i class="cbp-mark" data-cbp-mark="l17"></i></div>
-            <div class="cbp-plane cbp-deco" data-cbp-plane="220" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><path class="cbp-tick cbp-minor" d="M40 0V5M80 0V5M160 0V5M200 0V5M280 0V5M320 0V5M400 0V5M440 0V5M520 0V5M560 0V5M640 0V5M680 0V5M760 0V5M800 0V5M880 0V5M920 0V5M40 500V495M80 500V495M120 500V495M160 500V495M200 500V495M240 500V495M280 500V495M320 500V495M360 500V495M400 500V495M440 500V495M480 500V495M520 500V495M560 500V495M600 500V495M640 500V495M680 500V495M720 500V495M760 500V495M800 500V495M840 500V495M880 500V495M920 500V495M0 50H5M960 50H955M0 100H5M960 100H955M0 150H5M960 150H955M0 200H5M960 200H955M0 300H5M960 300H955M0 350H5M960 350H955M0 400H5M960 400H955M0 450H5M960 450H955"/><path class="cbp-cross" d="M18 28H38M28 18V38M922 28H942M932 18V38M18 472H38M28 462V482M922 472H942M932 462V482"/><text class="cbp-ref" x="60" y="22" text-anchor="middle">1</text><text class="cbp-ref" x="180" y="22" text-anchor="middle">2</text><text class="cbp-ref" x="300" y="22" text-anchor="middle">3</text><text class="cbp-ref" x="420" y="22" text-anchor="middle">4</text><text class="cbp-ref" x="540" y="22" text-anchor="middle">5</text><text class="cbp-ref" x="660" y="22" text-anchor="middle">6</text><text class="cbp-ref" x="780" y="22" text-anchor="middle">7</text><text class="cbp-ref" x="900" y="22" text-anchor="middle">8</text><text class="cbp-ref" x="16" y="66" text-anchor="middle">A</text><text class="cbp-ref" x="16" y="191" text-anchor="middle">B</text><text class="cbp-ref" x="16" y="316" text-anchor="middle">C</text><text class="cbp-ref" x="16" y="441" text-anchor="middle">D</text><g class="cbp-titleblock"><rect x="40" y="430" width="262" height="54" rx="3"/><path d="M40 457H302M126 430V484"/></g><rect class="cbp-o cbp-bright" data-cbp-shape="note" x="389" y="318" width="547" height="120" rx="10"/><path class="cbp-dash" data-cbp-shape="note-guide" d="M936 378H960"/><circle class="cbp-dot" data-cbp-shape="note-dot" cx="379" cy="336" r="5"/></svg><p class="cbp-tb"><span>CADENCE</span><span>REQUEST v1 · PR 1</span><span>SHEET 01</span><span>stock.py · C1–C3</span></p><i class="cbp-mark" data-cbp-mark="note"></i></div>
+          <div class="cbp-head-l">
+            <h2 id="cbp-h" class="cbp-h">Watch AI compare the contract with the patch.</h2>
+            <p class="cbp-ptag">Illustrative AI review · Product preview</p>
+          </div>
+          <div class="cbp-head-r">
+            <nav class="cbp-rail" aria-label="Steps in the example">
+              <ol>
+                <li><a href="#cbp-s1" data-cbp-step="0"><span class="cbp-rail-n">1</span><span class="cbp-rail-t">Request</span></a></li>
+                <li><a href="#cbp-s2" data-cbp-step="1"><span class="cbp-rail-n">2</span><span class="cbp-rail-t">Contract</span></a></li>
+                <li><a href="#cbp-s3" data-cbp-step="2"><span class="cbp-rail-n">3</span><span class="cbp-rail-t">Patch</span></a></li>
+                <li><a href="#cbp-s4" data-cbp-step="3"><span class="cbp-rail-n">4</span><span class="cbp-rail-t">Compare</span></a></li>
+                <li><a href="#ai-review" data-cbp-step="4"><span class="cbp-rail-n">5</span><span class="cbp-rail-t">Finding</span></a></li>
+                <li><a href="#cbp-s6" data-cbp-step="5"><span class="cbp-rail-n">6</span><span class="cbp-rail-t">Revision B</span></a></li>
+              </ol>
+            </nav>
+            <a class="cbp-skip" href="#cadence-workflow">Skip example</a>
           </div>
         </div>
-        <svg class="cbp-overlay" aria-hidden="true" focusable="false"><path class="cbp-trace" pathLength="1" d="M0 0"/><circle class="cbp-end" r="4.5"/><circle class="cbp-end" r="4.5"/><circle class="cbp-end" r="4.5"/><text class="cbp-tag" data-cbp-tag="c3">C3 · GAP</text><text class="cbp-tag" data-cbp-tag="l17">L17–19 · RETURN</text></svg>
+        <div class="cbp-stage">
+          <div class="cbp-stack" id="cbp-stack">
+            <div class="cbp-plane cbp-deco" data-cbp-plane="-90" data-cbp-key="grid" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="20" height="20" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M20 0H0V20"/></pattern><pattern id="cbp-grid-maj" width="100" height="100" patternUnits="userSpaceOnUse"><path class="cbp-gridmaj" d="M100 0H0V100"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="64%"><stop offset="0.5" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><g mask="url(#cbp-grid-mask)"><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)"/><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-maj)"/></g><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="14"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950M120 500V490M240 500V486M360 500V490M480 500V486M600 500V490M720 500V486M840 500V490"/><path class="cbp-cross" d="M14 24H34M24 14V34M926 24H946M936 14V34M14 476H34M24 466V486M926 476H946M936 466V486"/><circle class="cbp-reg" cx="24" cy="24" r="5"/><circle class="cbp-reg" cx="936" cy="24" r="5"/><circle class="cbp-reg" cx="24" cy="476" r="5"/><circle class="cbp-reg" cx="936" cy="476" r="5"/><g class="cbp-titleblock"><rect x="40" y="440" width="300" height="48" rx="3"/><path d="M40 464H340M132 440V488"/></g></svg><p class="cbp-tb"><span>CADENCE</span><span>CONTRACT v1 · PR #1</span><span>SHEET 01</span><span>stock.py · C1–C3</span></p></div>
+            <div class="cbp-plane cbp-p-req" data-cbp-plane="-45" data-cbp-key="req">
+              <article class="cbp-prompt" id="cbp-s1" aria-labelledby="cbp-prompt-h">
+                <p class="cbp-step"><span class="cbp-step-n">01</span> <span id="cbp-prompt-h">The request · from the developer</span></p>
+                <p class="cbp-prompt-text"><span class="cbp-ob" data-ob="1">Keep two extra days of stock</span><sup class="cbp-obn" aria-hidden="true">1</sup>. <span class="cbp-ob" data-ob="2">Include them in the reorder quantity</span><sup class="cbp-obn" aria-hidden="true">2</sup> and <span class="cbp-ob" data-ob="3">show the reserve <b class="cbp-sep">separately</b> on the report</span><sup class="cbp-obn" aria-hidden="true">3</sup>.</p>
+              </article>
+              <section class="cbp-contract" id="cbp-s2" aria-labelledby="cbp-contract-h">
+                <div class="cbp-ctop">
+                  <p class="cbp-step"><span class="cbp-step-n">02</span> <span id="cbp-contract-h">Contract</span></p>
+                  <p class="cbp-cstate"><span class="cbp-chip cbp-draft" aria-hidden="true">AI draft</span><span class="cbp-chip cbp-ok cbp-approved">Approved by developer · v1</span></p>
+                </div>
+                <ol class="cbp-reqs">
+                  <li class="cbp-row" data-c="1"><span class="cbp-id">C1</span><span class="cbp-txt">Reserve two days of demand.</span><span class="cbp-v cbp-v-ok">Supported · L13</span></li>
+                  <li class="cbp-row" data-c="2"><span class="cbp-id">C2</span><span class="cbp-txt">Include that reserve in the reorder total.</span><span class="cbp-v cbp-v-ok">Supported · L14</span></li>
+                  <li class="cbp-row" data-c="3"><span class="cbp-id">C3</span><span class="cbp-txt">Return the reserve separately as <code>safety_units</code>.</span><span class="cbp-v cbp-v-risk"><span class="cbp-v-a">At risk · L17–19</span><span class="cbp-v-b" aria-hidden="true">Addressed · rev B L19</span></span></li>
+                </ol>
+                <p class="cbp-approve" aria-hidden="true"><span class="cbp-approve-btn">Approve v1</span><span class="cbp-approve-n">Edit or approve the draft</span></p>
+              </section>
+            </div>
+            <div class="cbp-plane cbp-p-patch" data-cbp-plane="0" data-cbp-key="patch">
+              <section class="cbp-patch" id="cbp-s3" aria-labelledby="cbp-patch-h">
+                <span class="cbp-revtab" aria-hidden="true">REV A</span>
+                <div class="cbp-ptop">
+                  <p class="cbp-step"><span class="cbp-step-n">03</span> <span id="cbp-patch-h">PR #1 · revision A</span></p>
+                  <p class="cbp-pmeta"><span class="cbp-fname">stock.py</span><span class="cbp-chip cbp-chip-q">Example patch</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></p>
+                </div>
+  <pre class="cbp-code cbp-diff" data-py="before">
+  <span class="cbp-ln is-hunk"><span class="cbp-sign"> </span><span class="cbp-src">@@ -9,10 +9,11 @@</span></span>
+  <span class="cbp-ln" data-line="9"><span class="cbp-sign"> </span><span class="cbp-src">SAFETY_DAYS = 2</span></span>
+  <span class="cbp-ln" data-line="10"><span class="cbp-sign"> </span><span class="cbp-src"></span></span>
+  <span class="cbp-ln" data-line="11"><span class="cbp-sign"> </span><span class="cbp-src">def reorder_report(daily_units, lead_days, on_hand):</span></span>
+  <span class="cbp-ln" data-line="12"><span class="cbp-sign"> </span><span class="cbp-src">    base_units = daily_units * lead_days</span></span>
+  <span class="cbp-ln is-add" data-line="13"><span class="cbp-sign">+</span><span class="cbp-src">    safety_units = daily_units * SAFETY_DAYS</span></span>
+  <span class="cbp-ln is-del"><span class="cbp-sign">-</span><span class="cbp-src">    reorder_units = base_units - on_hand</span></span>
+  <span class="cbp-ln is-add" data-line="14"><span class="cbp-sign">+</span><span class="cbp-src">    reorder_units = base_units + safety_units - on_hand</span></span>
+  <span class="cbp-ln" data-line="15"><span class="cbp-sign"> </span><span class="cbp-src"></span></span>
+  <span class="cbp-ln" data-line="16"><span class="cbp-sign"> </span><span class="cbp-src">    # The reorder report</span></span>
+  <span class="cbp-ret"><span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+  <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+  <span class="cbp-ln" data-line="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span></span>
+  </pre>
+              </section>
+            </div>
+            <div class="cbp-plane cbp-p-slip" data-cbp-plane="55" data-cbp-key="slip">
+              <section class="cbp-slip" id="cbp-s4" aria-labelledby="cbp-slip-h">
+                <p class="cbp-step"><span class="cbp-step-n">04</span> <span id="cbp-slip-h">Worked example · C1 and C2</span></p>
+                <dl class="cbp-calc">
+                  <div><dt>Base</dt><dd>10/day × 10 days = 100</dd></div>
+                  <div><dt>Reserve</dt><dd>10/day × 2 days = 20</dd></div>
+                  <div><dt>On hand</dt><dd>0</dd></div>
+                  <div class="is-total"><dt>Total</dt><dd>100 + 20 − 0 = 120</dd></div>
+                </dl>
+              </section>
+            </div>
+            <div class="cbp-plane cbp-p-find" data-cbp-plane="90" data-cbp-key="find">
+              <article class="cbp-finding" id="ai-review" tabindex="-1" aria-labelledby="cbp-find-h">
+                <p class="cbp-ftop"><span class="cbp-ftop-l"><span class="cbp-step-n">05</span><span class="cbp-chip cbp-risk">AI review · C3 · At risk</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></span><span class="cbp-cite">stock.py · L17–19</span></p>
+                <h3 class="cbp-fh" id="cbp-find-h">The total is right. The report is missing a field.</h3>
+                <p class="cbp-fc3"><span class="cbp-ring" aria-hidden="true"></span><span class="cbp-fc3-t"><b class="cbp-fc3-k">Show the reserve separately</b> <span class="cbp-fc3-m">C3, the third requirement you approved: return the reserve as <code>safety_units</code>.</span></span></p>
+                <div class="cbp-nums" role="group" aria-label="Example report for 10 units a day, 10 lead days, 0 on hand">
+                  <p class="cbp-num"><span class="cbp-num-v">120</span><span class="cbp-num-k">Total · correct</span></p>
+                  <p class="cbp-num cbp-num-in"><span class="cbp-num-v">20</span><span class="cbp-num-k">Reserve · already in the 120</span></p>
+                  <p class="cbp-num cbp-slot"><span class="cbp-num-v cbp-slot-v" aria-hidden="true"></span><span class="cbp-num-k"><code>safety_units</code> · not in the report</span></p>
+                </div>
+                <p class="cbp-fbody">The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.</p>
+                <dl class="cbp-ea">
+                  <div class="cbp-ea-x"><dt>Expected</dt><dd><code>{"total":120,"safety_units":20}</code></dd></div>
+                  <div class="cbp-ea-a"><dt>Actual</dt><dd><code>{"total":120}</code></dd></div>
+                </dl>
+                <div class="cbp-ffoot">
+                  <span class="cbp-chip cbp-chip-open">Reviewer decision · Open</span>
+                  <details class="cbp-hand">
+                    <summary>Hand off to your agent</summary>
+                    <div class="cbp-brief">
+                      <p class="cbp-brief-l">Example brief · C3 · stock.py</p>
+                      <ol>
+                        <li>Return the existing <code>safety_units</code> value in the report.</li>
+                        <li>Keep the total as it is: 120 for the example inputs.</li>
+                        <li>Add a regression test that expects <code>{"total":120,"safety_units":20}</code>.</li>
+                      </ol>
+                      <p class="cbp-brief-n">A local example for you to copy. Nothing is sent to GitHub or to an agent from this page.</p>
+                    </div>
+                  </details>
+                </div>
+              </article>
+              <div class="cbp-mob" data-cbp-mob>
+                <div class="cbp-tabs" data-cbp-tabs hidden>
+                  <button type="button" class="cbp-tab" id="cbp-tab-req" data-cbp-tab="req">Request</button>
+                  <button type="button" class="cbp-tab" id="cbp-tab-patch" data-cbp-tab="patch">Patch</button>
+                  <button type="button" class="cbp-tab" id="cbp-tab-fix" data-cbp-tab="fix">Fix</button>
+                </div>
+                <section class="cbp-pan" id="cbp-pan-req" data-cbp-pan="req" aria-labelledby="cbp-pan-req-h">
+                  <h4 class="cbp-pan-h" id="cbp-pan-req-h">Request · what the developer asked for</h4>
+                  <p class="cbp-pan-q">“… and <span class="cbp-ring" aria-hidden="true"></span>show the reserve <b class="cbp-sep">separately</b> on the report.”</p>
+                  <p class="cbp-pan-c"><span class="cbp-id">C3</span> <span>Return the reserve as <code>safety_units</code>. Approved in contract v1.</span></p>
+                </section>
+                <section class="cbp-pan" id="cbp-pan-patch" data-cbp-pan="patch" aria-labelledby="cbp-pan-patch-h">
+                  <h4 class="cbp-pan-h" id="cbp-pan-patch-h">Patch · revision A · stock.py L17–19</h4>
+  <pre class="cbp-code cbp-mcode" data-py="mob-a">
+  <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+  <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+  <span class="cbp-ln cbp-mgap"><span class="cbp-sign"> </span><span class="cbp-src"><span class="cbp-ring" aria-hidden="true"></span>missing: "safety_units"</span></span>
+  <span class="cbp-ln" data-line="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+  </pre>
+                  <p class="cbp-pan-s"><span class="cbp-chip cbp-chip-q">Example patch</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></p>
+                </section>
+                <section class="cbp-pan" id="cbp-pan-fix" data-cbp-pan="fix" aria-labelledby="cbp-pan-fix-h">
+                  <h4 class="cbp-pan-h" id="cbp-pan-fix-h">Fix · revision B · stock.py L17–20</h4>
+  <pre class="cbp-code cbp-mcode" data-py="mob-b">
+  <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+  <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+  <span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+  <span class="cbp-ln" data-line="20"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+  </pre>
+                  <p class="cbp-pan-s"><span class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>Field now in the report</span><span class="cbp-chip cbp-chip-dash">Tests · Not run</span><span class="cbp-chip cbp-chip-open">Reviewer decision · Open</span></p>
+                </section>
+                <div class="cbp-send" data-cbp-send>
+                  <p class="cbp-send-h" data-cbp-send-h>Send to myself</p>
+                  <button type="button" class="cbp-send-btn" data-cbp-share hidden aria-describedby="cbp-send-help">Send to myself</button>
+                  <p class="cbp-send-help" id="cbp-send-help">Open this example on your computer later.</p>
+                  <div class="cbp-send-row">
+                    <label class="cbp-sr" for="cbp-send-url">Link to this example</label>
+                    <input class="cbp-send-url" id="cbp-send-url" type="text" readonly value="https://quarterbackdev.com/#ai-review" data-cbp-url>
+                    <button type="button" class="cbp-send-copy" data-cbp-copy hidden>Copy link</button>
+                  </div>
+                  <p class="cbp-send-st" data-cbp-send-st aria-live="polite"></p>
+                </div>
+                <button type="button" class="cbp-more" data-cbp-more hidden aria-expanded="false" aria-controls="cbp-stack">Show the full example</button>
+              </div>
+            </div>
+            <div class="cbp-plane cbp-p-hunk" data-cbp-plane="30" data-cbp-key="hunk">
+              <section class="cbp-hunk" id="cbp-s6" aria-labelledby="cbp-hunk-h">
+                <p class="cbp-htab"><span class="cbp-step-n">06</span> <span id="cbp-hunk-h"><span class="cbp-h-a" aria-hidden="true">rev A · L17–19 · return object</span><span class="cbp-h-b">PR #1 · revision B · stock.py · L17–20</span></span></p>
+  <pre class="cbp-code cbp-retcode" data-py="after">
+  <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+  <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+  <span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-gap" aria-hidden="true"><span class="cbp-ring"></span>missing · "safety_units"</span><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+  <span class="cbp-ln cbp-close" data-line="20" data-line-a="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+  </pre>
+                <ul class="cbp-hstat">
+                  <li class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>AI review · Missing field addressed</li>
+                  <li class="cbp-chip cbp-chip-open">Reviewer decision · Open</li>
+                  <li class="cbp-chip cbp-chip-dash">Tests · Not run</li>
+                  <li><a class="cbp-back" href="#ai-review">Original finding ↑</a></li>
+                </ul>
+                <p class="cbp-hcap">Same contract. New commit. See what changed.</p>
+              </section>
+            </div>
+          </div>
+        </div>
+        <svg class="cbp-overlay" aria-hidden="true" focusable="false"><path class="cbp-path cbp-blue" data-k="o1" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="o2" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="o3" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="c1" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="c2" pathLength="1" d="M0 0"/><path class="cbp-path cbp-amber" data-k="c3" pathLength="1" d="M0 0"/><path class="cbp-path cbp-amber" data-k="lead" pathLength="1" d="M0 0"/><circle class="cbp-end cbp-blue" data-k="o1" r="3.5"/><circle class="cbp-end cbp-blue" data-k="o2" r="3.5"/><circle class="cbp-end cbp-blue" data-k="o3" r="3.5"/><circle class="cbp-end cbp-blue" data-k="c1" r="3.5"/><circle class="cbp-end cbp-blue" data-k="c2" r="3.5"/><circle class="cbp-end cbp-amber" data-k="c3" r="3.5"/><circle class="cbp-end cbp-amber" data-k="lead" r="3.5"/></svg>
         <ol class="cbp-captions">
-          <li class="cbp-cap is-on"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg>Start with the request.</h3><p>C3 asks for the 20 reserve units on their own line in the reorder report, not only inside the total.</p></li>
-          <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg>What changed?</h3><p>Pull request #1, “Add safety stock”, edits one file: stock.py.</p></li>
-          <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M24 28h20M24 48h34M24 68h26" stroke="#F0F3E8" stroke-opacity=".55"/><path d="M50 28c14 0 22 6 22 20s-8 20-22 20" stroke="#88E4CF"/></g><circle cx="72" cy="48" r="6" fill="#88E4CF"/></svg>See how the pieces connect.</h3><p>The requirement, the line meant to satisfy it and the reviewer’s note belong to one review.</p></li>
-          <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#F0F3E8"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#B5A0FF"/></svg>The total is right. A field is missing.</h3><p>Line 17 returns the 120-unit total. Nothing returns the 20 reserve units on their own.</p></li>
-          <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="18" y="22" width="60" height="44" rx="8" fill="none" stroke="#FFC5B2" stroke-width="5"/><path d="M28 36h40M28 50h26" stroke="#F0F3E8" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/><path d="M60 72l8 8 8-8-8-8Z" fill="#D5F63D"/></svg>The reviewer records the gap.</h3><p>The note stays attached to C3. The decision belongs to the person reviewing.</p></li>
-          <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M48 82V58M24 20v26c0 7 5 12 12 12h24c7 0 12-5 12-12V20" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><g transform="translate(48 34) rotate(-20)"><ellipse rx="13" ry="8" fill="#FFC5B2"/><path d="M-6 0h12M-3-3v6M0-3v6M3-3v6" stroke="#13201F" stroke-width="1.8" stroke-linecap="round"/></g></svg>Review the change against the request.</h3><p>C3 stays marked Gap until the next commit is reviewed against the same request.</p></li>
+          <li class="cbp-cap is-on"><h3 class="cbp-cap-h"><span class="cbp-cap-n">01</span>Start with the request.</h3><p>The developer asks for two extra days of stock, included in the reorder total and shown separately on the report.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">02</span>AI drafts the contract.</h3><p>Each obligation becomes a requirement. The developer approves it as v1, pinned for every revision.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">03</span>The patch arrives.</h3><p>PR #1, revision A, changes stock.py. An example patch, not a real repository.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">04</span>AI compares each requirement with the changed lines.</h3><p>C1 and C2 match lines 13 and 14. C3 asks for safety_units, and lines 17–19 return only the total.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">05</span>AI explains what is missing. You decide.</h3><p>The finding cites the lines it is about. The reviewer decision stays open.</p></li>
+          <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">06</span>Same contract. New commit. See what changed.</h3><p>Revision B adds one line. The reviewer still decides, and no tests have run.</p></li>
         </ol>
       </div>
     </div>
     <div class="cbp-after">
-      <details class="cbp-fix">
-        <summary>See the proposed change</summary>
-        <div class="cbp-fix-body">
-          <p class="cbp-fix-meta"><span class="cbp-fname">stock.py</span> · suggested by the reviewer for C3 · <span class="cbp-state cbp-open">Re-review needed</span></p>
-  <pre class="cbp-code" data-py="after"><span class="cbp-dl" data-line="17">     return {</span>
-  <span class="cbp-dl" data-line="18">         "total": reorder_units,</span>
-  <span class="cbp-dl is-add" data-line="19">+        "safety_units": safety_units,</span>
-  <span class="cbp-dl" data-line="20">     }</span></pre>
-          <p class="cbp-fix-note">A suggestion, not part of PR #1. Review the next commit against the same request.</p>
-        </div>
-      </details>
-      <a class="cbp-cta" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+      <p class="cbp-beta">Private beta · Invited GitHub accounts. AI drafting and review are in development.</p>
+      <div class="cbp-after-actions">
+        <a class="cbp-cta" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+        <a class="cbp-restart" href="#cadence">Replay from the request ↑</a>
+      </div>
     </div>
   </section>
 
@@ -215,44 +343,149 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-CADENCE → edit: src/home-cadence.html -->
   <!-- ============================================================ -->
-  <!-- CADENCE WALKTHROUGH (KAN-158, homepage V3): a short practical walkthrough after the blueprint story (#cadence).
-       One editorial line of four steps separated by hairlines, stacking on phones. The play and flag shapes are the login's
-       vectors. Owner 2026-12-26: each step carries the login's card art (a softened tone tab and one small tile), kept quiet. No review mockup here: the story above carries the example. -->
-  <section class="qbh-sec qbh-flow" id="cadence-workflow" aria-labelledby="flow-h">
+  <!-- WHAT HAPPENS BETWEEN THE PROMPT AND THE PATCH (KAN-164, replaces KAN-158 "From the request to the next revision").
+       The four-column editorial line keeps its pastel tone tabs, playbook tiles and type; each step now carries a miniature
+       artifact in the black story's vocabulary (C-IDs in mono, blue = correspondence, amber = gap, mint = the changed line,
+       always text plus shape). Step 03 gets visual priority and shows the real return hunk and C3 instead of a 3/4 tile.
+       Below: an illustrative two-view comparison on the SAME prompt, patch, stock inputs and revision (no staged failure, no
+       benchmark, no competitor), then the hand-off to the recorded Quarterback CLI rehearsal (#open-run), described with its
+       own scope: it shows nothing about AI drafting, hosted AI review, automatic ingestion or the stock.py example.
+       Without JavaScript both comparison views show; cadence-compare.js adds the narrow-screen toggle.
+       Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
+       KAN-164 11488 (phones, under 768px): the four steps read as one compact illustrated workflow (a numbered rail of title,
+       one line and tone tab; only step 03 keeps its compact hunk). The comparison and the CLI detail are expandable there:
+       their labels ("Illustrative comparison · same patch", "Recorded Quarterback CLI run") and the CLI scope sentence stay
+       visible before expansion. Without JavaScript everything stays expanded and the toggles stay hidden
+       (cadence-compare.js shows them and collapses on phones). Tablet and desktop are unchanged. -->
+  <section class="qbh-sec qbh-flow cpl" id="cadence-workflow" aria-labelledby="flow-h">
     <div class="qbh-wrap">
       <div class="qbh-flow-head">
-        <h2 class="qbh-h2" id="flow-h">From the request to the next revision.</h2>
+        <h2 class="qbh-h2" id="flow-h">What happens between the prompt and the patch?</h2>
         <svg class="qbh-flow-play" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="currentColor" stroke-width="4"/></svg>
       </div>
-      <ol class="qbh-flow-steps">
-        <li class="qbh-flow-step">
+      <ol class="qbh-flow-steps cpl-steps">
+        <li class="qbh-flow-step cpl-step">
           <span class="qbh-flow-tab" data-tone="lime" aria-hidden="true"><span class="qbh-flow-num">01</span><span class="qbh-flow-marks">++++</span></span>
           <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg>
-          <h3 class="qbh-h3">Write the request</h3>
-          <p>Save what should change and what must stay the same.</p>
+          <h3 class="qbh-h3">Draft the contract</h3>
+          <p>AI turns the request into requirements you can edit and approve.</p>
+          <div class="cpl-art" role="group" aria-label="Example: from the prompt to an approved contract">
+            <p class="cpl-prompt">“Keep two extra days of stock … show the reserve <span class="cpl-anchor">separately</span>.”</p>
+            <span class="cpl-arrow" aria-hidden="true"></span>
+            <ul class="cpl-reqs">
+              <li><span class="cpl-id">C1</span> Reserve two days</li>
+              <li><span class="cpl-id">C2</span> Include in the total</li>
+              <li><span class="cpl-id">C3</span> Return <code>safety_units</code></li>
+            </ul>
+            <p class="cpl-chip cpl-chip-ok"><span class="cpl-dot" aria-hidden="true"></span>Approved · v1</p>
+          </div>
         </li>
-        <li class="qbh-flow-step">
+        <li class="qbh-flow-step cpl-step">
           <span class="qbh-flow-tab" data-tone="lavender" aria-hidden="true"><span class="qbh-flow-num">02</span><span class="qbh-flow-marks">++++</span></span>
           <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg>
-          <h3 class="qbh-h3">Link the PR</h3>
-          <p>Connect a public GitHub pull request to the approved version.</p>
+          <h3 class="qbh-h3">Capture the patch</h3>
+          <p>A coding agent works from the approved contract, or you link a GitHub PR.</p>
+          <div class="cpl-art cpl-paths" role="group" aria-label="Example: two ways in, one revision">
+            <ul class="cpl-entries">
+              <li class="cpl-entry cpl-entry-planned"><span class="cpl-entry-name">QB CLI sandbox</span><span class="cpl-planned">Planned integration</span></li>
+              <li class="cpl-entry"><span class="cpl-entry-name">Linked GitHub PR</span></li>
+            </ul>
+            <svg class="cpl-merge" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="cpl-merge-planned" d="M30 0C30 15 60 11 60 26"/><path d="M90 0C90 15 60 11 60 26"/></svg>
+            <p class="cpl-rev"><span class="cpl-rev-tab">PR #1</span> revision A · <code>stock.py</code></p>
+          </div>
         </li>
-        <li class="qbh-flow-step">
+        <li class="qbh-flow-step cpl-step cpl-step-key">
           <span class="qbh-flow-tab" data-tone="mint" aria-hidden="true"><span class="qbh-flow-num">03</span><span class="qbh-flow-marks">++++</span></span>
-          <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="30" y="20" width="8" height="5" rx="2"/><rect x="42" y="20" width="8" height="5" rx="2"/><rect x="54" y="20" width="8" height="5" rx="2"/></g><rect x="66" y="20" width="8" height="5" rx="2" fill="#3C5652"/><text x="48" y="66" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="34" font-weight="800" letter-spacing="-1"><tspan fill="#D5F63D">3</tspan><tspan fill="#88E4CF">/</tspan><tspan fill="#5E7C77">4</tspan></text></svg>
-          <h3 class="qbh-h3">Review the evidence</h3>
-          <p>Read the diff alongside each requirement. Record what you checked and what remains open.</p>
+          <h3 class="qbh-h3">Review with AI</h3>
+          <p>Compare each requirement with the changed lines. See the missing field even when the total looks right.</p>
+          <div class="cpl-art cpl-review" role="group" aria-label="Example: C3 compared with stock.py lines 17 to 19">
+            <p class="cpl-cite"><span class="cpl-id cpl-id-gap">C3</span> Return <code>safety_units</code> <span class="cpl-to" aria-hidden="true">→</span> <code>stock.py · L17–19</code></p>
+  <pre class="cpl-code"><span class="cpl-ln" data-line="17">    return {</span>
+  <span class="cpl-ln" data-line="18">        "total": reorder_units,</span>
+  <span class="cpl-ln cpl-ins" data-line=""><span class="cpl-missing">safety_units missing</span></span>
+  <span class="cpl-ln" data-line="19">    }</span></pre>
+            <p class="cpl-chip cpl-chip-gap"><span class="cpl-dot" aria-hidden="true"></span>AI review · C3 · At risk</p>
+          </div>
         </li>
-        <li class="qbh-flow-step">
+        <li class="qbh-flow-step cpl-step">
           <span class="qbh-flow-tab" data-tone="peach" aria-hidden="true"><span class="qbh-flow-num">04 <svg class="qbh-flow-flag" viewBox="22 14 54 70" aria-hidden="true" focusable="false"><rect x="26" y="18" width="5" height="62" rx="2.5" fill="currentColor"/><path d="M31 22h40l-6 12 6 12H31Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg></span><span class="qbh-flow-marks">++++</span></span>
           <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <h3 class="qbh-h3">Check the fix</h3>
-          <p>Review the next commit against the same request.</p>
+          <h3 class="qbh-h3">Check the next revision</h3>
+          <p>Copy the brief into your agent. Check the fix against the same contract.</p>
+          <div class="cpl-art" role="group" aria-label="Example: revision B adds one line">
+            <p class="cpl-rev"><span class="cpl-rev-tab">PR #1</span> revision B · contract v1</p>
+  <pre class="cpl-code"><span class="cpl-ln cpl-add" data-line="19">+        "safety_units": safety_units,</span></pre>
+            <p class="cpl-chip"><span class="cpl-dot" aria-hidden="true"></span>Reviewer decision · Open</p>
+          </div>
         </li>
       </ol>
+  
+      <div class="cpl-compare" id="compare" role="region" aria-labelledby="cmp-h" data-cpl-compare>
+        <div class="cpl-compare-head">
+          <div>
+            <h3 class="cpl-compare-h" id="cmp-h">Illustrative comparison · same patch</h3>
+            <p class="cpl-compare-sub">One prompt, one example patch, one set of inputs: 10 units a day, 10 days lead time, 0 on hand.</p>
+            <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cmp-body" data-cpl-more hidden><span class="cpl-more-show">Show the comparison</span><span class="cpl-more-hide">Hide the comparison</span></button>
+          </div>
+        </div>
+        <div class="cpl-compare-body" id="cmp-body" data-cpl-body>
+          <div class="cpl-toggle" role="group" aria-label="Choose a view" data-cpl-toggle hidden>
+            <button type="button" class="cpl-tbtn" aria-pressed="true" aria-controls="cmp-qb" data-cpl-show="qb">With Quarterback</button>
+            <button type="button" class="cpl-tbtn" aria-pressed="false" aria-controls="cmp-agent" data-cpl-show="agent">Agent only</button>
+          </div>
+        <div class="cpl-views">
+          <article class="cpl-view cpl-view-qb" id="cmp-qb" aria-labelledby="cmp-qb-h" data-cpl-view="qb">
+            <h4 class="cpl-view-h" id="cmp-qb-h">With Quarterback</h4>
+            <dl class="cpl-dl">
+              <div><dt>Prompt</dt><dd>“Keep two extra days of stock. Include them in the reorder quantity and show the reserve separately on the report.”</dd></div>
+              <div><dt>Patch</dt><dd>PR #1 · revision A · <code>stock.py</code> · 10 units a day, 10 days lead time, 0 on hand</dd></div>
+              <div><dt>Contract</dt><dd><span class="cpl-id">C3</span> Return the reserve separately as <code>safety_units</code>. <span class="cpl-chip cpl-chip-ok cpl-chip-inline"><span class="cpl-dot" aria-hidden="true"></span>Approved · v1</span></dd></div>
+              <div class="cpl-dl-key"><dt>AI review</dt><dd><span class="cpl-chip cpl-chip-gap cpl-chip-inline"><span class="cpl-dot" aria-hidden="true"></span>C3 · At risk</span> The return value leaves out the reserve. <code>stock.py · L17–19</code></dd></div>
+              <div><dt>Expected</dt><dd><code class="cpl-json">{"total":120,"safety_units":20}</code></dd></div>
+              <div><dt>Actual</dt><dd><code class="cpl-json">{"total":120}</code></dd></div>
+              <div><dt>Revision B</dt><dd><code class="cpl-addc">+ "safety_units": safety_units,</code> reviewed against the same C3. Reviewer decision · Open.</dd></div>
+            </dl>
+          </article>
+          <article class="cpl-view cpl-view-agent" id="cmp-agent" aria-labelledby="cmp-agent-h" data-cpl-view="agent">
+            <h4 class="cpl-view-h" id="cmp-agent-h">Agent only</h4>
+            <dl class="cpl-dl">
+              <div><dt>Prompt</dt><dd>“Keep two extra days of stock. Include them in the reorder quantity and show the reserve separately on the report.”</dd></div>
+              <div><dt>Patch</dt><dd>PR #1 · revision A · <code>stock.py</code> · 10 units a day, 10 days lead time, 0 on hand</dd></div>
+              <div><dt>Change</dt><dd>Adds a two-day reserve to the reorder quantity.</dd></div>
+              <div><dt>Diff</dt><dd><code class="cpl-dline">+ safety_units = daily_units * SAFETY_DAYS</code><code class="cpl-dline">+ reorder_units = base_units + safety_units - on_hand</code></dd></div>
+              <div><dt>Output</dt><dd><code class="cpl-json">{"total":120}</code> · total 120</dd></div>
+              <div class="cpl-dl-key"><dt>Question</dt><dd>Can the report show the reserve?</dd></div>
+            </dl>
+          </article>
+        </div>
+        </div>
+      </div>
+  
+      <div class="cpl-cli">
+        <div class="cpl-cli-copy">
+          <p class="cpl-cli-label"><span class="cpl-cli-tag">Recorded Quarterback CLI run</span><span>Actual evidence, its own task</span></p>
+          <p class="cpl-cli-lead">Here’s what the Quarterback CLI has already run.</p>
+          <p class="cpl-cli-scope">Three criteria, seven checks and one attempt apply only to that rehearsal. The recording does not show AI drafting, hosted AI review, automatic ingestion or the stock.py example.</p>
+          <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cli-body cli-steps" data-cpl-more hidden><span class="cpl-more-show">Show what was recorded</span><span class="cpl-more-hide">Hide what was recorded</span></button>
+          <div class="cpl-cli-body" id="cli-body" data-cpl-body>
+          <p class="cpl-cli-text">A recorded rehearsal on November 18, 2026, with its own task: show durations under one minute as seconds only (30,000 ms → 30s), while 90,000 ms stays 1m 30s.</p>
+          </div>
+          <a class="cpl-cli-link" href="#open-run">Inspect a recorded CLI run ↓</a>
+        </div>
+        <ol class="cpl-cli-steps" id="cli-steps" data-cpl-body>
+          <li>Supplied contract and approval</li>
+          <li>Context</li>
+          <li>Sandboxed Claude Code</li>
+          <li>Captured patch</li>
+          <li>Project tests and executable checks</li>
+          <li>Verdict</li>
+          <li>Patch left for human application</li>
+        </ol>
+      </div>
+  
       <div class="qbh-flow-actions">
         <a class="qbh-btn qbh-btn-dark" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
-        <p class="qbh-flow-note">Private beta · Invited GitHub accounts only. Guest access is a choice on the Cadence login screen.</p>
+        <p class="qbh-flow-note">Private beta · Invited GitHub accounts. AI drafting and review are in development. Guest access is a choice on the Cadence login screen.</p>
       </div>
     </div>
   </section>
@@ -382,134 +615,197 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-INSPECT → edit: src/home-inspect.html -->
   <!-- ============================================================ -->
-  <!-- INSPECT THE EVIDENCE (KAN-67). One orbit, two kinds of card, each labelled: records of the pinned rehearsal (run
-       0e9eede7, evidence at d30deb8; same run as #open-run) and changes merged into main after that rehearsal. Card
-       excerpts are text copied from the files; "…" marks a cut. Each card face is a white puck pictogram only (media/orbit/, no text
-       on the face); the title and evidence open in the detail view. Without JavaScript or with reduced motion: a blueprint and one grid with every detail visible.
-       evidence.js: the tilted orbit on wide screens, a compact rotating ring below 900px; Previous/Next on both; no Pause button (owner 2026-12-10), hover, focus and touch hold it. -->
+  <!-- EXPLORE THE EVIDENCE (#inspect). KAN-67 orbit, restored by KAN-164 owner revision 11496 (supersedes the 11494 two-path
+       diagram): the original elliptical orbit, depth, slow turn, selection and source details are back; the art is new. Each
+       planet is a flat Cadence play symbol drawn for a round silhouette (deep green ink, warm ivory, electric lime, lavender,
+       mint; thick round-ended strokes; two or three bold shapes; no glass, bevels, stock icons or shadows). Colours come from
+       classes in evidence.css (one token line), so the art has no colour literals.
+       Ten records: five from the recorded run 0e9eede7 (18 Nov 2026, files pinned at d30deb8) and five later changes merged into
+       main after it (28 Nov – 8 Dec 2026). Each card says which ("Recorded run" or "Later change") with one useful sentence;
+       dates, files, hashes, excerpts and links sit inside its details. The list at the end reaches every record directly.
+       evidence.js: the tilted orbit at 900px and up (the title and the selected record in its middle), a compact ring below
+       900px with the selected planet in front and its detail under the ring; Pause, Previous and Next; hover, keyboard focus
+       and touch selection hold the ring. Without JavaScript or under reduced motion: every card in a still grid. -->
   <section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>
     <div class="qbh-wrap">
       <header class="qbi-head">
-        <p class="qbh-eyebrow">The same run, file by file, and what merged after it</p>
-        <h2 id="inspect-h" class="qbi-h"><span class="qbi-static">Inspect the evidence.</span><span class="qbi-live" aria-hidden="true">Inspect the <span class="qbi-words"><span data-w="0">request</span><span data-w="1">checklist</span><span data-w="2">checks</span><span data-w="3">patch</span><span data-w="4">run</span><span data-w="5">cleanup</span><span data-w="6">safety</span><span data-w="7">memory</span><span data-w="8">diagnostics</span><span data-w="9">approvals</span></span></span></h2>
+        <p class="qbh-eyebrow">One recorded run, file by file, and what merged after it</p>
+        <h2 id="inspect-h" class="qbi-h">Explore the evidence</h2>
       </header>
       <div class="qbi-controls" data-qbi-controls hidden>
-        <button type="button" class="qbh-marquee-btn" data-qbi-prev>Previous</button>
-        <button type="button" class="qbh-marquee-btn" data-qbi-next>Next</button>
+        <button type="button" class="qbi-btn" data-qbi-pause aria-pressed="false"><span class="qbi-pause-i" aria-hidden="true"></span><span data-qbi-pause-label>Pause</span></button>
+        <button type="button" class="qbi-btn" data-qbi-prev>Previous</button>
+        <button type="button" class="qbi-btn" data-qbi-next>Next</button>
       </div>
-  
-      <svg class="qbi-blueprint" viewBox="0 0 640 150" role="img" aria-label="Request, checklist, checks, patch and run are five records of one run.">
-        <ellipse cx="320" cy="68" rx="270" ry="42"/>
-        <g><circle cx="320" cy="26" r="5"/><circle cx="577" cy="55" r="5"/><circle cx="479" cy="102" r="5"/><circle cx="161" cy="102" r="5"/><circle cx="63" cy="55" r="5"/></g>
-        <g><text x="320" y="15">Request</text><text x="577" y="40">Checklist</text><text x="479" y="126">Checks</text><text x="161" y="126">Patch</text><text x="63" y="40">Run</text><text x="320" y="73">Run 0e9eede7</text></g>
-      </svg>
-  
-      <p class="qbi-note">Five cards are records of run 0e9eede7, a supervised rehearsal on 18 Nov 2026, each copied from a file pinned at d30deb8. Five are changes merged into main after that rehearsal, 28 Nov to 8 Dec 2026; none was part of that run, and merged code is not private-beta qualification. Open a card for its evidence.</p>
-  
       <div class="qbi-stage">
         <ul class="qbi-cards" data-qbi-cards>
-          <li class="qbi-card" data-word="0" data-cat="run">
-            <img class="qbi-pic" src="./media/orbit/request.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-request" data-word="0" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><path class="ps-iv w6" d="M24 72l12 12M36 72L24 84M42 82l11 11M53 82L42 93"/><circle class="ps-la w6" cx="88" cy="80" r="8"/><path class="ps-li w7" d="M38 62c8-16 18-13 27-19s11-14 19-21"/><path class="ps-li w7" d="M76 20h13v13"/></svg>
             <div class="qbi-body">
               <h4>Request</h4>
-              <p class="qbi-kind">Run 0e9eede7</p>
-              <p class="qbi-file">manifest.redacted.json</p>
-              <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
-              <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">The plain-language request, stored word for word in the run manifest.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
+                <p class="qbi-file">manifest.redacted.json</p>
+                <p class="qbi-crop">"request": "Show durations under one minute as seconds only, for example 30000 ms as \"30s\" …"</p>
+                <div class="qbi-detail"><p>The plain-language request, stored word for word in the run manifest. It names one example to change and one to keep.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/manifest.redacted.json">Evidence: manifest.redacted.json</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="1" data-cat="run">
-            <img class="qbi-pic" src="./media/orbit/checklist.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-checklist" data-word="1" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-la" cx="60" cy="60" r="57"/><rect class="pf-ink" x="22" y="34" width="34" height="13" rx="6.5" transform="rotate(-10 39 40)"/><rect class="pf-ink" x="34" y="54" width="34" height="13" rx="6.5" transform="rotate(-10 51 60)"/><rect class="pf-ink" x="46" y="74" width="34" height="13" rx="6.5" transform="rotate(-10 63 80)"/><rect class="ps-ink w4 dot" x="62" y="91" width="30" height="12" rx="6" transform="rotate(-10 77 97)"/></svg>
             <div class="qbi-body">
               <h4>Checklist</h4>
-              <p class="qbi-kind">Run 0e9eede7</p>
-              <p class="qbi-file">velora-duration-contract.json</p>
-              <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
-              <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">Seven checks for three criteria, plus the files that may change.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
+                <p class="qbi-file">velora-duration-contract.json</p>
+                <p class="qbi-crop">{ "id": "CHK-30S", "ac_id": "AC-2", "adapter": "call_returns", … "args": [30000], "expect": "30s" … }</p>
+                <div class="qbi-detail"><p>Seven checks for three criteria, plus the files that may change. It was hand-written and reviewed. The owner signed it off after this rehearsal, not before.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/velora-duration-contract.json">Evidence: velora-duration-contract.json</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="2" data-cat="run">
-            <img class="qbi-pic" src="./media/orbit/checks.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-checks" data-word="2" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-iv ps-ink w3" cx="60" cy="60" r="57"/><path class="ps-ink w7" d="M20 80l7 7 12-13"/><path class="ps-ink w7" d="M44 62l7 7 12-13"/><path class="ps-mi-dk w8" d="M68 44l8 8 16-18"/></svg>
             <div class="qbi-body">
               <h4>Checks</h4>
-              <p class="qbi-kind">Run 0e9eede7</p>
-              <p class="qbi-file">replay.txt</p>
-              <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced</p>
-              <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">Replaying the record reproduces the stored verdict, without running Claude or the tests again.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
+                <p class="qbi-file">replay.txt</p>
+                <p class="qbi-crop">attempt 1: recorded=pass replayed=pass OK<br>final: outcome=VERIFIED … OK<br>outcome=VERIFIED  reproduced</p>
+                <div class="qbi-detail"><p>Replaying the record reproduces the stored verdict. It does not run Claude or the tests again. A pass covers only the checks that ran, and test files were editable in this run.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/replay.txt">Evidence: replay.txt</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="3" data-cat="run">
-            <img class="qbi-pic" src="./media/orbit/patch.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-patch" data-word="3" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><rect class="pf-mi" x="16" y="34" width="66" height="22" rx="11"/><path class="ps-ink w6" d="M66 45h-12M60 39v12"/><rect class="pf-la" x="40" y="66" width="66" height="22" rx="11"/><path class="ps-ink w6" d="M56 77h14"/></svg>
             <div class="qbi-body">
               <h4>Patch</h4>
-              <p class="qbi-kind">Run 0e9eede7</p>
-              <p class="qbi-file">candidate.diff</p>
-              <p class="qbi-crop">  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;</p>
-              <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">The captured change to <code>src/duration.js</code> and its test file, never applied by Quarterback.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
+                <p class="qbi-file">candidate.diff</p>
+                <p class="qbi-crop">  const seconds = …<br><ins>+  if (minutes === 0) return `${seconds}s`;</ins><br>  return `${minutes}m ${seconds}s`;</p>
+                <div class="qbi-detail"><p>The captured change to <code>src/duration.js</code> and its test file. Quarterback never applied it. A person reviews it and applies it.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/candidate.diff">Evidence: candidate.diff</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="4" data-cat="run">
-            <img class="qbi-pic" src="./media/orbit/run.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-run" data-word="4" data-cat="run">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><path class="ps-iv w8" d="M28 42l18 15-18 15"/><rect class="pf-li" x="54" y="68" width="34" height="10" rx="5"/><path class="ps-la w5" d="M30 90h22"/></svg>
             <div class="qbi-body">
               <h4>Run</h4>
-              <p class="qbi-kind">Run 0e9eede7</p>
-              <p class="qbi-file">README.md</p>
-              <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
-              <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
+              <p class="qbi-label">Recorded run</p>
+              <p class="qbi-sum">One supervised rehearsal on the owner’s Mac, verified on attempt 1 of 3.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Run 0e9eede7</p>
+                <p class="qbi-file">README.md</p>
+                <p class="qbi-crop">Outcome | VERIFIED, attempt 1 of 3, 136.3 s. …</p>
+                <div class="qbi-detail"><p>One supervised rehearsal on the owner's Mac. Setup time, sign-in and checklist preparation are not in the 136.3 seconds. It does not qualify macOS or self-service use.</p><p><a href="https://github.com/arshad8049/quarterback/blob/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal/README.md">Evidence: README.md</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="5" data-cat="progress">
-            <img class="qbi-pic" src="./media/orbit/cleanup.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-cleanup" data-word="5" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-mi" cx="60" cy="60" r="57"/><path class="ps-ink w7" d="M28 30l-8 54"/><path class="ps-ink w7 o70" d="M48 30l-8 54"/><path class="ps-ink w7 o40" d="M68 30l-8 54"/><path class="ps-ink w7 o15" d="M88 30l-8 54"/><path class="ps-iv w6" d="M30 96c18 6 40 4 58-8"/></svg>
             <div class="qbi-body">
               <h4>Cleanup</h4>
-              <p class="qbi-kind">Merged after the run</p>
-              <p class="qbi-file">Merged 28 Nov 2026 · #35</p>
-              <p class="qbi-crop">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
-              <div class="qbi-detail"><p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/35">Pull request #35</a></p></div>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Merged after the run</p>
+                <p class="qbi-file">Merged 28 Nov 2026 · #35</p>
+                <p class="qbi-crop">A run is recorded as finished only after Docker confirms its own containers are gone.</p>
+                <div class="qbi-detail"><p>A run is recorded as finished only after Docker confirms the containers and resources Quarterback started for that run are gone; if Docker cannot confirm, the record says so. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/35">Pull request #35</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="6" data-cat="progress">
-            <img class="qbi-pic" src="./media/orbit/safety.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-safety" data-word="6" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-ink" cx="60" cy="60" r="57"/><path class="ps-iv w7" d="M32 28v66M88 28v66"/><path class="ps-li w7" d="M32 48h56M32 72h56"/><circle class="pf-la" cx="74" cy="60" r="7"/></svg>
             <div class="qbi-body">
               <h4>Beta safety controls</h4>
-              <p class="qbi-kind">Merged after the run</p>
-              <p class="qbi-file">Merged 28 Nov 2026 · #38</p>
-              <p class="qbi-crop">A run is blocked when Docker's live-restore is on or cannot be read.</p>
-              <div class="qbi-detail"><p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href="https://github.com/arshad8049/quarterback/pull/38">Pull request #38</a></p></div>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">A run is blocked when Docker’s live-restore is on or cannot be read.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Merged after the run</p>
+                <p class="qbi-file">Merged 28 Nov 2026 · #38</p>
+                <p class="qbi-crop">A run is blocked when Docker's live-restore is on or cannot be read.</p>
+                <div class="qbi-detail"><p>A run is blocked when Docker's live-restore setting is on or cannot be read; a limited scan for copied credentials can hold a patch; a held patch is never reported as a pass. Merged into main. Private-beta qualification is still in progress, and the credential scan is not proof a patch contains no secrets.</p><p><a href="https://github.com/arshad8049/quarterback/pull/38">Pull request #38</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="7" data-cat="progress">
-            <img class="qbi-pic" src="./media/orbit/memory.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-memory" data-word="7" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-iv ps-ink w3" cx="60" cy="60" r="57"/><rect class="pf-ink" x="24" y="76" width="58" height="16" rx="5"/><rect class="pf-la" x="34" y="57" width="56" height="16" rx="5"/><rect class="pf-mi-dk" x="28" y="38" width="44" height="16" rx="5"/><path class="ps-ink w4 dash" d="M18 28h84"/></svg>
             <div class="qbi-body">
               <h4>Memory failure detection</h4>
-              <p class="qbi-kind">Merged after the run</p>
-              <p class="qbi-file">Merged 28 Nov 2026 · #40</p>
-              <p class="qbi-crop">Out-of-memory failures are classified even when Docker does not flag them.</p>
-              <div class="qbi-detail"><p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href="https://github.com/arshad8049/quarterback/pull/40">Pull request #40</a></p></div>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">Out-of-memory failures are classified even when Docker does not flag them.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Merged after the run</p>
+                <p class="qbi-file">Merged 28 Nov 2026 · #40</p>
+                <p class="qbi-crop">Out-of-memory failures are classified even when Docker does not flag them.</p>
+                <div class="qbi-detail"><p>When a sandboxed process runs out of memory and Docker does not flag it, Quarterback can now classify the failure from memory evidence bound to that container. Merged into main and accepted after review. An engineering fix, not a customer failure rate.</p><p><a href="https://github.com/arshad8049/quarterback/pull/40">Pull request #40</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="8" data-cat="progress">
-            <img class="qbi-pic" src="./media/orbit/diagnostics.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-diagnostics" data-word="8" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-la" cx="60" cy="60" r="57"/><path class="ps-ink w6" d="M14 74h18l7-15 9 30 9-24 6 9h40"/><circle class="ps-iv w7" cx="72" cy="50" r="18"/><path class="ps-ink w8" d="M85 63l13 13"/></svg>
             <div class="qbi-body">
               <h4>Failure diagnostics</h4>
-              <p class="qbi-kind">Merged after the run</p>
-              <p class="qbi-file">Merged 8 Dec 2026 · #46</p>
-              <p class="qbi-crop">Setup failures now record the category, exit code and signal.</p>
-              <div class="qbi-detail"><p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/46">Pull request #46</a></p></div>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">Setup failures now record the category, exit code and signal.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Merged after the run</p>
+                <p class="qbi-file">Merged 8 Dec 2026 · #46</p>
+                <p class="qbi-crop">Setup failures now record the category, exit code and signal.</p>
+                <div class="qbi-detail"><p>When setup or infrastructure fails, the record now carries the category, exit code and signal instead of an empty reason. Merged into main and accepted after review. An engineering fix, not a measure of product effectiveness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/46">Pull request #46</a></p></div>
+              </details>
             </div>
           </li>
-          <li class="qbi-card" data-word="9" data-cat="progress">
-            <img class="qbi-pic" src="./media/orbit/approval.svg" alt="" width="200" height="200" loading="lazy" decoding="async">
+          <li class="qbi-card" id="qbi-approval" data-word="9" data-cat="progress">
+            <svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-iv ps-ink w3" cx="60" cy="60" r="57"/><path class="ps-ink w7" d="M30 22v62M90 22v62"/><circle class="pf-ink" cx="60" cy="58" r="20"/><path class="ps-li w7" d="M50 58l7 7 13-14"/></svg>
             <div class="qbi-body">
               <h4>Approval safeguards</h4>
-              <p class="qbi-kind">Merged after the run</p>
-              <p class="qbi-file">Merged 8 Dec 2026 · #36, #37</p>
-              <p class="qbi-crop">A checklist that contradicts a call example in the request is rejected.</p>
-              <div class="qbi-detail"><p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/36">Pull request #36</a> · <a href="https://github.com/arshad8049/quarterback/pull/37">Pull request #37</a></p></div>
+              <p class="qbi-label">Later change</p>
+              <p class="qbi-sum">A checklist that contradicts a call example in the request is rejected.</p>
+              <details class="qbi-more">
+                <summary>Dates, files and links</summary>
+                <p class="qbi-kind">Merged after the run</p>
+                <p class="qbi-file">Merged 8 Dec 2026 · #36, #37</p>
+                <p class="qbi-crop">A checklist that contradicts a call example in the request is rejected.</p>
+                <div class="qbi-detail"><p>Quarterback rejects a checklist whose checks contradict a call example written in the request, and the approval covers the repository facts those checks were compared against. Merged into main and accepted after review. Covers these consistency checks only, not general understanding of requests, drafting quality or private-beta readiness.</p><p><a href="https://github.com/arshad8049/quarterback/pull/36">Pull request #36</a> · <a href="https://github.com/arshad8049/quarterback/pull/37">Pull request #37</a></p></div>
+              </details>
             </div>
           </li>
         </ul>
       </div>
+      <nav class="qbi-index" aria-label="All ten evidence records">
+        <p class="qbi-index-h">All ten records <span class="qbi-key"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Recorded run <span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Later change</span></p>
+        <ol class="qbi-list">
+          <li><a href="#qbi-request" data-qbi-pick="0"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Request</a></li>
+          <li><a href="#qbi-checklist" data-qbi-pick="1"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Checklist</a></li>
+          <li><a href="#qbi-checks" data-qbi-pick="2"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Checks</a></li>
+          <li><a href="#qbi-patch" data-qbi-pick="3"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Patch</a></li>
+          <li><a href="#qbi-run" data-qbi-pick="4"><span class="qbi-dot qbi-dot-run" aria-hidden="true"></span>Run</a></li>
+          <li><a href="#qbi-cleanup" data-qbi-pick="5"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Cleanup</a></li>
+          <li><a href="#qbi-safety" data-qbi-pick="6"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Beta safety controls</a></li>
+          <li><a href="#qbi-memory" data-qbi-pick="7"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Memory failure detection</a></li>
+          <li><a href="#qbi-diagnostics" data-qbi-pick="8"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Failure diagnostics</a></li>
+          <li><a href="#qbi-approval" data-qbi-pick="9"><span class="qbi-dot qbi-dot-progress" aria-hidden="true"></span>Approval safeguards</a></li>
+        </ol>
+      </nav>
     </div>
   </section>
 
@@ -517,155 +813,82 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-RESULT → edit: src/home-result.html -->
   <!-- ============================================================ -->
-  <!-- WHAT WE HAVE TESTED (KAN-67 10995, corrections 11002; owner feedback 2026-12-09: short summary tiles with abstract art).
-       Every number is copied from src/data/evidence-manifest.json (manifest 2026-12-08.1); test/unit/kan67-results.test.js checks each one against it.
-       Pair: axios-5892-claude-only, axios-5892-claude-qb (1 of 1 tasks evaluated, one attempt per setup, run 44211149405).
-       Calibration: axios-5892-calibration-empty-rejected / -reference-accepted (the same patch repeated 3 times; grader checks, run 43750792626).
-       Not measured: six-task-expansion (halted), l1-12-item-evaluation (not started), the six planned_measurement entries.
-       History: the October 15 run e01b3273 (3fc08fd) is archived, not the headline. Its record: landing_page/evidence/2026-10-15-hero-run.
-       Each tile: headline (6 words or fewer), one summary line (15 words or fewer), the key figure, and decorative art
-       (aria-hidden, no text). The art animates on hover, keyboard focus and tap (src/styles/results.css); off under reduced motion. -->
-  <section id="result" class="qbh-sec qbh-sec-ink" aria-labelledby="result-h">
-    <div class="qbh-wrap qbh-result">
-      <header class="qbh-head qb-reveal">
-        <p class="qbh-eyebrow">Results so far</p>
-        <h2 id="result-h" class="qbh-h2">What we have tested.</h2>
-        <p class="qbh-sub"><strong>Observed:</strong> both setups solved one previously seen task; the independent grader accepted both patches.</p>
-        <p class="qbh-sub"><strong>Still unknown:</strong> whether Quarterback improves success, reduces review work or saves money on fresh tasks.</p>
-        <p class="qbh-more"><a href="./developers#example">How checks and outcomes work</a></p>
+  <!-- PRODUCT UPDATE, 29 Dec 2026 (KAN-164 owner revision 11496). One editorial section replaces the homepage's "Results so far"
+       comparison and the Dec 8 progress feed; both moved, with their numbers, caveats and table, to research.html#homepage-record.
+       The date is written here, never taken from the visitor's clock. #progress is this section; #result stays resolvable as
+       an anchor at its top for older inbound links.
+       Lead: a real staged demo, kept apart from the illustrative 120/20 walkthrough above. Public repository
+       arshad8049/cadence-demo-stock PR #1: revision bf1ded4 used int() on 2.5 x 5 = 12.5 and returned 12 while the approved rule
+       (C2, CADENCE-REQUEST.md) says round up to 13; the next commit 3fb6113 restored math.ceil (13) and the report still has no
+       safety_units field. Cadence's AI review flagged the rounding change and the missing field in staging on 24 Dec 2026 (the
+       review output itself is not published; the code and the rule are). The same day's wider staging exercise also produced
+       false flags on updated test expectations (5, on a JavaScript demo); that limit is disclosed in "Source and limits".
+       Dated lines: production private beta 28 Dec (PR #119 merged the automatic recheck rearm; AI review and drafting off and in
+       development); a controlled recovery test (automated, simulated roll-forward; no users or traffic); PR #129 merged 29 Dec,
+       pending release. No accuracy, savings, customer or benchmark claim, no future tense.
+       Illustration: 13 unit squares; revision A has 12 solid and a 13th outlined in lime; the next commit fills the 13th and leaves
+       a dashed safety_units slot open. Decorative SVG (aria-hidden); every count and label is real text. Static: no counters,
+       no ticker, no autoplay. Phones: headline, then the illustration, then the lead, the dated lines and the goal. -->
+  <section id="progress" class="qbh-sec qbp" aria-labelledby="progress-h">
+    <span id="result" class="qbp-anchor" aria-hidden="true"></span>
+    <div class="qbh-wrap qbp-wrap">
+      <header class="qbp-head">
+        <p class="qbp-eyebrow"><span>Product update</span> · <time datetime="2026-12-29">29 Dec 2026</time></p>
+        <h2 id="progress-h" class="qbp-h">Tests passed. The order was one unit short.</h2>
       </header>
+      <p class="qbp-lead">On a Python demo PR, 2.5 units a day for 5 days came to 12.5. The approved rule said round up to 13. The patch returned 12. In staging, Cadence’s AI flagged the rounding change and the missing safety stock field.</p>
   
-      <div class="qbh-result-stack">
-        <ul class="qbh-tiles" role="list">
-          <li class="qbh-result-card qbh-tile qbh-tile-wide qb-reveal" data-tile="pair" tabindex="-1" style="--d:0">
-            <svg class="qbh-tile-art qbh-art-pair" viewBox="0 0 560 112" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-              <circle class="qbh-art-orbit" cx="280" cy="56" r="50" fill="none" stroke-dasharray="2 7"/>
-              <path class="qbh-art-faint" d="M40 56H204M356 56H520" fill="none" stroke-dasharray="1 9"/>
-              <g class="qbh-art-a"><circle class="qbh-art-ring" cx="252" cy="56" r="32" fill="none"/><circle class="qbh-art-core" cx="252" cy="56" r="4"/></g>
-              <g class="qbh-art-b"><circle class="qbh-art-ring qbh-art-ring-2" cx="308" cy="56" r="32" fill="none"/><circle class="qbh-art-core" cx="308" cy="56" r="4"/></g>
-            </svg>
-            <h3 class="qbh-tile-h">Both setups solved it</h3>
-            <dl class="qbh-result-list qbh-tile-fig">
-              <div><dt>Claude Code alone</dt><dd><strong>1 of 1 tasks evaluated</strong></dd></div>
-              <div><dt>Claude Code with Quarterback</dt><dd><strong>1 of 1 tasks evaluated</strong></dd></div>
-            </dl>
-            <p class="qbh-tile-sum">One previously seen task, one attempt each. The grader accepted both patches.</p>
-            <details class="qbh-more-info qbh-result-more">
-              <summary>Task and evidence</summary>
-              <dl class="qbh-result-list">
-                <div><dt>Task</dt><dd>axios-5892, an open-source JavaScript task we had already worked on.</dd></div>
-                <div><dt>Outcome</dt><dd>The independent grader accepted the patch from each setup, one attempt each. November 18, 2026.</dd></div>
-                <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run record on GitHub</a></dd></div>
-              </dl>
-            </details>
-          </li>
-  
-          <li class="qbh-result-card qbh-tile qbh-calib qb-reveal" data-tile="grader" tabindex="-1" style="--d:1">
-            <svg class="qbh-tile-art qbh-art-grader" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-              <g class="qbh-art-faint" fill="none"><rect x="74" y="14" width="30" height="30" rx="7"/><rect x="125" y="14" width="30" height="30" rx="7"/><rect x="176" y="14" width="30" height="30" rx="7"/></g>
-              <path class="qbh-art-cross" d="M83 23l12 12m0-12l-12 12M134 23l12 12m0-12l-12 12M185 23l12 12m0-12l-12 12" fill="none"/>
-              <path class="qbh-art-tick" d="M80 82l8 8 15-15" fill="none"/>
-              <path class="qbh-art-tick" d="M131 82l8 8 15-15" fill="none"/>
-              <path class="qbh-art-tick" d="M182 82l8 8 15-15" fill="none"/>
-              <path class="qbh-art-scan" d="M52 8V104" fill="none"/>
-            </svg>
-            <h3 class="qbh-tile-h">The grader checks out</h3>
-            <dl class="qbh-result-list qbh-tile-fig">
-              <div><dt>Same empty patch</dt><dd><strong>3 of 3 rejected</strong></dd></div>
-              <div><dt>Same reference patch</dt><dd><strong>3 of 3 accepted</strong></dd></div>
-            </dl>
-            <p class="qbh-tile-sum">Grader checks on the same task, not agent tasks. No model ran.</p>
-            <details class="qbh-more-info qbh-result-more">
-              <summary>How it was checked</summary>
-              <p>Each patch was submitted 3 times, November 15, 2026. These are grader checks, not agent tasks or customer results.</p>
-              <p><a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626">Calibration run on GitHub</a></p>
-            </details>
-          </li>
-  
-          <li class="qbh-result-card qbh-tile qb-reveal" data-tile="limits" tabindex="-1" style="--d:2">
-            <svg class="qbh-tile-art qbh-art-limits" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-              <defs><pattern id="qbh-dots-limits" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1.3" class="qbh-art-dotfill"/></pattern></defs>
-              <rect x="28" y="8" width="224" height="56" fill="url(#qbh-dots-limits)"/>
-              <circle class="qbh-art-one" cx="175" cy="35" r="5"/>
-              <path class="qbh-art-bar" d="M40 82H196" fill="none"/>
-              <path class="qbh-art-bar qbh-art-bar-2" d="M40 96H196" fill="none"/>
-              <path class="qbh-art-faint" d="M196 74V104" fill="none" stroke-dasharray="2 4"/>
-            </svg>
-            <h3 class="qbh-tile-h">What this does not show</h3>
-            <dl class="qbh-result-list qbh-tile-fig">
-              <div><dt>Advantage</dt><dd><strong>No advantage shown</strong></dd></div>
-              <div><dt>Effort</dt><dd><strong>Preparation time and cost not measured</strong></dd></div>
-            </dl>
-            <p class="qbh-tile-sum">Automatic checklist drafting skipped; the checklist was model-written and AI-reviewed.</p>
-            <details class="qbh-more-info qbh-result-more">
-              <summary>Full limits</summary>
-              <p>One previously seen task, one attempt each. The checklist was model-written and AI-reviewed, not written or signed off by a person. Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.</p>
-            </details>
-          </li>
-  
-          <li class="qbh-result-card qbh-tile qb-reveal" data-tile="unmeasured" tabindex="-1" style="--d:3">
-            <svg class="qbh-tile-art qbh-art-unmeasured" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-              <rect class="qbh-art-empty" x="64" y="12" width="152" height="88" rx="16" fill="none" stroke-dasharray="7 7"/>
-              <circle class="qbh-art-hole" cx="140" cy="56" r="20" fill="none" stroke-dasharray="3 6"/>
-            </svg>
-            <h3 class="qbh-tile-h">Not measured yet</h3>
-            <dl class="qbh-result-list qbh-tile-fig">
-              <div><dt>Six fresh tasks</dt><dd><strong>Paused, not run</strong></dd></div>
-              <div><dt>Drafting check</dt><dd><strong>Not started</strong></dd></div>
-            </dl>
-            <p class="qbh-tile-sum">Nothing recorded, so no numbers: each reads not measured, never zero.</p>
-            <details class="qbh-more-info qbh-result-more">
-              <summary>Planned measurements</summary>
-              <p>The six-task comparison stopped before any task ran. The 12-item check of the local drafting model never started; that is not a failure.</p>
-              <table class="qbh-result-table">
-                <caption>Planned measurements</caption>
-                <thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">Fresh tasks independently graded solved</th><td>not measured</td></tr>
-                  <tr><th scope="row">False approvals (Quarterback passed, independent grader rejected)</th><td>not measured</td></tr>
-                  <tr><th scope="row">Human interventions during a run</th><td>not measured</td></tr>
-                  <tr><th scope="row">Active review time</th><td>not measured</td></tr>
-                  <tr><th scope="row">Total time, including checklist preparation</th><td>not measured</td></tr>
-                  <tr><th scope="row">Recorded usage and cost</th><td>not measured</td></tr>
-                </tbody>
-              </table>
-              <p class="qbh-result-note">We will not convert subscription usage into dollar savings without comparable cost records.</p>
-            </details>
-          </li>
-  
-          <li class="qbh-result-card qbh-tile qb-reveal" data-tile="history" tabindex="-1" style="--d:3">
-            <svg class="qbh-tile-art qbh-art-history" viewBox="0 0 280 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-              <path class="qbh-art-arc" d="M40 88Q140 -4 240 88" fill="none"/>
-              <path class="qbh-art-faint" d="M24 96H256" fill="none" stroke-dasharray="1 6"/>
-              <circle class="qbh-art-then" cx="40" cy="88" r="6"/>
-              <circle class="qbh-art-step" cx="90" cy="52" r="2.5"/>
-              <circle class="qbh-art-step" cx="140" cy="42" r="2.5"/>
-              <circle class="qbh-art-step" cx="190" cy="52" r="2.5"/>
-              <g class="qbh-art-marker"><circle cx="240" cy="88" r="10" fill="none"/><circle cx="240" cy="88" r="3"/></g>
-            </svg>
-            <h3 class="qbh-tile-h">An earlier sample run</h3>
-            <p class="qbh-tile-sum">Archived for the record; it is not part of the current result.</p>
-            <p class="qbh-tile-hist">History: <a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Earlier sample run, October 15, 2026</a></p>
-          </li>
-        </ul>
-  
-        <details class="qbh-more-info qbh-result-more qbh-result-alt qb-reveal" style="--d:3">
-          <summary>All results as a table</summary>
-          <div class="qbh-table-scroll">
-            <table class="qbh-result-table">
-              <caption>What we have tested, as text</caption>
-              <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">Claude Code alone</th><td>1 of 1 tasks evaluated solved</td><td>One previously seen task, one attempt. November 18, 2026.</td></tr>
-                <tr><th scope="row">Claude Code with Quarterback</th><td>1 of 1 tasks evaluated solved</td><td>Same task, same grader, one attempt. No advantage shown.</td></tr>
-                <tr><th scope="row">Grader check: empty patch</th><td>3 of 3 rejected</td><td>The same empty patch 3 times. Not an agent task. November 15, 2026.</td></tr>
-                <tr><th scope="row">Grader check: reference patch</th><td>3 of 3 accepted</td><td>The same reference patch 3 times. Not an agent task. November 15, 2026.</td></tr>
-                <tr><th scope="row">Six fresh tasks</th><td>not measured</td><td>Paused, not run.</td></tr>
-                <tr><th scope="row">Drafting check</th><td>not measured</td><td>Not started.</td></tr>
-              </tbody>
-            </table>
-          </div>
+      <figure class="qbp-fig" aria-labelledby="qbp-cap">
+        <p class="qbp-tag">Staging demo · <time datetime="2026-12-24">24 Dec 2026</time></p>
+        <div class="qbp-state qbp-a">
+          <p class="qbp-step">The patch</p>
+          <svg class="qbp-units" viewBox="0 0 500 42" aria-hidden="true" focusable="false"><rect class="qbp-u" x="4" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="42" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="80" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="118" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="156" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="194" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="232" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="270" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="308" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="346" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="384" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="422" y="6" width="30" height="30" rx="6"/><rect class="qbp-u-miss" x="460" y="6" width="30" height="30" rx="6"/></svg>
+          <p class="qbp-count"><strong>12 returned</strong> <span class="qbp-sl">/</span> 13 required</p>
+          <p class="qbp-note">Flagged: rounding changed · <code>safety_units</code> missing</p>
+        </div>
+        <div class="qbp-state qbp-b">
+          <p class="qbp-step">The next commit</p>
+          <svg class="qbp-units" viewBox="0 0 500 42" aria-hidden="true" focusable="false"><rect class="qbp-u" x="4" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="42" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="80" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="118" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="156" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="194" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="232" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="270" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="308" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="346" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="384" y="6" width="30" height="30" rx="6"/><rect class="qbp-u" x="422" y="6" width="30" height="30" rx="6"/><rect class="qbp-u-lime" x="460" y="6" width="30" height="30" rx="6"/></svg>
+          <p class="qbp-count"><strong>13 returned</strong> <span class="qbp-sl">/</span> 13 required</p>
+          <p class="qbp-note qbp-open"><span class="qbp-slot" aria-hidden="true"></span>Rounding fixed · <code>safety_units</code> still open</p>
+        </div>
+        <figcaption class="qbp-cap" id="qbp-cap">A real staged review of a public demo repository, separate from the illustrative example above.</figcaption>
+        <details class="qbp-src">
+          <summary>Source and limits</summary>
+          <p>Demo: a public Python repository. Revision bf1ded4 used int() and returned 12; the next commit 3fb6113 restored math.ceil and returned 13, still without <code>safety_units</code>. The approved rule is C2 in the repository’s request file. The PR’s own tests passed on both revisions.</p>
+          <ul class="qbp-srcs" aria-label="Public sources">
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/pull/1">cadence-demo-stock PR #1</a></li>
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/commit/bf1ded4a98c79634a7309e5453dbcdb82be9cd7d">Revision bf1ded4</a></li>
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/commit/3fb611370205e22b4764a45a3b07ed6aae42048f">Next commit 3fb6113</a></li>
+            <li><a href="https://github.com/arshad8049/cadence-demo-stock/blob/bf1ded4a98c79634a7309e5453dbcdb82be9cd7d/CADENCE-REQUEST.md">Approved rule (CADENCE-REQUEST.md)</a></li>
+          </ul>
+          <p>Reviewed in Cadence staging on 24 Dec 2026, one review per revision. The code and the rule are public; the review output is not published.</p>
+          <p>Limits: one demo, not an accuracy rate. In the wider staging exercise the same day, on a JavaScript demo, the AI also flagged updated test expectations as removed tests 5 times; those false flags stay on record. Hosted AI review is in development and is off in the private beta.</p>
         </details>
+      </figure>
+  
+      <ol class="qbp-log" aria-label="Recent milestones">
+        <li class="qbp-line">
+          <p class="qbp-when"><span class="qbp-kind">Live · Private beta</span> <time datetime="2026-12-28">28 Dec</time></p>
+          <p class="qbp-what">Invited developers can link a public GitHub PR, review it against approved requirements and get an automatic rules-based recheck on new commits. Hosted AI review and drafting are in development.</p>
+          <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/pull/119">PR #119</a></p>
+        </li>
+        <li class="qbp-line">
+          <p class="qbp-when"><span class="qbp-kind">Recovery drill</span> <span class="qbp-label">Controlled recovery test</span></p>
+          <p class="qbp-what"><strong>10 simultaneous page loads. One recovered review.</strong> After a simulated roll-forward, one re-review ran and no duplicate was created. An automated test, with no users or real traffic.</p>
+          <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/blob/bf75d74952c36c54dde3a55f65afe5397e9b94f1/cadence/test/auto-rearm-hardening.test.js#L49">Test source</a></p>
+        </li>
+        <li class="qbp-line">
+          <p class="qbp-when"><span class="qbp-kind">Merged</span> <time datetime="2026-12-29">29 Dec</time> <span class="qbp-label">Pending release</span></p>
+          <p class="qbp-what"><strong>Cadence now checks repository identity before linking earlier history.</strong> When an old connection lacks a verified GitHub ID, reconnecting starts fresh. Earlier history stays blocked.</p>
+          <p class="qbp-ev"><a href="https://github.com/arshad8049/quarterback/pull/129">PR #129</a></p>
+        </li>
+      </ol>
+  
+      <div class="qbp-goal">
+        <p class="qbp-goal-k">The goal</p>
+        <p class="qbp-goal-t">Every requirement traced from the original request to the code that changed, the checks that ran and the decision a reviewer made.</p>
+        <p class="qbp-actions"><a class="qbp-cta" href="#ai-review">See the AI review example <span aria-hidden="true">↑</span></a><a class="qbp-link" href="#beta">Request an invitation</a><a class="qbp-link" href="./research.html#homepage-record">Earlier results and engineering log</a></p>
       </div>
     </div>
   </section>
@@ -674,87 +897,9 @@
   <!-- ============================================================ -->
   <!-- SECTION: HOME-PROGRESS → edit: src/home-progress.html -->
   <!-- ============================================================ -->
-  <!-- PROGRESS, dated 2026-12-08 (UTC merge dates). Every item is in src/data/evidence-manifest.json engineering_progress
-       (approval-safeguards #36 344218d + #37 86ddb82; memory-detection #40 824d41f; diagnostics #46 be2f07e; safety #38 3e31f2f;
-       cleanup #35 bb56ff6) and the 4-of-50 figure is the manifest entry oom-diagnostic-unreported (run 45503431684, b661872).
-       "Merged" = merged into main: not a packaged release and not private-beta qualification (the beta safety work is still in progress).
-       Cleanup is bounded to the run's own managed containers (KAN-67 11002 item 4).
-       Earlier evidence: pair run 44211149405 (2026-11-18 00:50 UTC); rehearsal run 0e9eede7; diagnostic c5399f25 (333.8 s, the OLD
-       whole-checklist method, KAN-67 10757; no public record).
-       Status dots: a solid charcoal (#141414) dot = merged and accepted (owner 2026-12-09: neutral white and charcoal); the half-filled dot = merged,
-       still in progress (KAN-67 review of 6ba2514: the earlier steel-coloured dots broke the site colour rule).
-       Not mentioned on purpose: PR #27 (merged as 7f938da, not a user-visible release), any success rate, any newer single-run time. -->
-  <section id="progress" class="qbh-sec qbh-sec-light" aria-labelledby="progress-h">
-    <div class="qbh-wrap">
-      <header class="qbh-head qb-reveal">
-        <p class="qbh-eyebrow">Progress · December 8, 2026</p>
-        <h2 id="progress-h" class="qbh-h2">Where Quarterback stands.</h2>
-        <p class="qbh-sub">Each card links to the public record it describes. Merged work is on the main branch; it is not a packaged release, and the beta is not yet qualified.</p>
-      </header>
-  
-      <div class="qbh-cards">
-        <article class="qbh-card qb-reveal" style="--d:0" aria-labelledby="pg-1">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#141414"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
-          <h3 class="qbh-h3" id="pg-1">Approval safeguards</h3>
-          <p class="qbh-card-text">Quarterback now rejects a checklist whose checks contradict a call example written in the request. Automatic checklist drafting is still not reliable enough for self-service use.</p>
-          <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-12-08">December 8, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>These consistency checks only. Not general understanding of requests or beta readiness.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/36">PR #36</a> (<a href="https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10">344218d</a>), <a href="https://github.com/arshad8049/quarterback/pull/37">PR #37</a> (<a href="https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0">86ddb82</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/48158962075">test run</a></dd></div>
-          </dl>
-          <details class="qbh-more-info">
-            <summary>What the tests covered</summary>
-            <p>On commit 86ddb82: 91 of 91 integration tests passed, and unit tests passed on Node 20, 22 and 24 with 0 failures. These are engineering tests of that exact version, not product accuracy.</p>
-          </details>
-        </article>
-  
-        <article class="qbh-card qb-reveal" style="--d:1" aria-labelledby="pg-2">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#141414"/></svg><span>Status: <strong>Merged, accepted after review</strong></span></p>
-          <h3 class="qbh-h3" id="pg-2">Memory failures</h3>
-          <p class="qbh-card-text">We reproduced a case where Docker misses a memory-killed process. Quarterback now detects it from evidence tied to that container. Setup and infrastructure failures also record a category, exit code and signal.</p>
-          <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time>; diagnostics <time datetime="2026-12-08">December 8, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>The diagnostic sample below is not a customer failure rate.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/40">PR #40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d">824d41f</a>), <a href="https://github.com/arshad8049/quarterback/pull/46">PR #46</a> (<a href="https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2">be2f07e</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd></div>
-          </dl>
-          <details class="qbh-more-info">
-            <summary>What the diagnostic measured</summary>
-            <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4, November 24, 2026. In 4 of 50 iterations, Docker had not reported the kill within the five seconds we observed. It is a diagnostic sample, not a customer failure rate, and says nothing about how often this happens in real use.</p>
-          </details>
-        </article>
-  
-        <article class="qbh-card qb-reveal" style="--d:2" aria-labelledby="pg-3">
-          <p class="qbh-card-tag"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.25" fill="none" stroke="#141414" stroke-width="1.5"/><path d="M6 1.75a4.25 4.25 0 0 1 0 8.5z" fill="#141414"/></svg><span>Status: <strong>Merged; beta qualification still in progress</strong></span></p>
-          <h3 class="qbh-h3" id="pg-3">Beta safety</h3>
-          <p class="qbh-card-text">Runs are blocked when Docker's live-restore setting is on or unreadable. A limited scan for copied credentials can hold a patch, and a held patch is never reported as a pass. A run is recorded as finished only after Docker confirms the run's own managed containers are gone. Private-code use is not qualified.</p>
-          <dl class="qbh-facts">
-            <div><dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time></dd></div>
-            <div><dt>Scope</dt><dd>Merged safety controls are not private-beta qualification. The scan is not proof a patch contains no secrets.</dd></div>
-            <div><dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/38">PR #38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5">3e31f2f</a>), cleanup <a href="https://github.com/arshad8049/quarterback/pull/35">PR #35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c">bb56ff6</a>)</dd></div>
-          </dl>
-        </article>
-      </div>
-  
-      <div class="qbh-history qb-reveal" id="progress-history" role="group" aria-labelledby="history-h">
-        <details class="qb-collapse qb-collapse-head" data-qb-collapse open><summary><h3 class="qbh-h3" id="history-h">Earlier evidence</h3></summary>
-        <ul>
-          <li>
-            <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One supervised rehearsal</strong></p>
-            <p>On a Mac, with a hand-written checklist: verified on the first attempt in 136 seconds. Setup was assisted and the sandbox was already installed. The owner signed off the checklist after the run. One run, not a reliability rate. <a href="https://github.com/arshad8049/quarterback/tree/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal">Redacted evidence</a></p>
-          </li>
-          <li>
-            <p class="qbh-history-what"><time datetime="2026-11-18">November 18, 2026</time><strong>One side-by-side comparison</strong></p>
-            <p>On one task we had already worked on, Claude Code alone and Claude Code with Quarterback both passed an independent grader. This does not show an advantage for Quarterback. The checklist was written by a model and reviewed by an AI reviewer. Research on new tasks is paused; no new-task results exist. <a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run</a>, <a href="./research.html">evaluation notes</a></p>
-          </li>
-          <li>
-            <p class="qbh-history-what"><time datetime="2026-11">November 2026</time><strong>An older drafting method</strong></p>
-            <p>A diagnostic of the older method, which wrote the whole checklist in one model reply: a test request was still blocked. It is not a current speed. Its raw record is not public; the published <a href="./developers#evidence">drafting measurements</a> are from November 4.</p>
-          </li>
-        </ul>
-        </details>
-      </div>
-    </div>
-  </section>
+  <!-- PROGRESS (KAN-164 owner revision 11496, 29 Dec 2026): the Dec 8 progress feed is retired from the homepage. The current
+       product story, with #progress, lives in src/home-result.html; the Dec 8 items, their PR and commit links and the earlier
+       evidence moved to research.html#homepage-progress. This partial is intentionally empty (build.js still lists it). -->
 
 
   <!-- ============================================================ -->
@@ -850,7 +995,7 @@
 <script src="./src/scripts/blueprint.js" defer></script>
 <script src="./src/scripts/top.js" defer></script>
 <script src="./src/scripts/cadence-blueprint.js" defer></script>
-<script src="./src/scripts/hero-tiles.js" defer></script>
-<script src="./src/scripts/atx-card.js" defer></script>
+<script src="./src/scripts/cadence-compare.js" defer></script>
+<script src="./src/scripts/cadence-finding.js" defer></script>
 </body>
 </html>

@@ -1,33 +1,33 @@
-<!-- HOMEPAGE HERO: dark inset stage. KAN-155 (homepage V3): Cadence leads. Copy at left; the original generative "coil"
-     (canvas, drawn by interactions.js) at right (desktop) or below the copy (under 900px), unchanged: it magnifies as the
-     page scrolls (--pop), animates on phones too, is static under reduced motion. The beta notice stays while sign-in is
-     invite-only. Decoration carries no product claims.
-     Owner 2026-12-26: plain, more technical copy; Cadence named as a new product (a small outlined "New"); one quiet line keeps
-     Quarterback as its own thing. No dotted lines around the coil; seven card tiles revolve around it (hero-tiles.js).
-     KAN-162: the "New" badge became a quiet text link to Quarterback's atx/founders community startup directory listing
-     (a directory listing only: no award, backing, partnership, usage or endorsement claim; no logo; nothing loads before
-     the click). It opens in a new tab with rel="noopener noreferrer"; the arrow is decorative.
-     Owner 2026-12-27: Option A, plus a subtle hover reveal: a small static card under the link on hover (fine pointers) and
-     keyboard focus, the link's aria-describedby description (role="tooltip"); Escape hides it (src/scripts/atx-card.js).
-     Owner 2026-12-28 (declutter): the first viewport had too much text. The lead is one short sentence (the kicker already
-     names Quarterback Cadence) and the beta notice and the Quarterback line share one quiet footnote. -->
+<!-- HOMEPAGE HERO: dark inset stage. KAN-164 owner direction 11488 (first screen): one question, one supporting line, one
+     action, one visible disclosure; phones get their own portrait composition from the same markup (eyebrow, short
+     headline, big coil with its caption, one thumb-sized action, the disclosure). The repeated Open Cadence (the nav keeps
+     it), the icon tiles, the C3 tag, leader and example box are gone; the atx/founders directory link is a quiet credit
+     under the hero; the CLI link lives with the evidence section and the Technology navigation.
+     KAN-164 owner direction 11494 (supersedes the 11488/11492 hero motion): the bare coil leads. interactions.js runs the
+     original travelling coil (0a5c079's loop) with a light seam turning around it. Owner 11496 deleted the detached
+     three-route diagram entirely: the hero runs straight from the credit into the contract-to-patch walkthrough. The coil and its caption link to the finding (#ai-review),
+     like the action. Owner 2026-12-29 (after 11497): the "Example" pill, the "Pause motion" button and the caption are removed
+     and the atx/founders credit moves to the top of the hero copy, above the eyebrow; the
+     coil still stops off screen, in hidden tabs, under reduced motion and with qb-motion-off. Under reduced motion the canvas holds one still frame; without JavaScript a still of that same frame
+     (media/coil-still.webp, inside <noscript> so script visitors never download it) stands in for the canvas. -->
 <section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">
   <div class="qbh-hero-copy">
-    <p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence</span><span class="qbh-kicker-sep" aria-hidden="true">/</span><span class="qbh-atx-wrap"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a><span class="qbh-atx-card" id="qbh-atx-card" role="tooltip"><span class="qbh-atx-card-l qbh-atx-card-t">atx/founders</span><span class="qbh-atx-card-l">Austin Founders Community · startup directory</span><span class="qbh-atx-card-l">Listed under AI and developer tools · Private beta</span></span></span></p>
-    <h1 id="hero-h" class="qbh-h1"><span class="qbh-nowrap">Check the code</span> <span class="qbh-nowrap">against the plan.</span></h1>
-    <p class="qbh-lead">Write the requirements, link the pull request, and review the code against each one.</p>
+    <p class="qbh-credit"><a class="qbh-atx" href="https://www.atxfc.org/startups/quarterback" target="_blank" rel="noopener noreferrer">Featured in the <span class="qbh-atx-name">atx/founders</span> startup directory <span class="qbh-atx-arrow" aria-hidden="true">↗</span><span class="qbh-sr">(opens in a new tab)</span></a></p>
+    <p class="qbh-kicker"><span class="qbh-v-d">Cadence · Product preview</span><span class="qbh-v-m">Cadence · AI code review preview</span></p>
+    <h1 id="hero-h" class="qbh-h1"><span class="qbh-v-d">Did the code do everything you asked?</span><span class="qbh-v-m">What did the patch miss?</span></h1>
+    <p class="qbh-lead">AI code review compares the patch with the contract you approved.</p>
     <div class="qbh-actions">
-      <a href="https://cadence.quarterbackdev.com/login" class="qbh-btn qbh-btn-light">Open Cadence ↗</a>
-      <a href="#cadence" class="qbh-btn qbh-btn-outline">See how it works ↓</a>
+      <a href="#ai-review" class="qbh-btn qbh-btn-light">See what slipped through ↓</a>
     </div>
-    <p class="qbh-beta-note">Private beta · invited GitHub accounts · <a href="#open-run">built on the Quarterback CLI ↓</a></p>
+    <p class="qbh-beta-note">Private beta by invitation. AI drafting and review are in development.</p>
   </div>
-  <div class="qbh-coil-hints" aria-hidden="true"><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="22" y="30" width="12" height="12" rx="3"/><rect x="42" y="30" width="12" height="12" rx="3"/><rect x="62" y="30" width="12" height="12" rx="3"/></g><rect x="22" y="54" width="12" height="12" rx="3" fill="#D5F63D"/><rect x="43.5" y="55.5" width="9" height="9" rx="2" fill="none" stroke="#5E7C77" stroke-width="3"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#F0F3E8"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#B5A0FF"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="18" y="22" width="60" height="44" rx="8" fill="none" stroke="#FFC5B2" stroke-width="5"/><path d="M28 36h40M28 50h26" stroke="#F0F3E8" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/><path d="M60 72l8 8 8-8-8-8Z" fill="#D5F63D"/></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M48 82V58M24 20v26c0 7 5 12 12 12h24c7 0 12-5 12-12V20" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><g transform="translate(48 34) rotate(-20)"><ellipse rx="13" ry="8" fill="#FFC5B2"/><path d="M-6 0h12M-3-3v6M0-3v6M3-3v6" stroke="#13201F" stroke-width="1.8" stroke-linecap="round"/></g></svg><svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <div class="qbh-coil-wrap" aria-hidden="true">
-    <div class="qbh-coil-move" data-qbh-art-move>
-      <div class="qbh-coil-pop" data-qbh-pin-pop>
-        <canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>
-      </div>
-    </div>
+  <div class="qbh-coil-wrap qbh-playfig" data-qbh-play>
+    <a class="qbh-play-link" href="#ai-review" aria-label="See the AI review finding">
+      <span class="qbh-coil-move" data-qbh-art-move>
+        <span class="qbh-coil-pop" data-qbh-pin-pop>
+          <canvas class="qbh-coil" data-qbh-coil width="380" height="600" aria-hidden="true"></canvas><noscript><img class="qbh-coil-still" src="./media/coil-still.webp" width="380" height="600" alt=""></noscript>
+        </span>
+      </span>
+    </a>
   </div>
 </section>

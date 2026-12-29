@@ -22,6 +22,26 @@
   <link rel="stylesheet" href="./src/styles/main.css">
 
   <style>
+    /* KAN-164 owner revision 11496 (29 Dec 2026): the homepage's earlier results and Dec 8 progress feed, archived here */
+    #homepage-record { padding: 88px 80px; border-top: 1px solid #282828; }
+    #homepage-record .hr-wrap { max-width: 1180px; margin: 0 auto; }
+    #homepage-record .hr-kick { font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: #FFFFFF; margin: 0 0 20px; }
+    #homepage-record h2 { margin: 0 0 18px; font-family: 'Instrument Serif', Georgia, serif; font-size: 42px; font-weight: 400; color: #F5F5F5; }
+    #homepage-record h3 { margin: 44px 0 12px; font-size: 19px; font-weight: 600; color: #F5F5F5; }
+    #homepage-record p, #homepage-record li, #homepage-record dd { font-size: 15px; line-height: 1.65; color: #CDCDCD; }
+    #homepage-record p { max-width: 860px; margin: 0 0 14px; }
+    #homepage-record a { color: #F5F5F5; }
+    #homepage-record ul { margin: 0 0 14px; padding-left: 20px; }
+    #homepage-record dl { margin: 10px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; }
+    #homepage-record dt { font-size: 13px; color: #929292; }
+    #homepage-record dd { margin: 0; }
+    #homepage-record .hr-item { padding: 22px 0; border-top: 1px solid #2C2C2C; }
+    #homepage-record .hr-scroll { overflow-x: auto; }
+    #homepage-record table { width: 100%; border-collapse: collapse; margin: 12px 0 0; font-size: 14px; color: #CDCDCD; }
+    #homepage-record caption { text-align: left; font-size: 13px; color: #929292; padding-bottom: 8px; }
+    #homepage-record th, #homepage-record td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-top: 1px solid #2C2C2C; }
+    #homepage-record th { font-weight: 600; color: #F5F5F5; }
+    @media (max-width: 768px) { #homepage-record { padding: 56px 24px; } #homepage-record h2 { font-size: 32px; } #homepage-record dl { grid-template-columns: minmax(0, 1fr); } }
     .metric-card {
       padding: 28px 30px;
       background: #0B0B0B;
@@ -505,6 +525,111 @@
       </div>
     </div>
   </div>
+
+  <!-- HOMEPAGE RECORD (KAN-164 owner revision 11496, 29 Dec 2026). The homepage's "Results so far" comparison, its caveats,
+       grader checks and planned-measurements table, and the Dec 8 engineering progress feed moved here unchanged in substance.
+       Every number comes from src/data/evidence-manifest.json (test/unit/kan67-results.test.js checks each one). -->
+  <section id="homepage-record" aria-labelledby="hr-h">
+    <div class="hr-wrap">
+      <p class="hr-kick">Archive · moved from the homepage on 29 Dec 2026</p>
+      <h2 id="hr-h">Earlier results and engineering log</h2>
+      <p>These were on the homepage until 29 December 2026. They are kept here as the research record, with their original dates and limits.</p>
+
+      <div id="homepage-results">
+        <h3>Side-by-side comparison, 18 Nov 2026</h3>
+        <p class="hr-observed"><strong>Observed:</strong> both setups solved one previously seen task; the independent grader accepted both patches.</p>
+        <p>Both setups solved it, so this shows no advantage for Quarterback and is not a reliability figure.</p>
+        <ul>
+          <li><strong>Claude Code alone:</strong> 1 of 1 tasks evaluated, one attempt, accepted by the independent grader.</li>
+          <li><strong>Claude Code with Quarterback:</strong> 1 of 1 tasks evaluated, one attempt, accepted by the independent grader.</li>
+          <li><strong>Still unknown:</strong> whether Quarterback improves success, reduces review work or saves money on fresh tasks.</li>
+          <li><strong>Contract preparation:</strong> automatic checklist drafting skipped; the checklist was model-written and AI-reviewed.</li>
+          <li><strong>Effort and cost:</strong> preparation time and cost not measured.</li>
+        </ul>
+        <dl>
+          <dt>Task</dt><dd>axios-5892, an open-source JavaScript task we had already worked on.</dd>
+          <dt>Outcome</dt><dd>The independent grader accepted the patch from each setup, one attempt each. <time datetime="2026-11-18">November 18, 2026</time>.</dd>
+          <dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/actions/runs/44211149405">Run record on GitHub</a> · <a href="./developers#example">How checks and outcomes work</a></dd>
+        </dl>
+
+        <h3>How we checked the grader, 15 Nov 2026</h3>
+        <p>Repeated checks on one task, grader checks, not agent tasks or customer results. No model ran. The same empty patch: 3 of 3 rejected. The same reference patch: 3 of 3 accepted. <a href="https://github.com/arshad8049/quarterback/actions/runs/43750792626">Calibration run on GitHub</a></p>
+
+        <h3>Not measured yet</h3>
+        <p>The six-task comparison stopped before any task ran (paused, not run). The 12-item check of the local drafting model never started (not started); that is not a failure. Nothing recorded, so no numbers: each reads not measured, never zero.</p>
+        <div class="hr-scroll">
+          <table>
+            <caption>Planned measurements</caption>
+            <thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Fresh tasks independently graded solved</th><td>not measured</td></tr>
+              <tr><th scope="row">False approvals (Quarterback passed, independent grader rejected)</th><td>not measured</td></tr>
+              <tr><th scope="row">Human interventions during a run</th><td>not measured</td></tr>
+              <tr><th scope="row">Active review time</th><td>not measured</td></tr>
+              <tr><th scope="row">Total time, including checklist preparation</th><td>not measured</td></tr>
+              <tr><th scope="row">Recorded usage and cost</th><td>not measured</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>We do not convert subscription usage into dollar savings without comparable cost records.</p>
+
+        <div class="hr-scroll">
+          <table>
+            <caption>Results so far, as text</caption>
+            <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Claude Code alone</th><td>1 of 1 tasks evaluated solved</td><td>One previously seen task, one attempt. November 18, 2026.</td></tr>
+              <tr><th scope="row">Claude Code with Quarterback</th><td>1 of 1 tasks evaluated solved</td><td>Same task, same grader, one attempt. No advantage shown.</td></tr>
+              <tr><th scope="row">Grader check: empty patch</th><td>3 of 3 rejected</td><td>The same empty patch 3 times. Not an agent task. November 15, 2026.</td></tr>
+              <tr><th scope="row">Grader check: reference patch</th><td>3 of 3 accepted</td><td>The same reference patch 3 times. Not an agent task. November 15, 2026.</td></tr>
+              <tr><th scope="row">Six fresh tasks</th><td>not measured</td><td>Paused, not run.</td></tr>
+              <tr><th scope="row">Drafting check</th><td>not measured</td><td>Not started.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>History: <a href="https://github.com/arshad8049/quarterback/tree/main/landing_page/evidence/2026-10-15-hero-run">Earlier sample run, October 15, 2026</a>. Archived for the record; not part of the current result.</p>
+      </div>
+
+      <div id="homepage-progress">
+        <h3>Engineering progress, as of 8 Dec 2026</h3>
+        <p>Merged work is on the main branch; it is not a packaged release, and beta qualification is still in progress.</p>
+        <div class="hr-item">
+          <p><strong>Approval safeguards</strong> · Merged, accepted after review</p>
+          <p>Quarterback now rejects a checklist whose checks contradict a call example written in the request. Automatic checklist drafting is still not reliable enough for self-service use.</p>
+          <dl>
+            <dt>Date</dt><dd><time datetime="2026-12-08">December 8, 2026</time></dd>
+            <dt>Scope</dt><dd>These consistency checks only. Not general understanding of requests or beta readiness.</dd>
+            <dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/36">PR #36</a> (<a href="https://github.com/arshad8049/quarterback/commit/344218d7552d6b25c05f480ed840ff719c98ec10">344218d</a>), <a href="https://github.com/arshad8049/quarterback/pull/37">PR #37</a> (<a href="https://github.com/arshad8049/quarterback/commit/86ddb82fdbeecab06d5ef1170b070eff128da5e0">86ddb82</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/48158962075">test run</a></dd>
+          </dl>
+          <p>On commit 86ddb82: 91 of 91 integration tests passed, and unit tests passed on Node 20, 22 and 24 with 0 failures. These are engineering tests of that exact version, not product accuracy.</p>
+        </div>
+        <div class="hr-item">
+          <p><strong>Memory failures</strong> · Merged, accepted after review</p>
+          <p>We reproduced a case where Docker misses a memory-killed process. Quarterback now detects it from evidence tied to that container. Setup and infrastructure failures also record a category, exit code and signal.</p>
+          <dl>
+            <dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time>; diagnostics <time datetime="2026-12-08">December 8, 2026</time></dd>
+            <dt>Scope</dt><dd>The diagnostic sample below is not a customer failure rate.</dd>
+            <dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/40">PR #40</a> (<a href="https://github.com/arshad8049/quarterback/commit/824d41fd306af969006a53ab296e9c4d65efed9d">824d41f</a>), <a href="https://github.com/arshad8049/quarterback/pull/46">PR #46</a> (<a href="https://github.com/arshad8049/quarterback/commit/be2f07efeca1db9a0815e40dbb6034afeaa7b1d2">be2f07e</a>), <a href="https://github.com/arshad8049/quarterback/actions/runs/45503431684">diagnostic run</a>, <a href="https://github.com/arshad8049/quarterback/blob/277de6588baf7f481489af44c7ed2c504b033c56/bench/kan96-oom-diagnostic/evidence/run-45503431684-annotations.json">recorded results</a></dd>
+          </dl>
+          <p>One batch of 50 iterations on ubuntu-24.04 (x86_64) with Docker 28.0.4, November 24, 2026. In 4 of 50 iterations, Docker had not reported the kill within the five seconds we observed. It is a diagnostic sample, not a customer failure rate, and says nothing about how often this happens in real use.</p>
+        </div>
+        <div class="hr-item">
+          <p><strong>Beta safety</strong> · Merged; beta qualification still in progress</p>
+          <p>Runs are blocked when Docker's live-restore setting is on or unreadable. A limited scan for copied credentials can hold a patch, and a held patch is never reported as a pass. A run is recorded as finished only after Docker confirms the run's own managed containers are gone. Private-code use is not qualified.</p>
+          <dl>
+            <dt>Date</dt><dd><time datetime="2026-11-28">November 28, 2026</time></dd>
+            <dt>Scope</dt><dd>Merged safety controls are not private-beta qualification. The scan is not proof a patch contains no secrets.</dd>
+            <dt>Evidence</dt><dd><a href="https://github.com/arshad8049/quarterback/pull/38">PR #38</a> (<a href="https://github.com/arshad8049/quarterback/commit/3e31f2f35afa6a3805f9d855135c5ffcde6d75c5">3e31f2f</a>), cleanup <a href="https://github.com/arshad8049/quarterback/pull/35">PR #35</a> (<a href="https://github.com/arshad8049/quarterback/commit/bb56ff6db870c8e2195e73f740796212c807611c">bb56ff6</a>)</dd>
+          </dl>
+        </div>
+        <h3>Earlier evidence</h3>
+        <ul>
+          <li><time datetime="2026-11-18">November 18, 2026</time>, one supervised rehearsal: on a Mac, with a hand-written checklist, verified on the first attempt in 136 seconds. Setup was assisted and the sandbox was already installed. The owner signed off the checklist after the run. One run, not a reliability rate. <a href="https://github.com/arshad8049/quarterback/tree/d30deb8fb0d68ac4de180af56bd99e7fe6d34802/docs/demo/evidence/2026-11-18-velora-rehearsal">Redacted evidence</a></li>
+          <li><time datetime="2026-11">November 2026</time>, an older drafting method: a diagnostic of the older method, which wrote the whole checklist in one model reply; a test request was still blocked. It is not a current speed. Its raw record is not public; the published <a href="./developers#evidence">drafting measurements</a> are from November 4.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
 
   <!-- FOOTER -->
   <div style="padding: 40px 80px; border-top: 1px solid #282828; background: #0B0B0B;">

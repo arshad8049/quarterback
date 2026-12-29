@@ -1,85 +1,212 @@
-<!-- CADENCE STORY (KAN-156/157, homepage V3). One illustrative review: approved request v1 "Add safety stock", example PR #1
-     (stock.py, line 17 returns only the total) and a human reviewer's note that records C3 as a Gap. Synthetic fixture, no real
-     account, repository or user data. No model verdict, no automatic detection, no test outcome.
-     Without JavaScript, under 900x620, with reduced motion or when it would not fit, this is a normal-flow read: request,
-     diff, reviewer note, the proposed change (native details) and the Open Cadence link. cadence-blueprint.js adds .is-3d only
-     when every layer fits: a 500svh track with a sticky frame, six registered planes (one filled), a screen-space connector
-     and the six captions (owner 2026-12-26: each opens with a small card tile from the Cadence login art). Decorative planes and the overlay are aria-hidden with nothing focusable inside.
-     Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans). -->
+<!-- CADENCE STORY (KAN-164, supersedes the KAN-156/157 reviewer-note story). One illustrative AI review, one continuous scene:
+     the developer's request → the contract AI drafts and the developer approves (v1, pinned for both revisions) → PR #1
+     revision A as a unified diff of stock.py (example code) → AI compares C1–C3 with the changed lines → the AI finding on
+     C3 (the total is right, the report is missing a field) → revision B adds one line and is reviewed against the same contract.
+     Local, deterministic sample data only: no model call, no network, no GitHub write, no test run. Always labelled
+     "Illustrative AI review · Product preview". The reviewer decision stays Open throughout.
+     Without JavaScript, under 900x620, with reduced motion, with qb-motion-off or when it would not fit, this is a normal-flow
+     read in story order: request, contract with per-row results, patch, worked example, finding (with the hand-off brief as a
+     native disclosure), revision B, then Open Cadence. cadence-blueprint.js adds .is-3d only when every layer fits: a 600svh
+     track with a sticky frame, six planes in one 960x500 space (grid −90, request −45, patch 0, hunk +30, slip +55,
+     finding +90), connectors in a screen-space SVG from projected anchors, six captions and a step rail.
+     Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
+     data-line is the new-file line number; the diff's hunk header and removed line carry no data-line.
+     KAN-164 11488: the finding repeats the hero's open dashed amber circle beside "Show the reserve separately", introduces C3,
+     and shows Total 120 (correct) and Reserve 20 (already in it) beside an empty dashed slot for the missing safety_units field;
+     revision B closes the circle (solid mint, no check: nothing tested or approved). Phones (under 768px, flow read): the
+     finding comes first (CSS order; cadence-finding.js also moves it in the DOM), then Request / Patch / Fix tabs with only the
+     relevant lines, Send to myself (native share sheet on tap, Copy link, a selectable field) and "Show the full example" for
+     the other steps. Without JavaScript every panel, the link field and the whole narrative show. -->
 <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
   <div class="cbp-track">
     <div class="cbp-frame">
       <div class="cbp-head">
-        <h2 id="cbp-h" class="cbp-h">How Cadence reviews a pull request</h2>
-        <a class="cbp-skip" href="#cadence-workflow">Skip example</a>
-      </div>
-      <div class="cbp-stage">
-        <div class="cbp-stack">
-          <div class="cbp-plane cbp-deco" data-cbp-plane="-300" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="40" height="40" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M40 0H0V40"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="62%"><stop offset="0.55" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)" mask="url(#cbp-grid-mask)"/><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950"/></svg></div>
-          <div class="cbp-plane cbp-deco" data-cbp-plane="-220" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o" data-cbp-shape="req" x="0" y="52" width="365" height="448"/><path class="cbp-dash" data-cbp-shape="req-lines" d="M24 84H150M24 116H230M24 150H320M24 172H300M24 194H260"/><rect class="cbp-o cbp-faint" data-cbp-shape="req-c3" x="24" y="380" width="317" height="56" rx="6"/></svg></div>
-          <div class="cbp-plane cbp-deco" data-cbp-plane="-110" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-bright" data-cbp-shape="c3-row" x="24" y="380" width="317" height="56" rx="6"/><path class="cbp-dash" data-cbp-shape="c3-guide" d="M0 408H18"/><circle class="cbp-dot" data-cbp-shape="c3-dot" cx="351" cy="408" r="5"/></svg><i class="cbp-mark" data-cbp-mark="c3"></i></div>
-          <div class="cbp-plane cbp-ui" data-cbp-plane="0">
-            <div class="cbp-bar">
-              <p class="cbp-crumb"><b>Cadence</b> <span class="cbp-slash">/</span> Add safety stock</p>
-              <p class="cbp-pr">PR #1 · <span class="cbp-sample">Illustrative example</span></p>
-            </div>
-            <div class="cbp-body">
-              <div class="cbp-req">
-                <p class="cbp-label">Approved request · v1</p>
-                <p class="cbp-title">Add safety stock</p>
-                <p class="cbp-brief">Keep two extra days of stock in reserve. Example: 10 units a day, 10 days lead time, 0 in stock. Base 100 + reserve 20 = 120 units.</p>
-                <ol class="cbp-reqs">
-                  <li class="cbp-row"><span class="cbp-id">C1</span><span class="cbp-txt">Reserve two extra days of stock.</span><span class="cbp-state cbp-open">Open</span></li>
-                  <li class="cbp-row"><span class="cbp-id">C2</span><span class="cbp-txt">Add the reserve to the reorder total.</span><span class="cbp-state cbp-open">Open</span></li>
-                  <li class="cbp-row is-c3" data-cbp-anchor="c3"><span class="cbp-id">C3</span><span class="cbp-txt">Show safety stock as a separate line in the reorder report.</span><span class="cbp-state cbp-gap">Gap</span></li>
-                </ol>
-              </div>
-              <div class="cbp-diff">
-                <p class="cbp-file"><span class="cbp-fname">stock.py</span> <span class="cbp-dim">Reorder report · lines 11–19</span></p>
-<pre class="cbp-code" data-py="before"><span class="cbp-ln" data-line="11">def reorder_report(daily_units, lead_days, on_hand):</span>
-<span class="cbp-ln" data-line="12">    base_units = daily_units * lead_days</span>
-<span class="cbp-ln" data-line="13">    safety_units = daily_units * SAFETY_DAYS</span>
-<span class="cbp-ln" data-line="14">    reorder_units = base_units + safety_units - on_hand</span>
-<span class="cbp-ln" data-line="15"></span>
-<span class="cbp-ln" data-line="16">    # The reorder report</span>
-<span class="cbp-ln is-hit" data-line="17">    return {</span>
-<span class="cbp-ln is-blk" data-line="18">        "total": reorder_units,</span>
-<span class="cbp-ln is-blk" data-line="19">    }</span></pre>
-                <div class="cbp-note" data-cbp-anchor="note">
-                  <p class="cbp-label">Reviewer note · C3</p>
-                  <p class="cbp-quote">The total includes the extra 20 units. The report doesn’t show them separately.</p>
-                  <p class="cbp-by"><span class="cbp-state cbp-gap">Gap</span> C3 recorded by the reviewer</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="cbp-plane cbp-deco" data-cbp-plane="110" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><rect class="cbp-o cbp-faint" data-cbp-shape="gutter" x="389" y="108" width="34" height="190" rx="4"/><rect class="cbp-o cbp-bright" data-cbp-shape="hit" x="389" y="236" width="547" height="20" rx="3"/><rect class="cbp-o" data-cbp-shape="blk" x="385" y="232" width="555" height="66" rx="6"/><path class="cbp-dash" data-cbp-shape="hit-guide" d="M940 246H960"/><circle class="cbp-dot" data-cbp-shape="hit-dot" cx="379" cy="246" r="5"/><path class="cbp-dim" data-cbp-shape="dim-blk" d="M946 236V298M941 236H951M941 298H951"/></svg><i class="cbp-mark" data-cbp-mark="l17"></i></div>
-          <div class="cbp-plane cbp-deco" data-cbp-plane="220" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="16"/><path class="cbp-tick cbp-minor" d="M40 0V5M80 0V5M160 0V5M200 0V5M280 0V5M320 0V5M400 0V5M440 0V5M520 0V5M560 0V5M640 0V5M680 0V5M760 0V5M800 0V5M880 0V5M920 0V5M40 500V495M80 500V495M120 500V495M160 500V495M200 500V495M240 500V495M280 500V495M320 500V495M360 500V495M400 500V495M440 500V495M480 500V495M520 500V495M560 500V495M600 500V495M640 500V495M680 500V495M720 500V495M760 500V495M800 500V495M840 500V495M880 500V495M920 500V495M0 50H5M960 50H955M0 100H5M960 100H955M0 150H5M960 150H955M0 200H5M960 200H955M0 300H5M960 300H955M0 350H5M960 350H955M0 400H5M960 400H955M0 450H5M960 450H955"/><path class="cbp-cross" d="M18 28H38M28 18V38M922 28H942M932 18V38M18 472H38M28 462V482M922 472H942M932 462V482"/><text class="cbp-ref" x="60" y="22" text-anchor="middle">1</text><text class="cbp-ref" x="180" y="22" text-anchor="middle">2</text><text class="cbp-ref" x="300" y="22" text-anchor="middle">3</text><text class="cbp-ref" x="420" y="22" text-anchor="middle">4</text><text class="cbp-ref" x="540" y="22" text-anchor="middle">5</text><text class="cbp-ref" x="660" y="22" text-anchor="middle">6</text><text class="cbp-ref" x="780" y="22" text-anchor="middle">7</text><text class="cbp-ref" x="900" y="22" text-anchor="middle">8</text><text class="cbp-ref" x="16" y="66" text-anchor="middle">A</text><text class="cbp-ref" x="16" y="191" text-anchor="middle">B</text><text class="cbp-ref" x="16" y="316" text-anchor="middle">C</text><text class="cbp-ref" x="16" y="441" text-anchor="middle">D</text><g class="cbp-titleblock"><rect x="40" y="430" width="262" height="54" rx="3"/><path d="M40 457H302M126 430V484"/></g><rect class="cbp-o cbp-bright" data-cbp-shape="note" x="389" y="318" width="547" height="120" rx="10"/><path class="cbp-dash" data-cbp-shape="note-guide" d="M936 378H960"/><circle class="cbp-dot" data-cbp-shape="note-dot" cx="379" cy="336" r="5"/></svg><p class="cbp-tb"><span>CADENCE</span><span>REQUEST v1 · PR 1</span><span>SHEET 01</span><span>stock.py · C1–C3</span></p><i class="cbp-mark" data-cbp-mark="note"></i></div>
+        <div class="cbp-head-l">
+          <h2 id="cbp-h" class="cbp-h">Watch AI compare the contract with the patch.</h2>
+          <p class="cbp-ptag">Illustrative AI review · Product preview</p>
+        </div>
+        <div class="cbp-head-r">
+          <nav class="cbp-rail" aria-label="Steps in the example">
+            <ol>
+              <li><a href="#cbp-s1" data-cbp-step="0"><span class="cbp-rail-n">1</span><span class="cbp-rail-t">Request</span></a></li>
+              <li><a href="#cbp-s2" data-cbp-step="1"><span class="cbp-rail-n">2</span><span class="cbp-rail-t">Contract</span></a></li>
+              <li><a href="#cbp-s3" data-cbp-step="2"><span class="cbp-rail-n">3</span><span class="cbp-rail-t">Patch</span></a></li>
+              <li><a href="#cbp-s4" data-cbp-step="3"><span class="cbp-rail-n">4</span><span class="cbp-rail-t">Compare</span></a></li>
+              <li><a href="#ai-review" data-cbp-step="4"><span class="cbp-rail-n">5</span><span class="cbp-rail-t">Finding</span></a></li>
+              <li><a href="#cbp-s6" data-cbp-step="5"><span class="cbp-rail-n">6</span><span class="cbp-rail-t">Revision B</span></a></li>
+            </ol>
+          </nav>
+          <a class="cbp-skip" href="#cadence-workflow">Skip example</a>
         </div>
       </div>
-      <svg class="cbp-overlay" aria-hidden="true" focusable="false"><path class="cbp-trace" pathLength="1" d="M0 0"/><circle class="cbp-end" r="4.5"/><circle class="cbp-end" r="4.5"/><circle class="cbp-end" r="4.5"/><text class="cbp-tag" data-cbp-tag="c3">C3 · GAP</text><text class="cbp-tag" data-cbp-tag="l17">L17–19 · RETURN</text></svg>
+      <div class="cbp-stage">
+        <div class="cbp-stack" id="cbp-stack">
+          <div class="cbp-plane cbp-deco" data-cbp-plane="-90" data-cbp-key="grid" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="20" height="20" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M20 0H0V20"/></pattern><pattern id="cbp-grid-maj" width="100" height="100" patternUnits="userSpaceOnUse"><path class="cbp-gridmaj" d="M100 0H0V100"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="64%"><stop offset="0.5" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><g mask="url(#cbp-grid-mask)"><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)"/><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-maj)"/></g><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="14"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950M120 500V490M240 500V486M360 500V490M480 500V486M600 500V490M720 500V486M840 500V490"/><path class="cbp-cross" d="M14 24H34M24 14V34M926 24H946M936 14V34M14 476H34M24 466V486M926 476H946M936 466V486"/><circle class="cbp-reg" cx="24" cy="24" r="5"/><circle class="cbp-reg" cx="936" cy="24" r="5"/><circle class="cbp-reg" cx="24" cy="476" r="5"/><circle class="cbp-reg" cx="936" cy="476" r="5"/><g class="cbp-titleblock"><rect x="40" y="440" width="300" height="48" rx="3"/><path d="M40 464H340M132 440V488"/></g></svg><p class="cbp-tb"><span>CADENCE</span><span>CONTRACT v1 · PR #1</span><span>SHEET 01</span><span>stock.py · C1–C3</span></p></div>
+          <div class="cbp-plane cbp-p-req" data-cbp-plane="-45" data-cbp-key="req">
+            <article class="cbp-prompt" id="cbp-s1" aria-labelledby="cbp-prompt-h">
+              <p class="cbp-step"><span class="cbp-step-n">01</span> <span id="cbp-prompt-h">The request · from the developer</span></p>
+              <p class="cbp-prompt-text"><span class="cbp-ob" data-ob="1">Keep two extra days of stock</span><sup class="cbp-obn" aria-hidden="true">1</sup>. <span class="cbp-ob" data-ob="2">Include them in the reorder quantity</span><sup class="cbp-obn" aria-hidden="true">2</sup> and <span class="cbp-ob" data-ob="3">show the reserve <b class="cbp-sep">separately</b> on the report</span><sup class="cbp-obn" aria-hidden="true">3</sup>.</p>
+            </article>
+            <section class="cbp-contract" id="cbp-s2" aria-labelledby="cbp-contract-h">
+              <div class="cbp-ctop">
+                <p class="cbp-step"><span class="cbp-step-n">02</span> <span id="cbp-contract-h">Contract</span></p>
+                <p class="cbp-cstate"><span class="cbp-chip cbp-draft" aria-hidden="true">AI draft</span><span class="cbp-chip cbp-ok cbp-approved">Approved by developer · v1</span></p>
+              </div>
+              <ol class="cbp-reqs">
+                <li class="cbp-row" data-c="1"><span class="cbp-id">C1</span><span class="cbp-txt">Reserve two days of demand.</span><span class="cbp-v cbp-v-ok">Supported · L13</span></li>
+                <li class="cbp-row" data-c="2"><span class="cbp-id">C2</span><span class="cbp-txt">Include that reserve in the reorder total.</span><span class="cbp-v cbp-v-ok">Supported · L14</span></li>
+                <li class="cbp-row" data-c="3"><span class="cbp-id">C3</span><span class="cbp-txt">Return the reserve separately as <code>safety_units</code>.</span><span class="cbp-v cbp-v-risk"><span class="cbp-v-a">At risk · L17–19</span><span class="cbp-v-b" aria-hidden="true">Addressed · rev B L19</span></span></li>
+              </ol>
+              <p class="cbp-approve" aria-hidden="true"><span class="cbp-approve-btn">Approve v1</span><span class="cbp-approve-n">Edit or approve the draft</span></p>
+            </section>
+          </div>
+          <div class="cbp-plane cbp-p-patch" data-cbp-plane="0" data-cbp-key="patch">
+            <section class="cbp-patch" id="cbp-s3" aria-labelledby="cbp-patch-h">
+              <span class="cbp-revtab" aria-hidden="true">REV A</span>
+              <div class="cbp-ptop">
+                <p class="cbp-step"><span class="cbp-step-n">03</span> <span id="cbp-patch-h">PR #1 · revision A</span></p>
+                <p class="cbp-pmeta"><span class="cbp-fname">stock.py</span><span class="cbp-chip cbp-chip-q">Example patch</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></p>
+              </div>
+<pre class="cbp-code cbp-diff" data-py="before">
+<span class="cbp-ln is-hunk"><span class="cbp-sign"> </span><span class="cbp-src">@@ -9,10 +9,11 @@</span></span>
+<span class="cbp-ln" data-line="9"><span class="cbp-sign"> </span><span class="cbp-src">SAFETY_DAYS = 2</span></span>
+<span class="cbp-ln" data-line="10"><span class="cbp-sign"> </span><span class="cbp-src"></span></span>
+<span class="cbp-ln" data-line="11"><span class="cbp-sign"> </span><span class="cbp-src">def reorder_report(daily_units, lead_days, on_hand):</span></span>
+<span class="cbp-ln" data-line="12"><span class="cbp-sign"> </span><span class="cbp-src">    base_units = daily_units * lead_days</span></span>
+<span class="cbp-ln is-add" data-line="13"><span class="cbp-sign">+</span><span class="cbp-src">    safety_units = daily_units * SAFETY_DAYS</span></span>
+<span class="cbp-ln is-del"><span class="cbp-sign">-</span><span class="cbp-src">    reorder_units = base_units - on_hand</span></span>
+<span class="cbp-ln is-add" data-line="14"><span class="cbp-sign">+</span><span class="cbp-src">    reorder_units = base_units + safety_units - on_hand</span></span>
+<span class="cbp-ln" data-line="15"><span class="cbp-sign"> </span><span class="cbp-src"></span></span>
+<span class="cbp-ln" data-line="16"><span class="cbp-sign"> </span><span class="cbp-src">    # The reorder report</span></span>
+<span class="cbp-ret"><span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+<span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+<span class="cbp-ln" data-line="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span></span>
+</pre>
+            </section>
+          </div>
+          <div class="cbp-plane cbp-p-slip" data-cbp-plane="55" data-cbp-key="slip">
+            <section class="cbp-slip" id="cbp-s4" aria-labelledby="cbp-slip-h">
+              <p class="cbp-step"><span class="cbp-step-n">04</span> <span id="cbp-slip-h">Worked example · C1 and C2</span></p>
+              <dl class="cbp-calc">
+                <div><dt>Base</dt><dd>10/day × 10 days = 100</dd></div>
+                <div><dt>Reserve</dt><dd>10/day × 2 days = 20</dd></div>
+                <div><dt>On hand</dt><dd>0</dd></div>
+                <div class="is-total"><dt>Total</dt><dd>100 + 20 − 0 = 120</dd></div>
+              </dl>
+            </section>
+          </div>
+          <div class="cbp-plane cbp-p-find" data-cbp-plane="90" data-cbp-key="find">
+            <article class="cbp-finding" id="ai-review" tabindex="-1" aria-labelledby="cbp-find-h">
+              <p class="cbp-ftop"><span class="cbp-ftop-l"><span class="cbp-step-n">05</span><span class="cbp-chip cbp-risk">AI review · C3 · At risk</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></span><span class="cbp-cite">stock.py · L17–19</span></p>
+              <h3 class="cbp-fh" id="cbp-find-h">The total is right. The report is missing a field.</h3>
+              <p class="cbp-fc3"><span class="cbp-ring" aria-hidden="true"></span><span class="cbp-fc3-t"><b class="cbp-fc3-k">Show the reserve separately</b> <span class="cbp-fc3-m">C3, the third requirement you approved: return the reserve as <code>safety_units</code>.</span></span></p>
+              <div class="cbp-nums" role="group" aria-label="Example report for 10 units a day, 10 lead days, 0 on hand">
+                <p class="cbp-num"><span class="cbp-num-v">120</span><span class="cbp-num-k">Total · correct</span></p>
+                <p class="cbp-num cbp-num-in"><span class="cbp-num-v">20</span><span class="cbp-num-k">Reserve · already in the 120</span></p>
+                <p class="cbp-num cbp-slot"><span class="cbp-num-v cbp-slot-v" aria-hidden="true"></span><span class="cbp-num-k"><code>safety_units</code> · not in the report</span></p>
+              </div>
+              <p class="cbp-fbody">The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.</p>
+              <dl class="cbp-ea">
+                <div class="cbp-ea-x"><dt>Expected</dt><dd><code>{"total":120,"safety_units":20}</code></dd></div>
+                <div class="cbp-ea-a"><dt>Actual</dt><dd><code>{"total":120}</code></dd></div>
+              </dl>
+              <div class="cbp-ffoot">
+                <span class="cbp-chip cbp-chip-open">Reviewer decision · Open</span>
+                <details class="cbp-hand">
+                  <summary>Hand off to your agent</summary>
+                  <div class="cbp-brief">
+                    <p class="cbp-brief-l">Example brief · C3 · stock.py</p>
+                    <ol>
+                      <li>Return the existing <code>safety_units</code> value in the report.</li>
+                      <li>Keep the total as it is: 120 for the example inputs.</li>
+                      <li>Add a regression test that expects <code>{"total":120,"safety_units":20}</code>.</li>
+                    </ol>
+                    <p class="cbp-brief-n">A local example for you to copy. Nothing is sent to GitHub or to an agent from this page.</p>
+                  </div>
+                </details>
+              </div>
+            </article>
+            <div class="cbp-mob" data-cbp-mob>
+              <div class="cbp-tabs" data-cbp-tabs hidden>
+                <button type="button" class="cbp-tab" id="cbp-tab-req" data-cbp-tab="req">Request</button>
+                <button type="button" class="cbp-tab" id="cbp-tab-patch" data-cbp-tab="patch">Patch</button>
+                <button type="button" class="cbp-tab" id="cbp-tab-fix" data-cbp-tab="fix">Fix</button>
+              </div>
+              <section class="cbp-pan" id="cbp-pan-req" data-cbp-pan="req" aria-labelledby="cbp-pan-req-h">
+                <h4 class="cbp-pan-h" id="cbp-pan-req-h">Request · what the developer asked for</h4>
+                <p class="cbp-pan-q">“… and <span class="cbp-ring" aria-hidden="true"></span>show the reserve <b class="cbp-sep">separately</b> on the report.”</p>
+                <p class="cbp-pan-c"><span class="cbp-id">C3</span> <span>Return the reserve as <code>safety_units</code>. Approved in contract v1.</span></p>
+              </section>
+              <section class="cbp-pan" id="cbp-pan-patch" data-cbp-pan="patch" aria-labelledby="cbp-pan-patch-h">
+                <h4 class="cbp-pan-h" id="cbp-pan-patch-h">Patch · revision A · stock.py L17–19</h4>
+<pre class="cbp-code cbp-mcode" data-py="mob-a">
+<span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+<span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+<span class="cbp-ln cbp-mgap"><span class="cbp-sign"> </span><span class="cbp-src"><span class="cbp-ring" aria-hidden="true"></span>missing: "safety_units"</span></span>
+<span class="cbp-ln" data-line="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+</pre>
+                <p class="cbp-pan-s"><span class="cbp-chip cbp-chip-q">Example patch</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></p>
+              </section>
+              <section class="cbp-pan" id="cbp-pan-fix" data-cbp-pan="fix" aria-labelledby="cbp-pan-fix-h">
+                <h4 class="cbp-pan-h" id="cbp-pan-fix-h">Fix · revision B · stock.py L17–20</h4>
+<pre class="cbp-code cbp-mcode" data-py="mob-b">
+<span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+<span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+<span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+<span class="cbp-ln" data-line="20"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+</pre>
+                <p class="cbp-pan-s"><span class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>Field now in the report</span><span class="cbp-chip cbp-chip-dash">Tests · Not run</span><span class="cbp-chip cbp-chip-open">Reviewer decision · Open</span></p>
+              </section>
+              <div class="cbp-send" data-cbp-send>
+                <p class="cbp-send-h" data-cbp-send-h>Send to myself</p>
+                <button type="button" class="cbp-send-btn" data-cbp-share hidden aria-describedby="cbp-send-help">Send to myself</button>
+                <p class="cbp-send-help" id="cbp-send-help">Open this example on your computer later.</p>
+                <div class="cbp-send-row">
+                  <label class="cbp-sr" for="cbp-send-url">Link to this example</label>
+                  <input class="cbp-send-url" id="cbp-send-url" type="text" readonly value="https://quarterbackdev.com/#ai-review" data-cbp-url>
+                  <button type="button" class="cbp-send-copy" data-cbp-copy hidden>Copy link</button>
+                </div>
+                <p class="cbp-send-st" data-cbp-send-st aria-live="polite"></p>
+              </div>
+              <button type="button" class="cbp-more" data-cbp-more hidden aria-expanded="false" aria-controls="cbp-stack">Show the full example</button>
+            </div>
+          </div>
+          <div class="cbp-plane cbp-p-hunk" data-cbp-plane="30" data-cbp-key="hunk">
+            <section class="cbp-hunk" id="cbp-s6" aria-labelledby="cbp-hunk-h">
+              <p class="cbp-htab"><span class="cbp-step-n">06</span> <span id="cbp-hunk-h"><span class="cbp-h-a" aria-hidden="true">rev A · L17–19 · return object</span><span class="cbp-h-b">PR #1 · revision B · stock.py · L17–20</span></span></p>
+<pre class="cbp-code cbp-retcode" data-py="after">
+<span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+<span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+<span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-gap" aria-hidden="true"><span class="cbp-ring"></span>missing · "safety_units"</span><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+<span class="cbp-ln cbp-close" data-line="20" data-line-a="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+</pre>
+              <ul class="cbp-hstat">
+                <li class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>AI review · Missing field addressed</li>
+                <li class="cbp-chip cbp-chip-open">Reviewer decision · Open</li>
+                <li class="cbp-chip cbp-chip-dash">Tests · Not run</li>
+                <li><a class="cbp-back" href="#ai-review">Original finding ↑</a></li>
+              </ul>
+              <p class="cbp-hcap">Same contract. New commit. See what changed.</p>
+            </section>
+          </div>
+        </div>
+      </div>
+      <svg class="cbp-overlay" aria-hidden="true" focusable="false"><path class="cbp-path cbp-blue" data-k="o1" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="o2" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="o3" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="c1" pathLength="1" d="M0 0"/><path class="cbp-path cbp-blue" data-k="c2" pathLength="1" d="M0 0"/><path class="cbp-path cbp-amber" data-k="c3" pathLength="1" d="M0 0"/><path class="cbp-path cbp-amber" data-k="lead" pathLength="1" d="M0 0"/><circle class="cbp-end cbp-blue" data-k="o1" r="3.5"/><circle class="cbp-end cbp-blue" data-k="o2" r="3.5"/><circle class="cbp-end cbp-blue" data-k="o3" r="3.5"/><circle class="cbp-end cbp-blue" data-k="c1" r="3.5"/><circle class="cbp-end cbp-blue" data-k="c2" r="3.5"/><circle class="cbp-end cbp-amber" data-k="c3" r="3.5"/><circle class="cbp-end cbp-amber" data-k="lead" r="3.5"/></svg>
       <ol class="cbp-captions">
-        <li class="cbp-cap is-on"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg>Start with the request.</h3><p>C3 asks for the 20 reserve units on their own line in the reorder report, not only inside the total.</p></li>
-        <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg>What changed?</h3><p>Pull request #1, “Add safety stock”, edits one file: stock.py.</p></li>
-        <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M24 28h20M24 48h34M24 68h26" stroke="#F0F3E8" stroke-opacity=".55"/><path d="M50 28c14 0 22 6 22 20s-8 20-22 20" stroke="#88E4CF"/></g><circle cx="72" cy="48" r="6" fill="#88E4CF"/></svg>See how the pieces connect.</h3><p>The requirement, the line meant to satisfy it and the reviewer’s note belong to one review.</p></li>
-        <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="26" y="18" width="6" height="62" rx="3" fill="#F0F3E8"/><path d="M32 22h40l-6 12 6 12H32Z" fill="#B5A0FF"/></svg>The total is right. A field is missing.</h3><p>Line 17 returns the 120-unit total. Nothing returns the 20 reserve units on their own.</p></li>
-        <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><rect x="18" y="22" width="60" height="44" rx="8" fill="none" stroke="#FFC5B2" stroke-width="5"/><path d="M28 36h40M28 50h26" stroke="#F0F3E8" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/><path d="M60 72l8 8 8-8-8-8Z" fill="#D5F63D"/></svg>The reviewer records the gap.</h3><p>The note stays attached to C3. The decision belongs to the person reviewing.</p></li>
-        <li class="cbp-cap"><h3 class="cbp-cap-h"><svg class="cbp-tile" width="26" height="26" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M48 82V58M24 20v26c0 7 5 12 12 12h24c7 0 12-5 12-12V20" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><g transform="translate(48 34) rotate(-20)"><ellipse rx="13" ry="8" fill="#FFC5B2"/><path d="M-6 0h12M-3-3v6M0-3v6M3-3v6" stroke="#13201F" stroke-width="1.8" stroke-linecap="round"/></g></svg>Review the change against the request.</h3><p>C3 stays marked Gap until the next commit is reviewed against the same request.</p></li>
+        <li class="cbp-cap is-on"><h3 class="cbp-cap-h"><span class="cbp-cap-n">01</span>Start with the request.</h3><p>The developer asks for two extra days of stock, included in the reorder total and shown separately on the report.</p></li>
+        <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">02</span>AI drafts the contract.</h3><p>Each obligation becomes a requirement. The developer approves it as v1, pinned for every revision.</p></li>
+        <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">03</span>The patch arrives.</h3><p>PR #1, revision A, changes stock.py. An example patch, not a real repository.</p></li>
+        <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">04</span>AI compares each requirement with the changed lines.</h3><p>C1 and C2 match lines 13 and 14. C3 asks for safety_units, and lines 17–19 return only the total.</p></li>
+        <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">05</span>AI explains what is missing. You decide.</h3><p>The finding cites the lines it is about. The reviewer decision stays open.</p></li>
+        <li class="cbp-cap"><h3 class="cbp-cap-h"><span class="cbp-cap-n">06</span>Same contract. New commit. See what changed.</h3><p>Revision B adds one line. The reviewer still decides, and no tests have run.</p></li>
       </ol>
     </div>
   </div>
   <div class="cbp-after">
-    <details class="cbp-fix">
-      <summary>See the proposed change</summary>
-      <div class="cbp-fix-body">
-        <p class="cbp-fix-meta"><span class="cbp-fname">stock.py</span> · suggested by the reviewer for C3 · <span class="cbp-state cbp-open">Re-review needed</span></p>
-<pre class="cbp-code" data-py="after"><span class="cbp-dl" data-line="17">     return {</span>
-<span class="cbp-dl" data-line="18">         "total": reorder_units,</span>
-<span class="cbp-dl is-add" data-line="19">+        "safety_units": safety_units,</span>
-<span class="cbp-dl" data-line="20">     }</span></pre>
-        <p class="cbp-fix-note">A suggestion, not part of PR #1. Review the next commit against the same request.</p>
-      </div>
-    </details>
-    <a class="cbp-cta" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+    <p class="cbp-beta">Private beta · Invited GitHub accounts. AI drafting and review are in development.</p>
+    <div class="cbp-after-actions">
+      <a class="cbp-cta" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
+      <a class="cbp-restart" href="#cadence">Replay from the request ↑</a>
+    </div>
   </div>
 </section>

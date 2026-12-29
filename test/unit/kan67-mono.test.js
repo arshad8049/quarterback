@@ -112,10 +112,33 @@ const ALLOW = [
   { file: 'src/home-hero.html', lines: [/<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the card tiles revolving around the coil' },
   { file: 'index.html', lines: [/<svg class="qbh-flow-tile" /, /<svg class="cbp-tile" /, /<div class="qbh-coil-hints" /], why: 'owner 2026-12-26: the same tiles in the built homepage' },
   { file: 'src/styles/home-v3.css', lines: [/^\.qbh-flow \{ --qbh-c-lime: #D5F63D; --qbh-c-lavender: #B5A0FF; --qbh-c-mint: #88E4CF; --qbh-c-peach: #FFC5B2; \}$/], why: 'owner 2026-12-26: the four Cadence tone tokens, walkthrough only' },
+  // KAN-164 owner revision 11496: the orbit's planets use the Cadence "Call the play" palette (deep green ink, warm ivory,
+  // electric lime, lavender, mint and a darker mint for contrast on ivory); the six values are tokens on one line, the art
+  // takes them through classes, and every other colour in evidence.css stays neutral
+  { file: 'src/styles/evidence.css', lines: [/^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-lime: #D5F63D; --qbi-ink: #13201F; --qbi-ivory: #F0F3E8; --qbi-mint-dk: #1F6B5E; \}$/], why: 'owner 11496: the Cadence planet palette in the evidence orbit' },
+  // KAN-164 owner revision 11496: the 29 Dec product update uses the Cadence login palette (deep green ink, warm ivory and its
+  // tints, lime, mint) as tokens on one line; every other colour in results.css stays neutral
+  { file: 'src/styles/results.css', lines: [/^\.qbp \{ --qbp-ink: #10201c; --qbp-ivory: #f0f3e8; /], why: 'owner 11496: Cadence palette tokens for the dated product update' },
   { file: 'src/home-logos.html', why: 'owner 2026-12-09: "keep the strip as it is, it is golden" (university strip and third-party logos)' },
   { dir: 'media/logos/', why: 'third-party brand logos keep their own colours' },
   { file: 'src/styles/home.css', lines: [/^\.qbh-marquee-btn:hover \{ color: var\(--text\); border-color: #b9b9b1; \}$/], why: 'the logo strip\'s pause button, part of the strip kept as it is' },
+  // KAN-164 supersedes "monochrome" for the AI-review story, the pipeline section and the hero's C3 finding preview only:
+  // blue = correspondence, amber = a gap, mint = the changed line (always with text and shape). Only those three hue
+  // families pass, and only in these files; every other colour in them must still be neutral.
+  { file: 'src/styles/cadence-blueprint.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the AI review story' },
+  { file: 'src/styles/cadence-pipeline.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the pipeline artifacts and comparison' },
+  // KAN-164 11488 supersedes the hero's C3 finding preview with the coil's play: mint checks, the amber missing endpoint
+  { file: 'src/styles/home-v3.css', lines: [/^\s*\.qbh-play-(end|tick|miss|burst|fizz)/], hues: 'kan164', why: 'KAN-164 11488: the play on the coil (mint checks and their bursts, amber missing endpoint and its fizzle)' },
 ];
+// KAN-164 hue families (HSL hue, degrees): blue ~224 (#8ab4ff, #2f5bff), amber ~36 (#f2b45a), mint ~163 (#88e4cf)
+const KAN164_HUES = [[214, 234], [28, 44], [153, 172]];
+const hueOf = ([r, g, b]) => {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return null;
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60; return h < 0 ? h + 360 : h;
+};
+const kan164Hue = (rgb) => { const h = hueOf(rgb); return h != null && KAN164_HUES.some(([a, b]) => h >= a && h <= b); };
 // In the built homepage the strip and the orbit section are cut out by their SECTION markers before the scan
 const BUILT_CUT = ['home-logos']; // the orbit section is neutral now (glass objects, owner 2026-12-09)
 const cutSections = (html) => BUILT_CUT.reduce((h, s) => {
@@ -123,11 +146,13 @@ const cutSections = (html) => BUILT_CUT.reduce((h, s) => {
   return h.replace(re, (m) => m.replace(/[^\n]/g, ' '));
 }, html);
 
-function allowed(file, srcLine) {
+function allowed(file, srcLine, rgb) {
   return ALLOW.some((a) => {
     if (a.dir && file.startsWith(a.dir)) return true;
     if (a.file !== file) return false;
-    return !a.lines || a.lines.some((re) => re.test(srcLine));
+    if (a.lines && !a.lines.some((re) => re.test(srcLine))) return false;
+    if (a.hues) return !!rgb && kan164Hue(rgb);   // KAN-164: only the three hue families, never "the whole file"
+    return true;
   });
 }
 
@@ -135,7 +160,7 @@ function offenders(file) {
   let src = read(file);
   if (file === 'index.html' || file === 'developers.html') src = cutSections(src);
   const lines = src.split('\n'), ext = path.extname(file);
-  return colourLiterals(src, ext).filter((c) => !neutral(c.rgb) && !allowed(file, lines[c.line - 1] || ''))
+  return colourLiterals(src, ext).filter((c) => !neutral(c.rgb) && !allowed(file, lines[c.line - 1] || '', c.rgb))
     .map((c) => `${file}:${c.line} ${c.lit}  ${(lines[c.line - 1] || '').trim().slice(0, 110)}`);
 }
 
@@ -172,6 +197,13 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     });
   }
 
+  test('KAN-164: the story/pipeline allowance admits only the blue, amber and mint families', () => {
+    for (const ok of [[138, 180, 255], [47, 91, 255], [242, 180, 90], [136, 228, 207], [15, 106, 79]]) assert.ok(allowed('src/styles/cadence-blueprint.css', '', ok), `allowed ${ok}`);
+    for (const no of [[181, 160, 255], [255, 0, 0], [213, 246, 61], [255, 105, 180]]) assert.ok(!allowed('src/styles/cadence-blueprint.css', '', no), `rejected ${no}`);
+    assert.ok(!allowed('src/styles/home.css', '', [242, 180, 90]), 'not outside the KAN-164 files');
+    assert.ok(!allowed('src/styles/home-v3.css', '.qbh-hero { color: #f2b45a; }', [242, 180, 90]), 'home-v3: only the play rules');
+    assert.ok(!allowed('src/styles/home-v3.css', '.qbh-play-r { stroke: #f2b45a; }', [242, 180, 90]), 'home-v3: the routes stay neutral');
+  });
   test('the allowlist is exact: the coil lines it names still exist and carry the owner note', () => {
     const js = read('src/scripts/interactions.js');
     assert.match(js, /owner 2026-12-26: Cadence landing colours, subtle/);
@@ -187,7 +219,7 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     const cut = cutSections(html);
     for (const s of ['HOME-HERO', 'HOME-BLUEPRINT', 'HOME-INSPECT', 'HOME-RESULT', 'HOME-PROGRESS', 'BETA-CTA', 'FOOTER']) assert.match(cut, new RegExp(`SECTION: ${s} `));
     assert.doesNotMatch(cut, /qbh-logo-list/);
-    assert.match(cut, /qbi-stage/);
+    assert.match(cut, /qbi-planet/);   // KAN-164 11496: the orbit and its planets are scanned too
   });
 });
 
@@ -242,14 +274,12 @@ describe('tokens: charcoal, near-black surfaces, neutral greys, white, a neutral
 
 /* ───────────────────────── status without hue ───────────────────────── */
 describe('status stays readable without hue', () => {
-  test('progress cards: merged = a filled dot, still in progress = an outlined half-filled dot', () => {
-    const tags = [...read('src/home-progress.html').matchAll(/<p class="qbh-card-tag">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
-    assert.ok(tags.length >= 3);
-    const merged = tags.filter((t) => /Merged, accepted after review/.test(t));
-    const prog = tags.filter((t) => /still in progress/.test(t));
-    assert.ok(merged.length >= 1 && prog.length >= 1);
-    for (const t of merged) assert.match(t, /<circle [^>]*fill="#[0-9a-f]{3,6}"(?![^>]*stroke=)/i);
-    for (const t of prog) { assert.match(t, /<circle [^>]*fill="none" stroke=/); assert.match(t, /<path [^>]*fill="#/); }
+  // KAN-164 11496 retired the homepage progress cards; the archived log on research.html says its status in words
+  test('archived progress log: each status is written out, never a colour alone', () => {
+    const r = read('research.html');
+    const log = (r.match(/<div id="homepage-progress">[\s\S]*?<\/section>/) || [''])[0];
+    assert.ok((log.match(/Merged, accepted after review/g) || []).length >= 2);
+    assert.match(log, /Merged; beta qualification still in progress/);
   });
   test('diffs: removed lines are struck through, added lines are bold (no red/green)', () => {
     const main = read('src/styles/main.css'), home = read('src/styles/home.css');
@@ -260,11 +290,15 @@ describe('status stays readable without hue', () => {
     assert.match(home, /\.qbh-del \{[^}]*text-decoration: line-through/);
     assert.match(home, /\.qbh-add \{[^}]*font-weight: 600/);
   });
-  test('results tiles: the limits figure is italic, a measured figure upright; the "then" point is outlined, the "one" point filled', () => {
-    const r = read('src/styles/results.css');
-    assert.match(r, /\.qbh-tile\[data-tile="limits"\] \.qbh-tile-fig dd strong \{[^}]*font-style: italic/);
-    assert.match(r, /\.qbh-art-then \{[^}]*fill: none;[^}]*stroke:/);
-    assert.match(r, /\.qbh-art-one \{ fill: var\(--hi\); \}/);
+  // KAN-164 11494 supersedes the results tiles: states in the results diagram differ by shape, dash and style, not hue
+  // KAN-164 11496: the product update tells its two states apart by shape and text, not hue alone
+  test('product update: the missing 13th unit is a dashed outline, the filled one solid; the open field a dashed slot; counts in text', () => {
+    const r = read('src/styles/results.css'), h = read('src/home-result.html');
+    assert.match(r, /\.qbp-u-miss \{ fill: none;[^}]*stroke-dasharray/);
+    assert.match(r, /\.qbp-u-lime \{ fill: var\(--qbp-lime\); \}/);
+    assert.match(r, /\.qbp-slot \{[^}]*border: 1\.5px dashed/);
+    assert.match(h, /<strong>12 returned<\/strong>/);
+    assert.match(h, /<strong>13 returned<\/strong>/);
   });
   test('developers progress tags differ by weight and shade, and each has its own label', () => {
     const m = read('src/styles/main.css').match(/\.qbx-tag-now \{ ([^}]*) \} \.qbx-tag-fix \{ ([^}]*) \} \.qbx-tag-eval \{ ([^}]*) \}/);

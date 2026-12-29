@@ -59,3 +59,70 @@
   .qbh-final-actions { flex-direction: column; }
   .qbh-hood-text, .qbh-final-sub { font-size: 16px; }
 }
+
+/* ── KAN-164 hero (owner direction 11488): one question, one line, one action, a visible disclosure; the coil draws the
+   play "Who dropped the third route?" (src/home-hero.html). Desktop: copy at left, the play at right. Phones (under 768px):
+   a portrait scene from the same markup: eyebrow, short headline, big coil with its caption, one action, the disclosure.
+   The headline, action and disclosure are stable from first paint (no entrance motion). Colour: neutral chalk routes,
+   mint checks for the two matched routes and amber for the missing endpoint only (the .qbh-play rules). ── */
+.qbh-hero-copy > * { animation: none; }
+.qbh-v-m { display: none; }
+.qbh .qbh-kicker { margin-bottom: 22px; font-size: 15px; color: #cfcfcf; }
+.qbh .qbh-h1 { max-width: 13ch; font-size: clamp(44px, 4.7vw, 74px); line-height: 1.03; letter-spacing: -0.03em; text-wrap: balance; }
+.qbh-hero-copy .qbh-lead { max-width: 34ch; margin-top: 22px; font-size: 19px; line-height: 1.5; color: #d6d6d6; }
+.qbh-hero-copy .qbh-actions { margin-top: 32px; }
+.qbh-hero-copy .qbh-beta-note { max-width: 46ch; margin-top: 18px; font-size: 14px; line-height: 1.55; color: #b4b4b4; }
+
+/* the coil link: the art and its caption go to the finding; the motion control sits outside the link */
+.qbh .qbh-playfig { position: relative; flex-direction: column; pointer-events: auto; }
+.qbh .qbh-play-link { display: flex; flex-direction: column; align-items: center; gap: 14px; min-height: 0; color: inherit; text-decoration: none; border-radius: 14px; }
+.qbh .qbh-play-link:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 6px; }
+.qbh-coil-move, .qbh-coil-pop { display: block; }
+.qbh-coil-still { position: absolute; inset: 0; width: 100%; height: 100%; }   /* no-JS still of the coil (11494) */
+.qbh-coil-pop { position: relative; }
+
+/* the quiet credit (owner 2026-12-29): the first line of the hero copy, above the eyebrow, light ink on the dark stage */
+.qbh .qbh-credit { margin: 0 0 18px; padding: 0; font-size: 13px; color: #a8a8a8; }
+.qbh main .qbh-credit a.qbh-atx { display: inline-block; min-height: 0; padding: 12px 0; margin: -12px 0; color: #cfcfcf; text-decoration: none; }
+.qbh-credit .qbh-atx-name { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+.qbh main .qbh-credit a.qbh-atx:hover .qbh-atx-name { text-decoration-color: currentColor; }
+.qbh main .qbh-credit a.qbh-atx:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 2px; border-radius: 4px; }
+.qbh-credit .qbh-atx-arrow { margin-left: 3px; font-size: 12px; }
+
+@media (min-width: 900px) {
+  .qbh-hero { grid-template-columns: minmax(0, 12fr) minmax(0, 9fr); }
+  .qbh .qbh-playfig { padding-bottom: 32px; }
+}
+@media (min-width: 768px) and (max-width: 899px) {
+  .qbh .qbh-h1 { max-width: 16ch; }
+  .qbh .qbh-playfig { padding-bottom: 80px; }
+}
+
+/* ── Phones: an independently composed first visit ── */
+@media (max-width: 767px) {
+  .qbh-v-d { display: none; }
+  .qbh-v-m { display: inline; }
+  .qbh-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "credit" "kicker" "h1" "art" "act" "note"; align-items: start; min-height: 0; padding: 22px 20px 26px; }
+  .qbh-hero-copy { display: contents; }
+  .qbh .qbh-kicker { grid-area: kicker; margin: 0 0 10px; font-size: 14px; }
+  .qbh .qbh-h1 { grid-area: h1; max-width: 12ch; font-size: clamp(32px, 9.6vw, 42px); line-height: 1.04; }
+  .qbh-hero-copy .qbh-lead { display: none; }
+  .qbh .qbh-playfig { grid-area: art; padding: 14px 0 6px; }
+  .qbh .qbh-play-link { gap: 10px; }
+  /* the art scales first on short phones: about 40% of the first view at 390x844, never less than readable */
+  .qbh .qbh-coil { width: auto; height: clamp(190px, 40svh, 360px); max-width: 76vw; }
+    .qbh-hero-copy .qbh-actions { grid-area: act; margin-top: 14px; }
+  .qbh-hero-copy .qbh-actions .qbh-btn { width: 100%; min-height: 52px; font-size: 16px; }
+  .qbh-hero-copy .qbh-beta-note { grid-area: note; margin-top: 12px; font-size: 13.5px; }
+  .qbh .qbh-credit { grid-area: credit; margin: 0 0 10px; }
+}
+/* short phones (320x568 class): the art gives up height first, so the action and the disclosure stay in the first view */
+@media (max-width: 767px) and (max-height: 640px) {
+  .qbh .qbh-coil { height: clamp(150px, 31svh, 360px); }
+  .qbh .qbh-h1 { font-size: clamp(30px, 9vw, 42px); }
+  .qbh-hero { padding-top: 18px; }
+}
+/* the narrowest phones (320px): the Example label sits over the caption; the action stays on one line */
+@media (max-width: 360px) {
+    .qbh-hero-copy .qbh-actions .qbh-btn { padding-left: 12px; padding-right: 12px; font-size: 15px; white-space: nowrap; }
+}

@@ -48,6 +48,7 @@ test('detail kept: inner ring and lavender floor glow; owner 2026-12-26 removed 
   assert.doesNotMatch(COIL, /setLineDash|const spine|const orbit|TRACER|LIME/);
 });
 
+// KAN-164 11494 restores the wave's opening frame (2600 ms) as the still; a paused coil holds where it stopped
 test('reduced motion still draws one frame', () => {
-  assert.match(COIL, /else \{ if \(raf2\) cancelAnimationFrame\(raf2\); raf2 = 0; draw\(2600\); \}/);
+  assert.match(COIL, /else \{ if \(raf2\) cancelAnimationFrame\(raf2\); raf2 = 0; draw\(still\(\) \? 2600 : held\); \}/);
 });

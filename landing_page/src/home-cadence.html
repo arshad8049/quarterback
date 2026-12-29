@@ -1,41 +1,146 @@
-<!-- CADENCE WALKTHROUGH (KAN-158, homepage V3): a short practical walkthrough after the blueprint story (#cadence).
-     One editorial line of four steps separated by hairlines, stacking on phones. The play and flag shapes are the login's
-     vectors. Owner 2026-12-26: each step carries the login's card art (a softened tone tab and one small tile), kept quiet. No review mockup here: the story above carries the example. -->
-<section class="qbh-sec qbh-flow" id="cadence-workflow" aria-labelledby="flow-h">
+<!-- WHAT HAPPENS BETWEEN THE PROMPT AND THE PATCH (KAN-164, replaces KAN-158 "From the request to the next revision").
+     The four-column editorial line keeps its pastel tone tabs, playbook tiles and type; each step now carries a miniature
+     artifact in the black story's vocabulary (C-IDs in mono, blue = correspondence, amber = gap, mint = the changed line,
+     always text plus shape). Step 03 gets visual priority and shows the real return hunk and C3 instead of a 3/4 tile.
+     Below: an illustrative two-view comparison on the SAME prompt, patch, stock inputs and revision (no staged failure, no
+     benchmark, no competitor), then the hand-off to the recorded Quarterback CLI rehearsal (#open-run), described with its
+     own scope: it shows nothing about AI drafting, hosted AI review, automatic ingestion or the stock.py example.
+     Without JavaScript both comparison views show; cadence-compare.js adds the narrow-screen toggle.
+     Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
+     KAN-164 11488 (phones, under 768px): the four steps read as one compact illustrated workflow (a numbered rail of title,
+     one line and tone tab; only step 03 keeps its compact hunk). The comparison and the CLI detail are expandable there:
+     their labels ("Illustrative comparison · same patch", "Recorded Quarterback CLI run") and the CLI scope sentence stay
+     visible before expansion. Without JavaScript everything stays expanded and the toggles stay hidden
+     (cadence-compare.js shows them and collapses on phones). Tablet and desktop are unchanged. -->
+<section class="qbh-sec qbh-flow cpl" id="cadence-workflow" aria-labelledby="flow-h">
   <div class="qbh-wrap">
     <div class="qbh-flow-head">
-      <h2 class="qbh-h2" id="flow-h">From the request to the next revision.</h2>
+      <h2 class="qbh-h2" id="flow-h">What happens between the prompt and the patch?</h2>
       <svg class="qbh-flow-play" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="currentColor" stroke-width="4"/></svg>
     </div>
-    <ol class="qbh-flow-steps">
-      <li class="qbh-flow-step">
+    <ol class="qbh-flow-steps cpl-steps">
+      <li class="qbh-flow-step cpl-step">
         <span class="qbh-flow-tab" data-tone="lime" aria-hidden="true"><span class="qbh-flow-num">01</span><span class="qbh-flow-marks">++++</span></span>
         <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><path d="M26 58c6-14 16-12 24-16s10-12 18-18" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round"/><path d="M58 22l12 0 0 12" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#F0F3E8" stroke-width="5" stroke-linecap="round"><path d="M18 66l10 10M28 66l-10 10M34 70l9 9M43 70l-9 9"/></g><circle cx="68" cy="66" r="7" fill="none" stroke="#B5A0FF" stroke-width="5"/></svg>
-        <h3 class="qbh-h3">Write the request</h3>
-        <p>Save what should change and what must stay the same.</p>
+        <h3 class="qbh-h3">Draft the contract</h3>
+        <p>AI turns the request into requirements you can edit and approve.</p>
+        <div class="cpl-art" role="group" aria-label="Example: from the prompt to an approved contract">
+          <p class="cpl-prompt">“Keep two extra days of stock … show the reserve <span class="cpl-anchor">separately</span>.”</p>
+          <span class="cpl-arrow" aria-hidden="true"></span>
+          <ul class="cpl-reqs">
+            <li><span class="cpl-id">C1</span> Reserve two days</li>
+            <li><span class="cpl-id">C2</span> Include in the total</li>
+            <li><span class="cpl-id">C3</span> Return <code>safety_units</code></li>
+          </ul>
+          <p class="cpl-chip cpl-chip-ok"><span class="cpl-dot" aria-hidden="true"></span>Approved · v1</p>
+        </div>
       </li>
-      <li class="qbh-flow-step">
+      <li class="qbh-flow-step cpl-step">
         <span class="qbh-flow-tab" data-tone="lavender" aria-hidden="true"><span class="qbh-flow-num">02</span><span class="qbh-flow-marks">++++</span></span>
         <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="none" stroke="#B5A0FF" stroke-width="5" stroke-linecap="round"><circle cx="32" cy="26" r="6"/><circle cx="32" cy="70" r="6"/><path d="M32 32v32"/><path d="M50 22h8c6 0 10 4 10 10v24"/><path d="M56 15l-7 7 7 7"/></g><circle cx="68" cy="70" r="6" fill="none" stroke="#F0F3E8" stroke-width="5"/></svg>
-        <h3 class="qbh-h3">Link the PR</h3>
-        <p>Connect a public GitHub pull request to the approved version.</p>
+        <h3 class="qbh-h3">Capture the patch</h3>
+        <p>A coding agent works from the approved contract, or you link a GitHub PR.</p>
+        <div class="cpl-art cpl-paths" role="group" aria-label="Example: two ways in, one revision">
+          <ul class="cpl-entries">
+            <li class="cpl-entry cpl-entry-planned"><span class="cpl-entry-name">QB CLI sandbox</span><span class="cpl-planned">Planned integration</span></li>
+            <li class="cpl-entry"><span class="cpl-entry-name">Linked GitHub PR</span></li>
+          </ul>
+          <svg class="cpl-merge" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="cpl-merge-planned" d="M30 0C30 15 60 11 60 26"/><path d="M90 0C90 15 60 11 60 26"/></svg>
+          <p class="cpl-rev"><span class="cpl-rev-tab">PR #1</span> revision A · <code>stock.py</code></p>
+        </div>
       </li>
-      <li class="qbh-flow-step">
+      <li class="qbh-flow-step cpl-step cpl-step-key">
         <span class="qbh-flow-tab" data-tone="mint" aria-hidden="true"><span class="qbh-flow-num">03</span><span class="qbh-flow-marks">++++</span></span>
-        <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#13201F"/><g fill="#88E4CF"><rect x="30" y="20" width="8" height="5" rx="2"/><rect x="42" y="20" width="8" height="5" rx="2"/><rect x="54" y="20" width="8" height="5" rx="2"/></g><rect x="66" y="20" width="8" height="5" rx="2" fill="#3C5652"/><text x="48" y="66" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="34" font-weight="800" letter-spacing="-1"><tspan fill="#D5F63D">3</tspan><tspan fill="#88E4CF">/</tspan><tspan fill="#5E7C77">4</tspan></text></svg>
-        <h3 class="qbh-h3">Review the evidence</h3>
-        <p>Read the diff alongside each requirement. Record what you checked and what remains open.</p>
+        <h3 class="qbh-h3">Review with AI</h3>
+        <p>Compare each requirement with the changed lines. See the missing field even when the total looks right.</p>
+        <div class="cpl-art cpl-review" role="group" aria-label="Example: C3 compared with stock.py lines 17 to 19">
+          <p class="cpl-cite"><span class="cpl-id cpl-id-gap">C3</span> Return <code>safety_units</code> <span class="cpl-to" aria-hidden="true">→</span> <code>stock.py · L17–19</code></p>
+<pre class="cpl-code"><span class="cpl-ln" data-line="17">    return {</span>
+<span class="cpl-ln" data-line="18">        "total": reorder_units,</span>
+<span class="cpl-ln cpl-ins" data-line=""><span class="cpl-missing">safety_units missing</span></span>
+<span class="cpl-ln" data-line="19">    }</span></pre>
+          <p class="cpl-chip cpl-chip-gap"><span class="cpl-dot" aria-hidden="true"></span>AI review · C3 · At risk</p>
+        </div>
       </li>
-      <li class="qbh-flow-step">
+      <li class="qbh-flow-step cpl-step">
         <span class="qbh-flow-tab" data-tone="peach" aria-hidden="true"><span class="qbh-flow-num">04 <svg class="qbh-flow-flag" viewBox="22 14 54 70" aria-hidden="true" focusable="false"><rect x="26" y="18" width="5" height="62" rx="2.5" fill="currentColor"/><path d="M31 22h40l-6 12 6 12H31Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg></span><span class="qbh-flow-marks">++++</span></span>
         <svg class="qbh-flow-tile" width="56" height="56" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="20" fill="#E7ECDD"/><g fill="#13201F"><rect x="14" y="14" width="7" height="68" rx="2"/><rect x="28" y="14" width="7" height="68" rx="2"/><rect x="61" y="14" width="7" height="68" rx="2"/><rect x="75" y="14" width="7" height="68" rx="2"/></g><circle cx="48" cy="48" r="19" fill="#1D4B44" stroke="#E7ECDD" stroke-width="4"/><path d="M39 48l6 6 12-13" fill="none" stroke="#D5F63D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h3 class="qbh-h3">Check the fix</h3>
-        <p>Review the next commit against the same request.</p>
+        <h3 class="qbh-h3">Check the next revision</h3>
+        <p>Copy the brief into your agent. Check the fix against the same contract.</p>
+        <div class="cpl-art" role="group" aria-label="Example: revision B adds one line">
+          <p class="cpl-rev"><span class="cpl-rev-tab">PR #1</span> revision B · contract v1</p>
+<pre class="cpl-code"><span class="cpl-ln cpl-add" data-line="19">+        "safety_units": safety_units,</span></pre>
+          <p class="cpl-chip"><span class="cpl-dot" aria-hidden="true"></span>Reviewer decision · Open</p>
+        </div>
       </li>
     </ol>
+
+    <div class="cpl-compare" id="compare" role="region" aria-labelledby="cmp-h" data-cpl-compare>
+      <div class="cpl-compare-head">
+        <div>
+          <h3 class="cpl-compare-h" id="cmp-h">Illustrative comparison · same patch</h3>
+          <p class="cpl-compare-sub">One prompt, one example patch, one set of inputs: 10 units a day, 10 days lead time, 0 on hand.</p>
+          <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cmp-body" data-cpl-more hidden><span class="cpl-more-show">Show the comparison</span><span class="cpl-more-hide">Hide the comparison</span></button>
+        </div>
+      </div>
+      <div class="cpl-compare-body" id="cmp-body" data-cpl-body>
+        <div class="cpl-toggle" role="group" aria-label="Choose a view" data-cpl-toggle hidden>
+          <button type="button" class="cpl-tbtn" aria-pressed="true" aria-controls="cmp-qb" data-cpl-show="qb">With Quarterback</button>
+          <button type="button" class="cpl-tbtn" aria-pressed="false" aria-controls="cmp-agent" data-cpl-show="agent">Agent only</button>
+        </div>
+      <div class="cpl-views">
+        <article class="cpl-view cpl-view-qb" id="cmp-qb" aria-labelledby="cmp-qb-h" data-cpl-view="qb">
+          <h4 class="cpl-view-h" id="cmp-qb-h">With Quarterback</h4>
+          <dl class="cpl-dl">
+            <div><dt>Prompt</dt><dd>“Keep two extra days of stock. Include them in the reorder quantity and show the reserve separately on the report.”</dd></div>
+            <div><dt>Patch</dt><dd>PR #1 · revision A · <code>stock.py</code> · 10 units a day, 10 days lead time, 0 on hand</dd></div>
+            <div><dt>Contract</dt><dd><span class="cpl-id">C3</span> Return the reserve separately as <code>safety_units</code>. <span class="cpl-chip cpl-chip-ok cpl-chip-inline"><span class="cpl-dot" aria-hidden="true"></span>Approved · v1</span></dd></div>
+            <div class="cpl-dl-key"><dt>AI review</dt><dd><span class="cpl-chip cpl-chip-gap cpl-chip-inline"><span class="cpl-dot" aria-hidden="true"></span>C3 · At risk</span> The return value leaves out the reserve. <code>stock.py · L17–19</code></dd></div>
+            <div><dt>Expected</dt><dd><code class="cpl-json">{"total":120,"safety_units":20}</code></dd></div>
+            <div><dt>Actual</dt><dd><code class="cpl-json">{"total":120}</code></dd></div>
+            <div><dt>Revision B</dt><dd><code class="cpl-addc">+ "safety_units": safety_units,</code> reviewed against the same C3. Reviewer decision · Open.</dd></div>
+          </dl>
+        </article>
+        <article class="cpl-view cpl-view-agent" id="cmp-agent" aria-labelledby="cmp-agent-h" data-cpl-view="agent">
+          <h4 class="cpl-view-h" id="cmp-agent-h">Agent only</h4>
+          <dl class="cpl-dl">
+            <div><dt>Prompt</dt><dd>“Keep two extra days of stock. Include them in the reorder quantity and show the reserve separately on the report.”</dd></div>
+            <div><dt>Patch</dt><dd>PR #1 · revision A · <code>stock.py</code> · 10 units a day, 10 days lead time, 0 on hand</dd></div>
+            <div><dt>Change</dt><dd>Adds a two-day reserve to the reorder quantity.</dd></div>
+            <div><dt>Diff</dt><dd><code class="cpl-dline">+ safety_units = daily_units * SAFETY_DAYS</code><code class="cpl-dline">+ reorder_units = base_units + safety_units - on_hand</code></dd></div>
+            <div><dt>Output</dt><dd><code class="cpl-json">{"total":120}</code> · total 120</dd></div>
+            <div class="cpl-dl-key"><dt>Question</dt><dd>Can the report show the reserve?</dd></div>
+          </dl>
+        </article>
+      </div>
+      </div>
+    </div>
+
+    <div class="cpl-cli">
+      <div class="cpl-cli-copy">
+        <p class="cpl-cli-label"><span class="cpl-cli-tag">Recorded Quarterback CLI run</span><span>Actual evidence, its own task</span></p>
+        <p class="cpl-cli-lead">Here’s what the Quarterback CLI has already run.</p>
+        <p class="cpl-cli-scope">Three criteria, seven checks and one attempt apply only to that rehearsal. The recording does not show AI drafting, hosted AI review, automatic ingestion or the stock.py example.</p>
+        <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cli-body cli-steps" data-cpl-more hidden><span class="cpl-more-show">Show what was recorded</span><span class="cpl-more-hide">Hide what was recorded</span></button>
+        <div class="cpl-cli-body" id="cli-body" data-cpl-body>
+        <p class="cpl-cli-text">A recorded rehearsal on November 18, 2026, with its own task: show durations under one minute as seconds only (30,000 ms → 30s), while 90,000 ms stays 1m 30s.</p>
+        </div>
+        <a class="cpl-cli-link" href="#open-run">Inspect a recorded CLI run ↓</a>
+      </div>
+      <ol class="cpl-cli-steps" id="cli-steps" data-cpl-body>
+        <li>Supplied contract and approval</li>
+        <li>Context</li>
+        <li>Sandboxed Claude Code</li>
+        <li>Captured patch</li>
+        <li>Project tests and executable checks</li>
+        <li>Verdict</li>
+        <li>Patch left for human application</li>
+      </ol>
+    </div>
+
     <div class="qbh-flow-actions">
       <a class="qbh-btn qbh-btn-dark" href="https://cadence.quarterbackdev.com/login">Open Cadence ↗</a>
-      <p class="qbh-flow-note">Private beta · Invited GitHub accounts only. Guest access is a choice on the Cadence login screen.</p>
+      <p class="qbh-flow-note">Private beta · Invited GitHub accounts. AI drafting and review are in development. Guest access is a choice on the Cadence login screen.</p>
     </div>
   </div>
 </section>

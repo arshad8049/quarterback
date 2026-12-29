@@ -35,7 +35,8 @@ test('nav: one "Open Cadence ↗" that opens Cadence; #beta is reachable from th
 test('the Cadence walkthrough follows the story and precedes the logo strip, in monochrome play/flag shapes', () => {
   assert.match(read('build.js'), /'home-cadence-blueprint', 'home-cadence', 'home-logos'/);
   const html = read('src/home-cadence.html');
-  assert.match(html, /<section class="qbh-sec qbh-flow" id="cadence-workflow"/);
+  // KAN-164: the section keeps qbh-sec qbh-flow and adds its own cpl scope class for the pipeline artifacts
+  assert.match(html, /<section class="qbh-sec qbh-flow cpl" id="cadence-workflow"/);
   assert.match(html, /class="qbh-flow-play"/);
   assert.match(html, /class="qbh-flow-flag"/);
   const idx = read('index.html');
@@ -56,18 +57,36 @@ test('coil, logo strip, evidence, progress and the demo form are unchanged', () 
   const SHA = {
     'src/home-logos.html': '23a693bb40c7e8e4bc9740aa9ac00b1f24bcde01d7b78b1c0ac61eb89cd22660',
     'src/home-blueprint.html': '9e31662d79ba38da49d64751fb5a822399b9a9a6ca3b5714eecfc6db724b4b3a',
-    'src/home-inspect.html': '3b1a8e3288b174a6026dacc1e7d422645aa93507d1a4c5fb370713c876fb3d68',
-    'src/home-result.html': 'a59a70a89080e280f0dd7becb576b247cfd7f341997f6db8e970548b66f91934',
-    'src/home-progress.html': 'a832a11945941a1b0276e703434316cccc607e8d039814fdaf624fed0bcbb75f',
+    // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+    // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
+
+    'src/home-inspect.html': 'deaf549cd9aa6627ac2456a9a6b6212ab950536545bc768f579cff47bd05280f',
+    // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+    // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
+
+    'src/home-result.html': 'e2963725d678bc117c58556f4d26cdbbd0cd852c95213bcd6cb7f5780a1fdee2',
+    // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
+    'src/home-progress.html': '79816ab08b4923718c779481555ed62a4dfa6630605cc2a844fe3e178cf0c59f',
     'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
     'src/footer.html': 'fecb09771f0f2834c08339919f76fb9a09ccf2b655253aa96fae530c6ba838c5',
     'src/orbit.svg.html': '08aff588d507dee7e8430f6609debd6bc64c6d5c75a6026f8f0ef7eff52b68ae',
-    'src/scripts/interactions.js': 'c70eb9590f7ade677d9f4dffe36b039b4b24967977bef401646c131ece7146a6',
+    // KAN-164 11488 + owner 2026-12-29: the hero coil plays the football play, then keeps rolling with pulses (pinned in kan164-hero.test.js)
+    // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+    // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
+
+    'src/scripts/interactions.js': '2251545358d602d51d530b6407c8bc803cd2ba3a3a34eae0306a0c8fbbc7e31e',
     'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
-    'src/scripts/evidence.js': '7f89e9cd5c8119ac2814e9e17e1827c9eca8adcdab44ba4a04756cc25482a5c7',
+    // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
+
+    // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
+
+    'src/scripts/evidence.js': 'e3a6b79380c54c7a83be7259a23dd5765ed268af8d89fee1c588759d30f37328',
     'src/styles/signup.css': '2f1ae8c56585ffc5c76114f065a7f295a31d6b6078c69fba6327857f26232514',
   };
   for (const [f, h] of Object.entries(SHA)) assert.equal(crypto.createHash('sha256').update(read(f)).digest('hex'), h, `${f} changed`);
   // The hero copy changes (KAN-155); the coil markup inside it must not
-  assert.match(read('src/home-hero.html'), /<canvas class="qbh-coil" data-qbh-coil width="380" height="600"><\/canvas>/);
+  assert.match(read('src/home-hero.html'), /<canvas class="qbh-coil" data-qbh-coil width="380" height="600"(?: aria-hidden="true")?><\/canvas>/);
 });

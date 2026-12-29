@@ -238,9 +238,10 @@ for (const page of PAGES) {
     assert.ok(h1, 'hero h1');
     const hero = ancestors(h1).find((a) => a.tag === 'section' || classes(a).some((c) => /hero/.test(c) && !/copy|cols|layout/.test(c))) || h1.parent;
     // KAN-155 (homepage V3): the homepage hero's primary CTA opens Cadence; /developers keeps #beta. Same width rule.
-    const primary = page.file === 'index.html' ? (n) => n.tag === 'a' && n.attrs.href === 'https://cadence.quarterbackdev.com/login' : hrefIsBeta;
+    // KAN-164 11488 supersedes it: the homepage hero's one action goes to the finding (#ai-review); Open Cadence is in the nav
+    const primary = page.file === 'index.html' ? (n) => n.tag === 'a' && n.attrs.href === '#ai-review' && classes(n).includes('qbh-btn') : hrefIsBeta;
     const cta = all(hero, primary)[0];
-    assert.ok(cta, page.file === 'index.html' ? 'hero has a primary CTA to Cadence' : 'hero has a primary CTA to #beta');
+    assert.ok(cta, page.file === 'index.html' ? 'hero has its one action to the finding' : 'hero has a primary CTA to #beta');
     const group = cta.parent;
     const names = [...classes(cta), ...classes(group)].map((c) => c.replace(/[-\\^$.*+?()[\]{}|]/g, '\\$&'));
     assert.ok(names.length, 'the hero CTA or its group has a class to style');
@@ -333,16 +334,19 @@ test('developers: every evidence row keeps its claim, result and Limits outside 
     }
   }
 });
-test('home: the earlier-evidence history is collapsed in <details>/<summary>', () => {
-  const tree = parseHtml(read('src/home-progress.html'));
-  const label = all(tree, (n) => /^earlier evidence$/i.test(textOf(n)) && n.children.every((c) => c.tag === '#text'))[0];
-  assert.ok(label, '"Earlier evidence" label');
-  const inDetails = ancestors(label).some((a) => a.tag === 'details') || label.tag === 'summary';
-  assert.ok(inDetails, '"Earlier evidence" is not inside a <details>');
+// KAN-164 11496 retired the homepage history list: the earlier evidence lives in research.html#homepage-record; on the homepage
+// the only long supporting detail of the update (its source and limits) is collapsed in <details>/<summary>
+test('home: the update\'s source and limits are collapsed in <details>/<summary>; no earlier-evidence list on the homepage', () => {
+  assert.doesNotMatch(read('src/home-progress.html').replace(/<!--[\s\S]*?-->/g, ''), /Earlier evidence/i);
+  const tree = parseHtml(read('src/home-result.html'));
+  const sum = all(tree, (n) => n.tag === 'summary' && /^source and limits$/i.test(textOf(n)))[0];
+  assert.ok(sum, '"Source and limits" summary');
+  assert.ok(ancestors(sum).some((a) => a.tag === 'details'));
 });
 
 test('eligibility, limitations and the next step (#beta form) stay outside <details>', () => {
-  const checks = [['src/beta-cta.html', 'beta'], ['src/supported.html', 'supported'], ['src/home-result.html', 'result']];
+  // KAN-164 11496: the homepage update is #progress (#result is an anchor inside it)
+  const checks = [['src/beta-cta.html', 'beta'], ['src/supported.html', 'supported'], ['src/home-result.html', 'progress']];
   for (const [file, id] of checks) {
     const tree = parseHtml(read(file));
     const section = all(tree, (n) => n.attrs.id === id)[0];

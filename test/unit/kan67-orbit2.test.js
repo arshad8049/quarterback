@@ -1,15 +1,14 @@
 /**
- * KAN-67 orbit, second pass (owner feedback on the planetary orbit in "Inspect the evidence"), built on the existing orbit:
- *   1. every orbit card carries a picture with no text in it, drawn for this site (standalone SVG under media/orbit/),
- *      depicting what the card is about; warm palette only (no blue, indigo, violet or purple); the card keeps a
- *      short title outside the picture;
- *   2. one orbit holding all ten cards: the "Run artifacts" / "Engineering progress" buttons are gone; each card still
- *      says which kind it is (a record of run 0e9eede7, or a change merged after it) and links only to its own kind
- *      of evidence; the ring is spaced by arc length so cards do not pile up at the sides; pause on hover, focus,
- *      an open detail and Pause stays; keyboard focus brings a card to the front;
- *   3. phones keep the rotating orbit (a compact ring scaled to the stage, clipped so the page never scrolls
- *      sideways) instead of a static list; touch pauses, a tap opens the detail, a horizontal drag turns the ring;
- *      reduced motion (and no JS) is the static grid.
+ * "Explore the evidence" (#inspect), KAN-164 owner revision 11496: the KAN-67 orbit is restored (elliptical track, depth,
+ * slow turn, selection, source details) with new art. Supersedes the 11494 two-path diagram. Pure file checks on
+ * src/home-inspect.html, src/scripts/evidence.js and src/styles/evidence.css (content: kan67-orbit.test.js).
+ *   - Ten flat Cadence planets: one disc and two to four bold shapes each, colours only through palette classes (deep green
+ *     ink, warm ivory, lime, lavender, mint), round-ended strokes, no glass, bevels, stock icons, images or shadows.
+ *   - The title "Explore the evidence"; the record being read shows its name, "Recorded run" or "Later change" and one
+ *     sentence; dates, files, hashes and links stay in its details (dialog on the wide ring, in place on the compact ring).
+ *   - Pause on hover, keyboard focus and touch; a visible Pause, Previous and Next; an accessible list of all ten that
+ *     selects without chasing a moving planet; reduced motion, off-screen pause and no JS give the still grid.
+ *   - The 11494 paths, their long intro and the hairline into results are gone.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,200 +18,145 @@ const path = require('path');
 const LP = path.join(__dirname, '..', '..', 'landing_page');
 const read = (f) => fs.readFileSync(path.join(LP, f), 'utf8');
 const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
-const BODY = strip(read('src/home-inspect.html'));
-const CSS = read('src/styles/evidence.css');
+const H = strip(read('src/home-inspect.html'));
 const JS = read('src/scripts/evidence.js');
-const INDEX = read('index.html');
-const CARDS = BODY.match(/<li class="qbi-card"[\s\S]*?<\/li>/g) || [];
-const ORBIT_DIR = path.join(LP, 'media/orbit');
-const SVGS = fs.existsSync(ORBIT_DIR) ? fs.readdirSync(ORBIT_DIR).filter((f) => f.endsWith('.svg')) : [];
+const INSP = JS.slice(JS.indexOf('── Explore the evidence (#inspect).'));
+const CSS = read('src/styles/evidence.css');
+const QCSS = CSS.slice(CSS.indexOf('── Explore the evidence (#inspect).'));
+const PLANETS = H.match(/<svg class="qbi-pic qbi-planet"[\s\S]*?<\/svg>/g) || [];
+const IDS = ['request', 'checklist', 'checks', 'patch', 'run', 'cleanup', 'safety', 'memory', 'diagnostics', 'approval'];
+const planet = (id) => { const c = (H.match(new RegExp(`<li class="qbi-card" id="qbi-${id}"[\\s\\S]*?</li>`)) || [''])[0]; return (c.match(/<svg class="qbi-pic qbi-planet"[\s\S]*?<\/svg>/) || [''])[0]; };
+const shapes = (svg) => (svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').match(/<(path|circle|rect|ellipse|line|polyline|polygon)\b[^>]*>/g) || []);
 
-describe('a glass object on every card, and nothing else on its face', () => {
-  test('owner 2026-12-09 (second pass): each picture is a shiny white puck on a transparent background, no tile behind it', () => {
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 200"/, f);
-      assert.doesNotMatch(s, /<rect width="200" height="200"|id="bg"/, `${f}: no background tile`);
-      assert.match(s, /<radialGradient id="puck"/, f);
-      assert.match(s, /<circle cx="100" cy="96" r="84" fill="url\(#puck\)"\/>/, f);
-      for (const id of ['gloss', 'hot', 'rim', 'lip', 'bounce']) assert.match(s, new RegExp(`id="${id}"`), `${f}: shine layer ${id}`);
-    }
+describe('11496: the 11494 diagram is gone; the orbit section is back', () => {
+  test('no two horizontal paths, stops, long intro paragraph or hairline into results', () => {
+    assert.doesNotMatch(H, /qbi-track|qbi-stop|qbi-note|qbi-play|qbi-route|--qbh-route-x/);
+    assert.doesNotMatch(CSS, /qbi-track|qbi-stop|--qbh-route-x|qbi-exit/);
+    assert.doesNotMatch(H, /The first path is run/);
   });
-  test('owner 2026-12-09: detailed pictograms, not generic icons: a main shape plus a fine detail layer, both debossed', () => {
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      const detail = s.match(/<g data-layer="detail"[^>]*>([\s\S]*?)<\/g>/g) || [];
-      assert.equal(detail.length, 3, `${f}: detail drawn as highlight, shadow and face`);
-      assert.ok((detail[2].match(/<(path|circle|rect|ellipse|line)\b/g) || []).length >= 4, `${f}: at least four detail shapes`);
-      assert.equal((s.match(/<g data-layer="main"/g) || []).length, 3, `${f}: main shape drawn as highlight, shadow and face`);
-    }
+  test('heading "Explore the evidence" (#inspect, accessible name), one short eyebrow', () => {
+    assert.match(H, /<section id="inspect" class="qbh-sec qbi" aria-labelledby="inspect-h" data-qbi>/);
+    assert.match(H, /<h2 id="inspect-h" class="qbi-h">Explore the evidence<\/h2>/);
+    const eb = (H.match(/<p class="qbh-eyebrow">([^<]*)<\/p>/) || ['', ''])[1];
+    assert.ok(eb && eb.split(/\s+/).length <= 12, eb);
   });
-  test('ten cards, each with its own picture from media/orbit/ (decorative: the open button names the card)', () => {
-    assert.equal(CARDS.length, 10);
-    const srcs = [];
-    for (const c of CARDS) {
-      const img = c.match(/<img class="qbi-pic" src="\.\/media\/orbit\/([a-z-]+\.svg)" alt="" width="200" height="200"[^>]*>/);
-      assert.ok(img, `picture missing: ${c.slice(0, 80)}`);
-      assert.ok(fs.existsSync(path.join(ORBIT_DIR, img[1])), img[1]);
-      srcs.push(img[1]);
-    }
-    assert.equal(new Set(srcs).size, 10, 'every card has its own picture');
-  });
-  test('the card face is the picture only: title, kind, file, excerpt and detail sit in .qbi-body, which the orbit never shows', () => {
-    for (const c of CARDS) {
-      const inner = c.replace(/^<li[^>]*>/, '').replace(/<\/li>$/, '').trim();
-      assert.match(inner, /^<img class="qbi-pic"[^>]*>\s*<div class="qbi-body">[\s\S]*<\/div>$/, 'img, then one .qbi-body');
-      assert.match(inner, /<div class="qbi-body">\s*<h4>[^<]{3,40}<\/h4>/, 'the title is kept for the detail view and the grid');
-    }
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-body\s*\{\s*display:\s*none;?\s*\}/);
-    assert.doesNotMatch(CSS, /\.qbi\.is-orbit \.qbi-card h4|\.qbi\.is-orbit \.qbi-kind|\.qbi\.is-compact \.qbi-card h4/, 'no orbit styling for face text');
-  });
-  test('each card stays a button whose accessible name says what it is and which kind', () => {
-    assert.match(JS, /b\.setAttribute\('aria-label', 'Open details: ' \+ c\.querySelector\('h4'\)\.textContent \+ ' \\u2014 ' \+ \(c\.dataset\.cat === 'run' \? 'run 0e9eede7 record' : 'merged after the run'\)\)/);
-  });
-  test('the pictures are hand-authored SVG: no text, no fonts, no embedded or linked images, no scripts', () => {
-    assert.ok(SVGS.length >= 10);
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 200"/, f);
-      assert.doesNotMatch(s, /<(text|tspan|textPath|title|desc|image|foreignObject|script|style|use|a)\b/i, f);
-      assert.doesNotMatch(s, /href|font|url\((?!#)|data:/i, f);
-      assert.ok(fs.statSync(path.join(ORBIT_DIR, f)).size < 16000, `${f} stays small`);
-    }
-  });
-  test('glass, not clipart: every picture is built from gradients and transparency', () => {
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      assert.match(s, /<linearGradient\b/, f);
-      assert.match(s, /stop-opacity="0?\.\d+"/, f);
-      assert.match(s, /feGaussianBlur/, f);
-    }
-  });
-  test('monochrome: white, greys and charcoal only (no green, orange, blue, violet or any other hue)', () => {
-    const sat = (r, g, b) => { const mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, l = (mx + mn) / 2; return mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1)); };
-    for (const f of SVGS) {
-      const s = fs.readFileSync(path.join(ORBIT_DIR, f), 'utf8');
-      for (const m of s.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
-        let h = m[1]; if (h.length === 3) h = h.split('').map((x) => x + x).join('');
-        const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-        assert.ok(sat(r, g, b) < 0.08, `${f}: ${m[0]} has a hue`);
-      }
-      assert.doesNotMatch(s, /\b(green|orange|blue|navy|indigo|violet|purple|magenta|cyan|teal|lavender|red|yellow|lime|mint)\b|rgb|hsl/i, f);
-    }
-  });
-  test('no tile behind the puck (owner 2026-12-09: the puck floats on the page)', () => {
-    assert.doesNotMatch(CSS, /\.qbi-pic\s*\{[^}]*background:\s*radial-gradient/, 'no tile behind the puck');
-  });
-  test('home-inspect still has no stock photos', () => {
-    assert.doesNotMatch(BODY, /unsplash|stock|\.(?:jpe?g|webp|png)\b/i);
+  test('the original orbit engine is restored: arc-length spacing, tilt counter-rotation, depth, one slow revolution', () => {
+    assert.match(INSP, /const TURN = 58000, STOP_MS = 250, RESUME_MS = 2500, SEEK_MS = 600;/);
+    assert.match(INSP, /const buildArc = \(\) => \{/);
+    assert.match(INSP, /rotateZ\(' \+ \(-tilt\) \+ 'deg\)/, 'symbols stay upright as planets orbit');
+    assert.match(INSP, /d = \(Math\.sin\(a\) \+ 1\) \/ 2;/);
+    assert.match(QCSS, /\.qbi\.is-orbit \.qbi-cards \{ --qbi-tilt: -12deg;[^}]*perspective: 1400px;/);
+    assert.match(QCSS, /\.qbi\.is-orbit \.qbi-stage \{[^}]*overflow: clip;[^}]*touch-action: pan-y;/);
   });
 });
 
-describe('one orbit with every card', () => {
-  test('no category buttons, one list of cards', () => {
-    assert.doesNotMatch(BODY, /data-qbi-cat\b/);
-    assert.doesNotMatch(JS, /catBtns|showCat/);
-    assert.equal((BODY.match(/data-qbi-cards/g) || []).length, 1);
-  });
-  test('each card names its kind and links only to its own kind of evidence', () => {
-    let run = 0, merged = 0;
-    for (const c of CARDS) {
-      const kind = c.match(/data-cat="(run|progress)"/);
-      assert.ok(kind, 'data-cat');
-      if (kind[1] === 'run') {
-        run++;
-        assert.match(c, /<p class="qbi-kind">Run 0e9eede7<\/p>/);
-        assert.match(c, /blob\/d30deb8fb0d68ac4de180af56bd99e7fe6d34802\//);
-        assert.doesNotMatch(c, /\/pull\/\d+/);
-      } else {
-        merged++;
-        assert.match(c, /<p class="qbi-kind">Merged after the run<\/p>/);
-        assert.match(c, /\/pull\/\d+/);
-        assert.doesNotMatch(c, /d30deb8/);
-      }
+describe('11496: ten flat Cadence planets', () => {
+  test('ten round planets, decorative, upright, one disc plus two to four bold shapes, no text inside', () => {
+    assert.equal(PLANETS.length, 10);
+    for (const p of PLANETS) {
+      assert.match(p, /^<svg class="qbi-pic qbi-planet" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true" focusable="false"><circle class="pf-(ink|iv|la|mi)( ps-ink w3)?" cx="60" cy="60" r="57"\/>/);
+      const n = shapes(p).length - 1;
+      assert.ok(n >= 2 && n <= 5, `two or three bold shapes (a few strokes may be split): ${n}`);
+      assert.doesNotMatch(p, /<text|<image|<rect[^>]*width="1[0-9]{2}"|Gradient|filter|<use|opacity="/, 'no text, picture, card, gradient or effect');
+      assert.doesNotMatch(p, /\s(fill|stroke)="#/, 'colours only through palette classes');
     }
-    assert.deepEqual([run, merged], [5, 5]);
   });
-  test('the note says which cards are the run and which merged after it, and that merged code is not qualification', () => {
-    assert.match(BODY, /<p class="qbi-note">[^<]*run 0e9eede7[^<]*d30deb8[^<]*after that rehearsal[^<]*not private-beta qualification/i);
+  test('palette: one token line with deep green ink, warm ivory, lime, lavender and mint; strokes round-ended; no shadow or glass', () => {
+    assert.match(CSS, /^\.qbi \{ --qbi-lav: #B5A0FF; --qbi-mint: #88E4CF; --qbi-lime: #D5F63D; --qbi-ink: #13201F; --qbi-ivory: #F0F3E8; --qbi-mint-dk: #1F6B5E; \}$/m);
+    assert.match(QCSS, /\.qbi-planet \[class\*="ps-"\] \{ fill: none; stroke-linecap: round; stroke-linejoin: round; \}/);
+    assert.doesNotMatch(QCSS, /drop-shadow|box-shadow: 0 \d|radial-gradient|glare|qbi-turn|rotateY|bevel/i);
   });
-  test('cards are spaced by arc length on the wide ring, so they do not pile up at the sides', () => {
-    assert.match(JS, /arcTable/);
-    assert.match(JS, /const angleAt = /);
+  test('Request: two ivory Xs, a lavender O and a hooked lime route arrow on dark green', () => {
+    const p = planet('request');
+    assert.match(p, /<circle class="pf-ink" cx="60" cy="60" r="57"\/>/);
+    assert.match(p, /<path class="ps-iv w6" d="M24 72l12 12M36 72L24 84M42 82l11 11M53 82L42 93"\/>/);
+    assert.match(p, /<circle class="ps-la w6"/);
+    assert.equal((p.match(/class="ps-li w7"/g) || []).length, 2, 'route and its hooked head');
   });
-  test('keyboard focus brings a card to the front; Previous and Next turn the ring by one card', () => {
-    assert.match(JS, /focusin[\s\S]{0,200}:focus-visible[\s\S]{0,120}toFront\(/);
-    assert.match(JS, /prev\.addEventListener\('click', \(\) => step\(-1\)\)/);
-    assert.match(JS, /next\.addEventListener\('click', \(\) => step\(1\)\)/);
+  test('Checklist: three chunky marks and a dotted fourth slot, no score', () => {
+    const p = planet('checklist');
+    assert.equal((p.match(/<rect class="pf-ink"/g) || []).length, 3);
+    assert.equal((p.match(/<rect class="ps-ink w4 dot"/g) || []).length, 1);
+    assert.doesNotMatch(p, /\d\s*\/\s*\d|<text/);
   });
-});
-
-describe('phones keep the orbit turning', () => {
-  test('the layout is the orbit everywhere unless motion is reduced (no static row on touch)', () => {
-    assert.match(JS, /const want = reduced \? 'grid' : 'orbit'/);
-    assert.doesNotMatch(JS, /'row'/);
-    assert.doesNotMatch(CSS, /is-row/);
+  test('Approval: the lime check between upright goalposts', () => {
+    const p = planet('approval');
+    assert.match(p, /<path class="ps-ink w7" d="M30 22v62M90 22v62"\/>/);
+    assert.match(p, /<circle class="pf-ink" cx="60" cy="58" r="20"\/><path class="ps-li w7"/);
   });
-  test('a compact ring below 900px, sized from the stage, with deeper depth so the front card reads', () => {
-    assert.match(JS, /insp\.classList\.toggle\('is-compact', compact\)/);
-    assert.match(JS, /compact \? 0\.62 \+ 0\.38 \* d : 0\.9 \+ 0\.1 \* d/);
-    assert.match(CSS, /\.qbi\.is-compact \.qbi-card\s*\{[^}]*width:\s*clamp\([^)]*vw/);
-  });
-  test('the stage clips the ring so the page never scrolls sideways; vertical scrolling still works over it', () => {
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*overflow:\s*clip/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*touch-action:\s*pan-y/);
-  });
-  test('touch holds the ring, a tap opens the detail, a horizontal drag turns it, then it resumes', () => {
-    assert.match(JS, /const held = \(\) => hover >= 0 \|\| focus >= 0 \|\| dlg\.open \|\| touching/);   // owner 2026-12-10: no Pause button
-    assert.match(JS, /pointerType !== 'mouse'/);
-    assert.match(JS, /RESUME_MS/);
-    assert.match(JS, /dragged/);
+  test('the other seven follow the brief: steps, diff strips, terminal, field marks, gate, stack, lens', () => {
+    assert.equal((planet('checks').match(/<path class="ps-(ink|mi-dk) w[78]" d="M\d+ \d+l\d+ \d+ \d+-\d+"\/>/g) || []).length, 3, 'three stepped checks');
+    const pt = planet('patch'); assert.match(pt, /<rect class="pf-mi"/); assert.match(pt, /<rect class="pf-la"/); assert.match(pt, /M66 45h-12M60 39v12/, 'cut-out plus'); assert.match(pt, /M56 77h14/, 'cut-out minus');
+    assert.match(planet('run'), /<path class="ps-iv w8" d="M28 42l18 15-18 15"\/><rect class="pf-li"/, 'chevron and lime cursor');
+    assert.match(planet('cleanup'), /o70[\s\S]*o40[\s\S]*o15/, 'fading field marks');
+    assert.match(planet('safety'), /M32 28v66M88 28v66[\s\S]*M32 48h56M32 72h56/, 'a closed gate');
+    const mem = planet('memory'); assert.equal((mem.match(/<rect /g) || []).length, 3); assert.match(mem, /class="ps-ink w4 dash" d="M18 28h84"/, 'limit line');
+    const dg = planet('diagnostics'); assert.match(dg, /<path class="ps-ink w6" d="M14 74h18/); assert.match(dg, /<circle class="ps-iv w7"/, 'pulse under a lens');
   });
 });
 
-describe('polish: a phone ring that fits, a laptop ring that fits', () => {
-  test('phone ring: the front card and its two neighbours are prominent; the rest of the ring fades right back', () => {
-    assert.match(JS, /compact \? 0\.06 \+ 0\.94 \* clamp01\(\(d - 0\.6\) \/ 0\.3\)/);
+describe('11496: reading, selection and details', () => {
+  test('the readout shows the name, "Recorded run" or "Later change" and one sentence; details behind a button', () => {
+    assert.match(INSP, /read\.innerHTML = '<p class="qbi-read-t"><\/p><p class="qbi-read-k"><\/p><p class="qbi-read-s"><\/p>'/);
+    assert.match(INSP, /rT\.textContent = field\(c, 'h4'\)\.textContent;/);
+    assert.match(INSP, /rK\.textContent = field\(c, '\.qbi-label'\)\.textContent;/);
+    assert.match(INSP, /rS\.innerHTML = field\(c, '\.qbi-sum'\)\.innerHTML;/);
+    assert.match(INSP, /fill\(hover >= 0 \? hover : focus >= 0 \? focus : selected >= 0 \? selected : front\);/);
   });
-  test('phone ring: the radius puts the neighbours at the stage edge (full width inside the gutters)', () => {
-    assert.match(JS, /const NEAR = Math\.abs\(Math\.cos\(Math\.PI \/ 2 \+ TAU \/ N\)\)/);
+  test('wide ring: details in a modal dialog that returns focus to its opener; compact ring: details in place', () => {
+    assert.match(INSP, /dlg\.addEventListener\('close', \(\) => \{ if \(opener\) opener\.focus\(\{ preventScroll: true \}\); kick\(\); \}\);/);
+    assert.match(INSP, /if \(compact\) \{\s*const open = rMore\.hidden;[\s\S]*?rBtn\.setAttribute\('aria-expanded', String\(open\)\);/);
+    assert.match(INSP, /\['\.qbi-pic', 'h4', '\.qbi-label', '\.qbi-sum', '\.qbi-more'\]/);
   });
-  test('phone: the note moves under the ring and its buttons, so the ring sits right under the heading', () => {
-    assert.match(JS, /ctl\.after\(note\)/);
+  test('a click or tap selects a planet (front, held); the selected front planet opens its details', () => {
+    assert.match(INSP, /b\.addEventListener\('click', \(\) => \{ if \(selected === i && front === i && !seek\) details\(i, b\); else select\(i\); \}\);/);
+    assert.match(INSP, /const select = \(i\) => \{[\s\S]*?selected = i; syncPause\(\);\s*if \(mode === 'orbit'\) toFront\(i\);/);
   });
-  test('laptop: card size follows the viewport height too, so the ring fits a 720px-high screen', () => {
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*width:\s*clamp\(\d+px,\s*min\([^)]*vw,[^)]*vh\)/);
+  test('hover, keyboard focus, touch, a selection or Pause hold the ring; Play clears the selection', () => {
+    assert.match(INSP, /const paused = \(\) => userPaused \|\| selected >= 0;/);
+    assert.match(INSP, /const held = \(\) => paused\(\) \|\| hover >= 0 \|\| focus >= 0 \|\| dlg\.open \|\| touching;/);
+    assert.match(INSP, /if \(paused\(\)\) \{ userPaused = false; selected = -1;/);
+    assert.match(INSP, /pauseBtn\.setAttribute\('aria-pressed', String\(p\)\);\s*pauseLabel\.textContent = p \? 'Play' : 'Pause';/);
+  });
+  test('controls: Pause, Previous and Next, hidden without the script, 44px targets', () => {
+    const ctl = (H.match(/<div class="qbi-controls" data-qbi-controls hidden>[\s\S]*?<\/div>/) || [''])[0];
+    assert.match(ctl, /<button type="button" class="qbi-btn" data-qbi-pause aria-pressed="false">[\s\S]*<span data-qbi-pause-label>Pause<\/span><\/button>/);
+    assert.match(ctl, /data-qbi-prev>Previous<\/button>/);
+    assert.match(ctl, /data-qbi-next>Next<\/button>/);
+    assert.match(QCSS, /\.qbh \.qbi-btn \{[^}]*min-width: 44px; min-height: 44px;/);
+    assert.match(QCSS, /\.qbi-more summary \{[^}]*min-height: 44px;/);
+    assert.match(QCSS, /\.qbh main \.qbi-list a \{[^}]*min-height: 44px;/);
+    assert.match(QCSS, /\.qbh main \.qbi-detail p > a, \.qbh main \.qbi-read-more a \{[^}]*min-height: 44px;/);
+  });
+  test('the list reaches all ten without chasing a moving planet: in the orbit a link selects, in the grid it jumps', () => {
+    assert.match(INSP, /picks\.forEach\(\(a, i\) => a\.addEventListener\('click', \(e\) => \{\s*if \(mode !== 'orbit'\) return;\s*e\.preventDefault\(\);\s*select\(i\);/);
+    assert.match(INSP, /picks\.forEach\(\(a, i\) => \{ if \(i === selected\) a\.setAttribute\('aria-current', 'true'\);/);
+  });
+  test('a direct link to a record selects it and aims the view at the ring', () => {
+    assert.match(INSP, /const fromHash = \(e\) => \{/);
+    assert.match(INSP, /window\.addEventListener\('hashchange', fromHash\);/);
+    assert.match(INSP, /window\.addEventListener\('load', \(\) => setTimeout\(\(\) => \{ if \(!moved && mode === 'orbit'\) aim\(\); \}, 300\)\);/);
   });
 });
 
-describe('built page', () => {
-  test('index.html carries the single orbit with its pictures', () => {
-    assert.match(INDEX, /src="\.\/media\/orbit\/request\.svg"/);
-    assert.doesNotMatch(INDEX, /data-qbi-cat\b/);
+describe('11496: phones, motion and fallbacks', () => {
+  test('compact ring below 900px: the selected planet in front and large, controls under it, then the readout', () => {
+    assert.match(INSP, /const small = want === 'orbit' && !wide\.matches;/);
+    assert.match(INSP, /else if \(mode === 'orbit'\) \{ wrap\.insertBefore\(head, wrap\.firstChild\); stage\.after\(ctl\); ctl\.after\(read\); \}/);
+    assert.match(INSP, /const sc = compact \? 0\.6 \+ 0\.4 \* d : 0\.82 \+ 0\.18 \* d;/);
+    assert.match(QCSS, /\.qbi\.is-compact \.qbi-controls \.qbi-btn \{ flex: 1 1 0;/);
   });
-});
-
-describe('owner 2026-12-09: pucks float on the page, shine and turn on hover, and the ring is taller', () => {
-  test('on the orbit a card is the puck alone: transparent, no border, no box shadow, round', () => {
-    const m = CSS.match(/\.qbi\.is-orbit \.qbi-card\s*\{[^}]*\}/);
-    assert.ok(m);
-    assert.match(m[0], /background:\s*transparent/);
-    assert.match(m[0], /border:\s*0/);
-    assert.match(m[0], /border-radius:\s*50%/);
-    assert.match(m[0], /overflow:\s*visible/);
-    assert.doesNotMatch(CSS, /\.qbi\.is-orbit \.qbi-card\s*\{[^}]*box-shadow:\s*0 calc/);
+  test('reduced motion or no script: the still grid with every record, its sentence and details; no controls', () => {
+    assert.match(INSP, /const want = reduced \? 'grid' : 'orbit';/);
+    assert.match(INSP, /if \(mode === 'grid'\) buttons\[i\]\.remove\(\); else c\.appendChild\(buttons\[i\]\);/);
+    assert.match(QCSS, /^\.qbi-cards \{ display: grid;/m);
+    assert.match(QCSS, /^\.qbi\.is-orbit \.qbi-body \{ display: none; \}$/m);
+    assert.match(QCSS, /^\.qbi-read \{ display: none; \}$/m);
   });
-  test('hover and keyboard focus turn the puck in 3D and sweep a glare across it', () => {
-    assert.match(CSS, /@keyframes qbi-turn\s*\{[^@]*rotateY\(/);
-    assert.match(CSS, /@keyframes qbi-glare\s*\{/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:hover\) \.qbi-pic,\s*\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:focus-visible\) \.qbi-pic\s*\{[^}]*animation:\s*qbi-turn/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card::after\s*\{[^}]*border-radius:\s*50%/);
-    assert.match(CSS, /\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:hover\)::after,\s*\.qbi\.is-orbit \.qbi-card:has\(\.qbi-open:focus-visible\)::after\s*\{[^}]*animation:\s*qbi-glare/);
-    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.qbi-card[^{]*\{\s*animation:\s*none/);
-  });
-  test('the wide ring is taller: a taller stage and the full height used for the vertical radius', () => {
-    const m = CSS.match(/\.qbi\.is-orbit \.qbi-stage\s*\{[^}]*height:\s*clamp\((\d+)px/);
-    assert.ok(m && +m[1] >= 560, m && m[1]);
-    assert.match(JS, /let b = H;/);
+  test('paused off screen and in hidden tabs; one shared frame loop, no interval', () => {
+    assert.match(INSP, /new IntersectionObserver\(\(es\) => \{ visible = es\[0\]\.isIntersecting; kick\(\); \}\)\.observe\(stage\)/);
+    assert.match(INSP, /if \(mode !== 'orbit' \|\| !visible\) return false;/);
+    assert.match(JS, /if \(more && !document\.hidden\) raf = requestAnimationFrame\(tick\);/);
+    assert.doesNotMatch(JS, /setInterval/);
   });
 });

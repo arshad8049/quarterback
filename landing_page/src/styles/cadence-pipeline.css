@@ -1,0 +1,171 @@
+/* KAN-164 section 2: pipeline artifacts and the illustrative comparison (homepage only). Every selector is cpl-scoped,
+   extending the KAN-158 .qbh-flow editorial line (home-v3.css) without editing it.
+   Colour carries meaning and is always paired with text and shape: blue = correspondence, amber = gap, mint = the changed
+   line. Tones are darkened for text on the light page (contrast 4.5:1 or more on white). */
+.cpl { --cpl-blue: #2a55c9; --cpl-blue-bg: #eaf0ff; --cpl-amber: #8a5200; --cpl-amber-line: #d18a1c; --cpl-amber-bg: #fff4e2; --cpl-mint: #0f6a4f; --cpl-mint-bg: #e2f5ee; --cpl-code-bg: #f3f3f1; }
+.cpl code { font-family: var(--mono); font-size: 0.92em; }
+
+/* ── Steps: same four columns, an artifact at the foot of each ── */
+.cpl .cpl-step { min-width: 0; }
+.cpl .cpl-step > p { flex: none; }
+.cpl-art { display: grid; gap: 8px; margin-top: auto; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 13px; line-height: 1.45; color: var(--text); min-width: 0; }
+.cpl-step > .cpl-art { margin-top: 14px; }
+.cpl-art p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); }
+.cpl-prompt { padding: 8px 10px; border-radius: 8px; background: var(--paper); font-style: normal; color: var(--text-2); }
+.cpl-anchor { text-decoration: underline; text-decoration-color: var(--cpl-blue); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.cpl-arrow { justify-self: start; width: 1px; height: 12px; margin-left: 18px; background: var(--cpl-blue); position: relative; }
+.cpl-arrow::after { content: ""; position: absolute; left: -3px; bottom: -1px; border: 3.5px solid transparent; border-top: 5px solid var(--cpl-blue); border-bottom: 0; }
+.cpl-reqs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cpl-reqs li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 8px; border-left: 2px solid var(--cpl-blue); background: var(--cpl-blue-bg); border-radius: 0 6px 6px 0; }
+.cpl-reqs code, .cpl-cite code, .cpl-rev code { white-space: nowrap; }
+.cpl-id { flex: none; font: 600 11.5px/1.4 var(--mono); color: var(--cpl-blue); letter-spacing: 0.02em; }
+.cpl-id-gap { color: var(--cpl-amber); }
+.cpl-chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px !important; font-weight: 600; color: var(--text-2) !important; white-space: nowrap; }
+.cpl-dot { flex: none; width: 6px; height: 6px; border: 1.5px solid currentColor; border-radius: 50%; }
+.cpl-chip-ok { border-color: color-mix(in srgb, var(--cpl-blue) 45%, transparent); color: var(--cpl-blue) !important; }
+.cpl-chip-ok .cpl-dot { background: currentColor; }
+.cpl-chip-gap { border-color: var(--cpl-amber-line); border-radius: 5px; background: var(--cpl-amber-bg); color: var(--cpl-amber) !important; }
+.cpl-chip-gap .cpl-dot { border-radius: 0; transform: rotate(45deg); }
+.cpl-chip-inline { vertical-align: 1px; margin-right: 4px; }
+
+.cpl-entries { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cpl-entry { display: grid; align-content: start; gap: 4px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-weight: 500; }
+.cpl-entry-planned { border-style: dashed; }
+.cpl-entry-name { font-size: 12.5px; line-height: 1.3; }
+.cpl-planned { justify-self: start; padding: 0 6px; border: 1px dashed var(--muted); border-radius: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.cpl-merge { display: block; width: 100%; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.25; }
+.cpl-merge path { vector-effect: non-scaling-stroke; }
+.cpl-merge-planned { stroke-dasharray: 3 3; }
+.cpl-rev { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-weight: 500; }
+.cpl-rev-tab { padding: 1px 7px; border-radius: 4px 4px 0 0; background: var(--text); color: var(--paper); font: 600 11px/1.5 var(--mono); }
+
+.cpl-cite { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.cpl-to { color: var(--cpl-amber); }
+/* code: each line is a block span at column 0 that keeps its own spaces; whitespace between spans collapses */
+.cpl-code { margin: 0; padding: 6px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--cpl-code-bg); font: 12px/1.6 var(--mono); color: var(--text); white-space: normal; overflow: hidden; }
+.cpl-ln { display: block; min-height: 1.6em; padding: 0 8px 0 3em; text-indent: -3em; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.cpl-ln::before { content: attr(data-line); display: inline-block; width: 3em; padding-right: 0.8em; box-sizing: border-box; text-indent: 0; text-align: right; color: var(--muted); -webkit-user-select: none; user-select: none; }
+.cpl-ins { margin: 1px 6px; padding-left: calc(3em - 6px); border: 1px dashed var(--cpl-amber-line); border-radius: 4px; background: var(--cpl-amber-bg); }
+.cpl-missing { font-family: var(--sans, inherit); font-size: 11.5px; font-weight: 600; color: var(--cpl-amber); padding-left: 4.4em; }
+.cpl-add { background: var(--cpl-mint-bg); box-shadow: inset 2px 0 var(--cpl-mint); color: var(--cpl-mint); font-weight: 600; }
+
+/* Step 03 has priority: the column is wider, its artifact framed in ink, the review chip larger */
+.cpl-step-key .cpl-art { border-color: var(--text); box-shadow: 0 1px 0 var(--text), 0 10px 24px -16px rgba(0, 0, 0, 0.35); }
+.cpl-step-key .qbh-h3 { font-size: 22px; }
+.cpl-step-key > .qbh-flow-tab { margin-bottom: 4px; }
+
+/* four columns from 1100px; 900–1099px keeps the 2×2 grid so the cited code never truncates */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .cpl .cpl-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cpl .cpl-step:nth-child(3) { border-left: 0; padding-left: 0; }
+  .cpl .cpl-step:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .cpl .cpl-step:nth-child(2) { padding-right: 0; }
+}
+@media (min-width: 1100px) {
+  .cpl .cpl-steps { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); }
+  .cpl .cpl-step { padding-left: 22px; padding-right: 22px; }
+  .cpl .cpl-step:first-child { padding-left: 0; }
+  .cpl .cpl-step:last-child { padding-right: 0; }
+}
+
+/* ── The comparison ── */
+.cpl-compare { margin-top: 64px; scroll-margin-top: 96px; }
+.cpl-compare-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+.cpl-compare-h { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; }
+.cpl-compare-sub { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+.cpl-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+.cpl-toggle[hidden] { display: none; }
+.cpl-tbtn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font: 500 14px/1 inherit; font-family: inherit; color: var(--text-2); cursor: pointer; }
+.cpl-tbtn[aria-pressed="true"] { background: var(--text); color: var(--paper); }
+.cpl-tbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cpl-views { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cpl-view { min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.cpl-view-qb { border-color: var(--text); }
+.cpl-view-h { margin: 0 0 12px; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.cpl-dl { display: grid; margin: 0; }
+.cpl-dl > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+.cpl-dl dt { font-size: 13px; font-weight: 500; color: var(--muted); }
+.cpl-dl dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.cpl-dl-key { margin: 0 -10px; padding-left: 10px !important; padding-right: 10px !important; border-radius: 8px; }
+.cpl-view-qb .cpl-dl-key { background: var(--cpl-amber-bg); }
+.cpl-view-agent .cpl-dl-key { background: var(--paper); }
+.cpl-json { padding: 1px 5px; border-radius: 4px; background: var(--cpl-code-bg); }
+.cpl-addc { padding: 1px 5px; border-radius: 4px; background: var(--cpl-mint-bg); color: var(--cpl-mint); font-weight: 600; }
+/* narrow: one view at a time once the toggle is live; both keep the taller one's height */
+.cpl-compare.is-toggled .cpl-views { grid-template-areas: "v"; }
+.cpl-compare.is-toggled .cpl-view { grid-area: v; }
+.cpl-compare.is-toggled .cpl-view:not(.is-shown) { visibility: hidden; }
+@media (min-width: 960px) {
+  .cpl-views { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cpl-compare.is-toggled .cpl-views { grid-template-areas: none; }
+  .cpl-compare.is-toggled .cpl-view { grid-area: auto; }
+  .cpl-compare.is-toggled .cpl-view:not(.is-shown) { visibility: visible; }
+  .cpl-toggle { display: none !important; }
+}
+
+/* ── The hand-off to the recorded CLI run ── */
+.cpl-cli { display: grid; gap: 20px 48px; margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--line); }
+.cpl-cli p { margin: 0; }
+.cpl-cli-copy { display: grid; gap: 10px; align-content: start; }
+.cpl-cli-lead { font-size: clamp(22px, 2vw, 28px); font-weight: 500; line-height: 1.25; letter-spacing: -0.015em; color: var(--text); }
+.cpl-cli-text { font-size: 16px; line-height: 1.55; color: var(--text-2); }
+.cpl-cli-scope { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.qbh .cpl a.cpl-cli-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 500; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.cpl-cli-steps { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; padding: 0; list-style: none; counter-reset: cpl; }
+.cpl-cli-steps li { counter-increment: cpl; display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.45; color: var(--text); }
+.cpl-cli-steps li::before { content: counter(cpl, decimal-leading-zero); flex: none; width: 2em; font: 500 12px/1.7 var(--mono); color: var(--muted); }
+@media (min-width: 900px) {
+  .cpl-cli { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cpl-cli-steps { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+}
+@media (max-width: 767px) {
+  .cpl .cpl-step > .cpl-art { margin-top: 10px; }
+  .cpl-compare { margin-top: 44px; }
+  .cpl-view { padding: 16px; }
+  .cpl-dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .cpl-tbtn { padding: 0 12px; font-size: 13.5px; }
+  .cpl-toggle { width: 100%; }
+  .cpl-tbtn { flex: 1; }
+}
+/* the one-line fix never truncates: it wraps under its own gutter when the column is narrow */
+.cpl-add { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; font-size: 11.5px; }
+.cpl-cli-lead { text-wrap: balance; }
+/* diff lines in the comparison: one block per line; a wrapped line hangs past its "+" so no continuation reads as a removal */
+.cpl-dline { display: block; width: fit-content; max-width: 100%; margin: 1px 0; padding: 1px 6px 1px calc(6px + 1.3em); text-indent: -1.3em; border-radius: 4px; background: var(--cpl-mint-bg); color: var(--cpl-mint); box-sizing: border-box; }
+
+/* ── KAN-164 11488: phones (under 768px) ──
+   One compact illustrated workflow: a numbered rail, each step a tone disc, its title and one line. The per-step
+   artifacts and tiles stay on tablet and desktop; on phones only step 03 keeps its compact return hunk (the priority).
+   The comparison and the CLI detail collapse behind native "Show …" buttons (cadence-compare.js) with their labels and the
+   CLI scope sentence still visible; without JavaScript nothing collapses. */
+.cpl-more[hidden], .cpl [data-cpl-body][hidden] { display: none !important; }
+.cpl-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 12px; padding: 0 18px; border: 1px solid var(--text); border-radius: 999px; background: var(--card); font: 500 15px/1 inherit; font-family: inherit; color: var(--text); cursor: pointer; }
+.cpl-more::after { content: ""; width: 7px; height: 7px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.cpl-more[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
+.cpl-more:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cpl-more .cpl-more-hide, .cpl-more[aria-expanded="true"] .cpl-more-show { display: none; }
+.cpl-more[aria-expanded="true"] .cpl-more-hide { display: inline; }
+.cpl-compare-body > .cpl-toggle { margin-bottom: 14px; }
+.cpl-cli-body { display: grid; gap: 10px; }
+.cpl-cli-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.cpl-cli-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--text); border-radius: 999px; font-weight: 600; color: var(--text); }
+.cpl-cli-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+@media (max-width: 767px) {
+  .qbh-sec.cpl .qbh-flow-steps { border-bottom: 0; }
+  .qbh .cpl .cpl-step, .qbh .cpl .cpl-step:nth-child(n) { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 14px; row-gap: 4px; align-content: start; padding: 16px 0; border: 0; }
+  .qbh .cpl .cpl-step + .cpl-step { border-top: 0; }
+  .qbh .cpl .cpl-step > * { grid-column: 2; }
+  .qbh .cpl .cpl-step > .qbh-flow-tab { grid-column: 1; grid-row: 1 / span 3; align-self: start; justify-content: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: color-mix(in srgb, var(--tone) 60%, var(--paper)); }
+  .qbh .cpl .cpl-step > .qbh-flow-tab .qbh-flow-marks, .qbh .cpl .cpl-step > .qbh-flow-tab .qbh-flow-flag { display: none; }
+  .qbh .cpl .cpl-step > .qbh-flow-tab .qbh-flow-num { font: 600 13px/1 var(--mono); }
+  /* the rail between the discs */
+  .qbh .cpl .cpl-step:not(:last-child)::before { content: ""; position: absolute; left: 19.5px; top: 60px; bottom: -12px; width: 1px; background: var(--line); }
+  .qbh .cpl .cpl-step > .qbh-flow-tile, .qbh .cpl .cpl-step:not(.cpl-step-key) > .cpl-art { display: none; }
+  .qbh .cpl .cpl-step .qbh-h3, .qbh .cpl .cpl-step-key .qbh-h3 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .qbh .cpl .cpl-step > p { font-size: 15px; line-height: 1.45; }
+  .qbh .cpl .cpl-step-key > .cpl-art { margin-top: 8px; padding: 10px; gap: 6px; }
+  .qbh .cpl .cpl-step-key > .cpl-art .cpl-code { font-size: 11.5px; }
+  .cpl .cpl-cli { margin-top: 40px; padding-top: 24px; }
+  .cpl .cpl-cli-lead { font-size: 21px; }
+  .cpl .cpl-more { align-self: start; justify-self: start; }
+}
