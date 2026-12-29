@@ -246,8 +246,36 @@ disclosures, and a **separate activation approval**. No access expansion.
 - **Not a confirmed loss:** a failed or rate-limited lookup, or an incomplete/contradictory payload. Processing is
   blocked (`502`/`503`/`422`) and nothing is quarantined, queued or deleted; access returns when GitHub answers
   with explicit public evidence.
-- Open: reconnecting a quarantined repo that is public again re-activates it; the queued purge entry stays for
-  review. Repos added by name are only re-checked when their PR list is read (no visibility recheck on reads).
+- The two open points above were ruled in 11459 (section 11.1b).
+
+### 11.1b Senior 11459 rulings (built)
+
+- **(a) Reconnect.** A quarantined record is never reactivated and stays inaccessible. `POST /api/github/repos` and
+  `POST /api/repos` answer `409 conflict` for a quarantined repository unless the body says `reconnect: true` **and**
+  every purge entry queued for it has status `completed` (set only by a separately approved executor; the worker
+  never sets it, so today a reconnect is not possible live) **and** GitHub confirms explicit public visibility in
+  that same call. A reconnect makes a fresh record (new id) with the same immutable `github_repo_id`,
+  `generation` = previous + 1 and `previous_repo_id`. Content the old purge captured stays unavailable. An old purge
+  cannot reach new data: `quarantine.js purgeScope()` limits it to the ids it captured, inbox entries still owned by
+  the old record, and rollback copies up to `queued_at` (`privateDeletionPlan(..., { rollback_until })`); a later
+  generation's inbox entry replaces, never merges into, an older record's entry. Repos added by name now record
+  `github_repo_id`.
+- **(b) Projections.** `worker/quarantine.js` (pure, also loaded by the mock API) works out what is restricted: the
+  quarantined record's requests (by `repo_id`, or imported from one of its PRs), every link to a held name or
+  captured by a purge, their reviews and jobs. Every route touching them answers a generic `403
+  repo_access_revoked` ("This content is unavailable…", no names). Reads answer from `visibleState()`: request
+  lists and detail, review lists, review pages, exports, events, overview, Insights, policies and the inbox leave
+  them out, with counts computed without them; mixed requests keep their other links. Write responses carrying a
+  request drop restricted links. `/api/repos` still lists the quarantined record with its status. The browser drops
+  cached PR descriptions and the search index on that 403, and shows an "Unavailable" placeholder.
+- **(c) Repos added by name** are rechecked with `GET /repos/{owner}/{repo}` (private, visibility, id) at content
+  access (review routes, request detail), ingestion (links, imports, new reviews, re-reviews, inbox refresh), job
+  execution (queued refresh jobs, automatic jobs) and the model route; one lookup per repository per request.
+  Confirmed private/internal quarantines; incomplete evidence → 422; another repository id under the name → 403;
+  404, 5xx, unreachable, rate limited → blocked with that error. None of these quarantine, queue or delete.
+- **(d) Deletion stays disabled.** `PURGE_EXECUTION_ENABLED = false`, `purgeExecutionAllowed(env)` ignores env; purge
+  entries carry `execution: "disabled"` and `approval: "separate_approval_required"`; no worker module references the
+  plan/scope/proof functions (source-scan test). Fixture purges run on copies of fake storage only.
 
 ### 11.2 Data handling for the pilot (design)
 

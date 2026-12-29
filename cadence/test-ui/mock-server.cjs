@@ -42,7 +42,9 @@ const workerModule = (name) => import(require('node:url').pathToFileURL(path.joi
 // new-side line. The mock sends the whole diff (no budget), so only binary/deleted/absent files are not shown.
 const mockShown = async (diff) => { const { splitFiles } = await workerModule('ai/review.js'); return splitFiles(diff).filter((f) => !f.binary && f.hunks.some((h) => h.lines.some((l) => l.new != null))).map((f) => f.path); };
 let INS = null; // KAN-148: worker/insights.js, the same Insights and policy code as the Worker
-const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); INS ||= await workerModule('insights.js'); };
+let Q = null; let PP = null; // KAN-149 11459 b: worker/quarantine.js and private-policy.js, the Worker's own restriction code
+const loadShared = async () => { await loadRR(); EV ||= await workerModule('evidence.js'); SC ||= await workerModule('scope.js'); TC ||= await workerModule('testcheck.js'); INS ||= await workerModule('insights.js'); Q ||= await workerModule('quarantine.js'); PP ||= await workerModule('private-policy.js'); };
+const unavailable = () => new HttpError(403, 'repo_access_revoked', Q.UNAVAILABLE_MESSAGE);
 const fixtureRev = (ws) => FIXTURE_REVISIONS[Math.min(ws.fixture_heads['invoice-js#1'] || 1, FIXTURE_REVISIONS.length) - 1];
 const short = (sha) => String(sha || '').slice(0, 7);
 function diffStats(diff) {
@@ -854,6 +856,7 @@ async function api(req, res, url, ws, opts) {
   if ((mm = /^\/api\/requests\/(\w+)\/links$/.exec(p)) && m === 'POST') {
     const r = findRequest(ws, mm[1]);
     const body = await readJson(req);
+    if (Q.restrictedTarget(ws, m, p, body)) throw unavailable();
     if (r.approved_version == null) throw new HttpError(409, 'not_approved', 'Approve a version of the requirements before linking a PR');
     const res2 = resolvePr(body.pr_url, ws);
     const link = { id: rid('lnk_'), version: r.approved_version, pr: res2.pr, linked_at: now(), linked_by: who, source: res2.source, fixture: res2.fixture };
@@ -864,6 +867,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/imports') {
     const body = await readJson(req);
+    if (Q.restrictedTarget(ws, m, p, body)) throw unavailable();
     const res2 = resolvePr(body.pr_url, ws);
     const title = String(body.title || '').trim() || res2.pr.title;
     const r = {
@@ -881,6 +885,7 @@ async function api(req, res, url, ws, opts) {
   }
   if (m === 'POST' && p === '/api/reviews') {
     const body = await readJson(req);
+    if (Q.restrictedTarget(ws, m, p, body)) throw unavailable();
     const r = findRequest(ws, body.request_id);
     const link = r.links.find((l) => l.id === body.link_id);
     if (!link) throw new HttpError(404, 'not_found', 'Link not found');
@@ -1023,6 +1028,23 @@ async function api(req, res, url, ws, opts) {
     });
     Object.assign(job, { status: 'failed', finished_at: now(), attempts: 3, error: { code: 'github_error', message: 'GitHub returned 502 for the pull request.' } });
     return { ok: true, head_sha: after.head_sha };
+  }
+  if (m === 'POST' && p === '/api/__mock/quarantine') { // KAN-149 11459 b UI tests only, mock server only: GitHub reports the repo is no longer public
+    const body = await readJson(req);
+    const repo = ws.repos.find((r) => r.id === body.repo_id);
+    if (!repo) throw new HttpError(404, 'repo_not_found', 'No such repository in this workspace.');
+    if (repo.status === PP.QUARANTINED) return { ok: true, quarantined: false };
+    const full = repo.full_name.toLowerCase();
+    const keyOf = (l) => (l.source === 'fixture' || l.fixture ? `fixture/${l.pr.repo || String(l.pr.url).replace(/^fixture:|#.*$/g, '')}` : `${l.pr.owner}/${l.pr.repo}`).toLowerCase();
+    const link_refs = [];
+    for (const q of ws.requests) for (const l of q.links) if (q.repo_id === repo.id || keyOf(l) === full) link_refs.push({ request_id: q.id, link_id: l.id });
+    const ids = new Set(link_refs.map((x) => x.link_id));
+    const review_ids = ws.reviews.filter((v) => ids.has(v.link_id)).map((v) => v.id);
+    repo.status = PP.QUARANTINED; repo.status_reason = PP.QUARANTINE_REASON; repo.status_at = now();
+    ws.github ||= {};
+    (ws.github.purge_queue ||= []).push(PP.purgeEntry({ id: rid('purge_'), repo, at: now(), source: 'mock', review_ids, link_refs }));
+    event(ws, 'repo.quarantined', repo.id, `${repo.full_name}: ${PP.QUARANTINE_REASON}.`);
+    return { ok: true, quarantined: true };
   }
   if (m === 'POST' && p === '/api/__mock/ai') { // test-only switch, mock server only
     const body = await readJson(req);
@@ -1249,7 +1271,14 @@ function createServer(opts = {}) {
     if (req.method !== 'GET') ws.last_write = Date.now();
     if (o.latency) await new Promise((r) => setTimeout(r, o.latency));
     try {
-      const out = await api(req, res, url, ws, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted, draft });
+      // KAN-149 11459 b, as the Worker (github.js gate, index.js view): restricted content answers a generic 403 on
+      // every route, reads answer from the view without it, and write responses drop restricted links.
+      await loadShared();
+      const held = Q.restrictedSets(ws);
+      if (Q.restrictedTarget(ws, req.method, url.pathname, null, held)) throw unavailable();
+      const view = req.method === 'GET' && url.pathname !== '/api/repos' ? Q.visibleState(ws, held) : ws;
+      let out = await api(req, res, url, view, { ...o, ...(envCookie ? { env: envCookie[1] } : {}), ...(fixturesCookie ? { fixtures: fixturesCookie[1] === 'on' } : {}), authMode, betaNoAi, forceRestricted, draft });
+      if (req.method !== 'GET' && out && out.__text == null) out = Q.redactResponse(held, out);
       if (out && out.__text != null) {
         if (out.__filename) headers['content-disposition'] = `attachment; filename="${out.__filename}"`;
         res.writeHead(200, { ...headers, 'content-type': 'text/plain; charset=utf-8' });

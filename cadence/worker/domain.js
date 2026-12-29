@@ -15,7 +15,8 @@ import { pageOf } from './paging.js'; // KAN-142 ruling D: ?limit&cursor on list
 import * as EV from './evidence.js';
 import * as SC from './scope.js';
 import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
-import { isPrivate } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
+import { isPrivate, QUARANTINED } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
+import { reconnectDecision, nextGeneration, heldRecords } from './quarantine.js'; // KAN-149 11459 a
 
 export const SCHEMA_VERSION = 1;
 // KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
@@ -800,19 +801,32 @@ async function addRepo(state, deps, b) {
   const full = typeof b.full_name === 'string' ? b.full_name.trim() : '';
   const m = full.match(/^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/);
   if (!m || m[2] === '.' || m[2] === '..') fail(400, 'invalid_input', 'full_name must look like owner/name.');
-  const existing = state.repos.find(r => r.full_name.toLowerCase() === full.toLowerCase());
+  // KAN-149 11459 a: a quarantined record is never returned or reactivated; reconnecting is explicit, needs a
+  // completed disposition and GitHub's public answer below, and makes a fresh record (next generation).
+  const live = r => (r.status || 'active') !== QUARANTINED;
+  const existing = state.repos.find(r => live(r) && r.full_name.toLowerCase() === full.toLowerCase());
   if (existing) return { repo: existing, created: false };
+  const pending = heldRecords(state, { fullName: full });
+  if (pending.length) { const d = reconnectDecision(state, pending, { explicit: b.reconnect }); if (!d.ok) fail(409, 'conflict', d.message); }
   const j = await ghFetch(deps, `https://api.github.com/repos/${m[1]}/${m[2]}`, GH_JSON, 'repo_not_found', `repository ${full}`);
   if (isPrivate(j)) fail(404, 'repo_not_found', `GitHub has no public repository ${full}.`);
   const fullName = typeof j.full_name === 'string' && /^[\w.-]+\/[\w.-]+$/.test(j.full_name) ? j.full_name : full;
-  const again = state.repos.find(r => r.full_name.toLowerCase() === fullName.toLowerCase());
+  const again = state.repos.find(r => live(r) && r.full_name.toLowerCase() === fullName.toLowerCase());
   if (again) return { repo: again, created: false };
+  const githubId = Number.isSafeInteger(j.id) && j.id > 0 ? j.id : null; // 11459: the immutable GitHub repository id
+  const held = heldRecords(state, { fullName, githubId });
+  if (held.length) {
+    const d = reconnectDecision(state, held, { explicit: b.reconnect });
+    if (!d.ok) fail(409, 'conflict', d.message);
+    if (githubId == null) fail(409, 'conflict', 'GitHub did not return the repository id, so the reconnect cannot be tied to the same repository. Try again later.');
+  }
   const repo = {
     id: newId(deps, 'repo'), full_name: fullName, source: 'github-public', fixture: false, added_at: deps.now(),
     html_url: `https://github.com/${fullName}`, default_branch: typeof j.default_branch === 'string' ? j.default_branch.slice(0, 200) : null,
+    github_repo_id: githubId, ...(held.length ? nextGeneration(held, githubId) : {}),
   };
   state.repos.push(repo);
-  event(state, deps, 'repo.added', repo.id, repo.full_name);
+  event(state, deps, 'repo.added', repo.id, held.length ? `${repo.full_name} (reconnected as a new connection, generation ${repo.generation})` : repo.full_name);
   return { repo, created: true };
 }
 

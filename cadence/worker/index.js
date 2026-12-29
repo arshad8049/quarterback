@@ -6,6 +6,7 @@ import { safeName, safeCode } from './log.js';
 // KAN-135/138: GitHub sign-in, App installations, webhooks and the PR inbox (off unless all secrets are set).
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
 import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId, runAutoJobs } from './github.js';
+import { restrictedSets, visibleState, redactResponse } from './quarantine.js'; // KAN-149 11459 b
 import { nextAutoAt } from './autoreview.js'; // KAN-152 automatic re-review jobs
 import { makeAiDeps } from './ai/routes.js';
 import { draftEnabled } from './ai/draft.js';
@@ -335,7 +336,13 @@ export class Workspace {
       return json(pre.status, pre.json);
     }
     await this.prepare(state, request.method, url.pathname);
-    const out = await route(state, { method: request.method, path: url.pathname, body, query: url.searchParams }, this.deps());
+    // KAN-149 11459 b: reads answer from a view without quarantined content (lists, request detail, activity,
+    // Insights, policies, exports); write responses carry the request without restricted links. Repositories still
+    // list the quarantined record with its status. The stored state is not changed.
+    const held = restrictedSets(state);
+    const view = request.method === 'GET' && url.pathname !== '/api/repos' ? visibleState(state, held) : state;
+    const out = await route(view, { method: request.method, path: url.pathname, body, query: url.searchParams }, this.deps());
+    if (request.method !== 'GET' && out.json) out.json = redactResponse(held, out.json);
     if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
     if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(state); this.ghDirty = false; } // persist: ai_failed state
     if (request.method !== 'GET') await this.scheduleAuto(ws);

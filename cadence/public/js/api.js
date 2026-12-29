@@ -4,6 +4,16 @@ export class ApiError extends Error {
   constructor(message, code, status, details = null) { super(message); this.code = code; this.status = status; this.details = details; }
 }
 
+// KAN-149 11459 b: a quarantined repository's content must not survive in the browser either. When the API says
+// content is unavailable, drop what the client cached (PR descriptions kept for retrospective requests, the search
+// index built from the lists) so pages and search read again from the API.
+let onUnavailable = () => {};
+export const setUnavailableHook = (fn) => { onUnavailable = fn; };
+function dropCachedContent() {
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('cadence.prdesc.')) sessionStorage.removeItem(k); } catch { /* ignore */ }
+  try { onUnavailable(); } catch { /* ignore */ }
+}
+
 async function call(method, path, body, { text = false } = {}) {
   const init = { method, headers: { accept: text ? 'text/plain' : 'application/json' }, credentials: 'same-origin' };
   if (body !== undefined) {
@@ -24,6 +34,7 @@ async function call(method, path, body, { text = false } = {}) {
       const j = await res.json();
       if (j && j.error) { message = j.error.message || message; code = j.error.code || code; details = j.error; }
     } catch { /* non-JSON error body */ }
+    if (res.status === 403 && code === 'repo_access_revoked') dropCachedContent();
     throw new ApiError(message, code, res.status, details);
   }
   if (text) return res.text();

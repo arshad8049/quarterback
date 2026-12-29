@@ -7,7 +7,8 @@
 // installation tokens live in memory only.
 
 import { betaNoAi } from './ai/config.js';
-import { isPrivate, privateRefused, visibilityOf, normalizeVisibility, confirmedNotPublic, purgeEntry, QUARANTINED, QUARANTINE_REASON } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
+import { isPrivate, isPublic, privateRefused, visibilityOf, normalizeVisibility, confirmedNotPublic, purgeEntry, QUARANTINED, QUARANTINE_REASON } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
+import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords } from './quarantine.js'; // KAN-149 11459
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -84,9 +85,10 @@ function setRepoStatus(state, deps, repo, status, reason) {
 // (quarantineGate covers reads, exports and the model route for repos added by name too); its queued jobs are
 // cancelled; its inbox entries are hidden (inboxView shows active repos only) but not deleted. An auditable purge of
 // its stored content and derived copies is queued, never executed here (no live deletion is approved).
-function quarantineRepo(state, deps, repo, source) {
+function quarantineRepo(state, deps, repo, source, githubId = null) {
   if (repoStatus(repo) === QUARANTINED) return false;
   const g = ghState(state);
+  if (!posInt(repo.github_repo_id) && posInt(githubId)) repo.github_repo_id = githubId; // 11459 a: immutable identity for the reconnect
   const full = repo.full_name.toLowerCase();
   const link_refs = [];
   for (const q of state.requests || []) for (const l of q.links || []) if (l.source !== 'fixture' && l.pr && `${l.pr.owner}/${l.pr.repo}`.toLowerCase() === full) link_refs.push({ request_id: q.id, link_id: l.id });
@@ -103,6 +105,9 @@ function quarantineRepo(state, deps, repo, source) {
   return true;
 }
 const quarantinedMessage = r => `${r.full_name} is quarantined: ${r.status_reason || QUARANTINE_REASON}. Its stored content is held for deletion review.`;
+// 11459 a: an inbox entry belongs to one connection generation (repo record). A later generation's delivery or
+// refresh for the same PR replaces an older record's entry instead of merging into it.
+const mergeEntry = (prev, e) => ({ ...(prev && prev.repo_id === e.repo_id ? prev : {}), ...e });
 
 // Fields that make two deliveries of the same PR disagree (KAN-138 11326).
 const INBOX_MATERIAL = ['state', 'head_sha', 'base_sha', 'draft', 'title'];
@@ -196,7 +201,7 @@ export function applyWebhook(state, deps, msg) {
     }
   } else if (msg.event === 'pull_request') {
     const e = pr;
-    g.inbox[e.key] = { ...(g.inbox[e.key] || {}), ...e };
+    g.inbox[e.key] = mergeEntry(g.inbox[e.key], e);
     if (msg.action === 'synchronize') {
       const links = new Map();
       for (const q of state.requests) for (const l of q.links) if (linkKey(l) === e.key && l.pr.head_sha !== e.head_sha) links.set(l.id, l);
@@ -242,12 +247,14 @@ function inboxRepos(state, fixtures) {
 export function inboxView(state, { all = false, fixtures = false, github = {} } = {}) {
   const g = ghState(state);
   const live = new Set(inboxRepos(state, fixtures).map(r => r.id));
+  const held = restrictedSets(state); // 11459 b: restricted requests and links are never listed against an entry
   const entries = Object.values(g.inbox)
     .filter(e => live.has(e.repo_id) && (all || e.state === 'open'))
     .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
     .map(e => {
       const linked = [];
       for (const q of state.requests) for (const l of q.links) {
+        if (held.requests.has(q.id) || held.links.has(l.id)) continue;
         const k = l.source === 'fixture' ? prKey(`fixture/${l.pr.repo}`, l.pr.number) : linkKey(l);
         if (k === e.key) linked.push({ request_id: q.id, request_title: q.title, mode: q.mode, link_id: l.id, version: l.version, head_sha: l.pr.head_sha, current: l.pr.head_sha === e.head_sha });
       }
@@ -313,11 +320,11 @@ export async function refreshInbox(state, deps, opts) {
       let fresh;
       if (repo.source === 'fixture') fresh = [{ ...entryFrom(repo, FIXTURE_ENTRY, 'fixture', at), url: FIXTURE_ENTRY.url, fixture: true, updated_at: at }];
       else {
-        if (repo.source === 'github-app') await opts.verify(repo);
+        await opts.verify(repo); // GitHub App: installation recheck; added by name: GitHub's repository record (11459 c)
         fresh = (await listPulls(deps, repo)).map(p => entryFrom(repo, p, 'refresh', at)).filter(Boolean);
       }
       const seen = new Set(fresh.map(e => e.key));
-      for (const e of fresh) g.inbox[e.key] = { ...(g.inbox[e.key] || {}), ...e };
+      for (const e of fresh) g.inbox[e.key] = mergeEntry(g.inbox[e.key], e);
       for (const e of Object.values(g.inbox)) if (e.repo_id === repo.id && e.state === 'open' && !seen.has(e.key)) { e.state = 'closed'; e.seen_at = at; }
       g.refreshed_at[repo.id] = new Date(nowMs).toISOString();
       for (const j of state.jobs) if (j.status === 'queued' && j.kind === 'inbox-refresh' && j.repo_id === repo.id) { j.status = 'done'; j.finished_at = at; }
@@ -407,6 +414,7 @@ export async function listInstallations(dobj, { fresh = false } = {}) {
 
 // Re-checks on every repo-scoped action that a GitHub-connected repo is still in one of the user's installations.
 export async function verifyRepo(dobj, repo) {
+  if (repo.source === 'github-public') return verifyNamed(dobj, repo);
   if (repo.source !== 'github-app') return;
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', `${repo.full_name} is ${repoStatus(repo)}: ${repo.status_reason}. Reconnect it from Repositories.`);
   const list = await listInstallations(dobj);
@@ -424,6 +432,42 @@ export async function verifyRepo(dobj, repo) {
     fail(403, 'repo_access_revoked', quarantinedMessage(repo));
   }
   if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE); // unconfirmed: block, change nothing
+}
+
+// Senior 11459 c: a repository added by name is rechecked against GitHub's own repository record (GET /repos/{o}/{r},
+// which carries private, visibility and the immutable id) at content access, ingestion, job execution and the model
+// route. One lookup per repository per request (dobj.visChecks, reset per request and per scheduled job run).
+//   confirmed private/internal  -> quarantine (status, cancelled jobs, purge queued; nothing deleted) and 403
+//   incomplete/contradictory    -> 422 private_repo_unsupported, nothing changed
+//   another repository id       -> 403 repo_access_revoked, nothing changed (the name now points elsewhere)
+//   404 / 5xx / unreachable / rate limited -> blocked with that error, nothing changed (not a confirmed loss)
+async function verifyNamed(dobj, repo) {
+  if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
+  dobj.visChecks ||= new Map();
+  if (!dobj.visChecks.has(repo.id)) dobj.visChecks.set(repo.id, lookupNamed(dobj, repo).then(() => null, e => e));
+  const err = await dobj.visChecks.get(repo.id);
+  if (err) throw err;
+}
+async function lookupNamed(dobj, repo) {
+  const deps = dobj.deps();
+  let r;
+  try { r = await deps.fetchGitHub(`${API}/repos/${repo.full_name}`, 'application/vnd.github+json'); }
+  catch (e) { if (e instanceof GhError) throw e; fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
+  if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', "GitHub's API rate limit for your GitHub account is exhausted. Try again later.");
+  if (r.status === 404) fail(404, 'repo_not_found', `GitHub has no public repository ${repo.full_name}.`);
+  if (r.status < 200 || r.status >= 300) fail(502, 'github_error', `GitHub returned ${r.status} for ${repo.full_name}.`);
+  let j;
+  try { j = JSON.parse(await r.text()); } catch { fail(502, 'github_error', 'GitHub returned unreadable JSON.'); }
+  if (confirmedNotPublic(j)) {
+    quarantineRepo(dobj.state, deps, repo, 'named_recheck', posInt(j.id) ? j.id : null);
+    dobj.ghDirty = true;
+    fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
+  }
+  if (!isPublic(j)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
+  if (posInt(j.id)) {
+    if (posInt(repo.github_repo_id) && repo.github_repo_id !== j.id) fail(403, 'repo_access_revoked', `${repo.full_name} now names a different GitHub repository than the one you added. Remove it and add it again.`);
+    if (!posInt(repo.github_repo_id)) { repo.github_repo_id = j.id; dobj.ghDirty = true; }
+  }
 }
 
 async function installationToken(dobj, id) {
@@ -484,7 +528,19 @@ async function connectRepo(dobj, b, list = null) {
   if (inst.suspended) fail(403, 'repo_access_revoked', 'This GitHub App installation is suspended.');
   const s = dobj.state; const deps = dobj.deps();
   const fields = { source: 'github-app', fixture: false, installation_id: inst.id, github_repo_id: gr.id, html_url: gr.html_url, default_branch: gr.default_branch };
-  const existing = s.repos.find(r => (r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase());
+  // 11459 a: a quarantined record is never reactivated. It stays inaccessible; a reconnect is explicit, needs the
+  // public status confirmed above (fresh installation list) and a completed disposition, and makes a fresh record.
+  const existing = s.repos.find(r => repoStatus(r) !== QUARANTINED && ((r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase()));
+  const held = existing ? [] : heldRecords(s, { fullName: gr.full_name, githubId: gr.id });
+  if (held.length) {
+    const d = reconnectDecision(s, held, { explicit: b.reconnect });
+    if (!d.ok) fail(409, 'conflict', d.message);
+    const lineage = nextGeneration(held, gr.id);
+    const repo = { id: 'repo_' + deps.randomId(), full_name: gr.full_name, added_at: deps.now(), ...fields, status: 'active', status_reason: null, status_at: null, ...lineage };
+    s.repos.push(repo);
+    event(s, deps, 'repo.connected', repo.id, `${gr.full_name} reconnected via GitHub as a new connection (generation ${lineage.generation}); quarantined content stays unavailable`);
+    return { status: 201, json: { repo } };
+  }
   if (existing) {
     const was = repoStatus(existing);
     Object.assign(existing, fields, { full_name: gr.full_name });
@@ -499,15 +555,16 @@ async function connectRepo(dobj, b, list = null) {
   return { status: 201, json: { repo } };
 }
 
-function repoForPr(state, prUrl) {
+function repoForPr(state, prUrl, sources = ['github-app']) {
   const p = parsePrUrl(prUrl);
   if (!p || p.kind !== 'github') return null;
-  return state.repos.find(r => r.source === 'github-app' && r.full_name.toLowerCase() === `${p.owner}/${p.repo}`.toLowerCase()) || null;
+  const full = `${p.owner}/${p.repo}`.toLowerCase();
+  return state.repos.find(r => sources.includes(r.source) && repoStatus(r) !== QUARANTINED && r.full_name.toLowerCase() === full) || null;
 }
-function repoForLink(state, reqId, linkId) {
+function repoForLink(state, reqId, linkId, sources) {
   const q = state.requests.find(x => x.id === reqId);
   const l = q && q.links.find(x => x.id === linkId);
-  return l && l.source !== 'fixture' ? repoForPr(state, l.pr.url) : null;
+  return l && l.source !== 'fixture' ? repoForPr(state, l.pr.url, sources) : null;
 }
 // The GitHub-connected repo a protected domain operation touches, or null (ruling E: each one re-verifies).
 function protectedRepo(state, method, path, body) {
@@ -522,29 +579,30 @@ function protectedRepo(state, method, path, body) {
   }
   return null;
 }
-
-// 11440 Q2: the quarantined repository (GitHub-connected or added by name) a request touches, or null. Covers every
-// review route (reads, diff, export, model, decisions, evidence, publish), re-review, new reviews, links and imports.
-// Deleting a review stays allowed (it removes data).
-function quarantinedTarget(state, method, path, body) {
-  const qs = state.repos.filter(r => repoStatus(r) === QUARANTINED);
-  if (!qs.length) return null;
-  const byName = new Map(qs.map(r => [r.full_name.toLowerCase(), r]));
-  const ofLink = l => (l && l.source !== 'fixture' && l.pr ? byName.get(`${l.pr.owner}/${l.pr.repo}`.toLowerCase()) || null : null);
-  const link = (reqId, linkId) => { const q = state.requests.find(x => x.id === reqId); return ofLink(q && q.links.find(x => x.id === linkId)); };
-  if (method === 'POST' && isObj(body) && (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports')) {
-    const p = parsePrUrl(body.pr_url);
-    return p && p.kind === 'github' ? byName.get(`${p.owner}/${p.repo}`.toLowerCase()) || null : null;
-  }
-  if (method === 'POST' && isObj(body) && path === '/api/reviews') return link(body.request_id, body.link_id);
-  let m = path.match(/^\/api\/requests\/([^/]+)\/links\/([^/]+)\//);
-  if (m) return link(m[1], m[2]);
+// 11459 c: the repositories added by name that a request reads content from, ingests into or sends to the model:
+// review routes (read, diff, export, decisions, evidence, model), request detail (its links and repository), links,
+// imports, new reviews and re-reviews. Deleting a review needs no recheck (it removes data).
+function namedRepos(state, method, path, body) {
+  const S = ['github-public'];
+  const out = new Set();
+  const add = r => { if (r) out.add(r); };
+  const ofRequest = q => {
+    if (!q) return;
+    add(state.repos.find(r => r.id === q.repo_id && r.source === 'github-public' && repoStatus(r) !== QUARANTINED));
+    for (const l of q.links || []) if (l.source !== 'fixture') add(repoForPr(state, l.pr.url, S));
+  };
+  if (method === 'POST' && isObj(body) && (/^\/api\/requests\/[^/]+\/links$/.test(path) || path === '/api/imports')) add(repoForPr(state, body.pr_url, S));
+  if (method === 'POST' && isObj(body) && path === '/api/reviews') add(repoForLink(state, body.request_id, body.link_id, S));
+  let m = path.match(/^\/api\/requests\/([^/]+)\/links\/([^/]+)\/rereview$/);
+  if (m && method === 'POST') add(repoForLink(state, m[1], m[2], S));
+  m = path.match(/^\/api\/requests\/([^/]+)$/);
+  if (m && method === 'GET') ofRequest(state.requests.find(x => x.id === m[1]));
   m = path.match(/^\/api\/reviews\/([^/]+)(\/.*)?$/);
   if (m && !(method === 'DELETE' && !m[2])) {
     const r = state.reviews.find(x => x.id === m[1]);
-    return r ? link(r.request_id, r.link_id) : null;
+    if (r) add(repoForLink(state, r.request_id, r.link_id, S));
   }
-  return null;
+  return [...out];
 }
 
 const out = (status, json, persist = false) => ({ status, json, persist });
@@ -568,7 +626,7 @@ async function manualAdd(dobj, { method, path, query, body }) {
       if (!gr) continue;
       if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE);
       if (inst.suspended) continue;
-      const r = await connectRepo(dobj, { installation_id: inst.id, repo_id: gr.id }, list);
+      const r = await connectRepo(dobj, { installation_id: inst.id, repo_id: gr.id, reconnect: body.reconnect }, list);
       return out(r.status, r.json, true);
     }
   }
@@ -604,8 +662,10 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       // StoreError status, e.g. 413 record_too_large or 503, with no ack).
       return out(200, { ok: true, ...r }, r.ack === 'applied' || r.persist === true); // 11326: a refresh_needed mark is saved
     }
-    const quarantined = quarantinedTarget(s, method, path, body);
-    if (quarantined) fail(403, 'repo_access_revoked', quarantinedMessage(quarantined));
+    dobj.visChecks = new Map(); // 11459 c: one named-repository lookup per request
+    // 11440 Q2 / 11459 b: restricted content (a quarantined repository's requests, links and reviews) is unavailable
+    // on every route, with a generic message that names nothing.
+    if (restrictedTarget(s, method, path, body)) fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
     const guest = !st.enabled || !dobj.ghUser;
     // KAN-150: opt-in Publish to GitHub (flag first, then sign-in, then the review and repo checks).
     const pub = path.match(/^\/api\/reviews\/([^/]+)\/github-check(\/preview)?$/);
@@ -663,6 +723,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       if (guest) fail(403, 'repo_access_revoked', `${repo.full_name} is connected via GitHub; sign in with GitHub to use it.`);
       await verifyRepo(dobj, repo);
     }
+    if (!guest) for (const named of namedRepos(s, method, path, body)) await verifyNamed(dobj, named); // 11459 c
     return null;
   } catch (e) {
     if (e instanceof GhError || e instanceof PublishError) return { ...errOut(e), persist: !!dobj.ghDirty };
@@ -678,6 +739,7 @@ export async function runAutoJobs(dobj) {
   let changed = false;
   for (const job of dueAutoJobs(s, dobj.now())) {
     changed = true;
+    dobj.visChecks = new Map(); // 11459 c: each job rechecks
     const base = dobj.deps();
     const q = s.requests.find(x => x.id === job.request_id);
     const cur = q && [...q.links].reverse().find(l => l.pr && linkKey(l) === job.pr_key);

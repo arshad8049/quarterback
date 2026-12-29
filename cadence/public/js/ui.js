@@ -162,7 +162,7 @@ export function skeleton(kind = 'page') {
 export function errorState(e, retry, notFoundTitle = 'Not found') {
   const nf = e && e.status === 404;
   return emptyState({
-    title: nf ? notFoundTitle : 'Something went wrong',
+    title: nf ? notFoundTitle : e && e.code === 'repo_access_revoked' ? 'Content unavailable' : 'Something went wrong', // KAN-149 11459 b
     body: nf ? `${e.message ? e.message + ' ' : ''}It may have been removed, or it belongs to another browser's workspace.` : (e && e.message) || String(e),
     actions: retry ? button('Try again', { onClick: retry }) : null,
   });

@@ -57,15 +57,29 @@ export function normalizeVisibility(repo) {
 export const QUARANTINED = 'quarantined';
 export const QUARANTINE_REASON = 'GitHub reports this repository is no longer public';
 export function confirmedNotPublic(repo) { const v = visibilityOf(repo); return v === 'private' || v === 'internal'; }
-// The auditable purge request queued on quarantine. live_deletion stays false: no live deletion is approved
-// (11440), so the worker never executes it. An approved executor would run privateDeletionPlan(storage keys,
-// { trigger: 'visibility_lost', review_ids, job_ids }) and also drop inbox_keys from m:github and link_refs from
-// their requests, then record deletionProof() before any deletion is promised.
+
+// Senior 11459 d: deletion execution stays disabled. The purge is queued and tested with fixtures only; running it
+// for real needs a separate approval and a reviewed code change. No environment variable turns it on, and no worker
+// module wires an executor (test/kan149-11459-rulings.test.js scans for one).
+export const PURGE_EXECUTION_ENABLED = false;
+export function purgeExecutionAllowed(_env) { return PURGE_EXECUTION_ENABLED; }
+// The status an approved executor would record once the deletion is done and proven (never set by the worker).
+// Ruling a: a quarantined repository can be reconnected only after every purge queued for it has this status.
+export const PURGE_DONE = 'completed';
+
+// The auditable purge request queued on quarantine. live_deletion stays false and execution 'disabled': no live
+// deletion is approved (11440, 11459 d), so the worker never executes it. An approved executor would take
+// quarantine.js purgeScope(state, entry) (limited to what the entry captured, so it never reaches a later
+// connection generation), run privateDeletionPlan(storage keys, { trigger: 'visibility_lost', review_ids, job_ids,
+// rollback_until }), drop the scoped inbox_keys and link_refs, then record deletionProof() before any deletion is
+// promised.
 export function purgeEntry({ id, repo, at, source, review_ids = [], job_ids = [], inbox_keys = [], link_refs = [] }) {
   return {
-    id, trigger: 'visibility_lost', status: 'queued', live_deletion: false, queued_at: at, detected_by: source,
-    repo_id: repo.id, review_ids: [...review_ids], job_ids: [...job_ids], inbox_keys: [...inbox_keys], link_refs: link_refs.map(x => ({ ...x })),
-    covers: ['diff:<review>', 'rev:<review>', 'job:<job>', 'm:github inbox entries', 'request links', 'legacy_state_v1', 'rollback_state_v1:*'],
+    id, trigger: 'visibility_lost', status: 'queued', live_deletion: false, execution: 'disabled', approval: 'separate_approval_required',
+    queued_at: at, detected_by: source,
+    repo_id: repo.id, github_repo_id: Number.isSafeInteger(repo.github_repo_id) ? repo.github_repo_id : null, generation: Number.isSafeInteger(repo.generation) ? repo.generation : 1,
+    review_ids: [...review_ids], job_ids: [...job_ids], inbox_keys: [...inbox_keys], link_refs: link_refs.map(x => ({ ...x })),
+    covers: ['diff:<review>', 'rev:<review>', 'job:<job>', 'm:github inbox entries', 'request links', 'legacy_state_v1', 'rollback_state_v1:* (up to queued_at)'],
   };
 }
 
@@ -126,13 +140,17 @@ const KNOWN = [/^meta:/, /^m:/, /^ev:\d+$/, /^state$/, /^gh_auth$/, /^guest_expi
 
 // keys: every storage key of the workspace. ids: the private repo's review/job ids in scope of the trigger.
 // Whole-record deletion for the trigger; the legacy and rollback blobs can't be edited in place, so they always go.
-export function privateDeletionPlan(keys, { trigger, review_ids = [], job_ids = [] } = {}) {
+// rollback_until (11459 a): a rollback copy written after that time (its key suffix) is newer than the purge and is
+// kept, so an old purge never reaches a later generation's data.
+export function privateDeletionPlan(keys, { trigger, review_ids = [], job_ids = [], rollback_until = null } = {}) {
   if (!DELETION_TRIGGERS.includes(trigger)) throw new Error('unknown deletion trigger');
   const revs = new Set(review_ids), jobs = new Set(job_ids);
   const del = [], rewrite = [], unclassified = [];
   const dropReviews = trigger !== 'retention_expired';
+  const newer = k => Number.isFinite(rollback_until) && Number(k.slice('rollback_state_v1:'.length)) > rollback_until;
   for (const k of keys) {
     if (!KNOWN.some(re => re.test(k))) { unclassified.push(k); continue; }
+    if (k.startsWith('rollback_state_v1:') && newer(k)) continue;
     if (k === 'legacy_state_v1' || k.startsWith('rollback_state_v1:')) del.push(k);
     else if (k.startsWith('diff:') && revs.has(k.slice(5))) del.push(k);
     else if (k.startsWith('job:') && jobs.has(k.slice(4))) del.push(k);

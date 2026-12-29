@@ -1,6 +1,6 @@
 // Quarterback Cadence — buildless SPA entry. History-API routing; same-origin /api/*.
 import { h, icon, mount } from './js/dom.js';
-import { api, ApiError } from './js/api.js';
+import { api, ApiError, setUnavailableHook } from './js/api.js';
 import { initToasts, toast, toastError, clearOldToasts, clearPageToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton, menuButton, brandMark } from './js/ui.js';
 import { openPalette, closePalette, paletteKeys } from './js/palette.js';
 import { state } from './js/state.js';
@@ -148,9 +148,10 @@ async function render() {
     if (!(e instanceof ApiError)) console.warn(e);
     const nfTitle = `${(m && m.route.noun) || 'Page'} not found`;
     const is404 = e && e.status === 404;
-    out = h('div', { class: 'page page-narrow' }, h('h1', { class: 'page-title', text: is404 ? nfTitle : 'Error' }), errorState(e, is404 ? null : () => render(), nfTitle),
+    const held = e && e.code === 'repo_access_revoked'; // KAN-149 11459 b: generic placeholder, nothing to retry
+    out = h('div', { class: 'page page-narrow' }, h('h1', { class: 'page-title', text: is404 ? nfTitle : held ? 'Unavailable' : 'Error' }), errorState(e, is404 || held ? null : () => render(), nfTitle),
       is404 && m && m.route.noun ? h('div', { class: 'empty-actions' }, linkButton(`All ${m.route.noun.toLowerCase()}s`, m.route.noun === 'Review' ? '/reviews' : '/requests', { kind: 'secondary' })) : null);
-    ctx.setTitle(is404 ? nfTitle : 'Error');
+    ctx.setTitle(is404 ? nfTitle : e && e.code === 'repo_access_revoked' ? 'Unavailable' : 'Error');
   }
   clearTimeout(skelTimer);
   if (token !== renderToken) return;
@@ -193,6 +194,7 @@ async function loadSearch() {
   return items;
 }
 state.invalidateSearch = () => { searchCache = null; };
+setUnavailableHook(() => state.invalidateSearch()); // KAN-149 11459 b
 
 function buildSearch() {
   const input = h('input', { type: 'search', class: 'search-input', id: 'global-search', placeholder: 'Search', 'aria-label': 'Search requests and reviews', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-results', 'aria-autocomplete': 'list' });
