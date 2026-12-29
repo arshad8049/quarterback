@@ -58,11 +58,33 @@ test('11457 sandbox: temporary home for the D5 ledger, offline, simulated clock,
   assert.match(bare.stderr, /QBTEST_HOME/);
 });
 
+// Narrow, structural exemption: a helper may import child_process only if its sole use is execFileSync('git', ...)
+// (no shell, no node child, no network; it cannot reach the D5 ledger). baseline.js (KAN-146 #127) reads the 51ad541
+// source from git history for the rollback drills. Any other child_process use in it fails this test.
+const GIT_ONLY_HELPERS = new Set(['baseline.js']);
+function gitOnly(src) {
+  const imports = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](?:node:)?child_process['"]/g)].map(m => m[1].split(',').map(s => s.trim()).filter(Boolean));
+  if (imports.length !== 1 || imports[0].length !== 1 || imports[0][0] !== 'execFileSync') return false;
+  if (/require\(\s*['"](?:node:)?child_process['"]\s*\)|import\(\s*['"](?:node:)?child_process['"]\s*\)/.test(src)) return false;
+  const calls = [...src.matchAll(/execFileSync\s*\(\s*([^,)]+)/g)].map(m => m[1].trim());
+  return calls.length > 0 && calls.every(a => a === "'git'" || a === '"git"');
+}
 test('11457: no cadence test starts a subprocess except through the sandbox helper', () => {
   const offenders = fs.readdirSync(TEST_DIR).filter(f => /\.(m?js|cjs)$/.test(f) && f !== 'kan143-sandbox.mjs' && f !== 'kan143-sandbox-preload.mjs')
     .filter(f => f !== path.basename(fileURLToPath(import.meta.url)))
-    .filter(f => /['"](node:)?child_process['"]/.test(fs.readFileSync(path.join(TEST_DIR, f), 'utf8')));
+    .filter(f => {
+      const src = fs.readFileSync(path.join(TEST_DIR, f), 'utf8');
+      if (!/['"](node:)?child_process['"]/.test(src)) return false;
+      return !(GIT_ONLY_HELPERS.has(f) && gitOnly(src));
+    });
   assert.deepEqual(offenders, [], 'these tests start subprocesses outside the sandbox');
+});
+test('11457: the git-only exemption is structural (a non-git or shell use would not be exempt)', () => {
+  assert.equal(gitOnly("import { execFileSync } from 'node:child_process';\nconst g = a => execFileSync('git', a);"), true);
+  assert.equal(gitOnly("import { execFileSync } from 'node:child_process';\nexecFileSync(process.execPath, ['-e','1']);"), false);
+  assert.equal(gitOnly("import { execFileSync, spawn } from 'node:child_process';\nexecFileSync('git', []);"), false);
+  assert.equal(gitOnly("import { execSync } from 'node:child_process';\nexecSync('git status');"), false);
+  assert.equal(gitOnly("import { execFileSync } from 'node:child_process';\nexecFileSync('git', []); require('child_process');"), false);
 });
 
 test('11457 refusal case, deliberately UNCLEARED fixture: every owner switch and a dummy key, inside the simulated D5 window -> refused for want of clearance only, no ledger, no output, offline', () => {

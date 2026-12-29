@@ -1,0 +1,9 @@
+{
+  "_comment": "KAN-152 D3 fake check plan for fixture:invoice-js#1 (FIXTURE_REQUEST in worker/domain.js). C1 shipping, C2 tax rounded half-up, C3 existing tests keep running. C3 has no runner check on purpose: it stays unknown here (the deterministic test check covers it separately).",
+  "repo": "fixture/invoice-js",
+  "pr": 1,
+  "plan": [
+    { "id": "chk_tax_half_up", "criterion_id": "C2", "kind": "call", "file": "src/invoice.js", "export": "total", "args": [[{ "cents": 105, "qty": 1 }], { "taxPct": 10 }], "expect": 116 },
+    { "id": "chk_shipping_after_tax", "criterion_id": "C1", "kind": "test", "test_file": "test/invoice.test.js", "test_name": "adds shipping after tax", "file": "src/invoice.js", "export": "total", "args": [[{ "cents": 1000, "qty": 1 }], { "taxPct": 10, "shippingCents": 500 }], "expect": 1600 }
+  ]
+}

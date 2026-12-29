@@ -1,0 +1,53 @@
+Quarterback Cadence — review export (cadence-review-export/1)
+schema_version: 1
+exported_at: 2026-12-23T10:00:15.000Z
+
+Request: Add shipping without changing tax rounding [req_aaaaaaaaaaab]
+Mode: Pre-coding — written before the change
+Approved version: v1  sha256:17cae812c70256bc13d756ad1d9e0052e8c56f467eb64f20c82192a05b51fde1  approved by guest at 2026-12-23T10:00:04.000Z
+Description:
+  Add a shipping charge to invoices.
+Exclusions:
+  - No change to currency formatting.
+Pull request: https://github.com/octo/demo/pull/7  "Make demo export an object"
+Head: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Base: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Source: github-public
+Diff sha256: sha256:34d4acae901b587868fbd71d0048d8da6833c8e517555952de295a45b277d477  (1 files, +1 -1)
+
+Review: rev_aaaaaaaaaaad  created 2026-12-23T10:00:08.000Z  status open
+Coverage: 0 supported · 1 gap · 0 n/a · 1 open of 2
+Stale: no
+QB evidence: Imported — unverified (verified status: unknown)
+  run run-frozen-111, file binding status bound; identifiers match this PR head aaaaaaa
+  Provenance: run run-frozen-111, QB revision abc1234, agent demo-agent 1.0, run 2026-12-01T00:00:00Z → 2026-12-01T00:10:00Z; attached by guest at 2026-12-23T10:00:12.000Z
+  base_sha: match (file bbbbbbb, PR bbbbbbb)
+  head_sha: match (file aaaaaaa, PR aaaaaaa)
+  patch_sha256: not-asserted
+  Mapping: C1 "Orders over $50 ship free; otherwise shipping is $5.99." -> mapped to C1; reported by the file: passed (executed-check)
+Scope: Scope not declared — unknown
+  unknown  lib/a.js
+
+Criteria
+C1  Orders over $50 ship free; otherwise shipping is $5.99.
+  Automated: unknown — Imported — unverified; reported by the file: passed (executed-check) — CHK-1 passed (identifiers match head aaaaaaa; mapping: mapped)
+  AI (advisory): disabled
+  Rule: none tied to this criterion
+  Human: gap — Shipping threshold not covered by the run. (guest, 2026-12-23T10:00:10.000Z)
+C2  Tax rounding unchanged.
+  Automated: unknown — Imported — unverified; nothing reported by the file for this criterion (identifiers match head aaaaaaa; mapping: not-in-file)
+  AI (advisory): disabled
+  Rule: none tied to this criterion
+  Human: open
+
+Test check: no test files changed in this diff, so there was nothing to compare. This is not evidence that tests pass.
+
+Diff-wide rule flags (path and text heuristics only; a clean list proves nothing)
+  - [no-tests] Source code changed (1 file) with no additions in recognized test paths. Check the test plan.
+
+Unresolved findings (0)
+  none
+
+Review history
+  1. 2026-12-23T10:00:08.000Z  head aaaaaaa  v1  0 supported · 1 gap · 1 open of 2  current  <- this review
+export_sha256: sha256:8b9e0d45ebde345dc9fbac19b15aa71e402016f3459d6864434a9b3ababd2f3f
