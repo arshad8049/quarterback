@@ -20,7 +20,7 @@ import { ProviderError } from '../../worker/ai/errors.js';
 import { MODEL } from '../../worker/ai/config.js';
 import { assertLiveAllowed, loadPlan, strictEvalProvider } from './harness.mjs';
 
-export const SENIOR_CODE_CLEARANCE = 'KAN-143 senior code clearance 11457 (#121 05cf6fd, #126 535c547)';
+export const SENIOR_CODE_CLEARANCE = 'KAN-143 senior code clearance 11467 (#136 266a751)';
 
 export function createLiveProvider(env = {}, { now = new Date(), fetch } = {}) {
   const reasons = [];
