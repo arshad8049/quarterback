@@ -121,3 +121,22 @@
   window.addEventListener('hashchange', reveal);
   apply();
 })();
+
+/* KAN-164 owner direction 11494: draw the three-route play once when it scrolls into view (the transition into the finding).
+   Only with motion allowed and IntersectionObserver available; otherwise the markup is the drawn play. Never delays
+   navigation: the hero action and the graphic still jump straight to #ai-review. */
+(function () {
+  'use strict';
+  const fig = document.querySelector('[data-cbp-play]');
+  if (!fig || !('IntersectionObserver' in window) || !window.matchMedia) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('qb-motion-off')) return;
+  if (fig.getBoundingClientRect().top < window.innerHeight) return;   // already in view on arrival (direct link): leave it drawn
+  fig.classList.add('is-armed');
+  const io = new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    requestAnimationFrame(() => fig.classList.add('is-drawn'));
+  }, { threshold: 0.4 });
+  io.observe(fig);
+})();
+

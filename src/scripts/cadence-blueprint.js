@@ -340,6 +340,21 @@
   }
   window.addEventListener('pagehide', remember);
   window.addEventListener('load', () => { requestAnimationFrame(() => requestAnimationFrame(() => { settled = true; restore(); pending = null; if (heldId) { finding.id = 'ai-review'; heldId = false; } })); });
+  /* KAN-164 11494 QA: a direct link to a section after the story (#inspect, #result, #qbi-memory …) could land short in
+     Chromium: the browser's smooth fragment scroll is aimed before this story's 600svh track exists. Once load has settled,
+     the target is put back under the header (instantly), unless the visitor has already scrolled somewhere else. */
+  const frag = location.hash.length > 1 && location.hash !== '#ai-review' && nav.type !== 'back_forward' ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+  if (frag && !root.contains(frag) && (root.compareDocumentPosition(frag) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    let touched = false;
+    const mine = () => { touched = true; };
+    ['wheel', 'touchstart', 'keydown'].forEach((t) => window.addEventListener(t, mine, { once: true, passive: true }));
+    window.addEventListener('load', () => { setTimeout(() => {
+      if (touched) return;
+      const want = parseFloat(getComputedStyle(frag).scrollMarginTop) || (header ? header.offsetHeight : 0);
+      const off = frag.getBoundingClientRect().top - want;
+      if (Math.abs(off) > 24) scrollNow(Math.round(window.scrollY + off));
+    }, 120); });
+  }
 
   if ('IntersectionObserver' in window) new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; onScroll(); }, { rootMargin: '20% 0px' }).observe(root);
   let rr = 0;
