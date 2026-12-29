@@ -120,7 +120,8 @@ const ALLOW = [
   // families pass, and only in these files; every other colour in them must still be neutral.
   { file: 'src/styles/cadence-blueprint.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the AI review story' },
   { file: 'src/styles/cadence-pipeline.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the pipeline artifacts and comparison' },
-  { file: 'src/styles/home-v3.css', lines: [/^\s*\.qbh-finding/], hues: 'kan164', why: 'KAN-164: the amber C3 finding preview beside the coil' },
+  // KAN-164 11488 supersedes the hero's C3 finding preview with the coil's play: mint checks, the amber missing endpoint
+  { file: 'src/styles/home-v3.css', lines: [/^\s*\.qbh-play-(end|tick|miss)/], hues: 'kan164', why: 'KAN-164 11488: the play on the coil (mint checks, amber missing endpoint)' },
 ];
 // KAN-164 hue families (HSL hue, degrees): blue ~224 (#8ab4ff, #2f5bff), amber ~36 (#f2b45a), mint ~163 (#88e4cf)
 const KAN164_HUES = [[214, 234], [28, 44], [153, 172]];
@@ -193,7 +194,8 @@ describe('owner 2026-12-09: white and charcoal everywhere', () => {
     for (const ok of [[138, 180, 255], [47, 91, 255], [242, 180, 90], [136, 228, 207], [15, 106, 79]]) assert.ok(allowed('src/styles/cadence-blueprint.css', '', ok), `allowed ${ok}`);
     for (const no of [[181, 160, 255], [255, 0, 0], [213, 246, 61], [255, 105, 180]]) assert.ok(!allowed('src/styles/cadence-blueprint.css', '', no), `rejected ${no}`);
     assert.ok(!allowed('src/styles/home.css', '', [242, 180, 90]), 'not outside the KAN-164 files');
-    assert.ok(!allowed('src/styles/home-v3.css', '.qbh-hero { color: #f2b45a; }', [242, 180, 90]), 'home-v3: only the finding-preview rules');
+    assert.ok(!allowed('src/styles/home-v3.css', '.qbh-hero { color: #f2b45a; }', [242, 180, 90]), 'home-v3: only the play rules');
+    assert.ok(!allowed('src/styles/home-v3.css', '.qbh-play-r { stroke: #f2b45a; }', [242, 180, 90]), 'home-v3: the routes stay neutral');
   });
   test('the allowlist is exact: the coil lines it names still exist and carry the owner note', () => {
     const js = read('src/scripts/interactions.js');

@@ -1,12 +1,9 @@
 /**
  * Homepage hero declutter (owner 2026-12-28: "the first part of the landing page is too cluttered with text").
  * Pure file checks on landing_page/src/home-hero.html: no network, no browser.
- *   - The hero's resting text (no screen-reader-only spans, no hover/focus card) stays within a word budget.
- *   - Kept: the "Check the code against the plan." H1, the atx/founders kicker link and its card, Open Cadence to the
- *     login, the private-beta notice, the coil and its seven tiles.
- *   - At most two short lines of body copy under the H1 (lead + one footnote); no new badge or pill.
- * KAN-164 (product preview) supersedes the H1, the one-sentence lead, the beta wording and the 45-word budget: the owner
- * and senior specified longer copy plus a C3 finding preview beside the coil. The budget now caps that specified copy.
+ * KAN-164 owner direction 11488 supersedes the KAN-164 product-preview copy and its 80-word budget: one question, one
+ * supporting line, one action and the disclosure; the art carries the story with a five-word caption. Desktop and phones
+ * each read their own eyebrow and headline (the other is display: none), so the budget is checked per view.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,49 +14,32 @@ const LP = path.join(__dirname, '..', '..', 'landing_page');
 const read = (f) => fs.readFileSync(path.join(LP, f), 'utf8');
 const noComments = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
 const text = (s) => noComments(s).replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const dropCard = (s) => s.replace(/<span class="qbh-atx-card"[\s\S]*?<\/span><\/span><\/span>/g, '');
-const visible = (s) => text(dropCard(noComments(s)).replace(/<span class="qbh-sr">[\s\S]*?<\/span>/g, ''));
+const visible = (s, hide) => text(noComments(s).replace(/<span class="qbh-sr">[\s\S]*?<\/span>/g, '').replace(new RegExp(`<span class="${hide}">[^<]*</span>`, 'g'), ''));
 const words = (s) => s.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
-
-const URL = 'https://www.atxfc.org/startups/quarterback';
-const CAD = 'https://cadence.quarterbackdev.com/login';
-const BUDGET = 80; // KAN-164 supersedes 45 (was 63 before the declutter): the specified copy plus the C3 preview is 79 words
+const BUDGET = 45; // every word is specified in 11488: eyebrow, question, one line, action, disclosure, caption, Replay
 
 describe('homepage hero: less text in the first viewport', () => {
-  const hero = read('src/home-hero.html');
-  const copy = hero.slice(hero.indexOf('<div class="qbh-hero-copy">'), hero.indexOf('<div class="qbh-coil-hints"'));
+  const hero = noComments(read('src/home-hero.html'));
+  const stage = hero.slice(0, hero.indexOf('</section>'));
 
-  test(`the hero's resting text is at most ${BUDGET} words`, () => {
-    const n = words(visible(copy));
-    assert.ok(n > 0 && n <= BUDGET, `${n} words: ${visible(copy)}`);
+  test(`the hero's resting text is at most ${BUDGET} words on desktop and on phones`, () => {
+    const desk = visible(stage, 'qbh-v-m'), phone = visible(stage.replace(/<p class="qbh-lead">[\s\S]*?<\/p>/, ''), 'qbh-v-d');
+    assert.ok(words(desk) <= BUDGET, `${words(desk)} words: ${desk}`);
+    assert.ok(words(phone) < words(desk), 'phones read less');
   });
-
-  test('the lead is the KAN-164 supporting copy: three short sentences, at most 24 words', () => {
-    // KAN-164 supersedes "one short sentence (at most 16 words)"
-    const lead = text((hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/) || [''])[0]);
-    assert.ok(lead, 'a lead');
-    assert.equal((lead.match(/[.!?](\s|$)/g) || []).length, 3, lead);
-    assert.ok(words(lead) <= 24, `${words(lead)} words`);
+  test('the supporting line is one sentence, two lines at most (16 words or fewer); phones save it for the next view', () => {
+    const lead = text((stage.match(/<p class="qbh-lead">[\s\S]*?<\/p>/) || [''])[0]);
+    assert.equal((lead.match(/[.!?](\s|$)/g) || []).length, 1, lead);
+    assert.ok(words(lead) <= 16);
+    assert.match(read('src/styles/home-v3.css'), /@media \(max-width: 767px\) \{[\s\S]*\.qbh-hero-copy \.qbh-lead \{ display: none; \}/);
   });
-
-  test('no more than one footnote line under the actions', () => {
-    assert.equal((copy.match(/<p class="qbh-beta-note">/g) || []).length, 1);
-    assert.doesNotMatch(copy, /qbh-hero-family/);
+  test('one action, one footnote, no paragraph of instructions', () => {
+    assert.equal((stage.match(/class="qbh-btn/g) || []).length, 1);
+    assert.equal((stage.match(/<p class="qbh-beta-note">/g) || []).length, 1);
+    assert.doesNotMatch(stage, /qbh-hero-family|qbh-finding|qbh-coil-hints/);
   });
-
-  test('kept: H1, atx/founders link and card, Open Cadence to the login, beta notice, coil and tiles', () => {
-    // KAN-164 supersedes the H1, the action order and the beta wording
-    assert.equal(text((hero.match(/<h1[\s\S]*?<\/h1>/) || [''])[0]), 'AI code review against the contract you approved.');
-    assert.match(hero, new RegExp(`<a class="qbh-atx" href="${URL}" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">`));
-    assert.match(hero, /<span class="qbh-atx-card" id="qbh-atx-card" role="tooltip">/);
-    assert.ok(hero.indexOf('class="qbh-atx"') < hero.indexOf('<h1'), 'kicker link above the H1');
-    assert.match(hero, new RegExp(`<a href="${CAD}" class="qbh-btn qbh-btn-outline">Open Cadence ↗</a>`));
-    assert.match(text((hero.match(/<p class="qbh-beta-note">[\s\S]*?<\/p>/) || [''])[0]), /^Private beta · Invited GitHub accounts\. AI drafting and review are in development\./);
-    assert.equal((hero.match(/<canvas class="qbh-coil" data-qbh-coil/g) || []).length, 1, 'the coil');
-    assert.equal((hero.match(/<svg class="qbh-hint-tile"/g) || []).length, 7, 'its seven tiles');
-  });
-
   test('no new badge, pill or accent colour in the hero copy', () => {
+    const copy = stage.slice(stage.indexOf('<div class="qbh-hero-copy">'), stage.indexOf('<div class="qbh-coil-wrap'));
     assert.doesNotMatch(copy, /qbh-label|qbh-new|qbh-dot|badge|pill/i);
   });
 });

@@ -6,7 +6,12 @@
      benchmark, no competitor), then the hand-off to the recorded Quarterback CLI rehearsal (#open-run), described with its
      own scope: it shows nothing about AI drafting, hosted AI review, automatic ingestion or the stock.py example.
      Without JavaScript both comparison views show; cadence-compare.js adds the narrow-screen toggle.
-     Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans). -->
+     Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
+     KAN-164 11488 (phones, under 768px): the four steps read as one compact illustrated workflow (a numbered rail of title,
+     one line and tone tab; only step 03 keeps its compact hunk). The comparison and the CLI detail are expandable there:
+     their labels ("Illustrative comparison · same patch", "Recorded Quarterback CLI run") and the CLI scope sentence stay
+     visible before expansion. Without JavaScript everything stays expanded and the toggles stay hidden
+     (cadence-compare.js shows them and collapses on phones). Tablet and desktop are unchanged. -->
 <section class="qbh-sec qbh-flow cpl" id="cadence-workflow" aria-labelledby="flow-h">
   <div class="qbh-wrap">
     <div class="qbh-flow-head">
@@ -75,12 +80,14 @@
         <div>
           <h3 class="cpl-compare-h" id="cmp-h">Illustrative comparison · same patch</h3>
           <p class="cpl-compare-sub">One prompt, one example patch, one set of inputs: 10 units a day, 10 days lead time, 0 on hand.</p>
+          <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cmp-body" data-cpl-more hidden><span class="cpl-more-show">Show the comparison</span><span class="cpl-more-hide">Hide the comparison</span></button>
         </div>
+      </div>
+      <div class="cpl-compare-body" id="cmp-body" data-cpl-body>
         <div class="cpl-toggle" role="group" aria-label="Choose a view" data-cpl-toggle hidden>
           <button type="button" class="cpl-tbtn" aria-pressed="true" aria-controls="cmp-qb" data-cpl-show="qb">With Quarterback</button>
           <button type="button" class="cpl-tbtn" aria-pressed="false" aria-controls="cmp-agent" data-cpl-show="agent">Agent only</button>
         </div>
-      </div>
       <div class="cpl-views">
         <article class="cpl-view cpl-view-qb" id="cmp-qb" aria-labelledby="cmp-qb-h" data-cpl-view="qb">
           <h4 class="cpl-view-h" id="cmp-qb-h">With Quarterback</h4>
@@ -106,16 +113,21 @@
           </dl>
         </article>
       </div>
+      </div>
     </div>
 
     <div class="cpl-cli">
       <div class="cpl-cli-copy">
+        <p class="cpl-cli-label"><span class="cpl-cli-tag">Recorded Quarterback CLI run</span><span>Actual evidence, its own task</span></p>
         <p class="cpl-cli-lead">Here’s what the Quarterback CLI has already run.</p>
-        <p class="cpl-cli-text">A recorded rehearsal on November 18, 2026, with its own task: show durations under one minute as seconds only (30,000 ms → 30s), while 90,000 ms stays 1m 30s.</p>
         <p class="cpl-cli-scope">Three criteria, seven checks and one attempt apply only to that rehearsal. The recording does not show AI drafting, hosted AI review, automatic ingestion or the stock.py example.</p>
+        <button type="button" class="cpl-more" aria-expanded="true" aria-controls="cli-body cli-steps" data-cpl-more hidden><span class="cpl-more-show">Show what was recorded</span><span class="cpl-more-hide">Hide what was recorded</span></button>
+        <div class="cpl-cli-body" id="cli-body" data-cpl-body>
+        <p class="cpl-cli-text">A recorded rehearsal on November 18, 2026, with its own task: show durations under one minute as seconds only (30,000 ms → 30s), while 90,000 ms stays 1m 30s.</p>
+        </div>
         <a class="cpl-cli-link" href="#open-run">Inspect a recorded CLI run ↓</a>
       </div>
-      <ol class="cpl-cli-steps">
+      <ol class="cpl-cli-steps" id="cli-steps" data-cpl-body>
         <li>Supplied contract and approval</li>
         <li>Context</li>
         <li>Sandboxed Claude Code</li>

@@ -1,11 +1,14 @@
 /**
- * KAN-164 homepage first screen (product preview). Pure file checks on landing_page/src/home-hero.html, the hero rules in
- * src/styles/home-v3.css and the built index.html: no network, no browser.
- *   - Exact eyebrow, H1, supporting copy and the two actions (See the AI review ↓ → #ai-review, Open Cadence ↗ → login).
- *   - The private-beta / in-development notice is visible text beside the actions (never a tooltip-only disclosure).
- *   - The coil's purpose: a decorative leader (aria-hidden) through a C3 marker to a finding preview whose text is real text.
- *   - Kept: the atx/founders link and card, the coil markup and its seven tiles, one H1 on the page.
- *   - No fake live indicator and no local-model claim.
+ * KAN-164 homepage first screen, owner direction 11488 (supersedes the product-preview hero with its C3 finding box).
+ * Pure file checks on landing_page/src/home-hero.html, the hero rules in src/styles/home-v3.css, the coil in
+ * src/scripts/interactions.js and the built index.html: no network, no browser.
+ *   - Exact hierarchy: eyebrow, question, one supporting line, one action (#ai-review), the disclosure, visible without
+ *     interaction; phones get their own eyebrow and headline from the same markup.
+ *   - Removed: the repeated Open Cadence (the nav keeps it), the icon tiles, the C3 tag, leader and example box.
+ *   - The coil draws the play "Who dropped the third route?": three hollow markers on the upper rim, three routes, two
+ *     solid endpoints with checks on the lower rim, the third stopping one ring early, a dashed amber target, a chalk circle,
+ *     the caption "3 requested. 2 in the patch." labelled Example; the graphic links to the same finding as the action.
+ *   - Motion: one pass (4.5s) then hold with Replay; paused off screen; finished frame under reduced motion and without JS.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,78 +20,161 @@ const read = (f) => fs.readFileSync(path.join(LP, f), 'utf8');
 const noComments = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
 const text = (s) => noComments(s).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const CAD = 'https://cadence.quarterbackdev.com/login';
-const BETA = 'Private beta · Invited GitHub accounts. AI drafting and review are in development.';
 
-describe('KAN-164 hero: product preview', () => {
-  const hero = noComments(read('src/home-hero.html'));
-  const copy = hero.slice(hero.indexOf('<div class="qbh-hero-copy">'), hero.indexOf('<div class="qbh-finding-cell">'));
+const hero = noComments(read('src/home-hero.html'));
+const stage = hero.slice(0, hero.indexOf('</section>'));
+const copy = stage.slice(stage.indexOf('<div class="qbh-hero-copy">'), stage.indexOf('<div class="qbh-coil-wrap'));
+const svg = (stage.match(/<svg class="qbh-play qbh-play-front"[\s\S]*?<\/svg>/) || [''])[0];
+const css = read('src/styles/home-v3.css');
+const IX = read('src/scripts/interactions.js');
+const coilJs = IX.slice(IX.indexOf("const coil = document.querySelector('[data-qbh-coil]')"));
 
-  test('eyebrow names the product preview; the atx/founders link and its card are kept', () => {
-    assert.match(hero, /<p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence · Product preview<\/span>/);
-    assert.match(hero, /<a class="qbh-atx" href="https:\/\/www\.atxfc\.org\/startups\/quarterback" target="_blank" rel="noopener noreferrer" aria-describedby="qbh-atx-card">/);
-    assert.match(hero, /<span class="qbh-atx-card" id="qbh-atx-card" role="tooltip">/);
+describe('KAN-164 11488 hero: one question, one action', () => {
+  test('exact hierarchy on desktop, in order', () => {
+    assert.match(copy, /<p class="qbh-kicker"><span class="qbh-v-d">Cadence · Product preview<\/span>/);
+    assert.match(copy, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-v-d">Did the code do everything you asked\?<\/span>/);
+    assert.equal(text(copy.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'AI code review compares the patch with the contract you approved.');
+    assert.equal(text(copy.match(/<p class="qbh-beta-note">[\s\S]*?<\/p>/)[0]), 'Private beta by invitation. AI drafting and review are in development.');
+    const order = ['qbh-kicker', 'qbh-h1', 'qbh-lead', 'qbh-actions', 'qbh-beta-note'].map((c) => copy.indexOf(`class="${c}"`));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'eyebrow, H1, line, action, disclosure');
   });
-
-  test('exact H1 and supporting copy', () => {
-    assert.equal(text(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'AI code review against the contract you approved.');
-    assert.equal(text(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Describe the change. Review the requirements Cadence drafts. Then see where the pull request meets them, misses them, or needs a closer look.');
+  test('phones: their own eyebrow and short headline, same source; the desktop copy is hidden there and vice versa', () => {
+    assert.match(copy, /<span class="qbh-v-m">Cadence · AI code review preview<\/span>/);
+    assert.match(copy, /<span class="qbh-v-m">What did the patch miss\?<\/span>/);
+    assert.match(css, /^\.qbh-v-m \{ display: none; \}$/m);
+    assert.match(css, /@media \(max-width: 767px\) \{\n  \.qbh-v-d \{ display: none; \}\n  \.qbh-v-m \{ display: inline; \}/);
   });
-
-  test('actions: See the AI review ↓ (#ai-review) first, then Open Cadence ↗ (login, same tab)', () => {
-    const actions = copy.match(/<div class="qbh-actions">[\s\S]*?<\/div>/)[0];
-    const a = [...actions.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, at, t]) => ({ href: at.match(/href="([^"]*)"/)[1], t: text(t), at }));
-    assert.deepEqual(a.map((x) => [x.href, x.t]), [['#ai-review', 'See the AI review ↓'], [CAD, 'Open Cadence ↗']]);
-    for (const x of a) assert.doesNotMatch(x.at, /target=/);
-    assert.match(a[0].at, /qbh-btn-light/, 'the AI review is the primary action');
+  test('one action: See what slipped through ↓ to the finding; Open Cadence lives in the nav only', () => {
+    const acts = [...stage.matchAll(/<a ([^>]*class="qbh-btn[^"]*"[^>]*)>([\s\S]*?)<\/a>/g)];
+    assert.equal(acts.length, 1);
+    assert.match(acts[0][1], /href="#ai-review"/);
+    assert.equal(text(acts[0][2]), 'See what slipped through ↓');
+    assert.doesNotMatch(stage, new RegExp(CAD.replace(/[.\/]/g, '\\$&')));
+    assert.match(read('src/home-nav.html'), /class="qbh-nav-cta">Open Cadence ↗<\/a>/);
   });
-
-  test('the beta and in-development notice is visible text right after the actions, not a tooltip', () => {
-    const actions = copy.match(/<div class="qbh-actions">[\s\S]*?<\/div>/)[0];
-    const after = copy.slice(copy.indexOf(actions) + actions.length);
-    const note = after.match(/<p class="qbh-beta-note">([\s\S]*?)<\/p>/);
-    assert.ok(note, 'beta note follows the actions');
-    assert.ok(text(note[1]).startsWith(BETA));
-    assert.doesNotMatch(note[0], /role="tooltip"|aria-hidden|hidden|title=/);
-    assert.match(note[1], /<a href="#open-run">Built on the Quarterback CLI ↓<\/a>/);
-    const css = read('src/styles/home-v3.css') + read('src/styles/home.css');
-    assert.doesNotMatch(css, /\.qbh-beta-note\s*\{[^}]*(display:\s*none|visibility:\s*hidden)/);
+  test('the disclosure is visible text (no tooltip, no hover), and nothing claims the beta is open', () => {
+    assert.doesNotMatch(stage, /role="tooltip"|aria-describedby|title="/);
+    assert.doesNotMatch(text(stage), /sign up (now|free)|open to everyone|join now/i);
   });
-
-  test('coil purpose: decorative leader through a C3 marker to a readable finding preview', () => {
-    const cell = hero.match(/<div class="qbh-finding-cell">[\s\S]*?<\/p>\s*<\/div>/)[0];
-    const lead = cell.match(/<span class="qbh-finding-lead" aria-hidden="true">[\s\S]*?<\/span><\/span>/);
-    assert.ok(lead, 'the leader is aria-hidden');
-    assert.match(lead[0], /<span class="qbh-finding-mark">C3<\/span>/);
-    const card = cell.match(/<p class="qbh-finding">([\s\S]*?)<\/p>/);
-    assert.ok(card, 'the finding is real text');
-    assert.doesNotMatch(card[0], /aria-hidden|aria-label/);
-    assert.match(text(card[1]), /^AI review · C3 .*The total is right\. The report is missing safety stock\.$/);
-    assert.match(card[1], /Example/, 'labelled as an example');
+  test('removed from the first screen: icon tiles, C3 tag, leader, example box, CLI link', () => {
+    assert.doesNotMatch(stage, /qbh-coil-hints|qbh-hint-tile|qbh-finding|C3|#open-run/);
+    assert.doesNotMatch(read('build.js'), /hero-tiles\.js/);
   });
-
-  test('preview layout: shares the coil cell on desktop, normal flow under the copy below 900px; no animation', () => {
-    const css = read('src/styles/home-v3.css');
-    assert.match(css, /@media \(min-width: 900px\) \{[\s\S]*?\.qbh-hero > \.qbh-coil-wrap, \.qbh-finding-cell \{ grid-column: 2; grid-row: 1;/);
-    assert.match(css, /\.qbh-finding-lead \{ display: none; \}/, 'leader hidden by default (phones)');
-    const block = css.slice(css.indexOf('KAN-164 hero'));
-    assert.doesNotMatch(block, /animation|@keyframes|transition/);
-    // DOM order: copy, then the preview, then the coil — so phones read the finding right under the actions
-    assert.ok(hero.indexOf('qbh-hero-copy') < hero.indexOf('qbh-finding-cell') && hero.indexOf('qbh-finding-cell') < hero.indexOf('qbh-coil-wrap'));
+  test('the CLI link is kept with the evidence section and the Technology navigation', () => {
+    assert.match(read('src/home-nav.html'), /<a href="#open-run" class="qbh-link">Technology<\/a>/);
+    assert.match(read('src/home-cadence.html'), /href="#open-run"/);
   });
-
-  test('kept: coil markup and its seven tiles', () => {
-    assert.ok(hero.includes('<canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>'));
-    assert.equal((hero.match(/class="qbh-hint-tile"/g) || []).length, 7);
-    assert.match(hero, /<section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">/);
+  test('headline, action and disclosure are stable from first paint (no entrance animation)', () => {
+    assert.match(css, /^\.qbh-hero-copy > \* \{ animation: none; \}$/m);
   });
-
   test('no fake live indicator or local-model claim in the hero', () => {
-    assert.doesNotMatch(text(hero), /\blive\b|running now|real[- ]time|on your machine|locally|on-device/i);
+    assert.doesNotMatch(text(stage), /\blive\b|running now|real[- ]time|on your machine|locally|on-device/i);
   });
-
   test('one H1 on the built homepage, and it is the new one', () => {
     const idx = noComments(read('index.html'));
     assert.equal((idx.match(/<h1\b/g) || []).length, 1);
-    assert.match(idx, /<h1 id="hero-h" class="qbh-h1">AI code review against the contract you approved\.<\/h1>/);
+    assert.match(idx, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-v-d">Did the code do everything you asked\?<\/span><span class="qbh-v-m">What did the patch miss\?<\/span><\/h1>/);
+  });
+});
+
+describe('KAN-164 11488 the play on the coil: "Who dropped the third route?"', () => {
+  const num = (s, a) => +s.match(new RegExp(`${a}="([-\\d.]+)"`))[1];
+  test('three hollow markers on the upper rim, three routes, two checked endpoints, one dashed amber target, one chalk circle', () => {
+    assert.equal((svg.match(/<circle class="qbh-play-m"/g) || []).length, 3);
+    assert.deepEqual([...new Set([...svg.matchAll(/class="qbh-play-r[^"]*" data-r="(\d)"/g)].map((m) => m[1]))].sort(), ['0', '1', '2']);
+    assert.equal((svg.match(/<g class="qbh-play-end"/g) || []).length, 2);
+    assert.equal((svg.match(/class="qbh-play-tick"/g) || []).length, 2);
+    assert.equal((svg.match(/class="qbh-play-miss"/g) || []).length, 1);
+    assert.equal((svg.match(/class="qbh-play-chalk"/g) || []).length, 1);
+    assert.equal((svg.match(/class="qbh-play-stub"/g) || []).length, 1);
+    assert.match(css, /\.qbh-play-m \{ fill: #030303; stroke: #f4f4f4;/, 'hollow');
+    assert.match(css, /\.qbh-play-miss \{[^}]*stroke: #f2b45a;[^}]*stroke-dasharray:/, 'dashed amber');
+    assert.match(css, /\.qbh-play-end circle \{ fill: #88e4cf; \}/, 'solid endpoints');
+  });
+  test('the routes pass in front of the rings (solid) and behind them (dashed, fainter)', () => {
+    for (const k of ['0', '1', '2']) {
+      assert.match(svg, new RegExp(`class="qbh-play-r" data-r="${k}"`), `route ${k} in front somewhere`);
+      assert.match(svg, new RegExp(`class="qbh-play-r is-back" data-r="${k}"`), `route ${k} behind somewhere`);
+    }
+    assert.match(css, /\.qbh-play-r\.is-back \{[^}]*stroke-dasharray: 3 4;[^}]*opacity: 0\.6;/);
+  });
+  test('geometry is registered on the coil: markers on the top disc, endpoints on the bottom one, the third stops one ring early', () => {
+    // the coil's final pose (interactions.js): 14 discs evenly fanned over the 380x600 box, sw = 0.92w, sh = 0.6sw, ring 31%
+    assert.match(coilJs, /const N = 14;/);
+    assert.match(coilJs, /sw = Math\.round\(cw \* 0\.92\); sh = Math\.round\(sw \* 0\.6\);/);
+    assert.match(coilJs, /const y = travel \* \(i \/ \(N - 1\)\) \* f;/);
+    assert.match(svg, /viewBox="0 0 380 600" preserveAspectRatio="none"/);
+    const sw = 380 * 0.92, sh = sw * 0.6, step = (600 - sh) / 13, top = sh / 2, bot = 600 - sh / 2;
+    const ms = [...svg.matchAll(/<circle class="qbh-play-m"[^>]*>/g)].map((m) => [num(m[0], 'cx'), num(m[0], 'cy')]);
+    for (const [, y] of ms) assert.ok(y < top, `marker at y ${y} is on the upper rim (above the top disc's centre ${top})`);
+    const ends = [...svg.matchAll(/<g class="qbh-play-end"[^>]*><circle cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => +m[2]);
+    assert.equal(ends.length, 2);
+    for (const y of ends) assert.ok(y > bot, `endpoint at y ${y} is on the lower rim`);
+    const miss = svg.match(/<circle class="qbh-play-miss"[^>]*>/)[0];
+    const stub = svg.match(/<path class="qbh-play-stub" d="M([\d.]+) ([\d.]+)H([\d.]+)"/);
+    const stubX = (+stub[1] + +stub[3]) / 2, stubY = +stub[2];
+    assert.ok(Math.abs(stubX - num(miss, 'cx')) < 1, 'the third route stops right above its target');
+    const short = num(miss, 'cy') - stubY;
+    assert.ok(short > step && short < 2 * step, `short by about one ring (${short.toFixed(1)}px, ring ${step.toFixed(1)}px)`);
+  });
+  test('caption and label: "3 requested. 2 in the patch." labelled Example; the graphic links to the finding', () => {
+    const link = stage.match(/<a class="qbh-play-link" href="#ai-review">([\s\S]*?)<\/a>/);
+    assert.ok(link, 'the art is a link to #ai-review, like the action');
+    assert.match(link[1], /<canvas class="qbh-coil"/);
+    assert.match(link[1], /<span class="qbh-play-cap"><span class="qbh-play-ex">Example<\/span> <span class="qbh-play-t">3 requested\. 2 in the patch\.<\/span>/);
+    assert.match(svg, /aria-hidden="true" focusable="false"/, 'the drawing itself is decorative; the caption names the link');
+    assert.doesNotMatch(svg, /<text|C3|tooltip/, 'no panel, tooltip or unexplained identifier');
+  });
+  test('Replay: a real button outside the link, 44px, hidden until the pass ends (and under reduced motion)', () => {
+    const b = stage.match(/<button class="qbh-play-replay" type="button" data-qbh-replay hidden>([\s\S]*?)<\/button>/);
+    assert.ok(b);
+    assert.ok(stage.indexOf('data-qbh-replay') > stage.indexOf('</a>', stage.indexOf('qbh-play-link')), 'not nested in the link');
+    assert.match(css, /\.qbh \.qbh-play-replay \{[^}]*min-width: 44px; min-height: 44px;/);
+    assert.match(coilJs, /replay\.hidden = false/);
+    assert.match(coilJs, /if \(still\(\)\) \{[^\n]*draw\(END\); finish\(\); if \(replay\) replay\.hidden = true;/);
+  });
+});
+
+describe('KAN-164 11488 the play\'s motion', () => {
+  test('one pass of 4.5s in the owner\'s order, then hold; no loop, interval or scroll capture', () => {
+    assert.match(coilJs, /const END = 4500;/);
+    assert.match(coilJs, /if \(elapsed >= END\) \{ played = true; draw\(END\); finish\(\);/);
+    assert.match(coilJs, /const running = \(\) => onScreen && !document\.hidden && !still\(\) && !played;/);
+    assert.doesNotMatch(coilJs, /setInterval|addEventListener\('(wheel|touchmove)'|scrollTo|scrollBy/);
+    // 0–1s fan out and markers; 1–2.5s routes; 2.5–3.5s endpoints and the target; 3.5–4.5s chalk
+    assert.match(coilJs, /span\(t, i \* 22, 700 \+ i \* 22\)/);
+    assert.match(coilJs, /const rt = span\(t, 1000, 2500\);/);
+    assert.match(coilJs, /span\(t, 2500 \+ k \* 160, 2900 \+ k \* 160\)/);
+    assert.match(coilJs, /span\(t, 2900, 3300\)/);
+    assert.match(coilJs, /span\(t, 3500, 4300\)/);
+  });
+  test('paused off screen and in hidden tabs; resumes where it was', () => {
+    assert.match(coilJs, /new IntersectionObserver\(\(es\) => \{ onScreen = es\[0\]\.isIntersecting; start\(\); \}\)\.observe\(coil\)/);
+    assert.match(coilJs, /document\.addEventListener\('visibilitychange', start\)/);
+    assert.match(coilJs, /draw\(played \? END : elapsed\)/);
+  });
+  test('the finished frame is the markup: no inline hiding in the HTML; the script clears its styles when done', () => {
+    assert.doesNotMatch(svg, /style=|opacity="0"|stroke-dashoffset/);
+    assert.match(coilJs, /const finish = \(\) => \{\s*\[\.\.\.routes[^\]]*\]\.forEach\(\(e\) => \{ e\.removeAttribute\('style'\); \}\);/);
+  });
+  test('no competing loops: the old travelling wave and the revolving tiles are gone', () => {
+    assert.doesNotMatch(coilJs, /Math\.cos\(t \* 0\.00055/);
+    assert.ok(!fs.existsSync(path.join(LP, 'src/scripts/hero-tiles.js')));
+  });
+});
+
+describe('KAN-164 11488 phones: a portrait first visit', () => {
+  const phone = css.slice(css.indexOf('/* ── Phones: an independently composed first visit ── */'));
+  test('one column in the owner\'s order: eyebrow, headline, art with caption, action, disclosure', () => {
+    assert.match(phone, /grid-template-areas: "kicker" "h1" "art" "act" "note";/);
+    assert.match(phone, /\.qbh-hero-copy \{ display: contents; \}/);
+  });
+  test('the art takes about 40% of a 390x844 first view and scales first on short phones', () => {
+    assert.match(phone, /\.qbh \.qbh-coil \{ width: auto; height: clamp\(190px, 40svh, 360px\);/);
+  });
+  test('a thumb-sized action (52px), readable type, the supporting line saved for the next view', () => {
+    assert.match(phone, /\.qbh-hero-copy \.qbh-actions \.qbh-btn \{ width: 100%; min-height: 52px; font-size: 16px; \}/);
+    assert.match(phone, /\.qbh-hero-copy \.qbh-lead \{ display: none; \}/);
+    assert.match(phone, /\.qbh-hero-copy \.qbh-beta-note \{[^}]*font-size: 13\.5px;/);
   });
 });

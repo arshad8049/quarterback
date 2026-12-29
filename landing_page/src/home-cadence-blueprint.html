@@ -1,7 +1,7 @@
 <!-- CADENCE STORY (KAN-164, supersedes the KAN-156/157 reviewer-note story). One illustrative AI review, one continuous scene:
      the developer's request → the contract AI drafts and the developer approves (v1, pinned for both revisions) → PR #1
      revision A as a unified diff of stock.py (example code) → AI compares C1–C3 with the changed lines → the AI finding on
-     C3 (the total is right, the report is incomplete) → revision B adds one line and is reviewed against the same contract.
+     C3 (the total is right, the report is missing a field) → revision B adds one line and is reviewed against the same contract.
      Local, deterministic sample data only: no model call, no network, no GitHub write, no test run. Always labelled
      "Illustrative AI review · Product preview". The reviewer decision stays Open throughout.
      Without JavaScript, under 900x620, with reduced motion, with qb-motion-off or when it would not fit, this is a normal-flow
@@ -10,7 +10,13 @@
      track with a sticky frame, six planes in one 960x500 space (grid −90, request −45, patch 0, hunk +30, slip +55,
      finding +90), connectors in a screen-space SVG from projected anchors, six captions and a step rail.
      Code blocks: each line is a span at column 0 (CSS keeps its spaces; build.js indents lines outside the spans).
-     data-line is the new-file line number; the diff's hunk header and removed line carry no data-line. -->
+     data-line is the new-file line number; the diff's hunk header and removed line carry no data-line.
+     KAN-164 11488: the finding repeats the hero's open dashed amber circle beside "Show the reserve separately", introduces C3,
+     and shows Total 120 (correct) and Reserve 20 (already in it) beside an empty dashed slot for the missing safety_units field;
+     revision B closes the circle (solid mint, no check: nothing tested or approved). Phones (under 768px, flow read): the
+     finding comes first (CSS order; cadence-finding.js also moves it in the DOM), then Request / Patch / Fix tabs with only the
+     relevant lines, Send to myself (native share sheet on tap, Copy link, a selectable field) and "Show the full example" for
+     the other steps. Without JavaScript every panel, the link field and the whole narrative show. -->
 <section id="cadence" class="cbp-story" data-cadence-story aria-labelledby="cbp-h">
   <div class="cbp-track">
     <div class="cbp-frame">
@@ -34,7 +40,7 @@
         </div>
       </div>
       <div class="cbp-stage">
-        <div class="cbp-stack">
+        <div class="cbp-stack" id="cbp-stack">
           <div class="cbp-plane cbp-deco" data-cbp-plane="-90" data-cbp-key="grid" aria-hidden="true"><svg class="cbp-svg" viewBox="0 0 960 500" preserveAspectRatio="none" focusable="false"><defs><pattern id="cbp-grid-pat" width="20" height="20" patternUnits="userSpaceOnUse"><path class="cbp-gridline" d="M20 0H0V20"/></pattern><pattern id="cbp-grid-maj" width="100" height="100" patternUnits="userSpaceOnUse"><path class="cbp-gridmaj" d="M100 0H0V100"/></pattern><radialGradient id="cbp-grid-fade" cx="50%" cy="50%" r="64%"><stop offset="0.5" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient><mask id="cbp-grid-mask"><rect width="960" height="500" fill="url(#cbp-grid-fade)"/></mask></defs><g mask="url(#cbp-grid-mask)"><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-pat)"/><rect class="cbp-gridfill" width="960" height="500" fill="url(#cbp-grid-maj)"/></g><rect class="cbp-o" x="0.5" y="0.5" width="959" height="499" rx="14"/><path class="cbp-tick" d="M120 0V10M240 0V14M360 0V10M480 0V14M600 0V10M720 0V14M840 0V10M0 125H10M0 250H14M0 375H10M960 125H950M960 250H946M960 375H950M120 500V490M240 500V486M360 500V490M480 500V486M600 500V490M720 500V486M840 500V490"/><path class="cbp-cross" d="M14 24H34M24 14V34M926 24H946M936 14V34M14 476H34M24 466V486M926 476H946M936 466V486"/><circle class="cbp-reg" cx="24" cy="24" r="5"/><circle class="cbp-reg" cx="936" cy="24" r="5"/><circle class="cbp-reg" cx="24" cy="476" r="5"/><circle class="cbp-reg" cx="936" cy="476" r="5"/><g class="cbp-titleblock"><rect x="40" y="440" width="300" height="48" rx="3"/><path d="M40 464H340M132 440V488"/></g></svg><p class="cbp-tb"><span>CADENCE</span><span>CONTRACT v1 · PR #1</span><span>SHEET 01</span><span>stock.py · C1–C3</span></p></div>
           <div class="cbp-plane cbp-p-req" data-cbp-plane="-45" data-cbp-key="req">
             <article class="cbp-prompt" id="cbp-s1" aria-labelledby="cbp-prompt-h">
@@ -91,8 +97,14 @@
           </div>
           <div class="cbp-plane cbp-p-find" data-cbp-plane="90" data-cbp-key="find">
             <article class="cbp-finding" id="ai-review" tabindex="-1" aria-labelledby="cbp-find-h">
-              <p class="cbp-ftop"><span class="cbp-ftop-l"><span class="cbp-step-n">05</span><span class="cbp-chip cbp-risk">AI review · C3 · At risk</span></span><span class="cbp-cite">stock.py · L17–19</span></p>
-              <h3 class="cbp-fh" id="cbp-find-h">The total is right. The report is incomplete.</h3>
+              <p class="cbp-ftop"><span class="cbp-ftop-l"><span class="cbp-step-n">05</span><span class="cbp-chip cbp-risk">AI review · C3 · At risk</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></span><span class="cbp-cite">stock.py · L17–19</span></p>
+              <h3 class="cbp-fh" id="cbp-find-h">The total is right. The report is missing a field.</h3>
+              <p class="cbp-fc3"><span class="cbp-ring" aria-hidden="true"></span><span class="cbp-fc3-t"><b class="cbp-fc3-k">Show the reserve separately</b> <span class="cbp-fc3-m">C3, the third requirement you approved: return the reserve as <code>safety_units</code>.</span></span></p>
+              <div class="cbp-nums" role="group" aria-label="Example report for 10 units a day, 10 lead days, 0 on hand">
+                <p class="cbp-num"><span class="cbp-num-v">120</span><span class="cbp-num-k">Total · correct</span></p>
+                <p class="cbp-num cbp-num-in"><span class="cbp-num-v">20</span><span class="cbp-num-k">Reserve · already in the 120</span></p>
+                <p class="cbp-num cbp-slot"><span class="cbp-num-v cbp-slot-v" aria-hidden="true"></span><span class="cbp-num-k"><code>safety_units</code> · not in the report</span></p>
+              </div>
               <p class="cbp-fbody">The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.</p>
               <dl class="cbp-ea">
                 <div class="cbp-ea-x"><dt>Expected</dt><dd><code>{"total":120,"safety_units":20}</code></dd></div>
@@ -114,6 +126,50 @@
                 </details>
               </div>
             </article>
+            <div class="cbp-mob" data-cbp-mob>
+              <div class="cbp-tabs" data-cbp-tabs hidden>
+                <button type="button" class="cbp-tab" id="cbp-tab-req" data-cbp-tab="req">Request</button>
+                <button type="button" class="cbp-tab" id="cbp-tab-patch" data-cbp-tab="patch">Patch</button>
+                <button type="button" class="cbp-tab" id="cbp-tab-fix" data-cbp-tab="fix">Fix</button>
+              </div>
+              <section class="cbp-pan" id="cbp-pan-req" data-cbp-pan="req" aria-labelledby="cbp-pan-req-h">
+                <h4 class="cbp-pan-h" id="cbp-pan-req-h">Request · what the developer asked for</h4>
+                <p class="cbp-pan-q">“… and <span class="cbp-ring" aria-hidden="true"></span>show the reserve <b class="cbp-sep">separately</b> on the report.”</p>
+                <p class="cbp-pan-c"><span class="cbp-id">C3</span> <span>Return the reserve as <code>safety_units</code>. Approved in contract v1.</span></p>
+              </section>
+              <section class="cbp-pan" id="cbp-pan-patch" data-cbp-pan="patch" aria-labelledby="cbp-pan-patch-h">
+                <h4 class="cbp-pan-h" id="cbp-pan-patch-h">Patch · revision A · stock.py L17–19</h4>
+<pre class="cbp-code cbp-mcode" data-py="mob-a">
+<span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+<span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+<span class="cbp-ln cbp-mgap"><span class="cbp-sign"> </span><span class="cbp-src"><span class="cbp-ring" aria-hidden="true"></span>missing: "safety_units"</span></span>
+<span class="cbp-ln" data-line="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+</pre>
+                <p class="cbp-pan-s"><span class="cbp-chip cbp-chip-q">Example patch</span><span class="cbp-chip cbp-chip-dash">Checks · not run</span></p>
+              </section>
+              <section class="cbp-pan" id="cbp-pan-fix" data-cbp-pan="fix" aria-labelledby="cbp-pan-fix-h">
+                <h4 class="cbp-pan-h" id="cbp-pan-fix-h">Fix · revision B · stock.py L17–20</h4>
+<pre class="cbp-code cbp-mcode" data-py="mob-b">
+<span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
+<span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
+<span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+<span class="cbp-ln" data-line="20"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
+</pre>
+                <p class="cbp-pan-s"><span class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>Field now in the report</span><span class="cbp-chip cbp-chip-dash">Tests · Not run</span><span class="cbp-chip cbp-chip-open">Reviewer decision · Open</span></p>
+              </section>
+              <div class="cbp-send" data-cbp-send>
+                <p class="cbp-send-h" data-cbp-send-h>Send to myself</p>
+                <button type="button" class="cbp-send-btn" data-cbp-share hidden aria-describedby="cbp-send-help">Send to myself</button>
+                <p class="cbp-send-help" id="cbp-send-help">Open this example on your computer later.</p>
+                <div class="cbp-send-row">
+                  <label class="cbp-sr" for="cbp-send-url">Link to this example</label>
+                  <input class="cbp-send-url" id="cbp-send-url" type="text" readonly value="https://quarterbackdev.com/#ai-review" data-cbp-url>
+                  <button type="button" class="cbp-send-copy" data-cbp-copy hidden>Copy link</button>
+                </div>
+                <p class="cbp-send-st" data-cbp-send-st aria-live="polite"></p>
+              </div>
+              <button type="button" class="cbp-more" data-cbp-more hidden aria-expanded="false" aria-controls="cbp-stack">Show the full example</button>
+            </div>
           </div>
           <div class="cbp-plane cbp-p-hunk" data-cbp-plane="30" data-cbp-key="hunk">
             <section class="cbp-hunk" id="cbp-s6" aria-labelledby="cbp-hunk-h">
@@ -121,11 +177,11 @@
 <pre class="cbp-code cbp-retcode" data-py="after">
 <span class="cbp-ln" data-line="17"><span class="cbp-sign"> </span><span class="cbp-src">    return {</span></span>
 <span class="cbp-ln" data-line="18"><span class="cbp-sign"> </span><span class="cbp-src">        "total": reorder_units,</span></span>
-<span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-gap" aria-hidden="true">missing · "safety_units"</span><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
+<span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-gap" aria-hidden="true"><span class="cbp-ring"></span>missing · "safety_units"</span><span class="cbp-sign">+</span><span class="cbp-src">        "safety_units": safety_units,</span></span>
 <span class="cbp-ln cbp-close" data-line="20" data-line-a="19"><span class="cbp-sign"> </span><span class="cbp-src">    }</span></span>
 </pre>
               <ul class="cbp-hstat">
-                <li class="cbp-chip cbp-mint">AI review · Missing field addressed</li>
+                <li class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"></span>AI review · Missing field addressed</li>
                 <li class="cbp-chip cbp-chip-open">Reviewer decision · Open</li>
                 <li class="cbp-chip cbp-chip-dash">Tests · Not run</li>
                 <li><a class="cbp-back" href="#ai-review">Original finding ↑</a></li>

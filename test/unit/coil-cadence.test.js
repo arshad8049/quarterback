@@ -48,6 +48,7 @@ test('detail kept: inner ring and lavender floor glow; owner 2026-12-26 removed 
   assert.doesNotMatch(COIL, /setLineDash|const spine|const orbit|TRACER|LIME/);
 });
 
+// KAN-164 11488: the still is now the finished play (END), not the wave's opening frame
 test('reduced motion still draws one frame', () => {
-  assert.match(COIL, /else \{ if \(raf2\) cancelAnimationFrame\(raf2\); raf2 = 0; draw\(2600\); \}/);
+  assert.match(COIL, /if \(still\(\)\) \{ if \(raf2\) cancelAnimationFrame\(raf2\); raf2 = 0; lastT = 0; draw\(END\); finish\(\);/);
 });

@@ -75,29 +75,26 @@ describe('KAN-155 hero', () => {
     // KAN-162: the "New" badge became the atx/founders directory link (pinned in kan162-atx-founders.test.js)
     // owner 2026-12-28 (hero declutter): one short line under the H1; the kicker already names Quarterback Cadence
     // KAN-164 supersedes the owner 2026-12-26/28 copy: product-preview eyebrow, AI review against the approved contract
-    assert.match(hero, /<p class="qbh-kicker"><span class="qbh-kicker-name">Quarterback Cadence · Product preview<\/span>/);
-    assert.equal(inner(hero.match(/<h1 id="hero-h" class="qbh-h1">[\s\S]*?<\/h1>/)[0]), 'AI code review against the contract you approved.');
-    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'Describe the change. Review the requirements Cadence drafts. Then see where the pull request meets them, misses them, or needs a closer look.');
+    // KAN-164 11488 supersedes the product-preview copy: one question, one supporting line; phones get their own eyebrow/headline
+    assert.match(hero, /<p class="qbh-kicker"><span class="qbh-v-d">Cadence · Product preview<\/span><span class="qbh-v-m">Cadence · AI code review preview<\/span><\/p>/);
+    assert.match(hero, /<h1 id="hero-h" class="qbh-h1"><span class="qbh-v-d">Did the code do everything you asked\?<\/span><span class="qbh-v-m">What did the patch miss\?<\/span><\/h1>/);
+    assert.equal(inner(hero.match(/<p class="qbh-lead">[\s\S]*?<\/p>/)[0]), 'AI code review compares the patch with the contract you approved.');
   });
   test('actions: See the AI review ↓ (#ai-review), Open Cadence ↗ (login, same tab), then the beta notice outside the H1', () => {
     // KAN-164 supersedes "Open Cadence ↗, See how it works ↓ (#cadence)": the primary action jumps to the C3 finding
     const actions = hero.match(/<div class="qbh-actions">[\s\S]*?<\/div>/)[0];
     const a = [...actions.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, at, t]) => [at.match(/href="([^"]*)"/)[1], inner(t), at]);
-    assert.deepEqual(a.map(([h, t]) => [h, t]), [['#ai-review', 'See the AI review ↓'], [CAD, 'Open Cadence ↗']]);
-    assert.doesNotMatch(a[1][2], /target=/);
+    // KAN-164 11488 supersedes the two actions: one action; Open Cadence stays in the nav; the CLI link moves to evidence/nav
+    assert.deepEqual(a.map(([h, t]) => [h, t]), [['#ai-review', 'See what slipped through ↓']]);
     const after = hero.slice(hero.indexOf(actions) + actions.length);
-    assert.match(after, /<p class="qbh-beta-note">Private beta · Invited GitHub accounts\. AI drafting and review are in development\. <a href="#open-run">Built on the Quarterback CLI ↓<\/a><\/p>/);
+    assert.match(after, /<p class="qbh-beta-note">Private beta by invitation\. AI drafting and review are in development\.<\/p>/);
+    assert.match(read('src/home-nav.html'), new RegExp(`<a href="${CAD.replace(/[.\/]/g, '\\$&')}" class="qbh-nav-cta">Open Cadence ↗</a>`));
     assert.doesNotMatch(hero.match(/<h1[\s\S]*?<\/h1>/)[0], /beta/i);
   });
   test('the coil is kept: markup and data hooks unchanged', () => {
-    const coil = `<div class="qbh-coil-wrap" aria-hidden="true">
-    <div class="qbh-coil-move" data-qbh-art-move>
-      <div class="qbh-coil-pop" data-qbh-pin-pop>
-        <canvas class="qbh-coil" data-qbh-coil width="380" height="600"></canvas>
-      </div>
-    </div>
-  </div>`;
-    assert.ok(hero.includes(coil));
+    // KAN-164 11488 supersedes the decorative wrapper: the coil now carries the play and links to the finding; hooks unchanged
+    assert.match(hero, /<span class="qbh-coil-move" data-qbh-art-move>\s*<span class="qbh-coil-pop" data-qbh-pin-pop>/);
+    assert.match(hero, /<canvas class="qbh-coil" data-qbh-coil width="380" height="600" aria-hidden="true"><\/canvas>/);
     assert.match(hero, /<section class="qbh-hero" data-qbh-hero aria-labelledby="hero-h">/);
   });
   test('at most two faint play paths: decorative, hidden from assistive tech and pointer input', () => {
@@ -146,7 +143,8 @@ describe('KAN-156 the illustrative example', () => {
   test('the AI finding on C3: exact copy, citation, expected and actual, reviewer decision open', () => {
     // KAN-164 supersedes the reviewer-note climax ("C3 recorded by the reviewer" / Gap): the AI finding is the centrepiece
     const F = text(S.match(/<article class="cbp-finding" id="ai-review"[\s\S]*?<\/article>/)[0]);
-    for (const s of ['AI review · C3 · At risk', 'The total is right. The report is incomplete.', 'The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.', 'stock.py · L17–19', '{"total":120,"safety_units":20}', '{"total":120}', 'Reviewer decision · Open']) assert.ok(F.includes(s), `finding: ${s}`);
+    // KAN-164 11488 supersedes "The report is incomplete." with "The report is missing a field."
+    for (const s of ['AI review · C3 · At risk', 'The total is right. The report is missing a field.', 'The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.', 'stock.py · L17–19', '{"total":120,"safety_units":20}', '{"total":120}', 'Reviewer decision · Open']) assert.ok(F.includes(s), `finding: ${s}`);
   });
   test('the hand-off brief is a native disclosure; revision B adds one line; nothing implies it was applied, passed or merged', () => {
     // KAN-164 supersedes "See the proposed change" / "Re-review needed": a local agent brief and a re-reviewed revision B
@@ -265,14 +263,16 @@ describe('KAN-159 fallbacks', () => {
   test('without JavaScript the story is a normal-flow read: request, contract, patch, calculation, finding, hand-off, revision B, link', () => {
     // KAN-164 supersedes request → diff → reviewer note → proposed change
     const T = text(S);
-    const order = ['Keep two extra days of stock', 'Return the reserve separately as', 'stock.py', '100 + 20 − 0 = 120', 'The total is right. The report is incomplete.', 'Hand off to your agent', 'Same contract. New commit. See what changed.', 'Private beta · Invited GitHub accounts. AI drafting and review are in development.', 'Open Cadence ↗'];
+    const order = ['Keep two extra days of stock', 'Return the reserve separately as', 'stock.py', '100 + 20 − 0 = 120', 'The total is right. The report is missing a field.', 'Hand off to your agent', 'Same contract. New commit. See what changed.', 'Private beta · Invited GitHub accounts. AI drafting and review are in development.', 'Open Cadence ↗'];
     let at = -1;
     for (const s of order) { const i = T.indexOf(s, at + 1); assert.ok(i > at, `${s} in order`); at = i; }
     const css = read('src/styles/cadence-blueprint.css');
     assert.match(css, /\.cbp-story:not\(\.is-3d\) \.cbp-deco[^{]*\{[^}]*display: none/, 'decorative planes only in 3D mode');
   });
   test('the caption list is not a live region', () => {
-    assert.doesNotMatch(S, /aria-live|role="status"|role="alert"/);
+    // KAN-164 11488 supersedes "no live region in the story": only the phone Send to myself status line is polite-live
+    assert.doesNotMatch(S.match(/<ol class="cbp-captions">[\s\S]*?<\/ol>/)[0], /aria-live|role="status"|role="alert"/);
+    assert.equal((S.match(/aria-live/g) || []).length, 1);
   });
 });
 
@@ -376,9 +376,10 @@ describe('KAN-160 truth and scope', () => {
   });
   test('no public-signup claim: the restricted-beta notice stays', () => {
     // KAN-164 supersedes "Private beta · invited GitHub accounts" with the in-development wording
-    const T = text(read('index.html'));
-    assert.match(T, /Private beta · Invited GitHub accounts\. AI drafting and review are in development\./);
-    for (const f of ['src/home-hero.html', 'src/home-cadence-blueprint.html', 'src/home-cadence.html']) assert.ok(text(read(f)).includes('Private beta · Invited GitHub accounts. AI drafting and review are in development.'), `${f}: notice near the entry point`);
+    // KAN-164 11488: the hero says "Private beta by invitation."; either restricted-beta wording counts, never a public one
+    const NOTE = /Private beta (?:· Invited GitHub accounts|by invitation)\. AI drafting and review are in development\./;
+    assert.match(text(read('index.html')), NOTE);
+    for (const f of ['src/home-hero.html', 'src/home-cadence-blueprint.html', 'src/home-cadence.html']) assert.match(text(read(f)), NOTE, `${f}: notice near the entry point`);
   });
   test('no new third-party scripts, remote fonts or autoplay media on the homepage', () => {
     const idx = noComments(read('index.html'));
@@ -395,7 +396,8 @@ describe('KAN-160 truth and scope', () => {
       'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
       'src/footer.html': 'fecb09771f0f2834c08339919f76fb9a09ccf2b655253aa96fae530c6ba838c5',
       'src/orbit.svg.html': '08aff588d507dee7e8430f6609debd6bc64c6d5c75a6026f8f0ef7eff52b68ae',
-      'src/scripts/interactions.js': 'c70eb9590f7ade677d9f4dffe36b039b4b24967977bef401646c131ece7146a6',
+      // KAN-164 11488: the hero coil now plays the one-pass football play (pinned in kan164-hero.test.js); the rest is unchanged
+      'src/scripts/interactions.js': '4c113aea18bf7d0b199fe069a85903cadd8d76fced75ead5b82dce100eba4ee4',
       'src/scripts/blueprint.js': 'c0cb21094f7fca753c4de312de275009a775eee04495e12c25c30fda1f487511',
       'src/scripts/evidence.js': '7f89e9cd5c8119ac2814e9e17e1827c9eca8adcdab44ba4a04756cc25482a5c7',
       'src/styles/signup.css': '2f1ae8c56585ffc5c76114f065a7f295a31d6b6078c69fba6327857f26232514',
@@ -445,14 +447,16 @@ describe('owner 2026-12-26: more blueprint in the Cadence story, more scroll tim
     // KAN-164 supersedes the KAN-154 dimension bracket and the C3/L17 overlay tags
     assert.match(CSS, /\.cbp-story\.is-3d \.cbp-retcode::after \{[^}]*border: 1\.5px solid var\(--cbp-amber\)/);
     assert.match(CSS, /\.cbp-story\.is-3d \.cbp-gap \{[^}]*border: 1px dashed var\(--cbp-amber\)/);
-    assert.match(S, /<span class="cbp-gap" aria-hidden="true">missing · "safety_units"<\/span>/);
+    // KAN-164 11488: the gap row also carries the hero's open amber circle
+    assert.match(S, /<span class="cbp-gap" aria-hidden="true"><span class="cbp-ring"><\/span>missing · "safety_units"<\/span>/);
     assert.match(CSS, /\.cbp-story\.is-3d \.cbp-diff \.cbp-ret \{[^}]*outline: 1px dashed/, 'ghost outline left where the block lifted from');
   });
   test('colour always comes with text and shape: amber for the gap, mint for the changed line, blue for correspondence', () => {
     // KAN-164 supersedes "blueprint text in neutral grey only"
     for (const k of ['blue', 'amber', 'mint']) assert.match(CSS, new RegExp(`--cbp-${k}: #[0-9a-f]{6};`, 'i'), k);
     assert.match(S, /<span class="cbp-chip cbp-risk">AI review · C3 · At risk<\/span>/);
-    assert.match(S, /<li class="cbp-chip cbp-mint">AI review · Missing field addressed<\/li>/);
+    // KAN-164 11488: the circle closes (solid mint ring) when revision B returns the field
+    assert.match(S, /<li class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"><\/span>AI review · Missing field addressed<\/li>/);
   });
   test('the added labels make no outcome claims', () => {
     // KAN-164 makes "AI review" required copy; outcome words stay banned
@@ -508,20 +512,16 @@ describe('owner 2026-12-26: card tiles on the story captions and a faint hint be
     caps.forEach((c, i) => assert.match(c, new RegExp(`^<h3 class="cbp-cap-h"><span class="cbp-cap-n">0${i + 1}</span>`)));
     assert.doesNotMatch(S, /class="cbp-tile"/);
   });
-  test('the coil hint is a ring of card tiles: decorative, outside the coil markup, hidden until the script runs', () => {
-    const h = HE.match(/<div class="qbh-coil-hints" aria-hidden="true">([\s\S]*?)<\/div>/);
-    assert.ok(h);
-    assert.ok((h[1].match(/<svg class="qbh-hint-tile" width="40" height="40" viewBox="0 0 96 96" focusable="false">/g) || []).length >= 6, '6+ tiles');
-    assert.match(HC, /\.qbh-coil-hints \{[^}]*display: none/, 'hidden without the script');
-    assert.match(HC, /\.qbh-coil-hints\.is-on \{ display: block; \}/);
-    assert.match(HC, /@media \(max-width: 899px\) \{[^}]*\.qbh-coil-hints\.is-on \{ display: none; \}/);
+  test('KAN-164 11488 supersedes the coil hint tiles: the floating icon tiles are gone from the hero', () => {
+    assert.doesNotMatch(HE, /qbh-coil-hints|qbh-hint-tile/);
   });
 });
 
 describe('tiles carry their own size (a stale or missing stylesheet must not blow them up: preview incident 26 Dec)', () => {
   test('every tile SVG has width and height attributes', () => {
     // KAN-164: the story no longer carries tiles (numbered anchors instead), so it is not in this list
-    for (const f of ['src/home-hero.html', 'src/home-cadence.html', 'index.html']) {
+    // KAN-164 11488: the hero has no tiles any more
+    for (const f of ['src/home-cadence.html', 'index.html']) {
       const tiles = [...read(f).matchAll(/<svg class="(?:qbh-hint-tile|cbp-tile|qbh-flow-tile)"[^>]*>/g)].map((m) => m[0]);
       assert.ok(tiles.length > 0, f);
       for (const t of tiles) assert.match(t, /\swidth="\d+" height="\d+"/, `${f}: ${t.slice(0, 60)}`);
@@ -538,19 +538,9 @@ describe('owner 2026-12-26: revolving tiles, no dotted lines, Cadence as a new p
     const coil = IX.slice(IX.indexOf('const coil = document.querySelector'));
     assert.doesNotMatch(coil, /setLineDash|const spine|const orbit/);
   });
-  test('the tiles revolve: one rAF loop, paused off screen and in hidden tabs, still under reduced motion and qb-motion-off', () => {
-    assert.match(read('build.js'), /'src\/scripts\/hero-tiles\.js'/);
-    assert.match(TJ, /requestAnimationFrame/);
-    assert.match(TJ, /IntersectionObserver/);
-    assert.match(TJ, /document\.hidden/);
-    assert.match(TJ, /prefers-reduced-motion: reduce/);
-    assert.match(TJ, /qb-motion-off/);
-    assert.match(TJ, /zIndex = /, 'tiles pass in front of and behind the coil');
-    assert.doesNotMatch(TJ, /setInterval|addEventListener\('(wheel|touchmove)'/);
-    const period = +(TJ.match(/const PERIOD = (\d+);/) || [])[1];
-    assert.ok(period >= 24000, `one revolution >= 24s (calm), got ${period}`);
-    const top = +(TJ.match(/const MAX_OPACITY = ([.\d]+);/) || [])[1];
-    assert.ok(top > 0 && top <= 0.85, `max opacity ${top}`);
+  test('KAN-164 11488 supersedes the revolving tiles: no tile script, no competing hero loop', () => {
+    assert.doesNotMatch(read('build.js'), /hero-tiles\.js/);
+    assert.ok(!exists('src/scripts/hero-tiles.js'));
   });
   test('KAN-162: the kicker link stays quiet: no pill, glow or animation on it', () => {
     assert.doesNotMatch(HC, /\.qbh-new \{/);
@@ -562,9 +552,10 @@ describe('owner 2026-12-26: revolving tiles, no dotted lines, Cadence as a new p
     assert.doesNotMatch(HE, /qbh-hero-family/);
     const note = HE.match(/<p class="qbh-beta-note">([\s\S]*?)<\/p>/);
     assert.ok(note);
-    // KAN-164 supersedes the footnote wording with the in-development notice; the Quarterback CLI link stays
-    assert.equal(inner(note[0]), 'Private beta · Invited GitHub accounts. AI drafting and review are in development. Built on the Quarterback CLI ↓');
-    assert.match(note[1], /<a href="#open-run">Built on the Quarterback CLI ↓<\/a>/);
+    // KAN-164 11488 supersedes the hero CLI link: it stays with the evidence section (#open-run) and the Technology nav item
+    assert.equal(inner(note[0]), 'Private beta by invitation. AI drafting and review are in development.');
+    assert.match(read('src/home-nav.html'), /<a href="#open-run" class="qbh-link">Technology<\/a>/);
+    assert.match(read('src/home-cadence.html'), /href="#open-run"/);
     assert.doesNotMatch(inner(HE.match(/<h1[\s\S]*?<\/h1>/)[0]), /Quarterback/, 'the headline is about the job, not a merged brand');
   });
 });

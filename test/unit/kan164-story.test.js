@@ -20,6 +20,7 @@ const read = (f) => fs.readFileSync(path.join(LP, f), 'utf8');
 const S = read('src/home-cadence-blueprint.html');
 const J = read('src/scripts/cadence-blueprint.js');
 const CSS = read('src/styles/cadence-blueprint.css');
+const F = read('src/scripts/cadence-finding.js');
 const INDEX = read('index.html');
 const dec = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const text = (h) => dec(h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -66,14 +67,29 @@ describe('KAN-164 story: copy', () => {
     assert.ok(S.includes('>AI draft<') && S.includes('>Approved by developer · v1<'));
     assert.ok(S.includes('Approve v1'), 'an explicit, illustrated approval beat');
   });
-  test('the finding, exactly as specified', () => {
-    for (const s of ['AI review · C3 · At risk', 'The total is right. The report is incomplete.',
+  test('the finding, exactly as specified (11488: "missing a field", C3 introduced with its meaning, Checks not run)', () => {
+    for (const s of ['AI review · C3 · At risk', 'Checks · not run', 'The total is right. The report is missing a field.',
+      'Show the reserve separately C3, the third requirement you approved: return the reserve as safety_units .',
       'The calculation includes 20 reserve units, but the return value only contains total. A caller can’t display the reserve separately.',
       'stock.py · L17–19', '{"total":120,"safety_units":20}', '{"total":120}', 'Reviewer decision · Open', 'Hand off to your agent']) {
       assert.ok(T.includes(s), s);
     }
     assert.match(S, /<dt>Expected<\/dt><dd><code>\{"total":120,"safety_units":20\}<\/code><\/dd>/);
     assert.match(S, /<dt>Actual<\/dt><dd><code>\{"total":120\}<\/code><\/dd>/);
+    assert.doesNotMatch(T, /report is incomplete/, 'KAN-164 11488 supersedes "The report is incomplete."');
+  });
+  test('11488 payoff: the open amber circle beside "Show the reserve separately", two numbers and the empty field slot', () => {
+    const art = S.match(/<article class="cbp-finding" id="ai-review"[\s\S]*?<\/article>/)[0];
+    assert.match(art, /<p class="cbp-fc3"><span class="cbp-ring" aria-hidden="true"><\/span><span class="cbp-fc3-t"><b class="cbp-fc3-k">Show the reserve separately<\/b>/);
+    const nums = text(art.match(/<div class="cbp-nums"[\s\S]*?<\/div>/)[0]);
+    assert.equal(nums, '120 Total · correct 20 Reserve · already in the 120 safety_units · not in the report');
+    assert.match(art, /<p class="cbp-num cbp-slot"><span class="cbp-num-v cbp-slot-v" aria-hidden="true"><\/span>/, 'an empty, dashed slot');
+    // the ring is the hero's dashed amber circle; it turns solid mint (no check, no pass) once revision B returns the field
+    assert.match(CSS, /\.cbp-ring \{[^}]*border: 1\.5px dashed var\(--cbp-amber\)/);
+    assert.match(CSS, /\.cbp-ring\.is-solid \{ border-style: solid; border-color: var\(--cbp-mint\); \}/);
+    const h = S.match(/<ul class="cbp-hstat">[\s\S]*?<\/ul>/)[0];
+    assert.match(h, /<li class="cbp-chip cbp-mint cbp-done"><span class="cbp-ring is-solid" aria-hidden="true"><\/span>AI review · Missing field addressed<\/li>/);
+    assert.doesNotMatch(S, /[✓✔]/, 'no check marks in the story');
   });
   test('the hand-off brief is a local example (native disclosure): return safety_units, keep the total, add a regression test', () => {
     const d = S.match(/<details class="cbp-hand">([\s\S]*?)<\/details>/)[1];
@@ -86,7 +102,7 @@ describe('KAN-164 story: copy', () => {
   });
   test('revision B: one added line, statuses, the final caption', () => {
     for (const s of ['AI review · Missing field addressed', 'Tests · Not run', 'Checks · not run']) assert.ok(T.includes(s), s);
-    assert.equal(count(T, 'Reviewer decision · Open'), 2, 'open on the finding and on revision B');
+    assert.equal(count(T, 'Reviewer decision · Open'), 3, 'open on the finding, on revision B and on the phone Fix panel');
     assert.equal(count(S, 'Same contract. New commit. See what changed.'), 2, 'the 3D caption and the flow heading, identical');
     assert.ok(T.includes('Original finding ↑'), 'the original finding stays reachable');
   });
@@ -149,7 +165,7 @@ describe('KAN-164 story: sample data agrees everywhere', () => {
   });
   test('one source of truth: the 3D view and the flow read are the same DOM, so each fact appears once', () => {
     const noBrief = S.replace(/<div class="cbp-brief">[\s\S]*?<\/div>/, '');   // the brief quotes the expected object on purpose
-    for (const s of ['The total is right. The report is incomplete.', '{"total":120,"safety_units":20}', 'Supported · L13', 'Supported · L14', 'At risk · L17–19', 'Approved by developer · v1']) {
+    for (const s of ['The total is right. The report is missing a field.', '{"total":120,"safety_units":20}', 'Supported · L13', 'Supported · L14', 'At risk · L17–19', 'Approved by developer · v1']) {
       assert.equal(count(noBrief, s), 1, s);
     }
   });
@@ -237,11 +253,14 @@ describe('KAN-164 story: depth, interaction and fallbacks', () => {
     assert.match(CSS, /\.cbp-story:not\(\.is-3d\) \.cbp-deco, \.cbp-story:not\(\.is-3d\) \.cbp-overlay \{ display: none; \}/);
   });
   test('captions are not a live region; the caption list has six beats', () => {
-    assert.doesNotMatch(S, /aria-live/);
+    assert.doesNotMatch(S.match(/<ol class="cbp-captions">[\s\S]*?<\/ol>/)[0], /aria-live|role="status"|role="alert"/);
+    assert.equal(count(S, 'aria-live'), 1, 'only the Send to myself status line is live');
+    assert.match(S, /<p class="cbp-send-st" data-cbp-send-st aria-live="polite"><\/p>/);
     assert.equal((S.match(/<li class="cbp-cap/g) || []).length, 6);
   });
   test('no network or third-party code in the story', () => {
-    assert.doesNotMatch(J, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon|import\(|eval\(|new Function/);
+    for (const src of [J, F]) assert.doesNotMatch(src, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon|import\(|eval\(|new Function/);
+    assert.doesNotMatch(F, /localStorage|sessionStorage|setInterval|setTimeout|document\.cookie/);
     assert.doesNotMatch(S, /<script|<iframe|<img|src="https?:/);
     const urls = [...S.matchAll(/href="(https?:[^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(urls, ['https://cadence.quarterbackdev.com/login']);
@@ -252,5 +271,97 @@ describe('KAN-164 story: depth, interaction and fallbacks', () => {
   test('the built homepage carries the new story', () => {
     assert.ok(INDEX.includes('Watch AI compare the contract with the patch.'));
     assert.ok(INDEX.includes('src/scripts/cadence-blueprint.js'));
+  });
+});
+
+/* ───────────────────────── KAN-164 11488: phones ───────────────────────── */
+const vm = require('node:vm');
+function loadFinding() {
+  const win = {};
+  vm.runInNewContext(F, { window: win, document: { querySelector: () => null }, navigator: {}, location: {} });
+  return win.qbCadenceFinding;
+}
+describe('KAN-164 11488 story on phones: the finding first, Request / Patch / Fix, Send to myself', () => {
+  const MOB = S.match(/<div class="cbp-mob" data-cbp-mob>[\s\S]*?<button type="button" class="cbp-more"[^>]*>[^<]*<\/button>\s*<\/div>/)[0];
+  test('the phone view sits with the finding, after it, and is hidden at 768px and up and in 3D', () => {
+    const find = S.slice(S.indexOf('data-cbp-key="find"'), S.indexOf('data-cbp-key="hunk"'));
+    assert.ok(find.indexOf('id="ai-review"') < find.indexOf('data-cbp-mob'));
+    assert.match(CSS, /^\.cbp-mob \{ display: none; \}$/m);
+    const phone = CSS.slice(CSS.indexOf('@media (max-width: 767px)'), CSS.indexOf('@media (max-width: 560px)'));
+    assert.match(phone, /\.cbp-story:not\(\.is-3d\) \.cbp-p-find \{ order: -1; \}/, 'finding first without JavaScript too');
+    assert.match(phone, /\.cbp-story:not\(\.is-3d\) \.cbp-mob \{ display: block;/);
+    assert.match(phone, /\.cbp-story\.is-short:not\(\.is-3d\) \.cbp-plane:not\(\.cbp-p-find\) \{ display: none; \}/);
+    assert.match(F, /\(max-width: 767px\)/);
+    assert.match(F, /stack\.insertBefore\(find, stack\.firstElementChild\)/, 'reading order matches the visual order');
+  });
+  test('Request / Patch / Fix: three tabs (static markup is plain sections; roles, arrows and roving tabindex added by script)', () => {
+    assert.match(MOB, /<div class="cbp-tabs" data-cbp-tabs hidden>/, 'no dead controls without JavaScript');
+    const tabs = [...MOB.matchAll(/<button type="button" class="cbp-tab" id="cbp-tab-(\w+)" data-cbp-tab="\1">([^<]+)<\/button>/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(tabs, [['req', 'Request'], ['patch', 'Patch'], ['fix', 'Fix']]);
+    for (const k of ['req', 'patch', 'fix']) assert.match(MOB, new RegExp(`<section class="cbp-pan" id="cbp-pan-${k}" data-cbp-pan="${k}" aria-labelledby="cbp-pan-${k}-h">\\s*<h4 class="cbp-pan-h" id="cbp-pan-${k}-h">`));
+    for (const s of ["setAttribute('role', 'tablist')", "setAttribute('role', 'tab')", "setAttribute('role', 'tabpanel')", "'aria-selected'", 'ArrowRight', 'ArrowLeft', 'Home', 'End', 't.tabIndex = on ? 0 : -1', 'pans[i].hidden = !on']) assert.ok(F.includes(s), s);
+    assert.match(CSS, /\.cbp-tab \{ min-height: 44px;/);
+  });
+  test('each panel shows only the relevant lines, with the same sample data', () => {
+    const pan = (k) => MOB.match(new RegExp(`<section class="cbp-pan" id="cbp-pan-${k}"[\\s\\S]*?</section>`))[0];
+    assert.ok(text(pan('req')).includes('show the reserve separately on the report.'));
+    assert.ok(text(pan('req')).includes('C3 Return the reserve as safety_units . Approved in contract v1.'));
+    const rows = (k) => [...pan(k).matchAll(/<span class="cbp-ln([^"]*)"(?: data-line="(\d+)")?>[\s\S]*?<span class="cbp-src">([\s\S]*?)<\/span><\/span>\n/g)].map((m) => [m[2] ? +m[2] : null, text(m[3])]);
+    assert.deepEqual(rows('patch'), [[17, 'return {'], [18, '"total": reorder_units,'], [null, 'missing: "safety_units"'], [19, '}']]);
+    assert.ok(byLine(before, 17).src.trim() === 'return {' && byLine(before, 19).src.trim() === '}');
+    assert.deepEqual(rows('fix').map((r) => r[0]), [17, 18, 19, 20]);
+    assert.match(pan('fix'), /<span class="cbp-ln cbp-ins" data-line="19"><span class="cbp-sign">\+<\/span><span class="cbp-src">        "safety_units": safety_units,<\/span><\/span>/);
+    for (const s of ['Tests · Not run', 'Reviewer decision · Open']) assert.ok(text(pan('fix')).includes(s), s);
+    assert.ok(text(pan('patch')).includes('Checks · not run'));
+    assert.doesNotMatch(text(MOB), /passed|approved the fix|merged|applied/i);
+  });
+  test('Send to myself: helper copy, Copy link and a selectable field; no email, no delivery claim', () => {
+    assert.match(MOB, /<button type="button" class="cbp-send-btn" data-cbp-share hidden aria-describedby="cbp-send-help">Send to myself<\/button>/);
+    assert.match(MOB, /<p class="cbp-send-help" id="cbp-send-help">Open this example on your computer later\.<\/p>/);
+    assert.match(MOB, /<input class="cbp-send-url" id="cbp-send-url" type="text" readonly value="https:\/\/quarterbackdev\.com\/#ai-review" data-cbp-url>/, 'a selectable fallback, public URL without JavaScript');
+    assert.match(MOB, /<label class="cbp-sr" for="cbp-send-url">/);
+    assert.match(MOB, /data-cbp-copy hidden>Copy link<\/button>/);
+    const Fcode = F.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.doesNotMatch(S, /type="email"|<form|mailto:/i);
+    assert.doesNotMatch(T + ' ' + Fcode, /Sent!|delivered|was sent|on its way|email/i);
+    assert.match(F, /if \(typeof navigator\.share === 'function'\) \{ shareBtn\.hidden = false;/, 'the share button only where the native sheet exists');
+  });
+  test('share URL: this page at #ai-review (preview shares the preview, production the public homepage)', () => {
+    const api = loadFinding();
+    assert.equal(api.shareUrl({ origin: 'https://quarterbackdev.com', pathname: '/' }), 'https://quarterbackdev.com/#ai-review');
+    assert.equal(api.shareUrl({ origin: 'https://arshad8049.github.io', pathname: '/quarterback/' }), 'https://arshad8049.github.io/quarterback/#ai-review');
+    assert.equal(api.shareUrl({ origin: 'https://quarterbackdev.com', pathname: '/', hash: '#cbp-s3', search: '?x=1' }), 'https://quarterbackdev.com/#ai-review', 'no query or other fragment carried along');
+  });
+  test('share and copy outcomes: cancel says nothing, nothing claims delivery, failures point at the field', async () => {
+    const api = loadFinding();
+    const calls = [];
+    assert.equal(await api.share({ share: async (d) => { calls.push(d); } }, 'https://x/#ai-review'), 'shared');
+    assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ title: 'Cadence · AI review example', url: 'https://x/#ai-review' }]);
+    assert.equal(await api.share({ share: async () => { throw Object.assign(new Error('c'), { name: 'AbortError' }); } }, 'u'), 'cancelled');
+    assert.equal(await api.share({ share: async () => { throw new Error('nope'); } }, 'u'), 'failed');
+    assert.equal(await api.share({}, 'u'), 'unavailable');
+    assert.equal(await api.copy({ clipboard: { writeText: async () => {} } }, 'u'), 'copied');
+    assert.equal(await api.copy({ clipboard: { writeText: async () => { throw new Error('denied'); } } }, 'u'), 'failed');
+    assert.equal(await api.copy({}, 'u'), 'failed');
+    assert.equal(api.message('shared'), '');
+    assert.equal(api.message('cancelled'), '');
+    assert.equal(api.message('copied'), 'Link copied.');
+    assert.equal(api.message('failed'), 'Select the link above and copy it.');
+    assert.match(F, /if \(r === 'failed' \|\| r === 'unavailable'\) say\('failed'\);/, 'only failures change the page');
+  });
+  test('the rest of the example is one toggle away, and links to a collapsed step open it', () => {
+    assert.match(MOB, /<button type="button" class="cbp-more" data-cbp-more hidden aria-expanded="false" aria-controls="cbp-stack">Show the full example<\/button>/);
+    assert.match(S, /<div class="cbp-stack" id="cbp-stack">/);
+    assert.match(F, /function reveal\(\)/);
+    assert.match(F, /window\.addEventListener\('hashchange', reveal\)/);
+    for (const id of ['cadence', 'cbp-s1', 'cbp-s2', 'cbp-s3', 'cbp-s4', 'ai-review', 'cbp-s6']) assert.equal(count(S, `id="${id}"`), 1, id);
+  });
+  test('11488: the 3D view keeps the numbers; the sentence and Expected / Actual stay in the flow read', () => {
+    assert.match(CSS, /\.cbp-story\.is-3d \.cbp-fbody, \.cbp-story\.is-3d \.cbp-ea \{ display: none; \}/);
+    assert.match(CSS, /\.cbp-story\.is-3d \.cbp-nums \{/);
+  });
+  test('the built homepage loads the phone script once', () => {
+    assert.equal(count(INDEX, 'src/scripts/cadence-finding.js'), 1);
+    assert.equal(count(INDEX, 'id="ai-review"'), 1);
   });
 });

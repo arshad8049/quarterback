@@ -7,7 +7,10 @@
  *     both views; a narrow-screen toggle with aria-pressed (default "With Quarterback"); no staged failure, benchmark or
  *     competitor;
  *   - the numbers, line references and both output objects agree with the story (120, 20, L17–19);
- *   - the CLI hand-off links to #open-run, describes that rehearsal with its own scope, and #open-run is unchanged.
+ *   - the CLI hand-off links to #open-run, describes that rehearsal with its own scope, and #open-run is unchanged;
+ *   - KAN-164 11488 phones (under 768px): one compact workflow rail; the comparison and the CLI detail expandable behind
+ *     native aria-expanded buttons, with "Illustrative comparison · same patch", "Recorded Quarterback CLI run" and the
+ *     CLI scope sentence visible before expansion; nothing collapses without JavaScript or above phone widths.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -182,5 +185,45 @@ describe('KAN-164 section 2: scope and loading', () => {
     assert.ok(idx.includes('cadence-pipeline.css') || idx.includes('KAN-164 section 2: pipeline'));
     assert.ok(!dev.includes('cpl-'));
     assert.doesNotMatch(JS, /fetch\(|XMLHttpRequest|import\(|https?:\/\//);
+  });
+});
+
+describe('KAN-164 11488: section 2 on phones', () => {
+  const PH = CSS.slice(CSS.indexOf('KAN-164 11488: phones'));
+  const phoneBlock = PH.slice(PH.indexOf('@media (max-width: 767px)'));
+  test('one compact workflow: a numbered rail of title and one line; tiles and artifacts hidden except step 03\'s hunk', () => {
+    assert.match(phoneBlock, /\.cpl-step[^{]*\{[^}]*display: grid; grid-template-columns: 40px minmax\(0, 1fr\)/);
+    assert.match(phoneBlock, /\.cpl-step:not\(:last-child\)::before/, 'a rail joins the steps');
+    assert.match(phoneBlock, /\.qbh-flow-tile, \.qbh \.cpl \.cpl-step:not\(\.cpl-step-key\) > \.cpl-art \{ display: none; \}/);
+    assert.ok(!/cpl-step-key > \.cpl-art \{[^}]*display: none/.test(phoneBlock), 'step 03 keeps its hunk');
+    assert.equal((S.match(/<h3 class="qbh-h3">/g) || []).length, 4, 'four titles in the source');
+  });
+  test('the comparison is expandable: label and inputs outside the collapsed body; native button with aria-expanded', () => {
+    const head = between('class="cpl-compare-head"', 'class="cpl-compare-body"');
+    assert.ok(text(head).includes('Illustrative comparison · same patch'), 'example label visible before expansion');
+    assert.match(head, /<button type="button" class="cpl-more" aria-expanded="true" aria-controls="cmp-body" data-cpl-more hidden>/);
+    const body = between('class="cpl-compare-body"', 'class="cpl-cli"');
+    assert.match(body, /id="cmp-body" data-cpl-body/);
+    assert.ok(body.includes('id="cmp-qb"') && body.includes('id="cmp-agent"') && body.includes('data-cpl-toggle'));
+  });
+  test('the CLI detail: "Recorded Quarterback CLI run" and its scope stay visible; the task and pipeline are expandable', () => {
+    const cli = between('class="cpl-cli"', 'qbh-flow-actions');
+    const pre = cli.slice(0, cli.indexOf('data-cpl-more'));
+    assert.ok(text(pre).includes('Recorded Quarterback CLI run'));
+    assert.match(text(pre), /Three criteria, seven checks and one attempt apply only to that rehearsal\. The recording does not show AI drafting/);
+    assert.match(cli, /aria-controls="cli-body cli-steps" data-cpl-more hidden/);
+    assert.match(cli, /id="cli-body" data-cpl-body[\s\S]*November 18, 2026/);
+    assert.match(cli, /<ol class="cpl-cli-steps" id="cli-steps" data-cpl-body>/);
+    assert.ok(cli.indexOf('cpl-cli-link') > cli.indexOf('id="cli-body"'), 'the #open-run link stays outside the collapsed body');
+  });
+  test('without JavaScript nothing collapses; the script collapses on phones only and opens on a direct link', () => {
+    for (const m of S.matchAll(/<button[^>]*data-cpl-more[^>]*>/g)) { assert.match(m[0], /\shidden[\s>]/); assert.match(m[0], /aria-expanded="true"/); }
+    for (const m of S.matchAll(/<[a-z]+[^>]*data-cpl-body[^>]*>/g)) assert.doesNotMatch(m[0], /\shidden/);
+    assert.match(JS, /max-width: 767px/);
+    assert.match(JS, /aria-expanded/);
+    assert.match(JS, /hashchange/);
+    assert.match(JS, /set\(b, !phone\.matches \|\| /, 'expanded above phone widths, or when the link targets it');
+    assert.match(CSS, /\.cpl-more \{[^}]*min-height: 44px/);
+    assert.match(CSS, /\.cpl-tbtn \{ min-height: 44px/);
   });
 });
