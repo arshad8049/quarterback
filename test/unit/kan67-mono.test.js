@@ -121,7 +121,7 @@ const ALLOW = [
   { file: 'src/styles/cadence-blueprint.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the AI review story' },
   { file: 'src/styles/cadence-pipeline.css', hues: 'kan164', why: 'KAN-164: blue/amber/mint in the pipeline artifacts and comparison' },
   // KAN-164 11488 supersedes the hero's C3 finding preview with the coil's play: mint checks, the amber missing endpoint
-  { file: 'src/styles/home-v3.css', lines: [/^\s*\.qbh-play-(end|tick|miss)/], hues: 'kan164', why: 'KAN-164 11488: the play on the coil (mint checks, amber missing endpoint)' },
+  { file: 'src/styles/home-v3.css', lines: [/^\s*\.qbh-play-(end|tick|miss|burst|fizz)/], hues: 'kan164', why: 'KAN-164 11488: the play on the coil (mint checks and their bursts, amber missing endpoint and its fizzle)' },
 ];
 // KAN-164 hue families (HSL hue, degrees): blue ~224 (#8ab4ff, #2f5bff), amber ~36 (#f2b45a), mint ~163 (#88e4cf)
 const KAN164_HUES = [[214, 234], [28, 44], [153, 172]];

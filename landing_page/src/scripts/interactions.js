@@ -452,9 +452,12 @@
      KAN-164 owner direction 11488 (supersedes the endless travelling wave and the 2026-12-10 always-animating rule): the coil
      draws one football play, then holds. 0–1s the rings fan out and the three markers line up · 1–2.5s the routes weave
      down through the rings with a slight turn of the coil · 2.5–3.5s two routes land with checks, the third stops one ring
-     early and its dashed amber target appears · 3.5–4.5s one chalk stroke circles the empty spot · hold, with Replay.
-     One pass at any width; it pauses while off screen or in a hidden tab and resumes where it was. Under reduced motion
-     (at load or toggled) or qb-motion-off only the finished frame is drawn and Replay stays hidden. The route layers are
+     early and its dashed amber target appears · 3.5–4.5s one chalk stroke circles the empty spot.
+     Owner 2026-12-29 (after 11490): no Replay button; once the play has landed the coil keeps rolling (a gentle travelling
+     wave around the registered pose) and the routes come alive: a pulse of light runs down each route and bursts like a
+     small supernova on the two checked endpoints, while the third pulse stops short and fizzles amber at the empty target.
+     One rAF loop drives all of it; it pauses while off screen or in a hidden tab and resumes where it was. Under reduced
+     motion (at load or toggled) or qb-motion-off only the finished frame is drawn, with no pulses. The route layers are
      SVG in src/home-hero.html, generated for the final fanned pose below (discs evenly spaced over the box); their markup
      is the finished play, so without this script the play still reads. ── */
   const coil = document.querySelector('[data-qbh-coil]');
@@ -462,13 +465,13 @@
     const ctx = coil.getContext('2d');
     const N = 14;
     const playEl = document.querySelector('[data-qbh-play]');
-    const replay = playEl && playEl.querySelector('[data-qbh-replay]');
     const pop = playEl && playEl.querySelector('[data-qbh-pin-pop]');
     const q = (sel) => (playEl ? Array.from(playEl.querySelectorAll(sel)) : []);
     const routes = q('.qbh-play-r'), marks = q('.qbh-play-m'), ends = q('.qbh-play-end'), ticks = q('.qbh-play-tick');
     const miss = q('.qbh-play-miss'), chalk = q('.qbh-play-chalk'), stub = q('.qbh-play-stub');
+    const tracks = q('.qbh-play-track'), fxG = playEl && playEl.querySelector('.qbh-play-fx');
     let sprites = [], dpr = 1, cw = 0, ch = 0, sw = 0, sh = 0, raf2 = 0, onScreen = true, builtW = 0;
-    let elapsed = 0, lastT = 0, played = false;
+    let elapsed = 0, lastT = 0, finished = false;
     const END = 4500;
     const lerp = (a, b, k) => a + (b - a) * k;
     const rgb = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
@@ -534,7 +537,9 @@
         // 1–2.5s: a slight turn, a lateral sway that runs down the coil and settles to the registered pose
         const turn = Math.sin(Math.PI * span(t, 900, 2500)) * (1 - span(t, 1700, 2500));
         const dx = Math.sin(i * 0.55 - t * 0.004) * 7 * dpr * turn;
-        ctx.drawImage(sprites[i], (cw - sw) / 2 + dx, y, sw, sh);
+        // after the play: the coil keeps rolling, a travelling wave of about half a ring's spacing around the pose
+        const roll = t > END ? ease(span(t, END, END + 1400)) * (travel / (N - 1)) * 0.5 * Math.sin((t - END) * 0.0017 - i * 0.48) : 0;
+        ctx.drawImage(sprites[i], (cw - sw) / 2 + dx, y + roll, sw, sh);
       }
     };
     // the SVG layers at time t: markers line up, routes draw (each part in its share of 1–2.5s), endpoints, target, chalk
@@ -556,28 +561,89 @@
       // the slight turn of the whole drawing, routes included, so the layers stay registered with the discs
       if (pop) pop.style.rotate = (Math.sin(Math.PI * span(t, 900, 2500)) * -2.2).toFixed(3) + 'deg';
     };
+    /* The supernova: SVG built once into the empty .qbh-play-fx group (decorative, aria-hidden with its SVG). A comet is a
+       copy of a route's full track drawn as one short bright dash that slides along it; a burst is a ring plus eight rays
+       that expand and fade at a checked endpoint; the fizzle is an amber ring and falling sparks at the empty target. */
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (tag, cls, attrs, parent) => { const e = document.createElementNS(NS, tag); e.setAttribute('class', cls); for (const k in attrs) e.setAttribute(k, attrs[k]); e.style.opacity = '0'; (parent || fxG).appendChild(e); return e; };
+    const fx = { comets: [], bursts: [], fizz: null, built: false };
+    const buildFx = () => {
+      if (fx.built || !fxG || !tracks.length) return;
+      fx.built = true;
+      tracks.forEach((tr, k) => { const c = mk('path', 'qbh-play-comet' + (k === 2 ? ' is-short' : ''), { d: tr.getAttribute('d') }); fx.comets.push({ el: c, len: tr.getTotalLength() }); });
+      const burstAt = (x, y, cls, rays) => {
+        const g = mk('g', cls, {});
+        const ring = mk('circle', cls + '-ring', { cx: x, cy: y, r: 8 }, g); ring.style.opacity = '';
+        const lines = [];
+        for (let i = 0; i < rays; i++) { const l = mk('line', cls + '-ray', {}, g); l.style.opacity = ''; lines.push({ el: l, a: (i / rays) * Math.PI * 2 + 0.2 }); }
+        return { g, ring, lines, x: +x, y: +y };
+      };
+      ends.forEach((e) => { const c = e.querySelector('circle'); fx.bursts.push(burstAt(c.getAttribute('cx'), c.getAttribute('cy'), 'qbh-play-burst', 8)); });
+      if (miss[0]) fx.fizz = burstAt(miss[0].getAttribute('cx'), miss[0].getAttribute('cy'), 'qbh-play-fizz', 6);
+    };
+    const burst = (b, age, size, fall) => {
+      const e = clamp(age / 800);
+      if (age < 0 || e >= 1) { b.g.style.opacity = '0'; return; }
+      const o = 1 - e, k = 1 - Math.pow(1 - e, 3);
+      b.g.style.opacity = o.toFixed(3);
+      b.ring.setAttribute('r', (8 + size * k).toFixed(2));
+      b.lines.forEach(({ el, a }) => {
+        const r0 = 10 + size * 0.35 * k, r1 = 13 + size * k, dy = fall * e * e;
+        el.setAttribute('x1', (b.x + Math.cos(a) * r0).toFixed(2)); el.setAttribute('y1', (b.y + Math.sin(a) * r0 + dy).toFixed(2));
+        el.setAttribute('x2', (b.x + Math.cos(a) * r1).toFixed(2)); el.setAttribute('y2', (b.y + Math.sin(a) * r1 + dy).toFixed(2));
+      });
+    };
+    const CYCLE = 3600, TRAVEL = 1500;
+    const fxAt = (t) => {
+      buildFx();
+      if (!fx.built) return;
+      // the landings of the play itself burst once (2.5–3.3s)
+      let land = [t - 2500, t - 2660], fizz = t - 2950;
+      fx.comets.forEach((c) => { c.el.style.opacity = '0'; });
+      if (t > END + 400) {
+        const local = (t - END - 400) % CYCLE;
+        fx.comets.forEach((c, k) => {
+          const p = (local - k * 420) / TRAVEL;
+          if (p <= 0 || p >= 1) return;
+          const tail = c.len * 0.16, pos = ease(p) * c.len;
+          c.el.style.strokeDasharray = tail.toFixed(1) + ' ' + (c.len + tail).toFixed(1);
+          c.el.style.strokeDashoffset = (tail - pos).toFixed(1);
+          c.el.style.opacity = (Math.min(1, p * 8) * (1 - span(p, 0.9, 1) * 0.6)).toFixed(3);
+        });
+        const arrive = (k) => local - k * 420 - TRAVEL;
+        land = [arrive(0), arrive(1)]; fizz = arrive(2);
+      }
+      fx.bursts.forEach((b, k) => burst(b, land[k], 36, 0));
+      if (fx.fizz) burst(fx.fizz, fizz, 16, 18);
+    };
+    const fxClear = () => { if (!fx.built) return; fx.comets.forEach((c) => { c.el.style.opacity = '0'; }); fx.bursts.concat(fx.fizz ? [fx.fizz] : []).forEach((b) => { b.g.style.opacity = '0'; }); };
     const finish = () => {
       [...routes, ...marks, ...ends, ...ticks, ...miss, ...chalk, ...stub].forEach((e) => { e.removeAttribute('style'); });
       if (pop) pop.style.removeProperty('rotate');
     };
     const still = () => reduced() || document.documentElement.classList.contains('qb-motion-off');
-    const running = () => onScreen && !document.hidden && !still() && !played;
+    const running = () => onScreen && !document.hidden && !still();
+    // one frame of everything at elapsed time t: the play until END, then the rolling coil and the pulses
+    const frame = (t) => {
+      draw(t);
+      if (t < END) { finished = false; svgAt(t); } else if (!finished) { finished = true; finish(); }
+      fxAt(t);
+    };
     const loop = (now) => {
       raf2 = 0;
       elapsed += lastT ? Math.min(64, now - lastT) : 16;
+      // keep the clock small on a long visit: the rolling and the pulses repeat every 61.2s (17 x 3.6s)
+      if (elapsed > END + 61200 + 400) elapsed -= 61200;
       lastT = now;
-      if (elapsed >= END) { played = true; draw(END); finish(); if (replay) replay.hidden = false; return; }
-      draw(elapsed); svgAt(elapsed);
+      frame(elapsed);
       if (running()) raf2 = requestAnimationFrame(loop); else lastT = 0;
     };
     const start = () => {
       if (!sprites.length && !build()) return;
-      if (still()) { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; draw(END); finish(); if (replay) replay.hidden = true; return; }
-      if (running()) { if (!raf2) { lastT = 0; draw(elapsed); svgAt(elapsed); raf2 = requestAnimationFrame(loop); } }
-      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; draw(played ? END : elapsed); if (!played) svgAt(elapsed); }
+      if (still()) { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; draw(END); finish(); finished = true; fxClear(); return; }
+      if (running()) { if (!raf2) { lastT = 0; frame(elapsed); raf2 = requestAnimationFrame(loop); } }
+      else { if (raf2) cancelAnimationFrame(raf2); raf2 = 0; lastT = 0; frame(elapsed); }
     };
-    // Replay hides itself while the pass runs, so keyboard focus moves to the graphic's link instead of being lost
-    if (replay) replay.addEventListener('click', () => { played = false; elapsed = 0; const link = playEl.querySelector('.qbh-play-link'); if (link) link.focus({ preventScroll: true }); replay.hidden = true; start(); });
     let rs = 0;
     // Rebuild only when the drawing's width changes: a phone's URL bar resizing the window height redraws nothing
     window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (coil.getBoundingClientRect().width !== builtW) sprites = []; start(); }, 150); }, { passive: true });
@@ -585,7 +651,8 @@
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', start);
     if ('MutationObserver' in window) new MutationObserver(start).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; start(); }).observe(coil);
-    window.qbHeroPlay = { at: (t) => { played = t >= END; elapsed = Math.min(END, t); if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); draw(elapsed); if (played) finish(); else svgAt(elapsed); }, done: () => played, END };
+    // capture hook (evidence tooling): paint the frame at t ms and hold it until the next start()
+    window.qbHeroPlay = { at: (t) => { elapsed = t; if (raf2) cancelAnimationFrame(raf2); raf2 = 0; if (!sprites.length) build(); frame(elapsed); }, done: () => elapsed >= END, END };
     start();
   }
 })();

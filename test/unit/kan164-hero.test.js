@@ -8,7 +8,8 @@
  *   - The coil draws the play "Who dropped the third route?": three hollow markers on the upper rim, three routes, two
  *     solid endpoints with checks on the lower rim, the third stopping one ring early, a dashed amber target, a chalk circle,
  *     the caption "3 requested. 2 in the patch." labelled Example; the graphic links to the same finding as the action.
- *   - Motion: one pass (4.5s) then hold with Replay; paused off screen; finished frame under reduced motion and without JS.
+ *   - Motion: the 4.5s play, then (owner 2026-12-29, after 11490) no Replay: the coil keeps rolling and light pulses run the
+ *     routes, bursting on the checks and fizzling at the gap; paused off screen; finished frame under reduced motion / no JS.
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -125,21 +126,26 @@ describe('KAN-164 11488 the play on the coil: "Who dropped the third route?"', (
     assert.match(svg, /aria-hidden="true" focusable="false"/, 'the drawing itself is decorative; the caption names the link');
     assert.doesNotMatch(svg, /<text|C3|tooltip/, 'no panel, tooltip or unexplained identifier');
   });
-  test('Replay: a real button outside the link, 44px, hidden until the pass ends (and under reduced motion)', () => {
-    const b = stage.match(/<button class="qbh-play-replay" type="button" data-qbh-replay hidden>([\s\S]*?)<\/button>/);
-    assert.ok(b);
-    assert.ok(stage.indexOf('data-qbh-replay') > stage.indexOf('</a>', stage.indexOf('qbh-play-link')), 'not nested in the link');
-    assert.match(css, /\.qbh \.qbh-play-replay \{[^}]*min-width: 44px; min-height: 44px;/);
-    assert.match(coilJs, /replay\.hidden = false/);
-    assert.match(coilJs, /if \(still\(\)\) \{[^\n]*draw\(END\); finish\(\); if \(replay\) replay\.hidden = true;/);
+  test('owner 2026-12-29: no Replay button anywhere in the hero', () => {
+    assert.doesNotMatch(hero, /data-qbh-replay|qbh-play-replay|Replay/);
+    assert.doesNotMatch(css, /qbh-play-replay/);
+    assert.doesNotMatch(coilJs, /replay/i);
+  });
+  test('senior 11492: a dark casing under every front route segment, in the same geometry', () => {
+    const front = [...svg.matchAll(/<path class="qbh-play-r" data-r="\d"[^>]* d="([^"]+)"/g)].map((m) => m[1]).sort();
+    const cases = [...svg.matchAll(/<path class="qbh-play-case" d="([^"]+)"/g)].map((m) => m[1]).sort();
+    assert.deepEqual(cases, front);
+    assert.ok(svg.indexOf('qbh-play-case') < svg.indexOf('class="qbh-play-r" data-r'), 'casings paint first');
+    assert.match(css, /\.qbh-play-case \{[^}]*stroke: rgba\(3, 3, 3, 0\.5\);/);
   });
 });
 
-describe('KAN-164 11488 the play\'s motion', () => {
-  test('one pass of 4.5s in the owner\'s order, then hold; no loop, interval or scroll capture', () => {
+describe('KAN-164 11488 the play\'s motion (owner 2026-12-29: then keep rolling)', () => {
+  test('the 4.5s play in the owner\'s order, then the rolling coil and pulses; one rAF loop, no interval or scroll capture', () => {
     assert.match(coilJs, /const END = 4500;/);
-    assert.match(coilJs, /if \(elapsed >= END\) \{ played = true; draw\(END\); finish\(\);/);
-    assert.match(coilJs, /const running = \(\) => onScreen && !document\.hidden && !still\(\) && !played;/);
+    assert.match(coilJs, /if \(t < END\) \{ finished = false; svgAt\(t\); \} else if \(!finished\) \{ finished = true; finish\(\); \}/);
+    assert.match(coilJs, /const running = \(\) => onScreen && !document\.hidden && !still\(\);/);
+    assert.equal((coilJs.match(/requestAnimationFrame\(loop\)/g) || []).length, 2, 'one loop, started in one place and continued in one');
     assert.doesNotMatch(coilJs, /setInterval|addEventListener\('(wheel|touchmove)'|scrollTo|scrollBy/);
     // 0–1s fan out and markers; 1–2.5s routes; 2.5–3.5s endpoints and the target; 3.5–4.5s chalk
     assert.match(coilJs, /span\(t, i \* 22, 700 \+ i \* 22\)/);
@@ -151,14 +157,24 @@ describe('KAN-164 11488 the play\'s motion', () => {
   test('paused off screen and in hidden tabs; resumes where it was', () => {
     assert.match(coilJs, /new IntersectionObserver\(\(es\) => \{ onScreen = es\[0\]\.isIntersecting; start\(\); \}\)\.observe\(coil\)/);
     assert.match(coilJs, /document\.addEventListener\('visibilitychange', start\)/);
-    assert.match(coilJs, /draw\(played \? END : elapsed\)/);
+    assert.match(coilJs, /else \{ if \(raf2\) cancelAnimationFrame\(raf2\); raf2 = 0; lastT = 0; frame\(elapsed\); \}/);
   });
   test('the finished frame is the markup: no inline hiding in the HTML; the script clears its styles when done', () => {
     assert.doesNotMatch(svg, /style=|opacity="0"|stroke-dashoffset/);
     assert.match(coilJs, /const finish = \(\) => \{\s*\[\.\.\.routes[^\]]*\]\.forEach\(\(e\) => \{ e\.removeAttribute\('style'\); \}\);/);
   });
-  test('no competing loops: the old travelling wave and the revolving tiles are gone', () => {
-    assert.doesNotMatch(coilJs, /Math\.cos\(t \* 0\.00055/);
+  test('the rolling: a gentle travelling wave of half a ring around the registered pose, eased in after the play', () => {
+    assert.match(coilJs, /const roll = t > END \? ease\(span\(t, END, END \+ 1400\)\) \* \(travel \/ \(N - 1\)\) \* 0\.5 \* Math\.sin\(/);
+  });
+  test('the supernova: a comet per route, bursts on the two checked endpoints, a fizzle at the empty target; none when still', () => {
+    assert.equal((svg.match(/<path class="qbh-play-track" data-r="\d"/g) || []).length, 3);
+    assert.match(svg, /<g class="qbh-play-fx"><\/g>/);
+    assert.match(coilJs, /fx\.bursts\.forEach\(\(b, k\) => burst\(b, land\[k\], 36, 0\)\);/);
+    assert.match(coilJs, /if \(fx\.fizz\) burst\(fx\.fizz, fizz, 16, 18\);/);
+    assert.match(coilJs, /if \(still\(\)\) \{[^\n]*draw\(END\); finish\(\); finished = true; fxClear\(\); return; \}/);
+    assert.match(css, /\.qbh-play-fizz-ring \{[^}]*stroke: #f2b45a;/, 'the miss stays amber');
+  });
+  test('no competing loops: the revolving tiles are gone', () => {
     assert.ok(!fs.existsSync(path.join(LP, 'src/scripts/hero-tiles.js')));
   });
 });
