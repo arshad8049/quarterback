@@ -189,9 +189,9 @@ describe('retention and expiry', () => {
   test('prune drops a dispatch only after its window (plus skew) has closed', async () => {
     const w = await world();
     await w.store.putDispatch(w.dispatch);
-    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec), { dispatches: 0, consumed: 0 });
+    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec), { dispatches: 0, consumed: 0, next_at: w.dispatch.expires_at + LIMITS.skewSec + 1 });
     assert.equal(runnerEntries(w.storage).length, 1);
-    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec + 1), { dispatches: 1, consumed: 0 });
+    assert.deepEqual(await w.store.prune(w.dispatch.expires_at + LIMITS.skewSec + 1), { dispatches: 1, consumed: 0, next_at: null });
     assert.deepEqual(runnerEntries(w.storage), []);
   });
 
@@ -201,9 +201,9 @@ describe('retention and expiry', () => {
     const raw = await w.sign();
     await w.store.verify(raw, w.ctx());
     const until = w.dispatch.expires_at + LIMITS.skewSec;
-    assert.deepEqual(await w.store.prune(until), { dispatches: 0, consumed: 0 });
+    assert.deepEqual(await w.store.prune(until), { dispatches: 0, consumed: 0, next_at: until + 1 });
     rejects(await w.store.verify(raw, w.ctx()), 'runner_replay');
-    assert.deepEqual(await w.store.prune(until + 1), { dispatches: 0, consumed: 1 });
+    assert.deepEqual(await w.store.prune(until + 1), { dispatches: 0, consumed: 1, next_at: null });
     assert.deepEqual(runnerEntries(w.storage), []);
   });
 
@@ -302,10 +302,10 @@ describe('storage errors fail closed and leave nothing half-written', () => {
   });
 });
 
-describe('not wired (11439: no wiring, no VM spend)', () => {
-  test('no worker module outside worker/runner/ imports the runner store, and the reset route does not call it', () => {
+describe('not wired beyond cleanup (11439; 11460 allows reset and prune only, see runner-cleanup.test.js)', () => {
+  test('no worker module outside worker/runner/ imports the runner store, except worker/index.js for reset and prune', () => {
     const dir = new URL('../worker/', import.meta.url);
-    for (const f of readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('runner'))) {
+    for (const f of readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('runner') && f !== 'index.js')) {
       assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), /runner\/store|RunnerStore/, f);
     }
   });

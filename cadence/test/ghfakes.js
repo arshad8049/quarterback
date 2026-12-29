@@ -172,7 +172,7 @@ export function fakeCtx() {
     storage: {
       async get(k) { return map.has(k) ? structuredClone(map.get(k)) : undefined; },
       async put(k, v) { if (typeof k === 'object') { for (const [kk, vv] of Object.entries(k)) map.set(kk, structuredClone(vv)); } else map.set(k, structuredClone(v)); },
-      async delete(k) { return map.delete(k); },
+      async delete(k) { if (Array.isArray(k)) { let n = 0; for (const kk of k) if (map.delete(kk)) n++; return n; } return map.delete(k); }, // arrays like workerd (KAN-152 11460)
       async deleteAll() { map.clear(); ctx.alarm = null; },
       async list({ prefix } = {}) { return new Map([...map].filter(([kk]) => !prefix || kk.startsWith(prefix)).map(([kk, v]) => [kk, structuredClone(v)])); },
       async getAlarm() { return ctx.alarm; },

@@ -1,7 +1,9 @@
 // KAN-152 D3 slice 2 (senior 11439: isolated fake storage/reset tests only, no wiring, no VM spend).
 // Durable-Object-side storage for the trusted runner: the dispatch records Cadence issues and the consumed-run records
 // that make a run single-use (Q2), with retention and workspace-reset cleanup. Design: cadence/docs/TRUSTED-RUNNER.md.
-// NOT WIRED: no route, Durable Object, alarm or UI imports this module (test/runner-store.test.js enforces it).
+// Wiring (senior 11460, cleanup only): worker/index.js calls resetIn() inside the workspace reset's storage transaction
+// and prune() from the workspace Durable Object alarm. Nothing dispatches, ingests or verifies through a route, and no UI
+// uses it (test/runner-cleanup.test.js and test/runner-store.test.js enforce it).
 //
 // Keys (one workspace = one Durable Object, so no workspace ID is needed in the key):
 //   runner:dispatch:<run_id>  the record from newDispatch, until consumed or pruned after its window
@@ -51,7 +53,15 @@ function peekRunId(raw) {
 }
 
 export class RunnerStore {
-  constructor(storage) { this.storage = storage; }
+  constructor(storage) { this.storage = storage; this.lock = Promise.resolve(); }
+
+  // One state change at a time per Durable Object instance: a commit, dispatch, prune or reset never interleaves with
+  // another, so a reset racing a commit either deletes the consumed record or makes the commit find no dispatch.
+  exclusive(fn) {
+    const p = this.lock.then(() => fn());
+    this.lock = p.catch(() => {});
+    return p;
+  }
 
   async txn(fn) {
     const s = this.storage;
@@ -63,11 +73,11 @@ export class RunnerStore {
     if (!dispatchOk(d)) throw runnerError(400, 'runner_malformed', 'The dispatch record is not a well-formed Cadence dispatch.');
     let out;
     try {
-      out = await this.txn(async (t) => {
+      out = await this.exclusive(() => this.txn(async (t) => {
         if ((await t.get(runnerKeys.consumed(d.run_id))) !== undefined || (await t.get(runnerKeys.dispatch(d.run_id))) !== undefined) return 'exists';
         await t.put(runnerKeys.dispatch(d.run_id), d);
         return 'ok';
-      });
+      }));
     } catch { throw storageFailed(); }
     if (out === 'exists') throw runnerError(409, 'runner_replay', 'This run ID was already dispatched; a run is dispatched once.');
   }
@@ -96,14 +106,14 @@ export class RunnerStore {
     if (!result || typeof result.consume !== 'string') return { ok: false, code: null };
     const id = result.consume;
     try {
-      return await this.txn(async (t) => {
+      return await this.exclusive(() => this.txn(async (t) => {
         if ((await t.get(runnerKeys.consumed(id))) !== undefined) return { ok: false, code: 'runner_replay' };
         const d = await t.get(runnerKeys.dispatch(id));
         if (d === undefined) return { ok: false, code: 'runner_run_unknown' };
         await t.put(runnerKeys.consumed(id), { ...dispositionRecord(result, now), retain_until: d.expires_at + LIMITS.skewSec });
         await t.delete(runnerKeys.dispatch(id));
         return { ok: true, code: null };
-      });
+      }));
     } catch { throw storageFailed(); }
   }
 
@@ -136,25 +146,33 @@ export class RunnerStore {
 
   // Retention: a dispatch goes once its window (plus skew) has closed; a consumed record once retain_until has passed
   // (it outlives its dispatch window, so a replay inside the window stays a replay and later finds no dispatch).
+  // `now` and every stored time are SECONDS. next_at is the first second at which a surviving record can be pruned
+  // (null when none survives), so the caller arms an alarm only when there is something to prune.
   async prune(now) {
     try {
-      return await this.txn(async (t) => {
-        const ds = [...await this.keysIn(t, RUNNER_PREFIX + 'dispatch:')].filter(([, d]) => !(d && isInt(d.expires_at)) || d.expires_at + LIMITS.skewSec < now).map(([k]) => k);
-        const cs = [...await this.keysIn(t, RUNNER_PREFIX + 'consumed:')].filter(([, c]) => !(c && isInt(c.retain_until)) || c.retain_until < now).map(([k]) => k);
+      return await this.exclusive(() => this.txn(async (t) => {
+        let next = null;
+        const due = (at) => { if (at < now) return true; if (next === null || at + 1 < next) next = at + 1; return false; };
+        const ds = [...await this.keysIn(t, RUNNER_PREFIX + 'dispatch:')].filter(([, d]) => !(d && isInt(d.expires_at)) || due(d.expires_at + LIMITS.skewSec)).map(([k]) => k);
+        const cs = [...await this.keysIn(t, RUNNER_PREFIX + 'consumed:')].filter(([, c]) => !(c && isInt(c.retain_until)) || due(c.retain_until)).map(([k]) => k);
         await this.deleteAll(t, [...ds, ...cs]);
-        return { dispatches: ds.length, consumed: cs.length };
-      });
+        return { dispatches: ds.length, consumed: cs.length, next_at: next };
+      }));
     } catch { throw storageFailed(); }
   }
 
   // Workspace reset: every dispatch and consumed record goes, all or nothing. Other workspace keys are not touched.
   async reset() {
     try {
-      return await this.txn(async (t) => {
-        const keys = [...(await this.keysIn(t, RUNNER_PREFIX)).keys()];
-        await this.deleteAll(t, keys);
-        return { deleted: keys.length };
-      });
+      return await this.exclusive(() => this.txn((t) => this.resetIn(t)));
     } catch { throw storageFailed(); }
+  }
+
+  // The same deletion inside a transaction the caller owns (the workspace reset, 11460), so the runner records and the
+  // workspace records are cleared together or not at all. Errors propagate and roll the caller's transaction back.
+  async resetIn(t) {
+    const keys = [...(await this.keysIn(t, RUNNER_PREFIX)).keys()];
+    await this.deleteAll(t, keys);
+    return { deleted: keys.length };
   }
 }
