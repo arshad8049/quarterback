@@ -90,12 +90,17 @@
 .qbh-play-stub { fill: none; stroke: #f4f4f4; stroke-width: 1.8; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .qbh-play-miss { fill: rgba(3, 3, 3, 0.7); stroke: #f2b45a; stroke-width: 1.8; stroke-dasharray: 3.2 3; vector-effect: non-scaling-stroke; }
 .qbh-play-chalk { fill: none; stroke: #f7f7f7; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 0; opacity: 0.92; vector-effect: non-scaling-stroke; }
+.qbh-play-track { fill: none; stroke: none; }
+/* senior 11492 (optional polish): a soft dark casing under each front route dims the ring texture right behind it */
+.qbh-play-case { fill: none; stroke: rgba(3, 3, 3, 0.5); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* the supernova (owner 2026-12-29): pulses of light along the routes, bursts on the checks, an amber fizzle at the gap */
+.qbh-play-comet { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)); }
+.qbh-play-burst-ring { fill: rgba(136, 228, 207, 0.12); stroke: #88e4cf; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.qbh-play-burst-ray { stroke: #e8fff8; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.qbh-play-fizz-ring { fill: none; stroke: #f2b45a; stroke-width: 1.4; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.qbh-play-fizz-ray { stroke: #f2b45a; stroke-width: 1.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .qbh-play-cap { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.005em; color: #f2f2f2; }
 .qbh-play-ex { padding: 1px 8px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 999px; font-size: 12px; font-weight: 500; color: #c8c8c8; }
-.qbh .qbh-play-replay { position: absolute; right: clamp(8px, 2vw, 24px); bottom: 24px; min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; background: rgba(3, 3, 3, 0.6); font: 500 13px/1 inherit; color: #e6e6e6; cursor: pointer; }
-.qbh .qbh-play-replay:hover { border-color: rgba(255, 255, 255, 0.5); }
-.qbh .qbh-play-replay:focus-visible { outline: 2px solid #f7f7f7; outline-offset: 2px; }
-.qbh .qbh-play-replay[hidden] { display: none; }
 
 /* the quiet credit, on the white surround right under the hero */
 .qbh-credit { margin: 14px var(--gutter) 0; padding: 0 clamp(28px, 6vw, 96px); font-size: 13px; color: #5c5c5c; }
@@ -127,7 +132,6 @@
   /* the art scales first on short phones: about 40% of the first view at 390x844, never less than readable */
   .qbh .qbh-coil { width: auto; height: clamp(190px, 40svh, 360px); max-width: 76vw; }
   .qbh-play-cap { font-size: 15px; }
-  .qbh .qbh-play-replay { right: 0; bottom: auto; top: 6px; }
   .qbh-hero-copy .qbh-actions { grid-area: act; margin-top: 14px; }
   .qbh-hero-copy .qbh-actions .qbh-btn { width: 100%; min-height: 52px; font-size: 16px; }
   .qbh-hero-copy .qbh-beta-note { grid-area: note; margin-top: 12px; font-size: 13.5px; }
