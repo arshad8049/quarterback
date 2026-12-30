@@ -3,12 +3,13 @@
   "card": "KAN-143",
   "ruling": "senior KAN-143 comments 11399 and 11417 (delegated D5)",
   "d5": {
-    "decision": "senior KAN-143 11417 (delegated D5)",
+    "decision": "senior KAN-143 11417 (delegated D5); rescheduled by senior 11512 after the 30 Dec window expired unused",
     "window": {
-      "start": "2026-12-30T16:00:00.000Z",
-      "end": "2026-12-30T17:00:00.000Z"
+      "start": "2026-12-31T16:00:00.000Z",
+      "end": "2026-12-31T17:00:00.000Z"
     },
-    "date": "2026-12-30",
+    "date": "2026-12-31",
+    "ledger_id": "2026-12-30",
     "max_total_usd": 0.5,
     "stop": "first-failure",
     "provider_calls_per_attempt": 1,

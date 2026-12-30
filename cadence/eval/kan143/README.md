@@ -47,7 +47,7 @@ Each attempt starts with no prior findings, no workspace, no Durable Object and 
 
 | Item | Value |
 |---|---|
-| Window | 2026-12-30 16:00–17:00 UTC (10:00–11:00 AM Central). No other window and no rollover. |
+| Window | 2026-12-31 16:00–17:00 UTC (10:00–11:00 AM Central), rescheduled by senior 11512 after the 30 Dec window expired unused. No other window and no rollover. |
 | Maximum | USD 0.50 total, including any retry. No top-up. |
 | Stop rule | `first-failure` only |
 | Retries | none (1 provider call per attempt) |
@@ -82,7 +82,7 @@ Anything else is unknown billing. That includes a missing object, a missing coun
 
 ### The D5 ledger
 
-The ledger has **one fixed owner-local location**: `~/.quarterback/kan143-d5/kan143-d5-2026-12-30.ledger.jsonl`. The home directory comes from the OS account, not `$HOME`, so the location does not depend on the output directory, the checkout, the working directory or the environment.
+The ledger has **one fixed owner-local location**: `~/.quarterback/kan143-d5/kan143-d5-2026-12-30.ledger.jsonl`. Its name keeps the original 30 Dec identity (`D5.ledger_id`) after the reschedule (11512): moving the date never creates a fresh ledger. If any D5 ledger already exists in that directory, under any date, the batch is refused. A ledger is never reset, renamed or deleted to make room for a batch. The home directory comes from the OS account, not `$HOME`, so the location does not depend on the output directory, the checkout, the working directory or the environment.
 
 - `KAN143_EVAL_LEDGER` cannot choose another path. A symlink anywhere in the ledger path is refused.
 - The ledger holds one fsync'd JSON line per event. It is created exclusively (`O_EXCL|O_NOFOLLOW`).
@@ -132,7 +132,7 @@ Live mode needs all of the following from the owner, in their own shell:
 - `KAN143_EVAL_WINDOW_START` and `KAN143_EVAL_WINDOW_END`, inside the D5 window;
 - `KAN143_EVAL_STOP=first-failure`;
 - `KAN143_EVAL_API_KEY`, the dedicated evaluation key from a separate workspace, matching no other variable;
-- `KAN143_EVAL_PRICING_CONFIRMED=2026-12-30`, after the owner re-reads the pricing page that day;
+- `KAN143_EVAL_PRICING_CONFIRMED=2026-12-31`, after the owner re-reads the pricing page that day;
 - the fixed D5 ledger (above) must not exist yet. Do not set `KAN143_EVAL_LEDGER`; any other path is refused.
 
 `--live` also needs `--out <dir>`. It then loads `live-provider.mjs`, the one QB-36 exception outside the Worker (senior 11417 finding 4). The exception covers exactly that file. `test/unit/qb36-legacy-proxy.test.js` pins the importers of `worker/ai/provider.js` to that file and `worker/ai/routes.js`, and nothing else. The adapter's only importer is `run.mjs`, and no Worker, UI or CI file reaches it.

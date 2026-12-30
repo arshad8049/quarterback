@@ -101,6 +101,6 @@ test('controls never run live: only stub providers, no ledger, and the D5 batch 
     await assert.rejects(runControls({ provider: controlStub(id => controlAnswer(id)), providerName: name }), /stub/);
   }
   const p = controlStub(id => controlAnswer(id));
-  const { r } = await withFetchSpy(() => runPlan({ provider: p, providerName: 'stub-x', batch: { max_usd: 0.5, window: D5.window, stop: 'first-failure' }, ledger: memoryLedger(), now: () => new Date('2026-12-30T16:10:00Z') }));
+  const { r } = await withFetchSpy(() => runPlan({ provider: p, providerName: 'stub-x', batch: { max_usd: 0.5, window: D5.window, stop: 'first-failure' }, ledger: memoryLedger(), now: () => new Date('2026-12-31T16:10:00Z') }));
   assert.ok(r.runs.every(x => !IDS.includes(x.case)), 'the six-run batch never contains a control');
 });

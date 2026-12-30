@@ -16,9 +16,9 @@ import { d5LedgerPath } from '../eval/kan143/harness.mjs';
 export const PRELOAD = fileURLToPath(new URL('./kan143-sandbox-preload.mjs', import.meta.url));
 export const RUN_MJS = fileURLToPath(new URL('../eval/kan143/run.mjs', import.meta.url));
 export const url = rel => new URL(rel, import.meta.url).href; // absolute file URL, for scripts run with -e
-export const D5_IN_WINDOW = '2026-12-30T16:10:00.000Z';
+export const D5_IN_WINDOW = '2026-12-31T16:10:00.000Z';
 export const BEFORE_D5 = '2026-12-28T12:00:00.000Z';
-export const AFTER_D5 = '2026-12-31T16:10:00.000Z';
+export const AFTER_D5 = '2027-01-01T16:10:00.000Z';
 
 const lexists = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
 // The owner's real ledger location, as this unsandboxed process sees it. Only its existence is ever checked.

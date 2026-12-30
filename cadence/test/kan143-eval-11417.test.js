@@ -14,7 +14,7 @@ import { recordedAnswer, scriptedStub } from '../eval/kan143/stubs.mjs';
 import { MODEL } from '../worker/ai/config.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
-const W = { start: '2026-12-30T16:00:00.000Z', end: '2026-12-30T17:00:00.000Z' };
+const W = { start: '2026-12-31T16:00:00.000Z', end: '2026-12-31T17:00:00.000Z' };
 const AT = ms => () => new Date(Date.parse(W.start) + ms);
 const BATCH = Object.freeze({ max_usd: 0.5, window: W, stop: 'first-failure' });
 const run = (provider, extra = {}) => runPlan({ provider, providerName: 'stub-test', batch: BATCH, ledger: memoryLedger(), now: AT(60e3), ...extra });
@@ -260,7 +260,7 @@ test('D5: the batch parameters are fixed in code and in plan.json', () => {
 const LIVE_ENV = Object.freeze({
   KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
   KAN143_EVAL_WINDOW_START: W.start, KAN143_EVAL_WINDOW_END: W.end,
-  KAN143_EVAL_API_KEY: 'placeholder-eval-key-not-real', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
+  KAN143_EVAL_API_KEY: 'placeholder-eval-key-not-real', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-31',
 });
 const HOME = tmp(); // 11438: the D5 ledger is fixed under the owner home; tests use a temporary one
 const refused = (env, now = AT(60e3)()) => { try { assertLiveAllowed(env, now, { home: HOME }); return null; } catch (e) { assert.equal(e.code, 'live_refused'); return e.reasons; } };
@@ -277,10 +277,10 @@ test('D5: the live guard refuses every departure from the delegated decision', (
   const has = (reasons, re) => reasons && reasons.some(r => re.test(r));
   assert.ok(has(refused({ ...env, KAN143_EVAL_MAX_USD: '0.51' }), /MAX_USD/));
   assert.ok(has(refused({ ...env, KAN143_EVAL_STOP: 'cap-only' }), /STOP/));
-  assert.ok(has(refused({ ...env, KAN143_EVAL_WINDOW_START: '2026-12-31T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-31T17:00:00Z' }), /D5 window/), 'no rollover to another window');
-  assert.ok(has(refused({ ...env, KAN143_EVAL_WINDOW_END: '2026-12-30T17:30:00Z' }), /D5 window/));
-  assert.ok(has(refused(env, new Date('2026-12-30T15:59:00Z')), /outside/));
-  assert.ok(has(refused(env, new Date('2026-12-30T17:00:01Z')), /outside/), 'the window lapses');
+  assert.ok(has(refused({ ...env, KAN143_EVAL_WINDOW_START: '2027-01-01T16:00:00Z', KAN143_EVAL_WINDOW_END: '2027-01-01T17:00:00Z' }), /D5 window/), 'no rollover to another window');
+  assert.ok(has(refused({ ...env, KAN143_EVAL_WINDOW_END: '2026-12-31T17:30:00Z' }), /D5 window/));
+  assert.ok(has(refused(env, new Date('2026-12-31T15:59:00Z')), /outside/));
+  assert.ok(has(refused(env, new Date('2026-12-31T17:00:01Z')), /outside/), 'the window lapses');
   assert.ok(has(refused({ ...env, KAN143_EVAL_API_KEY: '' }), /KAN143_EVAL_API_KEY/));
   assert.ok(has(refused({ ...env, ANTHROPIC_API_KEY: env.KAN143_EVAL_API_KEY }), /shared/), 'the dedicated key must not be a shared secret');
   assert.ok(has(refused({ ...env, KAN143_EVAL_LEDGER: path.join(tmp(), 'ledger.jsonl') }), /substitution/), '11438: the caller cannot choose the ledger');

@@ -10,7 +10,7 @@
 // Live mode is guarded (assertLiveAllowed) and NOT wired in this module: importing the paid provider needs the
 // separately reviewed QB-36 exception for exactly cadence/eval/kan143/live-provider.mjs (senior 11417 finding 4).
 //
-// Delegated D5 (senior 11417), enforced in code below: one isolated six-attempt batch, 2026-12-30 16:00-17:00 UTC,
+// Delegated D5 (senior 11417, rescheduled by 11512), enforced in code below: one isolated six-attempt batch, 2026-12-31 16:00-17:00 UTC,
 // USD 0.50 total including retries, no top-up, first-failure, NO automatic retry, a dedicated owner-controlled key,
 // a durable single-use batch ledger, and before EVERY call: window, remaining time, worst-case reserve, pins and
 // pricing. A stopped or lapsed batch never rolls over into another batch or window.
@@ -38,9 +38,10 @@ const read = rel => fs.readFileSync(new URL(rel, ROOT));
 
 // ---------------------------------------------------------------- delegated D5 (senior 11417)
 export const D5 = Object.freeze({
-  decision: 'senior KAN-143 11417 (delegated D5)',
-  window: Object.freeze({ start: '2026-12-30T16:00:00.000Z', end: '2026-12-30T17:00:00.000Z' }), // 10:00-11:00 AM Central
-  date: '2026-12-30',
+  decision: 'senior KAN-143 11417 (delegated D5); rescheduled by senior 11512 after the 30 Dec window expired unused',
+  window: Object.freeze({ start: '2026-12-31T16:00:00.000Z', end: '2026-12-31T17:00:00.000Z' }), // 10:00-11:00 AM Central
+  date: '2026-12-31', // the pricing confirmation date: the owner re-reads the pricing page on the run day
+  ledger_id: '2026-12-30', // 11512: the ORIGINAL single-use ledger identity, kept across dates (never renamed or reset)
   max_total_usd: 0.5, // including retries; no top-up
   stop: 'first-failure',
   provider_calls_per_attempt: 1, // no automatic retry for this first batch
@@ -132,6 +133,7 @@ export function assertLiveAllowed(env = {}, now = new Date(), { home } = {}) {
   const links = ledgerSymlinks(L);
   if (links.length) reasons.push(`the D5 ledger location contains a symlink (${links.join(', ')}): path substitution refused`);
   else if (lexists(L)) reasons.push(`the D5 ledger ${L} already used: the batch is single-use (no rollover)`);
+  else { const prior = priorLedgers(L); if (prior.length) reasons.push(`a prior D5 ledger exists (${prior.join(', ')}): the batch is single-use (no rollover, never reset)`); }
   for (const [k, v] of Object.entries(env)) if (/^(KAN143_|CADENCE_|AI_)/.test(k) && FORBIDDEN_HOST.test(String(v))) reasons.push(`${k} names a Cadence staging/production host`);
   if (reasons.length) { const e = new Error('live evaluation refused: ' + reasons.join('; ')); e.code = 'live_refused'; e.reasons = reasons; throw e; }
   return { max_usd: max, window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() }, stop: D5.stop, ledger_path: L };
@@ -144,7 +146,14 @@ export function assertLiveAllowed(env = {}, now = new Date(), { home } = {}) {
 // The D5 batch ledger: ONE persistent owner-local location, fixed in code (11438). It is under the home directory of the
 // OS account running the batch (from the password database, not $HOME), so it does not move with the output
 // directory, the checkout, the working directory or the environment. `home` is a test seam; the CLI never passes it.
-export const D5_LEDGER = Object.freeze({ dir: Object.freeze(['.quarterback', 'kan143-d5']), file: `kan143-d5-${D5.date}.ledger.jsonl` });
+// 11512: the file name comes from D5.ledger_id (the original 30 Dec identity), not from the run date, so moving the date
+// can never produce a "fresh" ledger. Any other D5 ledger already in the directory also refuses the batch.
+export const D5_LEDGER = Object.freeze({ dir: Object.freeze(['.quarterback', 'kan143-d5']), file: `kan143-d5-${D5.ledger_id}.ledger.jsonl` });
+const PRIOR_LEDGER = /^kan143-d5-.*\.ledger\.jsonl$/;
+function priorLedgers(file) {
+  try { return fs.readdirSync(path.dirname(file)).filter(n => PRIOR_LEDGER.test(n) && n !== path.basename(file)); } catch { return []; }
+}
+const priorError = (file, names) => { const e = new Error(`batch ledger ${file} refused: a prior D5 ledger exists (${names.join(', ')}); the batch is single-use (no rollover, never reset)`); e.code = 'ledger_used'; return e; };
 export function d5LedgerPath({ home } = {}) {
   const h = home ?? os.userInfo().homedir;
   if (typeof h !== 'string' || !path.isAbsolute(h)) throw new Error('the D5 ledger needs an absolute owner home directory');
@@ -184,6 +193,8 @@ export function fileLedger(file) {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       links = ledgerSymlinks(file);
       if (links.length) throw symlinkError(file, links);
+      const prior = priorLedgers(file);
+      if (prior.length) throw priorError(file, prior);
       const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW = 0 } = fs.constants; // exclusive: one winner across processes
       try { fd = fs.openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600); }
       catch (e) { if (e.code === 'EEXIST') throw usedError(file); if (e.code === 'ELOOP') throw symlinkError(file, [file]); throw e; }

@@ -16,8 +16,8 @@ const REPO = path.resolve(TEST_DIR, '..', '..');
 const KEY = 'placeholder-not-a-key-11457';
 const LIVE_ENV = Object.freeze({
   KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
-  KAN143_EVAL_WINDOW_START: '2026-12-30T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-30T17:00:00Z',
-  KAN143_EVAL_API_KEY: KEY, KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
+  KAN143_EVAL_WINDOW_START: '2026-12-31T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-31T17:00:00Z',
+  KAN143_EVAL_API_KEY: KEY, KAN143_EVAL_PRICING_CONFIRMED: '2026-12-31',
 });
 const realLedgerBefore = fs.existsSync(realLedgerPath());
 const node = (script, opts) => runSandboxed(['--input-type=module', '-e', script, ...(opts.argv || [])], opts);

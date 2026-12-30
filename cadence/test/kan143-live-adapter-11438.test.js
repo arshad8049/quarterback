@@ -40,8 +40,8 @@ test('11438 CLI: --live with every switch but no clearance (UNCLEARED fixture, s
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kan143-cli-')), 'out');
   const env = {
     KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
-    KAN143_EVAL_WINDOW_START: '2026-12-30T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-30T17:00:00Z',
-    KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
+    KAN143_EVAL_WINDOW_START: '2026-12-31T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-31T17:00:00Z',
+    KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-31',
   };
   const r = runSandboxed([RUN_MJS, '--live', '--out', out], { env, now: D5_IN_WINDOW, clearance: 'uncleared' });
   assert.equal(r.code, 3);

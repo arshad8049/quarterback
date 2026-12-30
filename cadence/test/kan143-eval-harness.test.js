@@ -11,12 +11,12 @@ import { runSandboxed, RUN_MJS, BEFORE_D5, D5_IN_WINDOW, AFTER_D5 } from './kan1
 
 const DIR = new URL('../eval/kan143/', import.meta.url);
 // 11417: the delegated D5 window (Dec 30 2026, 16:00-17:00 UTC), $0.50 total, first-failure, a dedicated key.
-const NOW = new Date('2026-12-30T16:10:00Z');
+const NOW = new Date('2026-12-31T16:10:00Z');
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kan143-h-')); // 11438: temporary owner home for the fixed D5 ledger
 const OK_ENV = Object.freeze({
   KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
-  KAN143_EVAL_WINDOW_START: '2026-12-30T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-30T17:00:00Z',
-  KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
+  KAN143_EVAL_WINDOW_START: '2026-12-31T16:00:00Z', KAN143_EVAL_WINDOW_END: '2026-12-31T17:00:00Z',
+  KAN143_EVAL_API_KEY: 'placeholder-not-a-key', KAN143_EVAL_PRICING_CONFIRMED: '2026-12-31',
 });
 const BATCH = Object.freeze({ max_usd: D5.max_total_usd, window: D5.window, stop: 'first-failure' });
 const plan6 = (provider, providerName, extra = {}) => runPlan({ provider, providerName, batch: BATCH, ledger: memoryLedger(), now: () => NOW, ...extra });
@@ -51,7 +51,7 @@ test('live mode needs BOTH the flag and max spend (either alone is refused)', ()
 });
 
 test('live mode is refused outside the owner window, without a stop rule, or without a key', () => {
-  assert.ok(refused(OK_ENV, new Date('2026-12-30T18:00:00Z')).some(r => /window/.test(r)));
+  assert.ok(refused(OK_ENV, new Date('2026-12-31T18:00:00Z')).some(r => /window/.test(r)));
   assert.ok(refused({ ...OK_ENV, KAN143_EVAL_WINDOW_END: '' }).some(r => /window/.test(r)));
   assert.ok(refused({ ...OK_ENV, KAN143_EVAL_STOP: 'never' }).some(r => /STOP/.test(r)));
   assert.ok(refused({ ...OK_ENV, KAN143_EVAL_API_KEY: '' }).some(r => /KAN143_EVAL_API_KEY/.test(r)));

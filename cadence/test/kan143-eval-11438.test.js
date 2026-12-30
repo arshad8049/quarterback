@@ -16,7 +16,7 @@ import { anthropicProvider } from '../worker/ai/provider.js';
 import { costUsd } from '../worker/ai/pricing.js';
 import { MODEL } from '../worker/ai/config.js';
 
-const W = { start: '2026-12-30T16:00:00.000Z', end: '2026-12-30T17:00:00.000Z' };
+const W = { start: '2026-12-31T16:00:00.000Z', end: '2026-12-31T17:00:00.000Z' };
 const AT = ms => () => new Date(Date.parse(W.start) + ms);
 const BATCH = Object.freeze({ max_usd: 0.5, window: W, stop: 'first-failure' });
 const KEY = 'placeholder-eval-key-not-real';
@@ -265,7 +265,7 @@ test('11438: the sanitized export reports estimated billing and never carries mo
 const LIVE_ENV = Object.freeze({
   KAN143_EVAL_LIVE: 'yes', KAN143_EVAL_MAX_USD: '0.50', KAN143_EVAL_STOP: 'first-failure',
   KAN143_EVAL_WINDOW_START: W.start, KAN143_EVAL_WINDOW_END: W.end,
-  KAN143_EVAL_API_KEY: KEY, KAN143_EVAL_PRICING_CONFIRMED: '2026-12-30',
+  KAN143_EVAL_API_KEY: KEY, KAN143_EVAL_PRICING_CONFIRMED: '2026-12-31',
 });
 const NOW = AT(60e3)();
 
