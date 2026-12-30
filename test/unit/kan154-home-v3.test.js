@@ -399,7 +399,7 @@ describe('KAN-160 truth and scope', () => {
 
       // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
 
-      'src/home-result.html': 'e2963725d678bc117c58556f4d26cdbbd0cd852c95213bcd6cb7f5780a1fdee2',
+      'src/home-result.html': '2e1f426866adad96f27d39038f56cd2cf8327c2e54e54bee713e31d9ed5f5993',
       // KAN-164 11496: changed for owner revision 11496 (pinned by its own tests)
       'src/home-progress.html': '79816ab08b4923718c779481555ed62a4dfa6630605cc2a844fe3e178cf0c59f',
       'src/beta-cta.html': '7a7804b4052458b6b388d9d0b39ccd79703338758923bb23e8fca718553b05a8',
