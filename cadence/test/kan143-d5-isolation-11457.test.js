@@ -61,13 +61,35 @@ test('11457 sandbox: temporary home for the D5 ledger, offline, simulated clock,
 // Narrow, structural exemption: a helper may import child_process only if its sole use is execFileSync('git', ...)
 // (no shell, no node child, no network; it cannot reach the D5 ledger). baseline.js (KAN-146 #127) reads the 51ad541
 // source from git history for the rollback drills. Any other child_process use in it fails this test.
+// Senior 11474: the only exemption is test/baseline.js, and it is pinned to its three read-only git operations
+// (rev-parse, ls-tree, show) with one frozen options object (no shell, no spread). This checks the source shape; it
+// does not run git and does not claim to prove git itself is read-only. Any other subcommand, a shell option, an
+// options spread, a second options object or another child_process function fails, so a change to the helper needs
+// a deliberate review of this test.
 const GIT_ONLY_HELPERS = new Set(['baseline.js']);
-function gitOnly(src) {
+const GIT_READS = ['rev-parse', 'ls-tree', 'show'];
+const GIT_IMPORT_PIN = "import { execFileSync } from 'node:child_process';";
+const GIT_HELPER_PINS = [
+  "const gitRevParse = rev => execFileSync('git', ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], GIT_OPTS);",
+  "const gitLsTree = commit => execFileSync('git', ['ls-tree', '-r', '-z', '--full-tree', '--name-only', commit, '--', ...PATHS], GIT_OPTS);",
+  "const gitShow = (commit, f) => execFileSync('git', ['show', `${commit}:${f}`], GIT_OPTS);",
+];
+const GIT_OPTS_PIN = "const GIT_OPTS = Object.freeze({ cwd: HERE, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });";
+function gitOnly(raw) {
+  const src = raw.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n'); // whole-line comments only
   const imports = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](?:node:)?child_process['"]/g)].map(m => m[1].split(',').map(s => s.trim()).filter(Boolean));
   if (imports.length !== 1 || imports[0].length !== 1 || imports[0][0] !== 'execFileSync') return false;
-  if (/require\(\s*['"](?:node:)?child_process['"]\s*\)|import\(\s*['"](?:node:)?child_process['"]\s*\)/.test(src)) return false;
-  const calls = [...src.matchAll(/execFileSync\s*\(\s*([^,)]+)/g)].map(m => m[1].trim());
-  return calls.length > 0 && calls.every(a => a === "'git'" || a === '"git"');
+  if (/require\s*\(|import\s*\(\s*['"`](?:node:)?child_process/.test(src)) return false;
+  if (/\bshell\b|\.\.\.\s*opts|\bspawn|\bexec(Sync)?\b|\bfork\b/.test(src)) return false;
+  if (src.split(GIT_OPTS_PIN).length !== 2 || (src.match(/GIT_OPTS\s*=/g) || []).length !== 1) return false;
+  // 11485: pin the exact import and the three approved helper definitions; the imported binding may appear nowhere
+  // else (no alias, no wrapper) and child_process may be named only by that one import line.
+  for (const pin of [GIT_IMPORT_PIN, ...GIT_HELPER_PINS]) if (src.split(pin).length !== 2) return false;
+  if ((src.match(/\bexecFileSync\b/g) || []).length !== 1 + GIT_HELPER_PINS.length) return false;
+  if ((src.match(/child_process/g) || []).length !== 1) return false;
+  const all = (src.match(/execFileSync\s*\(/g) || []).length;
+  const calls = [...src.matchAll(/execFileSync\(\s*'git'\s*,\s*\[\s*'([a-z-]+)'[^\]]*\]\s*,\s*GIT_OPTS\s*\)/g)].map(m => m[1]);
+  return all === GIT_READS.length && calls.length === GIT_READS.length && GIT_READS.every(c => calls.includes(c));
 }
 test('11457: no cadence test starts a subprocess except through the sandbox helper', () => {
   const offenders = fs.readdirSync(TEST_DIR).filter(f => /\.(m?js|cjs)$/.test(f) && f !== 'kan143-sandbox.mjs' && f !== 'kan143-sandbox-preload.mjs')
@@ -79,12 +101,33 @@ test('11457: no cadence test starts a subprocess except through the sandbox help
     });
   assert.deepEqual(offenders, [], 'these tests start subprocesses outside the sandbox');
 });
-test('11457: the git-only exemption is structural (a non-git or shell use would not be exempt)', () => {
-  assert.equal(gitOnly("import { execFileSync } from 'node:child_process';\nconst g = a => execFileSync('git', a);"), true);
-  assert.equal(gitOnly("import { execFileSync } from 'node:child_process';\nexecFileSync(process.execPath, ['-e','1']);"), false);
-  assert.equal(gitOnly("import { execFileSync, spawn } from 'node:child_process';\nexecFileSync('git', []);"), false);
-  assert.equal(gitOnly("import { execSync } from 'node:child_process';\nexecSync('git status');"), false);
-  assert.equal(gitOnly("import { execFileSync } from 'node:child_process';\nexecFileSync('git', []); require('child_process');"), false);
+test('11474: the git exemption is pinned to three read operations with fixed options (no other subcommand, no shell)', () => {
+  const head = `import { execFileSync } from 'node:child_process';\n${GIT_OPTS_PIN}\n`;
+  const ok = head + GIT_HELPER_PINS.join('\n') + '\n';   // 11485: the three approved helper definitions, exactly
+  assert.equal(gitOnly(ok), true, 'the pinned shape');
+  assert.equal(gitOnly(ok + "execFileSync('git', ['init'], GIT_OPTS);\n"), false, 'git init');
+  assert.equal(gitOnly(ok.replace("'show'", "'checkout'")), false, 'another subcommand in place of show');
+  assert.equal(gitOnly(ok.replace("['show',", "['push',")), false, 'git push');
+  assert.equal(gitOnly(ok.replace('maxBuffer: 64 << 20 })', 'maxBuffer: 64 << 20, shell: true })')), false, 'shell:true in the options');
+  assert.equal(gitOnly(ok + "execFileSync('git', ['show', 'x'], { shell: true });\n"), false, 'shell:true inline');
+  assert.equal(gitOnly(ok.replace("GIT_OPTS);\nconst gitLsTree", "{ ...GIT_OPTS, ...opts });\nconst gitLsTree")), false, 'options spread');
+  assert.equal(gitOnly(ok.replace("execFileSync('git', ['rev-parse'", "execFileSync(process.execPath, ['rev-parse'")), false, 'a node child');
+  assert.equal(gitOnly(ok.replace('{ execFileSync }', '{ execFileSync, spawn }')), false, 'an extra import');
+  assert.equal(gitOnly(ok + "require('child_process');\n"), false, 'a stray require');
+  assert.equal(gitOnly(ok + "await import('node:child_process');\n"), false, 'a dynamic import');
+  assert.equal(gitOnly("import { execSync } from 'node:child_process';\nexecSync('git status');"), false, 'execSync');  assert.equal(gitOnly(ok + "execFileSync('git', ['init'], GIT_OPTS); // trailing comment\n"), false, 'code before a trailing comment is still checked');
+  assert.equal(gitOnly('// no shell here, just a comment\n' + ok), true, 'a whole-line comment is ignored');
+});
+test('11485: an alias of the imported execFileSync cannot add a call (senior fixture, on the real baseline.js source)', () => {
+  const real = fs.readFileSync(path.join(TEST_DIR, 'baseline.js'), 'utf8');
+  assert.equal(gitOnly(real), true, 'the real helper still passes');
+  assert.equal(gitOnly(real + "\nconst read = execFileSync; read('git', ['status'], GIT_OPTS);\n"), false, 'senior 11485 alias fixture');
+  assert.equal(gitOnly(real + "\nconst { e = execFileSync } = {}; e('git', ['init'], GIT_OPTS);\n"), false, 'default-value alias');
+  assert.equal(gitOnly(real + "\nconst t = [execFileSync]; t[0]('git', ['push'], GIT_OPTS);\n"), false, 'array alias');
+  assert.equal(gitOnly(real + "\nglobalThis.x = execFileSync;\n"), false, 'global alias');
+  assert.equal(gitOnly(real + "\nconst run = (...a) => execFileSync(...a);\n"), false, 'wrapper with spread');
+  assert.equal(gitOnly(real + "\nimport { spawnSync } from 'child_process';\n"), false, 'a second child_process import');
+  assert.equal(gitOnly(real.replace("const gitShow = (commit, f) =>", "const gitShow = (commit, f, o) =>")), false, 'a changed helper definition');
 });
 
 test('11457 refusal case, deliberately UNCLEARED fixture: every owner switch and a dummy key, inside the simulated D5 window -> refused for want of clearance only, no ledger, no output, offline', () => {
