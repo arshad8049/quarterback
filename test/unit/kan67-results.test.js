@@ -221,6 +221,11 @@ describe('home: one current product update, 29 Dec 2026 (11496)', () => {
     assert.ok(hrefs(STORY).includes('#beta'));
     assert.match(read('src/beta-cta.html'), /id="beta"/);
   });
+  test('KAN-164 11503: the #beta link says what it opens: "Get the CLI setup guide", same destination, no invitation wording', () => {
+    assert.match(STORY, /<a class="qbp-link" href="#beta">Get the CLI setup guide<\/a>/);
+    assert.doesNotMatch(noComments(STORY), /Request an invitation/);
+    assert.match(read('src/beta-cta.html'), /we email you the setup guide/);
+  });
   test('public evidence only: GitHub pages of the public repositories, pinned; no private Jira, ticket ids or raw exports', () => {
     for (const h of hrefs(STORY)) {
       if (h.startsWith('#') || h.startsWith('./')) continue;
