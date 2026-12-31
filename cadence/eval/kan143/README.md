@@ -119,6 +119,11 @@ Each fixture is a diff of `orders.py` and `tests/test_orders.py`:
 `python/` holds the remaining Python acceptance gap as pinned offline fixtures. It is separate from D5 and from the
 11417 controls: not in `plan.json`, stub providers only, no ledger, no spend, no live wiring.
 
+It is **offline inputs to a live model, separate from GitHub integration**: pinned local trees, diffs and prompts,
+with no repository, webhook, App or Worker involved (senior 11589: no public repo is needed). Reviewer prompts carry no
+case ids, sheet codes, key, probes or expectations; the annotation sheet is filled in before `annotation/KEY.json` is
+opened, and cannot-tell is judged separately from clean.
+
 | Case | Head tree | What it is | Expected |
 |---|---|---|---|
 | `py-defect` | real tree, tests green | `create_order` checks `quantity < 0`, so zero is accepted | C1 at-risk at `orders.py:13` |
