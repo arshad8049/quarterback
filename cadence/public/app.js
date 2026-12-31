@@ -1,6 +1,6 @@
 // Quarterback Cadence — buildless SPA entry. History-API routing; same-origin /api/*.
 import { h, icon, mount } from './js/dom.js';
-import { api, ApiError, setUnavailableHook } from './js/api.js';
+import { api, ApiError, setUnavailableHook, takePartial, resetPartial } from './js/api.js';
 import { initToasts, toast, toastError, clearOldToasts, clearPageToasts, skeleton, errorState, modal, closeModal, isModalOpen, emptyState, linkButton, menuButton, brandMark } from './js/ui.js';
 import { openPalette, closePalette, paletteKeys } from './js/palette.js';
 import { state } from './js/state.js';
@@ -115,6 +115,29 @@ function button2(label, onClick) {
   return h('button', { class: 'btn btn-secondary', type: 'button', onclick: onClick }, icon('search'), h('span', { class: 'btn-label', text: label }), h('kbd', { class: 'kbd-hint', text: paletteKeys() }));
 }
 
+// KAN-146 11607 ruling 4: one generic notice when the page was answered without content Cadence couldn't verify with
+// GitHub just now. It names nothing and counts nothing, and an empty list under it never reads as "nothing here".
+const PARTIAL_TEXT = "Some results can't be shown right now because Cadence couldn't confirm with GitHub that their repositories are still public. This list may be incomplete.";
+function withPartialNotice(out) {
+  state.invalidateSearch && state.invalidateSearch();
+  const notice = h('div', { class: 'callout callout-warn partial-notice', role: 'status', 'data-partial-notice': '' },
+    h('span', { class: 'callout-icon' }, icon('alert')),
+    h('div', { class: 'callout-text' },
+      h('strong', { class: 'callout-title', text: 'Some results are hidden for now' }),
+      h('div', { class: 'callout-body' }, PARTIAL_TEXT)),
+    h('button', { class: 'btn btn-secondary btn-sm partial-retry', type: 'button', onclick: () => render() }, h('span', { class: 'btn-label', text: 'Try again' })));
+  if (out && out.querySelectorAll) {
+    for (const e of out.querySelectorAll('.empty')) {
+      const title = e.querySelector('.empty-title');
+      if (title) title.textContent = 'Nothing to show right now';
+      const body = e.querySelector('.empty-body');
+      if (body) body.textContent = 'Some results may be hidden until Cadence can check them with GitHub. Try again shortly.';
+    }
+  }
+  if (out && typeof out.prepend === 'function') { out.prepend(notice); return out; }
+  return h('div', {}, notice, out);
+}
+
 async function render() {
   const token = ++renderToken;
   const focusAtStart = document.activeElement;
@@ -142,6 +165,7 @@ async function render() {
     rerender: () => { if (token === renderToken) render(); },
   };
   let out;
+  resetPartial();
   try {
     out = await view(ctx);
   } catch (e) {
@@ -155,6 +179,7 @@ async function render() {
   }
   clearTimeout(skelTimer);
   if (token !== renderToken) return;
+  if (takePartial()) out = withPartialNotice(out);
   mount(main, out);
   main.dataset.ready = 'true';
   main.removeAttribute('aria-busy');

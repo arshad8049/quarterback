@@ -13,7 +13,7 @@ const CODES = new Set([
   'head_moved', 'install_unavailable', 'installation_not_found', 'internal', 'invalid_cursor', 'invalid_input',
   'ledger_unbound', 'limit_reached', 'link_missing', 'link_not_found', 'lockfile', 'malformed_output',
   'method_not_allowed', 'no_api_key', 'no_change', 'no_criteria', 'no_more_revisions', 'no_provider', 'not_approved',
-  'not_found', 'not_latest', 'not_retrospective', 'not_signed_in', 'note_required', 'oauth_exchange_failed', 'older_delivery',
+  'link_identity_unbound', 'not_found', 'not_latest', 'not_retrospective', 'not_signed_in', 'note_required', 'oauth_exchange_failed', 'older_delivery',
   'partial', 'private_repo_unsupported', 'provider_auth', 'provider_bad_request', 'provider_error',
   'provider_rate_limited', 'provider_refused', 'provider_timeout', 'provider_unavailable', 'record_too_large',
   'repo_access_revoked', 'repo_mismatch', 'repo_not_found', 'repo_not_in_installation', 'repo_visibility_unverified', 'review_stale', 'rule_not_mutable',
