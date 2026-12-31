@@ -374,14 +374,21 @@ test('11423 unknown billing: a lost commit keeps the whole reservation counted (
     const refused = await runAi(b, rb);
     assertRefused(refused, 'global_daily_usd', 'other user while the charge is unknown');
     assert.equal(h.model.calls.length, 1);
-    const later = await h.usage.ledger().ledger.status({ at: new Date(Date.now() + RESERVATION_TTL_MS + 60000).toISOString() });
-    assert.equal(later.pending_usd, 0);
-    // The expired reservation is booked to ITS OWN day. "later" can fall on the next UTC day (a run between 23:44 and
-    // 00:00 UTC, main e1d9d50), where today_usd is 0 by design, so read the booked spend back on the reservation's day.
-    const booked = await h.usage.ledger().ledger.status({ at: new Date().toISOString() });
+    // KAN-142 11528: anchor every read to the reservation's OWN timestamp (as recorded by the ledger), never to a
+    // second wall-clock read, and derive the expected values from UTC dates instead of branching on observed values.
+    const resv = h.usage.log.reserve[0];
+    assert.equal(typeof resv?.at, 'string', "Alice's reservation carries its timestamp");
+    const resAt = resv.at;
+    const laterAt = new Date(Date.parse(resAt) + RESERVATION_TTL_MS + 60000).toISOString();
+    const sameUtcDay = laterAt.slice(0, 10) === resAt.slice(0, 10);
+    const later = await h.usage.ledger().ledger.status({ at: laterAt });
+    assert.equal(later.pending_usd, 0, 'after the TTL nothing is pending');
+    assert.equal(later.today_usd, sameUtcDay ? Ra : 0, sameUtcDay
+      ? 'same UTC day: the booked spend is visible at the later time'
+      : 'next UTC day: the spend stays on the reservation day, so the new day starts at 0');
+    const booked = await h.usage.ledger().ledger.status({ at: resAt });
     assert.equal(booked.pending_usd, 0, 'the expired reservation is no longer pending');
-    assert.equal(booked.today_usd, Ra, 'after the TTL the reservation is booked as spent, never silently freed');
-    if (later.today_usd !== 0) assert.equal(later.today_usd, Ra, 'same UTC day: the booked spend is visible at the later time too');
+    assert.equal(booked.today_usd, Ra, 'after the TTL the reservation is booked as spent on its own day, never silently freed');
     assertNoEgress(h.hosts, h.model);
     console.log(`# evidence lost commit: reserved=$${Ra} pending_after_run=$${st.pending_usd} other_user=${refused.json.error.cap} spent_after_ttl=$${booked.today_usd}`);
   } finally { h.t.restore(); }
