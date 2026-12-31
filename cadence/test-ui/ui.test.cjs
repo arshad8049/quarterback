@@ -3030,6 +3030,63 @@ test('KAN-153 phase 3 repositories: Connected via GitHub (read-only permissions,
   await shot(page, 'kan153-repos');
 });
 
+// KAN-146 11590 / KAN-131 11591 item 4: a quarantined repository cannot be reconnected during the beta (the Worker
+// refuses it, pinned by kan146-q2-reconnect-refusal-pin.test.js). The UI hides the dead-end Reconnect action on both
+// paths (GitHub App installations list and records added by name), explains why and offers a working next step.
+// Valid reconnects (removed/revoked App repos) and the legacy re-add of a superseded by-name record stay available.
+const QUARANTINE_NOTE = 'This repository can’t be reconnected during the beta. Its earlier reviews remain unavailable. Choose another public repository.';
+test('KAN-146 11590 reconnect UI: quarantined repos show no Reconnect, an explanation and a next step; valid reconnect and legacy re-add stay', async (page) => {
+  if (REAL) return;
+  await seedStock(page);
+  const at = new Date().toISOString();
+  await page.route('**/api/github/installations', (r) => r.fulfill({ json: { fetched_at: at, installations: [{ id: 77, account_login: 'octo', account_type: 'User', suspended: false, repos: [
+    { id: 9001, full_name: 'octo/went-private', private: false, connectable: true, connected_repo_id: 'repo_q_app', connected_status: 'quarantined' },
+    { id: 9002, full_name: 'octo/removed-one', private: false, connectable: true, connected_repo_id: 'repo_removed1', connected_status: 'removed' },
+    { id: 9003, full_name: 'octo/fresh-one', private: false, connectable: true, connected_repo_id: null, connected_status: null },
+  ] }] } }));
+  await page.route('**/api/repos', async (r) => {
+    if (r.request().method() === 'POST') return r.fulfill({ status: 201, json: { repo: { id: 'repo_readd', full_name: 'octo/legacy-tool', source: 'github-public', status: 'active', added_at: at }, notice: 'octo/legacy-tool was added again as a new connection. New reviews work; earlier history for octo/legacy-tool is unavailable because Cadence cannot confirm it belongs to this repository. Nothing was deleted.' } });
+    const res = await r.fetch(); const j = await res.json();
+    const reason = 'GitHub reports this repository is no longer public.';
+    j.repos.push(
+      { id: 'repo_q_app', full_name: 'octo/went-private', source: 'github-app', status: 'quarantined', status_reason: reason, fixture: false, added_at: at },
+      { id: 'repo_removed1', full_name: 'octo/removed-one', source: 'github-app', status: 'removed', status_reason: 'Removed from the installation.', fixture: false, added_at: at },
+      { id: 'repo_q_named', full_name: 'octo/named-private', source: 'github-public', status: 'quarantined', status_reason: reason, fixture: false, added_at: at },
+      { id: 'repo_legacy', full_name: 'octo/legacy-tool', source: 'github-public', status: 'superseded', status_reason: null, fixture: false, added_at: at });
+    await r.fulfill({ response: res, json: j });
+  });
+  await go(page, '/repositories');
+  const inst = (name) => page.getByTestId('gh-repo-row').filter({ hasText: name });
+  await inst('octo/fresh-one').waitFor();
+  await shot(page, 'kan146-reconnect-ui');
+  // GitHub App installations list: no Reconnect for the quarantined repo; Reconnect stays for a removed one, Connect for a new one.
+  assert.equal(await inst('octo/went-private').getByRole('button', { name: 'Reconnect' }).count(), 0, 'installations: quarantined repo offers no Reconnect');
+  await inst('octo/went-private').getByTestId('quarantine-note').filter({ hasText: QUARANTINE_NOTE }).waitFor();
+  await inst('octo/removed-one').getByRole('button', { name: 'Reconnect' }).waitFor();
+  await inst('octo/fresh-one').getByRole('button', { name: 'Connect' }).waitFor();
+  // Records: the quarantined App record (Removed or revoked) and the quarantined by-name record both explain and offer the next step.
+  for (const name of ['octo/went-private', 'octo/named-private']) {
+    const row = page.getByTestId('repo-row').filter({ hasText: name });
+    await row.getByTestId('quarantine-note').filter({ hasText: QUARANTINE_NOTE }).waitFor();
+    assert.equal(await row.getByRole('button', { name: /Reconnect/ }).count(), 0, `${name}: no Reconnect`);
+    await row.getByRole('button', { name: `Remove ${name}` }).waitFor(); // removal still works
+    await row.getByRole('button', { name: 'Choose another repository' }).waitFor();
+  }
+  // The next step works: it moves focus to the add-a-repository field.
+  await page.getByTestId('repo-row').filter({ hasText: 'octo/named-private' }).getByRole('button', { name: 'Choose another repository' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('placeholder')), 'owner/name', 'next step focuses the repository field');
+  // A removed App record keeps its own status and no quarantine note.
+  assert.equal(await page.getByTestId('repo-row').filter({ hasText: 'octo/removed-one' }).getByTestId('quarantine-note').count(), 0, 'removed: no quarantine note');
+  // Legacy re-add stays: the superseded record shows its status without the quarantine note, and adding it again by name shows the server notice.
+  const legacy = page.getByTestId('repo-row').filter({ hasText: 'octo/legacy-tool' });
+  await legacy.getByTestId('repo-status').filter({ hasText: 'Earlier history unavailable' }).waitFor();
+  assert.equal(await legacy.getByTestId('quarantine-note').count(), 0, 'superseded: no quarantine note');
+  await page.getByPlaceholder('owner/name').fill('octo/legacy-tool');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  await page.locator('.toast').filter({ hasText: 'was added again as a new connection' }).waitFor();
+  await shot(page, 'kan146-reconnect-ui-after-readd');
+});
+
 test('KAN-153 phase 3 settings: Account, Workspace, AI usage and limits, Appearance, Data and privacy; plain reasons, no second theme control', async (page) => {
   if (REAL) return;
   await seedStock(page);
