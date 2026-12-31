@@ -133,7 +133,10 @@ export function assertLiveAllowed(env = {}, now = new Date(), { home } = {}) {
   const links = ledgerSymlinks(L);
   if (links.length) reasons.push(`the D5 ledger location contains a symlink (${links.join(', ')}): path substitution refused`);
   else if (lexists(L)) reasons.push(`the D5 ledger ${L} already used: the batch is single-use (no rollover)`);
-  else { const prior = priorLedgers(L); if (prior.length) reasons.push(`a prior D5 ledger exists (${prior.join(', ')}): the batch is single-use (no rollover, never reset)`); }
+  else {
+    try { const prior = priorLedgers(L); if (prior.length) reasons.push(`a prior D5 ledger exists (${prior.join(', ')}): the batch is single-use (no rollover, never reset)`); }
+    catch (e) { reasons.push(e.message); }
+  }
   for (const [k, v] of Object.entries(env)) if (/^(KAN143_|CADENCE_|AI_)/.test(k) && FORBIDDEN_HOST.test(String(v))) reasons.push(`${k} names a Cadence staging/production host`);
   if (reasons.length) { const e = new Error('live evaluation refused: ' + reasons.join('; ')); e.code = 'live_refused'; e.reasons = reasons; throw e; }
   return { max_usd: max, window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() }, stop: D5.stop, ledger_path: L };
@@ -150,8 +153,18 @@ export function assertLiveAllowed(env = {}, now = new Date(), { home } = {}) {
 // can never produce a "fresh" ledger. Any other D5 ledger already in the directory also refuses the batch.
 export const D5_LEDGER = Object.freeze({ dir: Object.freeze(['.quarterback', 'kan143-d5']), file: `kan143-d5-${D5.ledger_id}.ledger.jsonl` });
 const PRIOR_LEDGER = /^kan143-d5-.*\.ledger\.jsonl$/;
+// 11526 follow-up: ONLY a missing directory counts as empty. Any other error (unreadable, not a directory, ...) is
+// thrown, so the guard and fileLedger.open refuse instead of treating an unknown state as unused.
 function priorLedgers(file) {
-  try { return fs.readdirSync(path.dirname(file)).filter(n => PRIOR_LEDGER.test(n) && n !== path.basename(file)); } catch { return []; }
+  const dir = path.dirname(file);
+  let names;
+  try { names = fs.readdirSync(dir); } catch (e) {
+    if (e && e.code === 'ENOENT') return [];
+    const err = new Error(`the D5 ledger directory ${dir} could not be read (${e && e.code ? e.code : 'error'}): refused, never treated as unused`);
+    err.code = 'ledger_unreadable';
+    throw err;
+  }
+  return names.filter(n => PRIOR_LEDGER.test(n) && n !== path.basename(file));
 }
 const priorError = (file, names) => { const e = new Error(`batch ledger ${file} refused: a prior D5 ledger exists (${names.join(', ')}); the batch is single-use (no rollover, never reset)`); e.code = 'ledger_used'; return e; };
 export function d5LedgerPath({ home } = {}) {
