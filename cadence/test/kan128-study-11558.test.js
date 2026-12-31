@@ -288,3 +288,16 @@ test('11558 allocation: order balance holds, and a dropout with a replacement on
     }
   }
 });
+
+test('11558 hold: after "withdraw" the participant sees that the withdrawal is recorded, not "your answers are recorded"', async () => {
+  const s = await boot({ n: 1 });
+  try {
+    const [a] = s.codes.map(c => c.code);
+    await completeSession(s, a);
+    await s.call('POST', '/api/withdrawal', { code: a, body: { choice: 'withdraw' } });
+    const v = await s.call('GET', '/api/session', { code: a });
+    assert.equal(v.json.step, 'done'); assert.equal(v.json.withdrawal_choice, 'withdraw');
+  } finally { await s.close(); }
+  const app = fs.readFileSync(new URL('../study/public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /withdrawal is recorded/i);
+});
