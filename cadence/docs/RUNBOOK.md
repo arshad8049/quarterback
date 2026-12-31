@@ -293,7 +293,16 @@ instead, keeping its data:
 2. Disable workers.dev (same page → workers.dev → Disable).
 3. Confirm both addresses stop serving; post on Jira.
 
-**Later releases:**
+**Later releases.** Read the access gate first (KAN-146 11559): from the release that includes KAN-149 identity checks
+(#129) and quarantine onward, the code before it (`bcac427f`, `bf75d74`) **ignores quarantined and superseded records and
+finds public repositories by name**. Rolling back to it can re-expose blocked records, and its empty-allowlist behaviour
+differs (open, not locked: #146). So roll back to `bcac427f` **only if all** hold at rollback time:
+1. absence of quarantined, superseded and by-name legacy records is demonstrated across every signed-in workspace;
+2. access is confirmed restricted (the production allowlist secret is non-empty; `/api/session` reports `access: "restricted"`);
+3. concurrent changes are controlled (no testers active, no deploys in flight).
+
+**Unknown means roll forward**: fix forward, or restrict access first (owner sets the allowlist secret to the owner's own
+login only; after #146 is live, an empty value also locks everyone out). Then, if the conditions above are met:
 ```
 npx wrangler deployments status --env production          # reconfirm the current and previous VERSION ids
 npx wrangler rollback <previous-version-id> --env production
