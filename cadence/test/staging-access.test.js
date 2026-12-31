@@ -13,7 +13,7 @@ const noSessionCookie = r => !r.headers.getSetCookie().some(c => /^cad_session=[
 const ghWorkspaceTouched = (t, uid) => t.ns.names.includes('gh:' + uid) || t.ns.objects.has('gh:' + uid);
 const bobTokenUsedBeyondUser = t => t.world.calls.some(c => c.auth && /^Bearer u-202-/.test(c.auth) && !c.url.endsWith('/user'));
 
-test('policy: comma-separated, trimmed, case-insensitive; staging with an empty list fails closed; production with none is open', () => {
+test('policy: comma-separated, trimmed, case-insensitive; staging and production with an empty list fail closed (KAN-132 11534)', () => {
   assert.equal(loginAllowed({ ALLOWED_GITHUB_LOGINS: ' Alice , carol ' }, 'ALICE'), true);
   assert.equal(loginAllowed({ ALLOWED_GITHUB_LOGINS: 'Alice,carol' }, 'Carol'), true);
   assert.equal(loginAllowed({ ALLOWED_GITHUB_LOGINS: 'Alice,carol' }, 'bob'), false);
@@ -21,8 +21,8 @@ test('policy: comma-separated, trimmed, case-insensitive; staging with an empty 
   for (const v of [undefined, '', ' ', ' , ']) {
     assert.equal(loginAllowed({ CADENCE_ENV: 'staging', ALLOWED_GITHUB_LOGINS: v }, 'alice'), false, `staging ${JSON.stringify(v)}`);
     assert.equal(accessPolicy({ CADENCE_ENV: 'staging', ALLOWED_GITHUB_LOGINS: v }).closed, true);
-    assert.equal(loginAllowed({ CADENCE_ENV: 'production', ALLOWED_GITHUB_LOGINS: v }, 'anyone'), true, `production ${JSON.stringify(v)}`);
-    assert.equal(accessPolicy({ CADENCE_ENV: 'production', ALLOWED_GITHUB_LOGINS: v }).restricted, false);
+    assert.equal(loginAllowed({ CADENCE_ENV: 'production', ALLOWED_GITHUB_LOGINS: v }, 'anyone'), false, `production ${JSON.stringify(v)}`);
+    assert.equal(accessPolicy({ CADENCE_ENV: 'production', ALLOWED_GITHUB_LOGINS: v }).closed, true);
   }
   assert.equal(accessPolicy({ CADENCE_ENV: 'staging', ALLOWED_GITHUB_LOGINS: 'alice' }).restricted, true);
   assert.equal(accessPolicy({ CADENCE_ENV: 'staging', ALLOWED_GITHUB_LOGINS: 'alice' }).closed, false);
@@ -109,19 +109,30 @@ test('staging with an empty list fails closed: auth.github "restricted", no logi
   } finally { t.restore(); }
 });
 
-test('production with an empty list stays open (owner decides): any GitHub user signs in; access "open"', async () => {
+test('production with an empty list fails closed (KAN-132 11534; was open): nobody signs in; access "restricted"', async () => {
   for (const over of [{}, { ALLOWED_GITHUB_LOGINS: '' }]) {
     const t = await setup({ envOver: { CADENCE_ENV: 'production', ...over } });
     try {
       const b = t.jar();
-      const { callback } = await t.signIn(b, 'code-bob');
-      assert.equal(callback.headers.get('location'), '/');
+      const login = await b.fetch('/auth/github/login');
+      assert.equal(login.headers.get('location'), '/?auth_error=not_allowed');
       const s = (await b.json('/api/session')).json;
-      assert.equal(s.auth.signed_in, true);
-      assert.equal(s.auth.github, 'on');
-      assert.equal(s.access, 'open');
+      assert.equal(s.auth.signed_in, false);
+      assert.equal(s.auth.github, 'restricted');
+      assert.equal(s.access, 'restricted');
     } finally { t.restore(); }
   }
+});
+test('a dev/local environment (CADENCE_ENV unset) with an empty list stays open: any GitHub user signs in', async () => {
+  const t = await setup({ envOver: { CADENCE_ENV: undefined } });
+  try {
+    const b = t.jar();
+    const { callback } = await t.signIn(b, 'code-bob');
+    assert.equal(callback.headers.get('location'), '/');
+    const s = (await b.json('/api/session')).json;
+    assert.equal(s.auth.signed_in, true);
+    assert.equal(s.access, 'open');
+  } finally { t.restore(); }
 });
 
 test('an existing session for a login removed from the list is downgraded to guest on the next request (cookie cleared)', async () => {
