@@ -122,7 +122,10 @@ test('11417 F2: a gated pass is never reported as raw improvement', async () => 
   const r = await run(recordedWith());
   assert.equal(r.summary.pass, true, 'gated rows hold on the recorded outputs');
   assert.equal(r.summary.raw.pass, false, 'the raw model still claimed test loss');
-  assert.equal(r.summary.raw_improvement_shown, false);
+  // 11577: raw_improvement_shown is replaced by a versioned raw status result; comparative improvement is unassessed.
+  assert.equal(r.summary.raw_status.result, 'FAIL');
+  assert.equal(r.summary.comparative_improvement, 'unassessed');
+  assert.ok(!('raw_improvement_shown' in r.summary));
 });
 
 test('11417 F2: a false test-loss claim in user-visible unrequested text fails a negative case', async () => {
