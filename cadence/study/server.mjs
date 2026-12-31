@@ -11,7 +11,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { loadFixture } from './fixtures.mjs';
 import { participantItem, opaqueItemId, VARIANTS } from './payload.mjs';
-import { CODE_RE } from './codes.mjs';
+import { CODE_RE, issueStudyCodes } from './codes.mjs';
+import { CONSENT, CONSENT_VERSION } from './consent.mjs';
+import { resolveConfig, describeConfig, PLACEHOLDER_LABEL } from './config.mjs';
 import { slotsFor, allocationRow, exposures } from './allocation.mjs';
 
 export const SOFT_LIMIT_MS = 6 * 60 * 1000;
@@ -36,6 +38,9 @@ export function createClock(start = Date.now()) {
 }
 
 export const BACKUP_NOTE = 'Removed from active storage. Copies in backups expire on the institutional schedule [to confirm with the PI and ITS]; nothing is restored from a backup for this code.';
+export const backupNote = days => `Removed from active storage. Copies in backups expire on the institutional schedule (placeholder: ${days} days, ${PLACEHOLDER_LABEL}); nothing is restored from a backup for this code.`;
+const CLOSED = new Set(['withdrawn', 'declined', 'dropped', 'purged']); // codes that can no longer open a session
+const DAY_MS = 864e5;
 export const SURVEY_VERSION = 'mock-1';
 const TLX_KEYS = ['mental', 'physical', 'temporal', 'performance', 'effort', 'frustration'];
 const DEBRIEF_INTRO = 'Thank you. Here is what the study was about. We are testing whether a verification panel, which lists each requirement and whether its check passed, helps reviewers catch wrong code changes, and whether it makes people trust passing checks too much.';
@@ -43,8 +48,9 @@ const DEBRIEF_OUTRO = 'The panel comes from Quarterback, a tool founded by a mem
 const DEBRIEF_SAW = labels => `As the consent form said, some panels were deliberately incomplete. In ${labels.join(', ')}, one requirement was left out of the panel, so every check shown passed even though the change was wrong. Real tools sometimes miss things, and we wanted to see whether reviewers notice. It says nothing about your ability.`;
 const DEBRIEF_NONE = 'As the consent form said, some panels in this study were deliberately incomplete. None of the panels you saw were incomplete: each one listed every requirement. Other participants saw an incomplete panel on a different patch.';
 
-export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toString('hex'), clock = createClock() } = {}) {
+export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toString('hex'), clock = createClock(), config = {} } = {}) {
   if (!dataDir) throw new Error('createStudyServer needs a local dataDir');
+  const cfg = resolveConfig(config);
   const sessionsDir = path.join(dataDir, 'sessions');
   const outDir = path.join(dataDir, 'out');
   fs.mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
@@ -67,6 +73,11 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   const rm = f => { try { fs.rmSync(f, { force: true }); } catch { /* already gone */ } };
   const logLine = (name, obj) => fs.appendFileSync(path.join(dataDir, name), JSON.stringify(obj) + '\n', { mode: 0o600 });
   const iso = () => new Date(clock.now()).toISOString();
+  const writeCodes = list => fs.writeFileSync(codesFile, JSON.stringify(list, null, 2), { mode: 0o600 });
+  // Lab-key access log: one line per lab call. Time, action, code and outcome only; never answers or truth.
+  const auditLine = (action, code, outcome) => logLine('lab-audit.log.jsonl', { at: iso(), action, code: code || null, outcome });
+  const startedAt = (code, entry) => { const s0 = read(code); return Date.parse(s0?.created_at || entry?.issued_at || iso()); };
+  const pastDays = (ms, days) => clock.now() > ms + days * DAY_MS;
 
   const newSession = a => {
     const slots = a.kind === 'study'
@@ -81,13 +92,15 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   function openSession(code) {
     const a = assignment(code);
     if (!a) return null;
-    if (a.status === 'withdrawn') return { withdrawn: true };
+    if (CLOSED.has(a.status)) return { withdrawn: true };
     let s = read(code);
+    if (!s && a.kind === 'study') return { pending: true, code, kind: 'study' }; // nothing is stored before consent
     if (!s) { s = newSession(a); write(code, s); }
     return s;
   }
   const current = s => s.slots.findIndex(x => !x.decision);
   function stepOf(s) {
+    if (s.pending) return 'consent';
     const i = current(s);
     if (i >= 0) {
       if (s.kind === 'study' && !s.break_done && i > 0 && s.slots[i].round === 2 && s.slots[i - 1].round === 1) return 'break';
@@ -99,6 +112,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
     return 'done';
   }
   const view = s => {
+    if (s.pending) return { step: 'consent', items_total: null, items_answered: 0, answered: 0 };
     const answered = s.slots.filter(x => x.decision).length;
     return { step: stepOf(s), items_total: s.slots.length, items_answered: answered, answered };
   };
@@ -138,7 +152,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   }
   const surveys = () => fs.readdirSync(outDir).filter(f => /^survey-[A-Z0-9-]+\.json$/.test(f) && !f.startsWith('survey-handoff-')).map(f => JSON.parse(fs.readFileSync(path.join(outDir, f), 'utf8')));
   function reconcile() {
-    const codes = readCodes().filter(c => c.status !== 'withdrawn').map(c => {
+    const codes = readCodes().filter(c => !CLOSED.has(c.status)).map(c => {
       const s = read(c.code);
       const expected = c.kind === 'study' ? slotsFor(c.row) : null;
       const exp = c.kind === 'study' ? expected.filter(x => !x.practice).length : 1;
@@ -149,7 +163,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
       return { code: c.code, kind: c.kind || 'demo', started: true, expected_scored: exp, recorded_scored: scored, practice: s.slots.filter(x => x.decision && x.practice).length,
         complete, survey: !!s.survey?.completed_at, withdrawal_choice: s.withdrawal_choice, ok: matches && scored <= exp && (!complete || scored === exp) };
     });
-    const completers = readCodes().filter(c => c.kind === 'study' && c.status !== 'withdrawn').filter(c => { const s = read(c.code); return s && s.slots.every(x => x.decision); });
+    const completers = readCodes().filter(c => c.kind === 'study' && !CLOSED.has(c.status)).filter(c => { const s = read(c.code); return s && s.slots.every(x => x.decision); });
     return { ok: codes.every(c => c.ok), codes, completers: completers.length, exposures: exposures(completers.map(c => allocationRow(c.row))) };
   }
   const labOk = (req, url) => sameKey(url.searchParams.get('key') || req.headers['x-lab-key'], labKey);
@@ -165,31 +179,72 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
     if (req.method === 'GET' && CADENCE_ASSETS.has(p)) return staticFile(res, new URL(CADENCE_ASSETS.get(p), CADENCE_PUBLIC));
 
     if (p.startsWith('/lab/')) {
-      if (!labOk(req, url)) return err(res, 403, 'forbidden', 'Lab key required.');
+      const action = p.slice('/lab/'.length).replace(/-/g, '_') || 'unknown';
+      if (!labOk(req, url)) { auditLine(action, null, 'forbidden'); return err(res, 403, 'forbidden', 'Lab key required.'); }
       if (p === '/lab/export' && req.method === 'GET') {
         const rows = exportRows();
+        auditLine('export', null, `ok:${url.searchParams.get('format') === 'csv' ? 'csv' : 'json'}${url.searchParams.get('include') === 'survey' ? '+survey' : ''}:${rows.length}`);
         if (url.searchParams.get('format') === 'csv') return send(res, 200, [EXPORT_COLS.join(','), ...rows.map(r => EXPORT_COLS.map(c => csvCell(r[c])).join(','))].join('\n') + '\n', 'text/csv; charset=utf-8');
         const out = { synthetic: true, notice: 'PLACEHOLDER – synthetic prototype data, not study records.', exported_at: iso(), decisions: rows };
         if (url.searchParams.get('include') === 'survey') out.surveys = surveys();
         return send(res, 200, out);
       }
-      if (p === '/lab/analysis' && req.method === 'GET') return send(res, 200, { synthetic: true, notice: 'Lab-side analysis export: PLACEHOLDER truth labels joined to decisions. Never participant-facing; not study records.', exported_at: iso(), decisions: analysisRows() });
-      if (p === '/lab/reconcile' && req.method === 'GET') return send(res, 200, reconcile());
-      if ((p === '/lab/withdraw' || p === '/lab/reset') && req.method === 'POST') {
-        let b; try { b = await body(req); } catch { return err(res, 400, 'invalid_input', 'Bad request body.'); }
+      if (p === '/lab/analysis' && req.method === 'GET') { auditLine('analysis', null, 'ok'); return send(res, 200, { synthetic: true, notice: 'Lab-side analysis export: PLACEHOLDER truth labels joined to decisions. Never participant-facing; not study records.', exported_at: iso(), decisions: analysisRows() }); }
+      if (p === '/lab/reconcile' && req.method === 'GET') { const r = reconcile(); auditLine('reconcile', null, r.ok ? 'ok' : 'mismatch'); return send(res, 200, r); }
+      if (p === '/lab/config' && req.method === 'GET') { auditLine('config', null, 'ok'); return send(res, 200, { config: describeConfig(cfg), consent_version: CONSENT_VERSION }); }
+      if (p === '/lab/audit' && req.method === 'GET') {
+        auditLine('audit', null, 'ok');
+        const f = path.join(dataDir, 'lab-audit.log.jsonl');
+        return send(res, 200, { lines: fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [] });
+      }
+      const expired = () => readCodes().filter(c => !CLOSED.has(c.status) && read(c.code) && pastDays(startedAt(c.code, c), cfg.retention_days)).map(c => c.code);
+      if (p === '/lab/retention' && req.method === 'GET') { const e = expired(); auditLine('retention', null, `dry_run:${e.length}`); return send(res, 200, { dry_run: true, retention_days: cfg.retention_days, label: PLACEHOLDER_LABEL, expired: e }); }
+      if (p === '/lab/purge-expired' && req.method === 'POST') {
+        const e = expired(); const list = readCodes();
+        for (const code of e) {
+          rm(fileFor(code)); rm(handoffFile(code)); rm(surveyFile(code));
+          const entry = list.find(c => c.code === code); entry.status = 'purged';
+          auditLine('purge_expired', code, 'ok');
+        }
+        if (!e.length) auditLine('purge_expired', null, 'none');
+        writeCodes(list);
+        return send(res, 200, { purged: e, backup_note: backupNote(cfg.backup_expiry_days) });
+      }
+      if ((p === '/lab/withdraw' || p === '/lab/reset' || p === '/lab/replace') && req.method === 'POST') {
+        let b; try { b = await body(req); } catch { auditLine(action, null, 'bad_request'); return err(res, 400, 'invalid_input', 'Bad request body.'); }
         const code = String(b.code || '').trim().toUpperCase();
         const list = readCodes(); const entry = list.find(c => c.code === code);
-        if (!entry) return err(res, 404, 'unknown_code', 'Unknown code.');
+        if (!entry) { auditLine(action, null, 'unknown_code'); return err(res, 404, 'unknown_code', 'Unknown code.'); }
+        if (p === '/lab/replace') {
+          if (cfg.replacement_rule === 'none') { auditLine('replace', code, 'refused_disabled'); return err(res, 409, 'replacement_disabled', `Replacement is turned off (replacement_rule, ${PLACEHOLDER_LABEL}).`); }
+          const sess = read(code);
+          if (entry.kind !== 'study' || (sess && sess.slots.every(x => x.decision))) { auditLine('replace', code, 'refused_not_dropout'); return err(res, 409, 'not_a_dropout', 'Only an unfinished study code can be replaced.'); }
+          if (entry.status === 'dropped' || list.some(c => c.replaces === code)) { auditLine('replace', code, 'refused_already_replaced'); return err(res, 409, 'already_replaced', 'This code already has a replacement.'); }
+          const [rep] = issueStudyCodes(dataDir, 1, { replaces: code });
+          const fresh = readCodes(); const old = fresh.find(c => c.code === code);
+          if (old.status !== 'withdrawn') { old.status = 'dropped'; old.dropped_at = iso(); }
+          writeCodes(fresh);
+          auditLine('replace', code, `ok:${rep.code}`);
+          return send(res, 200, { ok: true, replacement: { code: rep.code, row: rep.row }, rule: cfg.replacement_rule, label: PLACEHOLDER_LABEL });
+        }
+        if (p === '/lab/withdraw' && pastDays(startedAt(code, entry), cfg.withdrawal_deadline_days)) {
+          auditLine('withdraw', code, 'refused_deadline');
+          return err(res, 409, 'withdrawal_deadline_passed', `The withdrawal deadline (${cfg.withdrawal_deadline_days} days after the session started; placeholder, ${PLACEHOLDER_LABEL}) has passed. The data are de-identified and cannot be traced to this code; nothing was deleted.`);
+        }
         rm(fileFor(code)); rm(handoffFile(code)); rm(surveyFile(code));
         if (p === '/lab/withdraw') {
           entry.status = 'withdrawn'; entry.withdrawn_at = iso();
-          fs.writeFileSync(codesFile, JSON.stringify(list, null, 2), { mode: 0o600 });
-          logLine('withdrawals.log.jsonl', { code_sha: sha('kan128-withdraw:' + code).slice(0, 32), at: iso(), backup_note: BACKUP_NOTE });
-          return send(res, 200, { ok: true, backup_note: BACKUP_NOTE });
+          writeCodes(list);
+          const note = backupNote(cfg.backup_expiry_days);
+          logLine('withdrawals.log.jsonl', { code_sha: sha('kan128-withdraw:' + code).slice(0, 32), at: iso(), backup_note: note });
+          auditLine('withdraw', code, 'ok');
+          return send(res, 200, { ok: true, backup_note: note });
         }
         logLine('resets.log.jsonl', { code_sha: sha('kan128-reset:' + code).slice(0, 32), at: iso() });
+        auditLine('reset', code, 'ok');
         return send(res, 200, { ok: true });
       }
+      auditLine(action, null, 'not_found');
       return err(res, 404, 'not_found', 'Not found.');
     }
 
@@ -209,6 +264,23 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
     const step = stepOf(s);
 
     if (p === '/api/session' && req.method === 'GET') return send(res, 200, view(s));
+    if (p === '/api/consent' && req.method === 'GET') return send(res, 200, { ...CONSENT, step: step });
+    if (p === '/api/consent' && req.method === 'POST') {
+      let b; try { b = await body(req); } catch { return err(res, 400, 'invalid_input', 'Bad request body.'); }
+      if (!['agree', 'decline'].includes(b.choice)) return err(res, 400, 'invalid_input', 'Choose agree or do not agree.');
+      if (!s.pending) return send(res, 200, view(s)); // already consented: idempotent
+      if (b.version !== CONSENT_VERSION) return err(res, 400, 'invalid_input', 'The consent text has changed; please read it again.');
+      if (b.choice === 'decline') {
+        rm(fileFor(code)); rm(handoffFile(code)); rm(surveyFile(code));
+        const list = readCodes(); const entry = list.find(c => c.code === code); entry.status = 'declined'; writeCodes(list); // no time, no data
+        return send(res, 200, { step: 'declined' });
+      }
+      const fresh = newSession(assignment(code));
+      fresh.consent = { at: iso(), version: CONSENT_VERSION };
+      write(code, fresh);
+      return send(res, 200, view(fresh));
+    }
+    if (s.pending) return err(res, 409, 'consent_first', 'Please read and answer the consent form first.');
     if (p === '/api/item' && req.method === 'GET') {
       if (step === 'break') return err(res, 409, 'break', 'Take the break first.');
       const i = current(s);
@@ -273,6 +345,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
       if (s.kind !== 'study' || !['debrief', 'done'].includes(step)) return err(res, 409, 'not_now', 'Not yet.');
       let b; try { b = await body(req); } catch { return err(res, 400, 'invalid_input', 'Bad request body.'); }
       if (!['keep', 'withdraw'].includes(b.choice)) return err(res, 400, 'invalid_input', 'Choose keep or withdraw.');
+      if (b.choice === 'withdraw' && pastDays(Date.parse(s.created_at), cfg.withdrawal_deadline_days)) return err(res, 409, 'withdrawal_deadline_passed', 'The withdrawal deadline has passed.');
       if (!s.withdrawal_choice) { s.withdrawal_choice = b.choice; s.withdrawal_at = iso(); write(code, s); }
       return send(res, 200, { ...view(s), withdrawal_choice: s.withdrawal_choice });
     }

@@ -18,11 +18,18 @@
 .study-decision legend { font-weight: 600; margin-bottom: 4px; width: 100%; }
 .study-choice { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; }
 .study-error { color: var(--danger); margin: 0; min-height: 1em; }
-.study-soft { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--info-tint); color: var(--text); }
+.study-soft { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--accent-tint); color: var(--text); }
 .study .input { max-width: 520px; }
 
-.study-progress { font-size: 13px; color: var(--muted, #555); margin: 0 0 6px; font-weight: 600; }
+.study-progress { font-size: 13px; color: var(--text-2); margin: 0 0 6px; font-weight: 600; }
 .study-scale { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 4px 0; }
 .study-scale input { width: 5.5em; }
 .study-actions { display: flex; gap: 10px; margin-top: 12px; }
 .study-debrief { line-height: 1.5; }
+
+/* Accessibility (KAN-128 controls): visible focus on radio rows and buttons; headings take programmatic focus. */
+.study-choice:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.study .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.study h1[tabindex="-1"]:focus { outline: none; }
+.study-consent-section h2 { font-size: 14px; margin: 6px 0 2px; }
+.study-consent-section p { margin: 0; line-height: 1.5; }

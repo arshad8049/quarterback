@@ -19,6 +19,7 @@ import { issueStudyCodes } from '../study/codes.mjs';
 import { allocationRow, allocate, exposures, CORRECT, INCORRECT } from '../study/allocation.mjs';
 import { loadFixture } from '../study/fixtures.mjs';
 import { FORBIDDEN_PARTICIPANT_KEYS } from '../study/payload.mjs';
+import { CONSENT_VERSION } from '../study/consent.mjs';
 
 // ---------------------------------------------------------------- outbound guard (records, then refuses)
 const outbound = [];
@@ -51,7 +52,16 @@ async function boot({ dataDir = tmp(), n = 2, clock = createClock(), labKey = 'l
     const res = await realFetch(base + p, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const text = await res.text();
     if (!p.startsWith('/lab/')) participant.push({ p, text });
-    return { status: res.status, json: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null, text };
+    const out = { status: res.status, json: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null, text };
+    // KAN-128 controls: study sessions start with the mock consent step (tested in kan128-study-controls); these
+    // session tests agree to it as soon as a study code opens, then continue from the first patch.
+    if (method === 'POST' && p === '/api/session' && out.json?.step === 'consent') {
+      const sc = body.code;
+      const r = await realFetch(base + '/api/consent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-study-code': sc }, body: JSON.stringify({ choice: 'agree', version: CONSENT_VERSION }) });
+      const t2 = await r.text(); participant.push({ p: '/api/consent', text: t2 });
+      return call('POST', '/api/session', { body });
+    }
+    return out;
   };
   return { srv, dataDir, codes, call, participant, clock, close: () => new Promise(r => srv.close(r)) };
 }

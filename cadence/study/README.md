@@ -63,13 +63,30 @@ A study code works through ten slots and then the end of the session:
 
 **Survey boundary (mock).** The hand-off writes `out/survey-handoff-<code>.json` with only `session_code`, `round_order` and `survey_version`. The answers go to `out/survey-<code>.json`. No truth, omissions or scoring keys cross.
 
+## Controls added without an institutional decision (tested in `test/kan128-study-controls.test.js`)
+
+- **Mock consent (DRAFT).** Study codes open on a consent screen whose wording comes from the v2.1 draft (`consent.mjs`, version `draft-v2.1-mock-1`). Nothing is stored before consent. Agreeing records only `consent.at` and `consent.version` against the code. Declining ends the session, keeps no session, survey or hand-off data, and closes the code (410). Single-patch demo codes skip consent.
+- **Lab-key access log.** Every `/lab/*` call appends `{at, action, code, outcome}` to `lab-audit.log.jsonl`, including refused calls with a wrong key. Answers, reasons and truth are never logged. The lab reads it at `GET /lab/audit`.
+- **Dropout replacement (proposal for the PI).** `POST /lab/replace {code}` marks an unfinished study code `dropped` and issues one replacement code on the same allocation row. A completed code is never replaced (`not_a_dropout`), and a code is replaced at most once. `replacement_rule: 'none'` turns this off (`replacement_disabled`).
+- **Retention, backups and withdrawal deadline** (`config.mjs`; every value is a placeholder, *to be set by PI/ORIA*, shown at `GET /lab/config`):
+  - `withdrawal_deadline_days` (30): `POST /lab/withdraw` after the deadline is refused (`withdrawal_deadline_passed`) with a clear message and deletes nothing.
+  - `retention_days` (1825): `GET /lab/retention` lists expired codes (dry run). `POST /lab/purge-expired` deletes their coded data and marks them `purged`.
+  - `backup_expiry_days` (35): the backup note on withdrawal and purge states it.
+  - `replacement_rule` (`same_row`).
+- **Accessibility basics.**
+  - Each screen moves focus to its heading.
+  - Radio rows and buttons show a visible focus ring.
+  - Every control is labelled, and errors are tied to their forms with `aria-describedby`.
+  - Light-theme text tokens meet WCAG AA (static test).
+  - `study/tools/keyboard-run.mjs` completes a full session keyboard-only in a headless browser with outbound requests blocked, and reports invisible focus and low-contrast text: `PLAYWRIGHT_CORE=<playwright-core> CHROME=<headless shell> node study/tools/keyboard-run.mjs <outDir>`.
+
 ## Missing controls (not in this prototype)
 
 - **Lab-staff stimuli:** real study stimuli and their independent validation by lab staff. The placeholders are not study materials.
 - **Study deployment:** a separate study deployment under lab control (preferably Mason-hosted), with primary records and an auditable copy in approved Mason storage.
 - **Survey tool:** a real survey tool and its export, mapped end to end, plus a decision on where the survey answers live (PI/ORIA).
-- **Retention:** backup schedules, a retention period and a withdrawal deadline (bracketed).
-- **Lab staff controls:** an access log for the lab key, lab-staff accounts and a role split (only a single local key here).
-- **Consent:** a consent step before the session (the debrief text is a draft for faculty review).
-- **Completers:** a replacement rule and a target number of completers, decided by the PI.
-- **Accessibility:** a review beyond the basics (labels, focus, live region).
+- **Real values:** the real retention period, withdrawal deadline and backup schedule (PI/ORIA). The code enforces placeholders only.
+- **Lab roles:** lab-staff accounts and a role split. There is one local lab key here; the audit log records its use, not who used it.
+- **Consent:** the final consent wording and any withholding (Mason determination). The consent here is a mock and is not a record.
+- **Completers:** whether replacement is used at all, and the target number of completers (PI decision).
+- **Accessibility:** a full review with screen readers (VoiceOver/NVDA) and by an accessibility specialist. Only automated basics are covered.
