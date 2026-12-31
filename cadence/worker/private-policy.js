@@ -73,9 +73,9 @@ export const PURGE_DONE = 'completed';
 // connection generation), run privateDeletionPlan(storage keys, { trigger: 'visibility_lost', review_ids, job_ids,
 // rollback_until }), drop the scoped inbox_keys and link_refs, then record deletionProof() before any deletion is
 // promised.
-export function purgeEntry({ id, repo, at, source, review_ids = [], job_ids = [], inbox_keys = [], link_refs = [] }) {
+export function purgeEntry({ id, repo, at, source, review_ids = [], job_ids = [], inbox_keys = [], link_refs = [], trigger = 'visibility_lost' }) {
   return {
-    id, trigger: 'visibility_lost', status: 'queued', live_deletion: false, execution: 'disabled', approval: 'separate_approval_required',
+    id, trigger, status: 'queued', live_deletion: false, execution: 'disabled', approval: 'separate_approval_required',
     queued_at: at, detected_by: source,
     repo_id: repo.id, github_repo_id: Number.isSafeInteger(repo.github_repo_id) ? repo.github_repo_id : null, generation: Number.isSafeInteger(repo.generation) ? repo.generation : 1,
     review_ids: [...review_ids], job_ids: [...job_ids], inbox_keys: [...inbox_keys], link_refs: link_refs.map(x => ({ ...x })),

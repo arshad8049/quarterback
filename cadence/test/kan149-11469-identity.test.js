@@ -77,16 +77,22 @@ test('11469 senior case 1: GitHub answers public with id:null -> access is block
   } finally { t.restore(); }
 });
 
-test('11469 senior case 2: a private answer for a different id (99) -> 403, and NO purge is queued for id 31', async () => {
+// KAN-146 senior 11607 ruling 1 supersedes 11469 case 2's "nothing changes": an answer for a different valid id
+// quarantines the OLD binding (id 31 kept, generation kept); nothing is rebound to 99, purged or deleted.
+test('11469 senior case 2 / 11607: a private answer for a different id (99) -> 403, the old binding (31) is quarantined with its id kept, nothing deleted', async () => {
   const t = await setup();
   try {
     const n = await namedWorld(t);
-    const before = snap(t);
     t.world.repoMeta['octo/pub'] = { id: 99, private: true, visibility: 'private', _owner_readable: true };
     const r = await n.a.json(`/api/reviews/${n.rev.id}`);
-    await blockedNoChange(t, n, 'id:99 private', r, before, 403);
+    assert.equal(r.status, 403, r.text);
     assert.equal(r.json.error.code, 'repo_access_revoked');
-    assert.equal((await repoOf(n.a, n.added.id)).status || 'active', 'active');
+    const rec = ws(t).state.repos.find(x => x.id === n.added.id);
+    assert.equal(rec.status, 'quarantined');
+    assert.equal(rec.github_repo_id, 31, 'original id kept');
+    assert.equal(rec.generation ?? null, n.added.generation ?? null, 'generation kept');
+    assert.ok(map(t).has(`diff:${n.rev.id}`), 'nothing deleted');
+    assert.ok(purgeQueue(t).every(p => p.execution === 'disabled' && p.github_repo_id === 31));
   } finally { t.restore(); }
 });
 
@@ -164,6 +170,8 @@ test('11469: the identity check covers ingestion, the model route and queued job
       const n = await namedWorld(t);
       ws(t).state.jobs.find(j => j.id === 'job_named_11469').run_after = new Date(0).toISOString();
       const before = snap(t);
+      // KAN-146 11607 ruling 1: a confirmed different valid id quarantines the old binding; the assertion is now that
+      // nothing of it is served, processed or run (the stored content is held, not changed).
       t.world.repoMeta['octo/pub'] = { id: 99, ...PRIVATE, _owner_readable: true };
       let r;
       if (step === 'detail') r = await n.a.json(`/api/requests/${n.q.id}`);
@@ -174,12 +182,17 @@ test('11469: the identity check covers ingestion, the model route and queued job
         r = await n.a.json('/api/inbox');
         assert.equal(r.status, 200);
         const job = ws(t).state.jobs.find(j => j.id === 'job_named_11469');
-        assert.equal(job.status, 'queued', 'the job is not run, cancelled or settled');
-        assert.deepEqual(purgeQueue(t), []);
-        assert.equal(ws(t).state.repos.find(x => x.id === n.added.id).status || 'active', 'active');
+        assert.notEqual(job.status, 'done', 'the job is never run');
+        assert.equal(ws(t).state.repos.find(x => x.id === n.added.id).status, 'quarantined');
+        assert.ok(!r.text.includes('SECRET_PR_TITLE_11469'));
         continue;
       }
-      await blockedNoChange(t, n, step, r, before, 403);
+      assert.equal(r.status, 403, `${step}: ${r.status} ${r.text.slice(0, 200)}`);
+      assert.ok(!r.text.includes('SECRET_PR_TITLE_11469'), `${step}: nothing of the old binding is served`);
+      const rec = ws(t).state.repos.find(x => x.id === n.added.id);
+      assert.equal(rec.status, 'quarantined', `${step}: the old binding is quarantined`);
+      assert.equal(rec.github_repo_id, 31, `${step}: id kept`);
+      assert.equal(ws(t).state.reviews.length, JSON.parse(before).reviews.length, `${step}: no review made`);
     } finally { t.restore(); }
   }
 });

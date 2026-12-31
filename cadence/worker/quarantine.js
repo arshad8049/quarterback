@@ -42,6 +42,35 @@ export const SUPERSEDED = 'superseded';
 export const SUPERSEDED_REASON = 'Added before Cadence recorded which GitHub repository it is. It was added again as a new connection; its earlier history is unavailable.';
 export const LEGACY_HISTORY_MESSAGE = name => `${name}: this history is from before Cadence recorded which GitHub repository it is, so it is unavailable. Nothing was deleted. New work on ${name} uses the new connection.`;
 export const LEGACY_READD_NOTICE = name => `${name} was added again as a new connection. New reviews work; earlier history for ${name} is unavailable because Cadence cannot confirm it belongs to this repository. Nothing was deleted.`;
+// KAN-146 11607 ruling 2: links are bound to the numeric GitHub id of their PR's base repository.
+export const LINK_UNBOUND_MESSAGE = 'This pull request was linked before Cadence recorded which GitHub repository it belongs to. Link it again to review it; its earlier results stay unavailable.';
+export const LINK_OTHER_MESSAGE = 'This pull request was linked from a different GitHub repository than the one that has this name now, so its content is unavailable. Link the pull request again to review it.';
+// The GitHub repository id a link is bound to. New links carry it (github_repo_id, the PR's base repository id when
+// linked). An older link with none may use an independently recorded identity: the request's own repository record,
+// when that record has a valid id, carries the link's name, is not superseded, and existed before the link was made
+// (a link filed under a record was checked against that record when made). Never today's answer for the name alone.
+// Returns a positive integer, or null (unbound: withheld, link again).
+export function linkIdentity(state, q, l) {
+  if (!l || !l.pr) return null;
+  if (validRepoId(l.github_repo_id)) return l.github_repo_id;
+  const rec = q && q.repo_id ? ((state && state.repos) || []).find(r => r.id === q.repo_id) : null;
+  if (!rec || !(rec.source === 'github-app' || rec.source === 'github-public') || !validRepoId(rec.github_repo_id) || statusOf(rec) === SUPERSEDED) return null;
+  if (lc(rec.full_name) !== lc(`${l.pr.owner}/${l.pr.repo}`)) return null;
+  // 11613: both timestamps must be valid persisted ISO values and the record strictly older than the link. Missing,
+  // malformed, equal or reversed dates withhold (null), never fall through to the record's id.
+  const made = isoTime(l.linked_at), added = isoTime(rec.added_at);
+  if (made === null || added === null || !(added < made)) return null;
+  return rec.github_repo_id;
+}
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+// 11617: Date.parse normalizes impossible dates (2026-02-30 -> 03-02), so the instant must round-trip to the same canonical string.
+const isoTime = v => {
+  if (typeof v !== 'string' || !ISO_TS.test(v)) return null;
+  const ms = Date.parse(v);
+  if (!Number.isFinite(ms)) return null;
+  const canonical = v.slice(0, 19) + '.' + v.slice(20, -1).padEnd(3, '0') + 'Z';
+  return new Date(ms).toISOString() === canonical ? ms : null;
+};
 export const isLegacyUnbound = r => !!r && r.source === 'github-public' && !validRepoId(r.github_repo_id) && statusOf(r) !== 'quarantined';
 const linkName = l => (l && l.pr && l.pr.owner && l.pr.repo ? lc(`${l.pr.owner}/${l.pr.repo}`) : '');
 export function supersedeLegacy(state, old, at) {
@@ -69,20 +98,31 @@ const NONE = Object.freeze({ any: false, names: new Set(), repoIds: new Set(), l
 //   links / reviews / jobs   ids captured by a purge entry, plus links (and their reviews) to a held name
 //   requests  requests unavailable as a whole (repo_id is a quarantined record, or imported from a restricted link)
 //   urls      PR URLs (lower case) of restricted links, to keep them out of activity
-export function restrictedSets(state) {
+// KAN-146 11598/11607: `withheld` (optional, per request, never stored) adds content whose current public visibility
+// or identity could not be confirmed for this request: { repoIds: Set of record ids, names: Set of lower-case names,
+// links: Set of link ids (a link bound to another repository id, an unbound legacy link, or a link whose bound
+// repository could not be checked) }. It is left out exactly like a quarantined repository's, for this response only;
+// nothing is changed.
+export function restrictedSets(state, withheld = null) {
   const repos = (state && state.repos) || [];
   const quarantined = repos.filter(r => statusOf(r) === QUARANTINED);
   const purges = purgesOf(state || {});
-  if (!quarantined.length && !purges.length) return NONE;
+  const exIds = withheld && withheld.repoIds && withheld.repoIds.size ? withheld.repoIds : null;
+  const exNames = withheld && withheld.names && withheld.names.size ? withheld.names : null;
+  const exLinks = withheld && withheld.links && withheld.links.size ? withheld.links : null;
+  if (!quarantined.length && !purges.length && !exIds && !exNames && !exLinks) return NONE;
   const live = new Set(repos.filter(r => statusOf(r) !== QUARANTINED && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
   const names = new Set(quarantined.map(r => lc(r.full_name)).filter(n => !live.has(n)));
   const repoIds = new Set(quarantined.map(r => r.id));
+  if (exNames) for (const n of exNames) names.add(lc(n));
+  if (exIds) for (const id of exIds) repoIds.add(id);
   const links = new Set(), reviews = new Set(), requests = new Set(), jobs = new Set(), urls = new Set();
   for (const p of purges) {
     for (const x of p.link_refs || []) links.add(x.link_id);
     for (const id of p.review_ids || []) reviews.add(id);
     for (const id of p.job_ids || []) jobs.add(id);
   }
+  if (exLinks) for (const id of exLinks) links.add(id);
   const reqs = state.requests || [];
   for (const q of reqs) for (const l of q.links || []) if (names.has(linkFull(l))) links.add(l.id);
   for (const q of reqs) {

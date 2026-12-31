@@ -16,7 +16,7 @@ import * as EV from './evidence.js';
 import * as SC from './scope.js';
 import { autoStatusFor, resetAutoWork } from './autoreview.js'; // KAN-152: automatic re-review status per PR
 import { isPrivate, QUARANTINED } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
-import { reconnectDecision, nextGeneration, heldRecords, validRepoId, NO_ID_MESSAGE, OTHER_REPO_MESSAGE, RECONNECT_OTHER_MESSAGE, SUPERSEDED, isLegacyUnbound, supersedeLegacy, LEGACY_READD_NOTICE } from './quarantine.js'; // KAN-149 11459 a, 11469, 11475
+import { reconnectDecision, nextGeneration, heldRecords, validRepoId, NO_ID_MESSAGE, OTHER_REPO_MESSAGE, RECONNECT_OTHER_MESSAGE, SUPERSEDED, isLegacyUnbound, supersedeLegacy, LEGACY_READD_NOTICE, linkIdentity, LINK_UNBOUND_MESSAGE, LINK_OTHER_MESSAGE } from './quarantine.js'; // KAN-149 11459 a, 11469, 11475
 
 export const SCHEMA_VERSION = 1;
 // KAN-152 11324: a reset drops the GitHub inbox (PR titles, authors, SHAs) and its refresh times; the signed-in user,
@@ -164,8 +164,12 @@ async function fetchGitHubPr(deps, p) {
   const head = j?.head?.sha, base = j?.base?.sha;
   if (!SHA40.test(head || '') || !SHA40.test(base || '')) fail(502, 'github_error', 'GitHub returned a pull request without head/base commits.');
   if (isPrivate(j?.base?.repo)) fail(422, 'private_repo_unsupported', 'Private repositories are not supported yet: Cadence connects public repositories only.');
+  // KAN-146 11607 ruling 2: every new link is bound to the numeric GitHub id of the PR's base repository. Without a
+  // valid id there is nothing to bind, so nothing is linked.
+  if (!validRepoId(j?.base?.repo?.id)) fail(502, 'github_error', `GitHub returned pull request ${p.owner}/${p.repo}#${p.number} without its repository's id. Nothing was linked.`);
   const int = v => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
   return {
+    github_repo_id: j.base.repo.id,
     pr: {
       owner: p.owner, repo: p.repo, number: p.number, url: p.url,
       title: scrub(typeof j.title === 'string' ? j.title : `PR #${p.number}`, 300),
@@ -235,6 +239,26 @@ async function resolvePr(deps, p, state = null) {
   }
   const g = await fetchGitHubPr(deps, p);
   return { ...g, source: 'github-public', fixture: false };
+}
+// KAN-146 11607 ruling 2: the identity a new GitHub link records, and the check that it is the repository the request
+// (or the active record holding that name) is bound to.
+const bindOf = resolved => (resolved.fixture || !validRepoId(resolved.github_repo_id) ? {} : { github_repo_id: resolved.github_repo_id });
+function checkBinding(state, q, resolved) {
+  if (resolved.fixture) return;
+  const full = `${resolved.pr.owner}/${resolved.pr.repo}`.toLowerCase();
+  const own = q && q.repo_id ? state.repos.find(r => r.id === q.repo_id) : null;
+  const named = state.repos.find(r => (r.status || 'active') === 'active' && (r.source === 'github-app' || r.source === 'github-public') && r.full_name.toLowerCase() === full);
+  for (const rec of [own, named]) {
+    if (rec && rec.full_name.toLowerCase() === full && validRepoId(rec.github_repo_id) && rec.github_repo_id !== resolved.github_repo_id) fail(409, 'conflict', OTHER_REPO_MESSAGE(rec.full_name));
+  }
+}
+// An existing link's later revisions (re-review, retrospective re-link) must still come from the repository the link
+// is bound to; an unbound legacy link is never rebound from today's answer for its name.
+function checkSameRepo(state, q, cur, resolved) {
+  if (resolved.fixture || cur.source === 'fixture' || cur.fixture) return;
+  const bound = linkIdentity(state, q, cur);
+  if (!bound) fail(403, 'link_identity_unbound', LINK_UNBOUND_MESSAGE);
+  if (bound !== resolved.github_repo_id) fail(403, 'repo_access_revoked', LINK_OTHER_MESSAGE);
 }
 const prKey = pr => `${pr.owner}/${pr.repo}#${pr.number}`.toLowerCase();
 
@@ -387,7 +411,7 @@ function importedLink(q) {
   return [...q.links].reverse().find(l => prKey(l.pr) === prKey(first.pr)) || first; // newest link of that PR
 }
 function bindRetro(state, deps, q, cur, pr, resolved, how) {
-  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, auto_linked: how, revalidated_from: cur.id };
+  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, auto_linked: how, revalidated_from: cur.id, ...bindOf(resolved) };
   const older = q.links.filter(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha !== pr.head_sha).map(l => l.id);
   markStale(state, deps, r => older.includes(r.link_id), r => `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(r.head_sha)}.`);
   q.links.push(link);
@@ -416,6 +440,7 @@ async function revalidateRetro(state, deps, id, confirmHead = null) {
   if (bound()) return { status: 'already-linked', version: v, link_id: bound().id };
   const cur = importedLink(q);
   const pr = resolved.pr;
+  checkSameRepo(state, q, cur, resolved);
   const how = confirmHead ? (pr.head_sha === confirmHead ? 'retrospective-confirmed' : null) : (pr.head_sha === cur.pr.head_sha ? 'retrospective-revalidated' : null);
   if (how) { const link = bindRetro(state, deps, q, cur, pr, resolved, how); return { ...q.retro_relink, link }; }
   q.retro_relink = {
@@ -450,11 +475,12 @@ async function addLink(state, deps, id, b) {
   q = findOr404(state.requests, id, 'req', 'request');
   if (q.approved_version == null) fail(409, 'not_approved', 'Approve a version of the request before linking a pull request.');
   const pr = resolved.pr;
-  const same = q.links.find(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha === pr.head_sha && l.version === q.approved_version);
+  checkBinding(state, q, resolved);
+  const same = q.links.find(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha === pr.head_sha && l.version === q.approved_version && (l.source === 'fixture' || l.fixture || l.github_repo_id === resolved.github_repo_id));
   if (same) return { q, link: same, created: false };
   const older = q.links.filter(l => prKey(l.pr) === prKey(pr) && l.pr.head_sha !== pr.head_sha).map(l => l.id);
   markStale(state, deps, r => older.includes(r.link_id), r => `PR head moved to ${short(pr.head_sha)}; this review covered head ${short(r.head_sha)}.`);
-  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture };
+  const link = { id: newId(deps, 'lnk'), version: q.approved_version, pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, ...bindOf(resolved) };
   q.links.push(link);
   event(state, deps, 'link.created', q.id, `${pr.url} @ ${short(pr.head_sha)} bound to version ${link.version}`);
   return { q, link, created: true };
@@ -473,6 +499,7 @@ async function importPr(state, deps, b) {
   if (!p) fail(400, 'bad_pr_url', 'Enter a public GitHub pull request URL like https://github.com/owner/repo/pull/123, or fixture:invoice-js#1.');
   const title = str(b.title, 'title', { min: 1, max: 200, optional: true });
   const resolved = await resolvePr(deps, p, state);
+  checkBinding(state, null, resolved);
   const full = `${resolved.pr.owner}/${resolved.pr.repo}`.toLowerCase();
   const repo = state.repos.find(r => (r.status || 'active') !== SUPERSEDED && r.full_name.toLowerCase() === full); // 11475: never an older record
   const v = await makeVersion(deps, 1, '', [], []);
@@ -481,7 +508,7 @@ async function importPr(state, deps, b) {
     mode: 'retrospective', origin: 'retrospective', origin_label: RETRO_LABEL, label: RETRO_LABEL, fixture: resolved.fixture,
     created_at: deps.now(), created_by: actor(deps), versions: [v], approved_version: null, links: [], archived: false,
   };
-  const link = { id: newId(deps, 'lnk'), version: 1, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture };
+  const link = { id: newId(deps, 'lnk'), version: 1, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, ...bindOf(resolved) };
   q.links.push(link);
   q.imported = { pr_url: resolved.pr.url, head_sha: resolved.pr.head_sha, base_sha: resolved.pr.base_sha, link_id: link.id, at: link.linked_at };
   state.requests.unshift(q);
@@ -576,7 +603,10 @@ export function reviewIdentity(state, r) {
   const q = state.requests.find(x => x.id === r.request_id);
   const l = q && q.links.find(x => x.id === r.link_id);
   if (!l || !r.head_sha || !r.diff_sha256) return null;
-  return [r.request_id, 'v' + r.version, (l.source === 'fixture' ? 'fixture:' : 'github:') + prKey(l.pr), r.observed_base_sha || r.base_sha || '', r.head_sha, r.diff_sha256].join('|');
+  // KAN-146 11607 ruling 2: the repository id the link is bound to is part of the identity, so a fresh, bound link of
+  // the same PR never reuses (inherits) a review made through an unbound or differently bound link.
+  const bound = l.source === 'fixture' || l.fixture ? '' : (validRepoId(l.github_repo_id) ? String(l.github_repo_id) : 'unbound');
+  return [r.request_id, 'v' + r.version, (l.source === 'fixture' ? 'fixture:' : 'github:') + prKey(l.pr) + (bound ? '@' + bound : ''), r.observed_base_sha || r.base_sha || '', r.head_sha, r.diff_sha256].join('|');
 }
 export const currentDuplicates = (state, key) => (key ? state.reviews.filter(x => !x.stale && reviewIdentity(state, x) === key) : []);
 // KAN-139 11363: the canonical review of a group, one deterministic rule shared by creation dedupe (POST /api/reviews)
@@ -737,10 +767,11 @@ async function rereview(state, deps, reqId, linkId) {
   const resolved = await resolvePr(deps, p, state);
   q = findOr404(state.requests, reqId, 'req', 'request');
   cur = newest();
+  checkSameRepo(state, q, cur, resolved);
   const samePr = r => r.request_id === q.id && q.links.some(l => l.id === r.link_id && prKey(l.pr) === key);
   const previous = state.reviews.find(r => samePr(r) && r.version === cur.version) || null;
   if (resolved.pr.head_sha === cur.pr.head_sha) return { status: 200, out: { changed: false, head_sha: cur.pr.head_sha, review: RR.reviewView(previous), link: cur } };
-  const link = { id: newId(deps, 'lnk'), version: cur.version, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, rereview_of: cur.id };
+  const link = { id: newId(deps, 'lnk'), version: cur.version, pr: resolved.pr, linked_at: deps.now(), linked_by: actor(deps), source: resolved.source, fixture: resolved.fixture, rereview_of: cur.id, ...bindOf(resolved) };
   q.links.push(link);
   let r;
   try { r = await createReview(state, deps, { request_id: q.id, link_id: link.id }, { previous }); }

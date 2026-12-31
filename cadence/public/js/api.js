@@ -14,6 +14,12 @@ function dropCachedContent() {
   try { onUnavailable(); } catch { /* ignore */ }
 }
 
+// KAN-146 11607 ruling 4: a read answered without content Cadence couldn't verify with GitHub says so (partial: true).
+// The page shows one generic notice with a retry; it never names or counts what was held back.
+let partialSeen = false;
+export const takePartial = () => { const p = partialSeen; partialSeen = false; return p; };
+export const resetPartial = () => { partialSeen = false; };
+
 async function call(method, path, body, { text = false } = {}) {
   const init = { method, headers: { accept: text ? 'text/plain' : 'application/json' }, credentials: 'same-origin' };
   if (body !== undefined) {
@@ -39,7 +45,9 @@ async function call(method, path, body, { text = false } = {}) {
   }
   if (text) return res.text();
   if (res.status === 204) return {};
-  return res.json();
+  const j = await res.json();
+  if (j && j.partial === true) partialSeen = true;
+  return j;
 }
 
 const enc = encodeURIComponent;

@@ -108,3 +108,8 @@
 /* KAN-146 11590: quarantined repository — explanation and next step instead of a Reconnect action */
 .pg-quarantine-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin-top: 2px; position: relative; z-index: 1; }
 .pg-quarantine-note .field-hint { margin: 0; max-width: 60ch; }
+
+/* KAN-146 11607 ruling 4: generic partial-results notice with a retry */
+.partial-notice { align-items: center; margin-bottom: var(--s4); }
+.partial-notice .callout-text { flex: 1; }
+.partial-notice .partial-retry { flex: none; }

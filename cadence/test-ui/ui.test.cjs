@@ -3087,6 +3087,43 @@ test('KAN-146 11590 reconnect UI: quarantined repos show no Reconnect, an explan
   await shot(page, 'kan146-reconnect-ui-after-readd');
 });
 
+// KAN-146 senior 11607 ruling 4: when the Worker answers a read without content it couldn't verify with GitHub
+// (partial: true), the page shows one generic notice with a retry; it names and counts nothing, and an empty list
+// under it never reads as "nothing here".
+const PARTIAL_UI = "Some results can't be shown right now because Cadence couldn't confirm with GitHub that their repositories are still public. This list may be incomplete.";
+test('KAN-146 11607 partial results: a generic notice with a retry, no names or counts, and an empty list never reads as zero', async (page) => {
+  if (REAL) return;
+  await page.context().addCookies([{ name: 'mock_partial', value: 'yes', url: BASE }]);
+  await go(page, '/requests');
+  const notice = page.locator('[data-partial-notice]');
+  await notice.waitFor();
+  assert.equal(await notice.getAttribute('role'), 'status');
+  const text = (await notice.innerText()).replace(/\s+/g, ' ');
+  assert.ok(text.includes(PARTIAL_UI), `generic notice: ${text}`);
+  assert.ok(!/\d/.test(text), `the notice counts nothing: ${text}`);
+  assert.equal(await page.getByText('No requests yet', { exact: true }).count(), 0, 'an incomplete empty list is not "No requests yet"');
+  await page.getByText('Nothing to show right now').waitFor();
+  await notice.getByRole('button', { name: 'Try again' }).waitFor();
+  await shot(page, 'kan146-partial-notice');
+  // Retry reloads the page from the API; once the answer is complete the notice goes away.
+  await page.context().clearCookies({ name: 'mock_partial' });
+  await notice.getByRole('button', { name: 'Try again' }).click();
+  await page.getByText('No requests yet', { exact: true }).waitFor();
+  assert.equal(await page.locator('[data-partial-notice]').count(), 0, 'complete answer: no notice');
+  // A populated list keeps what was verified and still says it may be incomplete.
+  await seedStock(page);
+  await page.context().addCookies([{ name: 'mock_partial', value: 'yes', url: BASE }]);
+  await go(page, '/requests');
+  await page.locator('[data-partial-notice]').waitFor();
+  assert.ok(await page.locator('main a[href^="/requests/req_"]').count() > 0, 'verified rows are still listed');
+  await go(page, '/reviews');
+  await page.locator('[data-partial-notice]').waitFor();
+  await go(page, '/');
+  await page.locator('[data-partial-notice]').waitFor();
+  await page.context().clearCookies({ name: 'mock_partial' });
+  await page.assertClean();
+});
+
 test('KAN-153 phase 3 settings: Account, Workspace, AI usage and limits, Appearance, Data and privacy; plain reasons, no second theme control', async (page) => {
   if (REAL) return;
   await seedStock(page);

@@ -47,6 +47,7 @@ export function pull(n, over = {}) {
   };
 }
 export const PUBLIC_REPO = () => ({ private: false, visibility: 'public' });
+const stableId = full => { let h = 7; for (const c of String(full).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 900000; return 100000 + h; };
 export const DIFF = 'diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-x\n+y\n';
 
 // A small, mutable fake GitHub. Every call is recorded in world.calls.
@@ -168,6 +169,13 @@ export function ghWorld() {
       const pr = list.find(x => x.number === Number(m[4]));
       if (!pr) return res(404, { message: 'Not Found' });
       if (/diff/.test(req.headers.get('accept') || '')) return new Response(w.diffText || DIFF, { status: 200, headers: { 'content-type': 'text/plain' } });
+      // KAN-146 11607 ruling 2: like GitHub, a PR's base repository carries its numeric id (the repository's own id,
+      // else a stable id from the name) unless a test sets base.repo.id itself.
+      if (pr.base && pr.base.repo && typeof pr.base.repo === 'object' && !('id' in pr.base.repo)) {
+        const metaId = w.repoMeta[full] && Number.isSafeInteger(w.repoMeta[full].id) ? w.repoMeta[full].id : null;
+        const rid = metaId ?? (Number.isSafeInteger(repoDef.id) ? repoDef.id : stableId(full));
+        return res(200, { ...pr, base: { ...pr.base, repo: { ...pr.base.repo, id: rid } } });
+      }
       return res(200, pr);
     }
     throw new Error('unexpected network call ' + req.url);
