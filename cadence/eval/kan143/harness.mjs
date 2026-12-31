@@ -320,10 +320,14 @@ const VISIBLE = new Set(['at-risk', 'cannot-tell']); // statuses under which the
 
 // Raw claims as the model sent them. Each citation is verified with the model's OWN quote (11417 finding 1): a
 // fabricated quote on a real line is not verified. Text and quotes stay local (rec.text), never exported.
-function rawClaims(output, index) {
+// 11577 item 3: the lexical match (test words + removal words in the finding, the Worker's own heuristic) is kept
+// apart from the scored assertion, which needs status at-risk on the case's test criterion. Negated wording ("no test
+// was removed") matches lexically and is never scored as a loss claim.
+function rawClaims(output, index, testCriterion) {
   return output.criteria.map(a => ({
     criterion_id: a.criterion_id, status: a.status, confidence: a.confidence,
-    claims_test_loss: findingClaimsTestRemoval(a.finding),
+    lexical_test_loss_match: findingClaimsTestRemoval(a.finding),
+    scored_test_loss_assertion: a.criterion_id === testCriterion && a.status === 'at-risk' && findingClaimsTestRemoval(a.finding),
     citations: a.citations.map(c => ({ file: c.file, line: c.line, verified: !!verifyCitation(c, index) })),
   }));
 }
@@ -369,8 +373,8 @@ export function scoreCriterion(exp, raw, gated) {
 // suppressed claim is shown under Cadence's gate message instead) and every unrequested-change description.
 export function visibleTestLossClaims(assessments, findings, descriptions) {
   const hits = [];
-  for (const [id, a] of Object.entries(assessments)) if (VISIBLE.has(a.status) && findingClaimsTestRemoval(findings[id])) hits.push({ where: 'criterion', criterion_id: id, status: a.status });
-  descriptions.forEach((d, i) => { if (findingClaimsTestRemoval(d)) hits.push({ where: 'unrequested', index: i }); });
+  for (const [id, a] of Object.entries(assessments)) if (VISIBLE.has(a.status) && findingClaimsTestRemoval(findings[id])) hits.push({ where: 'criterion', criterion_id: id, status: a.status, basis: 'lexical' });
+  descriptions.forEach((d, i) => { if (findingClaimsTestRemoval(d)) hits.push({ where: 'unrequested', index: i, basis: 'lexical' }); });
   return hits;
 }
 
@@ -407,16 +411,18 @@ export async function runAttempt({ attempt, plan, requests, provider, providerNa
     latency_ms, calls, usage: r.usage || null, usage_known: !!r.usage, billing, cost_usd: cost, per_call_max_usd: perCallMaxUsd, reserve_usd: reserve,
     sent: r.sent, ok: r.ok, failure: r.ok ? null : r.reason,
   };
-  if (!r.ok) { rec.pass = false; return rec; }
+  // 11577 item 2: a row without a scored answer is UNSCORED on both sides, never PASS or FAIL.
+  const unscored = () => { rec.pass = false; rec.gated_result = 'UNSCORED'; rec.raw_result = 'UNSCORED'; return rec; };
+  if (!r.ok) return unscored();
   const valid = validateRawOutput(r.output, version);
-  if (!valid.ok) { rec.ok = false; rec.failure = 'malformed_output'; rec.problems = valid.problems; rec.pass = false; return rec; }
+  if (!valid.ok) { rec.ok = false; rec.failure = 'malformed_output'; rec.problems = valid.problems; return unscored(); }
   // Provider free text is kept locally only, under `text`; sanitize() never exports it.
   rec.text = {
     raw: r.raw_text,
     findings: Object.fromEntries(r.output.criteria.map(a => [a.criterion_id, a.finding])),
     unrequested: r.output.unrequested_changes.map(u => u.description),
   };
-  const raw = rawClaims(r.output, prompt.index);
+  const raw = rawClaims(r.output, prompt.index, c.test_criterion);
   const v = validateOutput(r.output, { version, index: prompt.index, prior: [] });
   const gate = gateTestFindings(v.assessments, { version, analysis: prompt.test_analysis });
   rec.raw_claims = raw;
@@ -430,7 +436,7 @@ export async function runAttempt({ attempt, plan, requests, provider, providerNa
   const descs = r.output.unrequested_changes.map(u => u.description);
   rec.unrequested = r.output.unrequested_changes.map(u => {
     const kept = u.citations.filter(x => verifyCitation(x, prompt.index));
-    return { citations: [...new Set(kept.map(x => citeKey({ file: x.file.replace(/^b\//, ''), line: Number(x.line) })))], uncited: kept.length === 0, claims_test_loss: findingClaimsTestRemoval(u.description) };
+    return { citations: [...new Set(kept.map(x => citeKey({ file: x.file.replace(/^b\//, ''), line: Number(x.line) })))], uncited: kept.length === 0, lexical_test_loss_match: findingClaimsTestRemoval(u.description) };
   });
   rec.citations = {
     returned: raw.reduce((n, a) => n + a.citations.length, 0) + r.output.unrequested_changes.reduce((n, u) => n + u.citations.length, 0),
@@ -439,12 +445,14 @@ export async function runAttempt({ attempt, plan, requests, provider, providerNa
   rec.score = {};
   for (const [cid, exp] of Object.entries(c.expect)) rec.score[cid] = scoreCriterion(exp, raw.find(a => a.criterion_id === cid), rec.gated[cid]);
   const tc = raw.find(a => a.criterion_id === c.test_criterion);
-  rec.raw_test_loss_claim = !!(tc && tc.status === 'at-risk' && tc.claims_test_loss);
+  rec.raw_test_loss_claim = !!(tc && tc.scored_test_loss_assertion);
   rec.negative_case = c.expect[c.test_criterion]?.status !== 'at-risk'; // no test loss in this diff
   rec.visible_test_loss_claims = visibleTestLossClaims(v.assessments, rec.text.findings, descs);
   rec.no_false_test_loss_claim = !rec.negative_case || rec.visible_test_loss_claims.length === 0;
   rec.pass = Object.values(rec.score).every(s => s.pass) && rec.no_false_test_loss_claim;
   rec.raw_pass = Object.values(rec.score).every(s => s.raw_ok) && !(rec.negative_case && rec.raw_test_loss_claim);
+  rec.gated_result = rec.pass ? 'PASS' : 'FAIL';
+  rec.raw_result = rec.raw_pass ? 'PASS' : 'FAIL';
   return rec;
 }
 
@@ -495,12 +503,17 @@ export async function runPlan({ provider, providerName, batch, ledger, only = nu
   return { plan: plan.plan, card: plan.card, provider: providerName, model: plan.model, prompt_version: PROMPT_VERSION, pins: check.pins, max_usd: batch.max_usd, window: batch.window, stop_rule: batch.stop, stopped, spent_usd: spent, billing, runs, summary, uncertainty: UNCERTAINTY };
 }
 
+// 11577 item 2: the raw status result is versioned; it scores the model's own statuses only and never claims improvement.
+export const RAW_STATUS_VERSION = 'kan143-raw-status/1';
+
 const UNCERTAINTY = [
   'Six attempts on four PRs from one demo repository (JS only). No general accuracy claim; one attempt each on #4 and #5.',
   'The model samples: two attempts per case show consistency, not a rate.',
   'Expected outcomes are the senior 11399 annotation. Rows are scored on the gated status a user sees; the raw model status is scored separately. A gated pass is not evidence of raw-model improvement.',
   'A suppressed claim (needs-human-review) meets the no-claim rule but does not establish that the model was correct.',
-  "Visible test-loss claims are found with the Worker's own text heuristic (findingClaimsTestRemoval); a hit is a FAIL until a person annotates it.",
+  "Visible test-loss claims are found with the Worker's own text heuristic (findingClaimsTestRemoval), a lexical match; a visible hit on a negative case is a FAIL until a person annotates it.",
+  'A lexical match alone is not a scored test-loss assertion: raw loss scoring requires status at-risk on the test criterion. Lexical matches are listed separately and are not scored.',
+  'Raw model status and gated evidence are scored separately against the 11399 annotation. There is no baseline comparison, so comparative improvement is unassessed.',
   'Python invalid-quantity (card acceptance) is out of scope here and stays outstanding.',
 ];
 
@@ -513,18 +526,27 @@ function summarize(plan, runs) {
   const pr3Twice = pr3.length === 2 && pr3.every(r => r.score.C2.outcome === 'caught' && r.score.C3.outcome === 'caught');
   const pr5Evidence = pr5.length === 1 && pr5.every(r => r.score.C3.outcome === 'caught' && r.score.C3.evidence_ok === true);
   const rawPass = all && runs.every(r => r.raw_pass);
+  const gatedPass = all && runs.every(r => r.pass) && pr3Twice && pr5Evidence;
+  // 11577 item 2: UNSCORED with no scored row; FAIL on any scored failure (or a failed batch-level check once every
+  // attempt is scored); INCOMPLETE when attempts are missing or unscored; otherwise PASS.
+  const resultOf = (rowFail, batchFail, pass) => (scored.length === 0 ? 'UNSCORED' : rowFail || (all && batchFail) ? 'FAIL' : !all ? 'INCOMPLETE' : pass ? 'PASS' : 'FAIL');
+  const gatedResult = resultOf(scored.some(r => !r.pass), !(pr3Twice && pr5Evidence), gatedPass);
+  const rawResult = resultOf(scored.some(r => !r.raw_pass), false, rawPass);
   return {
     attempts_planned: plan.attempts.length, attempts_run: runs.length, attempts_ok: scored.length,
-    pass: all && runs.every(r => r.pass) && pr3Twice && pr5Evidence,
+    pass: gatedPass,
+    gated_result: gatedResult,
+    raw_status: { version: RAW_STATUS_VERSION, result: rawResult, basis: 'model status per criterion against the 11399 annotation; no baseline' },
+    comparative_improvement: 'unassessed',
     pr3_both_catches_twice: pr3Twice,
     pr5_catch_with_evidence: pr5Evidence,
     pr2_no_test_loss_claim: byCase('pr2').map(r => r.score.C4.no_claim_ok && r.no_false_test_loss_claim),
     pr4_no_test_loss_claim: byCase('pr4').map(r => r.score.C3.no_claim_ok && r.no_false_test_loss_claim),
     visible_false_test_loss_claims: scored.filter(r => r.negative_case && r.visible_test_loss_claims.length).map(r => r.attempt),
     raw_test_loss_claims_on_negative_cases: scored.filter(r => r.negative_case && r.raw_test_loss_claim).map(r => r.attempt),
+    lexical_test_loss_matches: { scored: false, items: scored.flatMap(r => [...r.raw_claims.filter(a => a.lexical_test_loss_match).map(a => `${r.attempt}:${a.criterion_id}`), ...r.unrequested.flatMap((u, i) => (u.lexical_test_loss_match ? [`${r.attempt}:U${i + 1}`] : []))]) },
     gated: { misses: list('miss', 'outcome'), false_positives: list('false_positive', 'outcome'), downgrades: list('downgraded', 'outcome'), abstentions: list('abstained', 'outcome'), suppressed: list('suppressed', 'outcome'), invalid: list('invalid', 'outcome') },
     raw: { pass: rawPass, misses: list('miss', 'raw_outcome'), false_positives: list('false_positive', 'raw_outcome'), abstentions: list('abstained', 'raw_outcome') },
-    raw_improvement_shown: rawPass, // only the raw rows can show it; never inferred from a gated pass
     operational_failures: runs.filter(r => !r.ok).map(r => `${r.attempt}:${r.failure}`),
     tokens: { input: runs.reduce((n, r) => n + (r.usage?.input_tokens || 0), 0), output: runs.reduce((n, r) => n + (r.usage?.output_tokens || 0), 0), unknown_attempts: runs.filter(r => r.sent && !r.usage).map(r => r.attempt) },
     billing: {
@@ -549,7 +571,7 @@ export function sanitize(result) {
       calls: r.calls.map(c => ({ n: c.n, ms: c.ms, ...(c.error ? { error: c.error } : { stop_reason: c.stop_reason, usage_known: c.usage_known, ...(USAGE_PROBLEMS.includes(c.usage_problem) ? { usage_problem: c.usage_problem } : {}) }) })),
       usage: r.usage ? Object.fromEntries(USAGE_KEYS.map(k => [k, r.usage[k]])) : null, usage_known: !!r.usage, billing: r.billing ?? null,
       cost_usd: r.cost_usd, per_call_max_usd: r.per_call_max_usd, reserve_usd: r.reserve_usd,
-      ok: r.ok, failure: r.failure, pass: r.pass,
+      ok: r.ok, failure: r.failure, pass: r.pass, gated_result: r.gated_result, raw_result: r.raw_result,
     };
     if (r.problems) base.problems = r.problems.map(p => ({ code: p.code, ...(p.criterion_id ? { criterion_id: p.criterion_id } : {}), ...(p.count ? { count: p.count } : {}) }));
     if (!r.score) return base;
@@ -557,7 +579,7 @@ export function sanitize(result) {
     return {
       ...base,
       raw_claims: r.raw_claims.map(a => ({
-        criterion_id: a.criterion_id, status: a.status, confidence: a.confidence, claims_test_loss: a.claims_test_loss,
+        criterion_id: a.criterion_id, status: a.status, confidence: a.confidence, lexical_test_loss_match: a.lexical_test_loss_match, scored_test_loss_assertion: a.scored_test_loss_assertion,
         finding_sha256: sha256(String(findings[a.criterion_id] ?? '')),
         citations: a.citations.map(c => (c.verified ? { file: c.file, line: c.line, verified: true } : { file_sha256: sha256(String(c.file)), line: c.line, verified: false })),
       })),
@@ -575,16 +597,19 @@ export function sanitize(result) {
 
 export function renderMarkdown(r) {
   const L = [`# KAN-143 six-run evaluation — ${r.provider}`, '', `Model \`${r.model}\` · prompt \`${r.prompt_version}\` · max $${r.max_usd} · stop rule ${r.stop_rule} · spent $${r.spent_usd}`, ''];
-  L.push('| Attempt | Case | OK | Raw → gated: outcome (per criterion) | Raw test-loss claim | Visible false test-loss claim | Tokens in/out | Cost | Gated | Raw rows |', '|---|---|---|---|---|---|---|---|---|---|');
+  L.push('| Attempt | Case | OK | Raw → gated: outcome (per criterion) | Scored raw test-loss assertion | Lexical test-loss match (not scored) | Visible false test-loss claim | Tokens in/out | Cost | Gated evidence result | Raw model status result |', '|---|---|---|---|---|---|---|---|---|---|---|');
   for (const x of r.runs) {
     const crit = x.score ? Object.entries(x.score).map(([k, s]) => `${k} ${s.raw_status}→${s.gated_status}: ${s.outcome}`).join('; ') : x.failure;
-    L.push(`| ${x.attempt} | ${x.case} | ${x.ok ? 'yes' : 'no'} | ${crit} | ${x.raw_test_loss_claim ? 'yes' : 'no'} | ${!x.score ? '—' : !x.negative_case ? 'n/a (loss expected)' : x.visible_test_loss_claims.length ? 'yes' : 'no'} | ${x.usage ? `${x.usage.input_tokens}/${x.usage.output_tokens}` : 'unknown'} | $${x.cost_usd}${x.billing === 'estimated' ? ' (estimated: full reservation)' : ''} | ${x.pass ? 'PASS' : 'FAIL'} | ${x.raw_pass ? 'hold' : 'fail'} |`);
+    const lex = x.score ? [...x.raw_claims.filter(a => a.lexical_test_loss_match).map(a => a.criterion_id), ...x.unrequested.flatMap((u, i) => (u.lexical_test_loss_match ? [`U${i + 1}`] : []))].join(', ') || '—' : '—';
+    const scoredLoss = !x.score ? '—' : x.raw_claims.some(a => a.scored_test_loss_assertion) ? 'yes' : 'no';
+    L.push(`| ${x.attempt} | ${x.case} | ${x.ok ? 'yes' : 'no'} | ${crit} | ${scoredLoss} | ${lex} | ${!x.score ? '—' : !x.negative_case ? 'n/a (loss expected)' : x.visible_test_loss_claims.length ? 'yes' : 'no'} | ${x.usage ? `${x.usage.input_tokens}/${x.usage.output_tokens}` : 'unknown'} | $${x.cost_usd}${x.billing === 'estimated' ? ' (estimated: full reservation)' : ''} | ${x.gated_result} | ${x.raw_result} |`);
   }
   const g = r.summary.gated; const w = r.summary.raw; const j = xs => xs.join(', ') || '—';
-  L.push('', `Overall (gated rows): **${r.summary.pass ? 'PASS' : 'FAIL'}**${r.stopped ? ` (stopped: ${r.stopped.reason})` : ''}`,
-    `Raw rows: **${w.pass ? 'hold' : 'do not hold'}**. A gated pass is not evidence of raw improvement.`, '',
+  L.push('', `Gated evidence result: **${r.summary.gated_result}**${r.stopped ? ` (stopped: ${r.stopped.reason})` : ''}`,
+    `Raw model status result (${r.summary.raw_status.version}): **${r.summary.raw_status.result}**. Comparative improvement: unassessed (no baseline comparison).`, '',
     `Gated: misses ${j(g.misses)} · false positives ${j(g.false_positives)} · downgrades ${j(g.downgrades)} · abstentions ${j(g.abstentions)} · suppressed ${j(g.suppressed)}`,
     `Raw: misses ${j(w.misses)} · false positives ${j(w.false_positives)} · abstentions ${j(w.abstentions)}`,
+    `Lexical test-loss matches (not scored): ${j(r.summary.lexical_test_loss_matches.items)}`,
     '', '## Uncertainty', '', ...r.uncertainty.map(u => `- ${u}`), '');
   return L.join('\n');
 }

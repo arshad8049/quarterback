@@ -50,7 +50,9 @@ test('11577 item 3, negation: negated removal wording is a lexical match only, n
   assert.equal(c3.lexical_test_loss_match, true);
   assert.equal(c3.scored_test_loss_assertion, false);
   assert.deepEqual(r.summary.raw_test_loss_claims_on_negative_cases, []);
-  assert.deepEqual(r.summary.lexical_test_loss_matches, { scored: false, items: ['A1:C4', 'A2:C4', 'A3:C4', 'A4:C4', 'A5:C3', 'A6:C3'] });
+  // A6:C2 (pr5 rounding criterion, "the half-cent test is skipped") is a lexical match on a non-test criterion: listed, never scored.
+  assert.deepEqual(r.summary.lexical_test_loss_matches, { scored: false, items: ['A1:C4', 'A2:C4', 'A3:C4', 'A4:C4', 'A5:C3', 'A6:C2', 'A6:C3'] });
+  assert.equal(r.runs[5].raw_claims.find(a => a.criterion_id === 'C2').scored_test_loss_assertion, false);
   assert.deepEqual(r.summary.visible_false_test_loss_claims, []);
   assert.equal(r.summary.raw_status.result, 'PASS');
   assert.equal(r.summary.gated_result, 'PASS');
