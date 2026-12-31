@@ -15,12 +15,20 @@ const STATUS = {
   superseded: ['warn', 'lock', 'Earlier history unavailable'], // KAN-149 11475: an older record, added again as a new connection
 };
 export const APP_PERMISSIONS = ['Contents', 'Metadata', 'Pull requests'];
+// KAN-146 11590: a quarantined repository cannot be reconnected during the beta (the Worker refuses it until a deletion
+// review completes, and that review is not run). No Reconnect action is offered for it; this note and a working next
+// step stand in. Removed, revoked or suspended App repos and the legacy re-add of a superseded record are unaffected.
+export const QUARANTINE_NOTE = 'This repository can’t be reconnected during the beta. Its earlier reviews remain unavailable. Choose another public repository.';
+function quarantineNote(next) {
+  const step = next ? button('Choose another repository', { kind: 'ghost', size: 'sm', onClick: next }) : null;
+  return h('div', { class: 'pg-quarantine-note', 'data-testid': 'quarantine-note' }, h('p', { class: 'field-hint', text: QUARANTINE_NOTE }), step);
+}
 const section = (id, title, sub, ...body) => h('section', { class: 'section pg-group', 'aria-labelledby': id },
   h('div', { class: 'pg-group-head' }, h('h2', { class: 'section-title', id, text: title }), sub ? h('p', { class: 'section-sub', text: sub }) : null),
   ...body);
 
 // Repositories in the signed-in user's GitHub App installations that are not connected yet (loaded after render).
-function installations(ctx, connectedIds) {
+function installations(ctx, next) {
   const body = h('div', { class: 'gh-installs', 'data-testid': 'gh-installs' }, h('p', { class: 'pg-quiet', text: 'Loading your GitHub App installations…' }));
   api.installations().then(({ installations: list = [] }) => {
     if (!list.length) { body.replaceChildren(h('p', { class: 'pg-quiet', text: 'No installations yet. Install the GitHub App on your account or organization and choose the public repositories Cadence may read.' })); return; }
@@ -30,13 +38,17 @@ function installations(ctx, connectedIds) {
         let action;
         if (r.private) action = statusEl('muted', 'lock', 'Private — not supported', { title: 'Cadence connects public repositories only.' });
         else if (r.connected_repo_id && r.connected_status === 'active') action = statusEl('ok', 'check', 'Connected');
+        else if (r.connected_repo_id && r.connected_status === 'quarantined') action = statusEl('danger', 'lock', 'Quarantined');
         else if (!r.connectable) action = statusEl('muted', 'info', 'Unavailable');
         else {
           action = button(r.connected_repo_id ? 'Reconnect' : 'Connect', { kind: 'secondary', size: 'sm', icon: 'link' });
           action.addEventListener('click', () => busy(action, async () => { await api.connectRepo(inst.id, r.id); toast(`Connected ${r.full_name}.`, 'success'); ctx.rerender(); }));
         }
+        const blocked = r.connected_repo_id && r.connected_status === 'quarantined';
         return h('div', { class: 't-row pg-row pg-installs', role: 'listitem', 'data-testid': 'gh-repo-row' },
-          h('span', { class: 't-cell mono', text: r.full_name, title: r.full_name }), h('span', { class: 't-end' }, action));
+          blocked ? h('div', { class: 't-main' }, h('span', { class: 't-cell mono', text: r.full_name, title: r.full_name }), quarantineNote(next))
+            : h('span', { class: 't-cell mono', text: r.full_name, title: r.full_name }),
+          h('span', { class: 't-end' }, action));
       })))));
   }).catch((e) => { body.replaceChildren(h('p', { class: 'field-error', text: e.message })); });
   return body;
@@ -76,6 +88,7 @@ export async function reposView(ctx) {
     err,
     hint ? installHint(hint) : null,
     h('p', { class: 'field-hint', id: `${id}-hint`, text: 'Public GitHub repositories only. A repository in one of your GitHub App installations is connected through the App.' }));
+  const focusAdd = guest ? null : () => { input.scrollIntoView({ block: 'center' }); input.focus(); };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     err.textContent = '';
@@ -107,7 +120,8 @@ export async function reposView(ctx) {
     return h('div', { class: 't-row pg-row pg-repos', role: 'listitem', 'data-testid': 'repo-row' },
       h('div', { class: 't-main' },
         r.html_url ? h('a', { class: 't-title mono pg-ext', href: r.html_url, target: '_blank', rel: 'noopener noreferrer', title: `${r.full_name} (opens GitHub)` }, r.full_name, icon('external', 'ext-icon')) : h('span', { class: 't-title mono', text: r.full_name }),
-        r.status_reason && r.status !== 'active' ? h('span', { class: 't-sub', text: r.status_reason }) : (r.default_branch ? h('span', { class: 't-sub' }, h('span', { text: `default branch ${r.default_branch}` })) : null)),
+        r.status_reason && r.status !== 'active' ? h('span', { class: 't-sub', text: r.status_reason }) : (r.default_branch ? h('span', { class: 't-sub' }, h('span', { text: `default branch ${r.default_branch}` })) : null),
+        r.status === 'quarantined' ? quarantineNote(focusAdd) : null),
       h('span', { class: 't-cell' }, status),
       h('span', { class: 't-cell t-hide-md pg-muted-cell' }, time(r.added_at)),
       h('span', { class: 't-end' }, rm));
@@ -136,7 +150,7 @@ export async function reposView(ctx) {
         h('div', { class: 'kv-row' }, h('dt', { text: 'Install' }), h('dd', {}, install))),
       connected.length ? table('Connected repositories', connected) : h('p', { class: 'pg-quiet', text: 'No repositories connected yet.' }),
       h('h3', { class: 'pg-subhead', text: 'In your installations' }),
-      installations(ctx));
+      installations(ctx, focusAdd));
   }
 
   // 2. Added manually

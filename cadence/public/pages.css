@@ -105,3 +105,6 @@
   .pg-perms .kv-row, .pg-settings .kv-row, .pg-kv-wide .kv-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 .unresolved-summary { margin: 0 0 var(--s2); color: var(--text-2); }
+/* KAN-146 11590: quarantined repository — explanation and next step instead of a Reconnect action */
+.pg-quarantine-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin-top: 2px; position: relative; z-index: 1; }
+.pg-quarantine-note .field-hint { margin: 0; max-width: 60ch; }
