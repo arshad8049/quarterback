@@ -132,7 +132,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   const view = s => {
     if (s.pending) return { step: 'consent', items_total: null, items_answered: 0, answered: 0 };
     const answered = s.slots.filter(x => x.decision).length;
-    return { step: stepOf(s), items_total: s.slots.length, items_answered: answered, answered };
+    return { step: stepOf(s), items_total: s.slots.length, items_answered: answered, answered, ...(s.withdrawal_choice ? { withdrawal_choice: s.withdrawal_choice } : {}) };
   };
 
   const send = (res, status, body, type = 'application/json; charset=utf-8') => {

@@ -122,9 +122,12 @@ function showDeclined() {
   focusHeading();
 }
 
-function showDone() {
+function showDone(s = {}) {
   clear(root);
-  root.append(h('section', { class: 'study-card', 'data-testid': 'done' }, heading('Thank you'), h('p', { text: 'Your answers are recorded. The session runner will tell you what comes next.' })));
+  const text = s.withdrawal_choice === 'withdraw'
+    ? 'Your withdrawal is recorded. Your answers are set aside and excluded from analysis, and the lab will delete them. The session runner will tell you what comes next.'
+    : 'Your answers are recorded. The session runner will tell you what comes next.';
+  root.append(h('section', { class: 'study-card', 'data-testid': 'done' }, heading('Thank you'), h('p', { text })));
   focusHeading();
 }
 
@@ -188,7 +191,7 @@ async function route() {
     if (s.step === 'break') return showBreak();
     if (s.step === 'survey') return showSurvey();
     if (s.step === 'debrief') return showDebrief();
-    return s.step === 'done' ? showDone() : showItem();
+    return s.step === 'done' ? showDone(s) : showItem();
   }
   catch (x) { sessionStorage.removeItem(KEY); code = null; return showCodeEntry(x.status === 403 ? 'That code is not valid.' : x.message); }
 }
