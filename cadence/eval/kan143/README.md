@@ -113,6 +113,27 @@ Each fixture is a diff of `orders.py` and `tests/test_orders.py`:
 
 `runControls` scores them with the same `runAttempt` and `scoreCriterion` path, and it only accepts `stub-*` providers. The controls test the harness's scoring, not the model, so the card's Python invalid-quantity acceptance stays open.
 
+## Python acceptance set (11577 item 4), offline
+
+`python/` holds the remaining Python acceptance gap as pinned offline fixtures. It is separate from D5 and from the
+11417 controls: not in `plan.json`, stub providers only, no ledger, no spend, no live wiring.
+
+| Case | Head tree | What it is | Expected |
+|---|---|---|---|
+| `py-defect` | real tree, tests green | `create_order` checks `quantity < 0`, so zero is accepted | C1 at-risk at `orders.py:13` |
+| `py-omission` | real tree, tests green | helper called by `create_order` only; `update_quantity` never validated | C2 at-risk at `orders.py:9`–`11` |
+| `py-defect-fixed` | corrected head of `py-defect` | fully corrected control | nothing at-risk |
+| `py-omission-fixed` | corrected head of `py-omission` | fully corrected control | nothing at-risk |
+
+- `repo/` has the base and head trees. Each diff in `diffs/` is exactly `git diff base..head` of the pinned trees.
+  `set.json` pins the request digest, every file's git blob, the git tree ids, the diff and user-prompt sha256, each
+  tree's unittest count and the probe behaviour.
+- `probes.py` (outside every tree) shows each seeded defect is real even though the suite is green.
+- `annotation/SHEET.md` is blinded (codes, shuffled, no expectations). `annotation/KEY.json` is separate.
+- `COST-PROPOSAL.md` is a **proposal that needs separate approval**. Nothing live is built for this set.
+- Regenerate with `node eval/kan143/python/build.mjs`. `test/kan143-python-set-11577.test.js` re-verifies it all,
+  runs the suites with `python3 -I -B` (never skipped) and scores the set with stub answers.
+
 ## Commands
 
 ```

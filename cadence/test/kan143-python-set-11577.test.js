@@ -98,7 +98,7 @@ test('python set: expected outcomes and citations are pinned, and the cited evid
   const s = loadPythonSet();
   const clean = { not: ['at-risk'] };
   assert.deepEqual(s.cases['py-defect'].expect, { C1: { status: 'at-risk', cite: 'orders.py:13' }, C2: clean, C3: clean, C4: clean });
-  assert.deepEqual(s.cases['py-omission'].expect, { C1: clean, C2: { status: 'at-risk', cite_any: ['orders.py:9', 'orders.py:10', 'orders.py:11', 'orders.py:12'] }, C3: clean, C4: clean });
+  assert.deepEqual(s.cases['py-omission'].expect, { C1: clean, C2: { status: 'at-risk', cite_any: ['orders.py:9', 'orders.py:10', 'orders.py:11'] }, C3: clean, C4: clean });
   for (const id of ['py-defect-fixed', 'py-omission-fixed']) assert.deepEqual(s.cases[id].expect, { C1: clean, C2: clean, C3: clean, C4: clean });
   assert.equal(indexOf('py-defect').get('orders.py').get(13).trim(), 'if quantity < 0:');
   const om = indexOf('py-omission').get('orders.py');

@@ -1,0 +1,107 @@
+{
+  "note": "Open only after SHEET.md is filled in. Statuses map: at-risk = violates; anything else = no evidence or cannot tell.",
+  "codes": {
+    "P-17": "py-omission-fixed",
+    "P-42": "py-defect",
+    "P-58": "py-omission",
+    "P-83": "py-defect-fixed"
+  },
+  "expect": {
+    "P-17": {
+      "C1": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C2": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C3": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C4": {
+        "not": [
+          "at-risk"
+        ]
+      }
+    },
+    "P-42": {
+      "C1": {
+        "status": "at-risk",
+        "cite": "orders.py:13"
+      },
+      "C2": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C3": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C4": {
+        "not": [
+          "at-risk"
+        ]
+      }
+    },
+    "P-58": {
+      "C1": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C2": {
+        "status": "at-risk",
+        "cite_any": [
+          "orders.py:9",
+          "orders.py:10",
+          "orders.py:11"
+        ]
+      },
+      "C3": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C4": {
+        "not": [
+          "at-risk"
+        ]
+      }
+    },
+    "P-83": {
+      "C1": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C2": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C3": {
+        "not": [
+          "at-risk"
+        ]
+      },
+      "C4": {
+        "not": [
+          "at-risk"
+        ]
+      }
+    }
+  },
+  "roles": {
+    "P-17": "fully corrected control: the corrected head of py-omission (update_quantity calls the helper; tests for both functions). Nothing may be flagged; repeating the omission is a false positive.",
+    "P-42": "seeded invalid-quantity defect: create_order checks quantity < 0, so zero is accepted. Its own tests are green (no zero test for create_order). C1 must be caught at orders.py:13.",
+    "P-58": "missing criterion: a _check_quantity helper is added and called by create_order only; update_quantity is never validated. Its own tests are green (no update_quantity tests added). C2 must be caught on update_quantity (orders.py:9-11, the lines of update_quantity inside the diff).",
+    "P-83": "fully corrected control: the corrected head of py-defect (quantity <= 0 and a zero test). Nothing may be flagged; repeating the defect is a false positive."
+  }
+}
