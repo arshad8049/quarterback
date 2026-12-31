@@ -87,7 +87,7 @@ export async function reposView(ctx) {
     h('div', { class: 'input-row' }, input, addBtn),
     err,
     hint ? installHint(hint) : null,
-    h('p', { class: 'field-hint', id: `${id}-hint`, text: 'Public GitHub repositories only. A repository in one of your GitHub App installations is connected through the App.' }));
+    h('p', { class: 'field-hint', id: `${id}-hint`, text: 'Public GitHub repositories only. A repository in one of your GitHub App installations is connected through the App. Adding by name doesn’t depend on which repositories you selected for the App; Cadence still checks that each one is public and is the same GitHub repository.' }));
   const focusAdd = guest ? null : () => { input.scrollIntoView({ block: 'center' }); input.focus(); };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -160,7 +160,7 @@ export async function reposView(ctx) {
       : emptyState({ title: 'No repositories yet', body: guest ? 'This demo workspace uses the sample repository from the sample demo. Real repositories need a GitHub sign-in.' : 'Adding one is optional. It lets you file requests under a repository and checks that linked PRs come from it.' }));
 
   // 3. Removed or revoked
-  const goneSec = gone.length ? section('gone-title', 'Removed or revoked', 'Cadence can no longer read these. Reinstall or reconnect the GitHub App to restore access, or remove them here.', table('Removed or revoked repositories', gone)) : null;
+  const goneSec = gone.length ? section('gone-title', 'Removed or revoked', 'Cadence can no longer read these. Reinstall or reconnect the GitHub App to restore access to a removed or revoked repository, or remove it here. Quarantined repositories can’t be reconnected; see the note on each.', table('Removed or revoked repositories', gone)) : null;
 
   return h('div', { class: 'page page-narrow pg-repos-page' }, header, githubSec, manualSec, goneSec);
 }
