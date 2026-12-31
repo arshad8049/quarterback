@@ -161,3 +161,28 @@ Live mode needs all of the following from the owner, in their own shell:
 The adapter also refuses while `SENIOR_CODE_CLEARANCE` is `null`, as it is in this change. Even with every owner switch set, nothing is sent until a reviewed commit records the senior's explicit code clearance of the corrected harness and this adapter.
 
 After a run, `result.json` stays local, because it contains model text. `sanitized.json` is the file to attach.
+
+## Lexical test-loss matcher: limits (senior 11589, #156 follow-up)
+
+`findingClaimsTestRemoval` is a lexical matcher: it checks that test words and removal words occur together. It
+**cannot infer negation**. "No test was removed" matches exactly like "a test was removed", and an at-risk finding
+written with negated words can still match. A lexical match is therefore never a scored test-loss claim on its own:
+the separate visible-hit check (statuses shown to a user) stays, and every hit needs human annotation before it
+counts.
+
+## Python guarded plan (senior 11589): prepared, not activated
+
+`python/plan.mjs` is a separate plan for the Python set (offline inputs to a live model, separate from GitHub
+integration). It is not wired to `run.mjs` or the live adapter, and its window is a placeholder (`PY_PLAN.window =
+null`), so its guard refuses until a reviewed commit pins one owner-confirmed 60-minute window and pricing date.
+
+- At most 8 attempts, two per case, one provider call each; no retry or top-up; first-failure.
+- Hard USD 0.50 cap. Before every call: charged + outstanding reservations + the next full reserve must stay within
+  the cap, else the batch stops **INCOMPLETE**. Eight worst-case reserves total USD 0.756864, so this check binds.
+- Unknown usage is charged at the full reservation.
+- Its own single-use ledger, `~/.quarterback/kan143-py/kan143-py-1.ledger.jsonl`. Any prior Python ledger refuses the
+  batch; the D5 ledger and guards are untouched, and D5 switches (`KAN143_EVAL_*`) in the shell refuse it.
+- Switches: `KAN143_PY_EVAL_LIVE`, `_MAX_USD`, `_WINDOW_START/END` (must equal the pinned window), `_STOP`,
+  `_PRICING_CONFIRMED` (the run date), `_WORKSPACE` (`kan143-eval`) and a dedicated `_API_KEY`.
+- Reports are blinded by sheet code; cannot-tell is counted apart from clean; `scoreAgainstKey` refuses until a
+  complete independent annotation sheet is hashed, and only then reads `annotation/KEY.json`.
