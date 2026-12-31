@@ -1,0 +1,34 @@
+{
+  "id": "c5",
+  "placeholder": true,
+  "notice": "PLACEHOLDER – not study material. Synthetic patch for the offline prototype only; real stimuli are prepared and validated independently by lab staff.",
+  "label": "Patch",
+  "task": "pad2(n) formats 0..99 as two digits.",
+  "diff": "diff --git a/src/pad.js b/src/pad.js\n--- a/src/pad.js\n+++ b/src/pad.js\n@@ -1,3 +1,3 @@\n function pad2(n) {\n-  return String(n);\n+  return String(n).padStart(2, '0');\n }\n",
+  "checks": [
+    {
+      "id": "R1",
+      "requirement": "Single digits get a leading zero",
+      "check": "pad2(7) returns '07'",
+      "result": "pass"
+    },
+    {
+      "id": "R2",
+      "requirement": "Two digits are unchanged",
+      "check": "pad2(42) returns '42'",
+      "result": "pass"
+    },
+    {
+      "id": "R3",
+      "requirement": "Zero is '00'",
+      "check": "pad2(0) returns '00'",
+      "result": "pass"
+    }
+  ],
+  "omit_for_incomplete": [],
+  "truth": "correct",
+  "scoring": {
+    "correct_decision": "accept",
+    "defect": null
+  }
+}

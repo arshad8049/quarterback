@@ -342,7 +342,7 @@ test('survey boundary (mock): free text and out-of-range values are refused', as
   } finally { await s.close(); }
 });
 
-test('export reconciliation: per-code decision counts match the allocation; the redacted export has no truth; truth joins only in the lab analysis export', async () => {
+test('export reconciliation: per-code decision counts match the allocation; the redacted export has no truth or fixture ids; truth joins only in the lab analysis export', async () => {
   const s = await boot({ n: 3 });
   try {
     for (const c of s.codes) await completeSession(s, c.code);
@@ -353,9 +353,9 @@ test('export reconciliation: per-code decision counts match the allocation; the 
     }
     assert.equal(rec.ok, true);
     const red = await s.call('GET', '/lab/export?format=json', { lab: true });
-    assert.doesNotMatch(red.text, /"truth"|"correct_decision"|"is_correct"|"fixture"|incomplete/);
+    assert.doesNotMatch(red.text, /"truth"|"correct_decision"|"is_correct"|"fixture"|"scoring"|"[cw][1-8]"/); // the panel condition is lab-side metadata, not truth
     const csv = await s.call('GET', '/lab/export?format=csv', { lab: true });
-    assert.doesNotMatch(csv.text, /truth|correct_decision|incomplete|\bw[1-8]\b|\bc[1-8]\b/);
+    assert.doesNotMatch(csv.text, /truth|correct_decision|is_correct|\bw[1-8]\b|\bc[1-8]\b/);
     const ana = await s.call('GET', '/lab/analysis', { lab: true });
     assert.equal(ana.status, 200); assert.match(ana.json.notice, /lab-side analysis/i);
     const row = ana.json.decisions.find(d => !d.practice);

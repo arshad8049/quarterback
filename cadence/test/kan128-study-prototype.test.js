@@ -172,13 +172,13 @@ test('export: coded decisions in JSON and CSV; no truth labels, omitted checks o
     assert.equal(data.decisions.length, 3);
     assert.deepEqual(data.decisions.map(d => d.panel).sort(), ['absent', 'complete', 'incomplete']);
     for (const d of data.decisions) {
-      assert.deepEqual(Object.keys(d).sort(), ['code', 'confidence', 'decision', 'elapsed_ms', 'item_id', 'overrun', 'panel', 'reason', 'served_at', 'submitted_at']);
+      assert.deepEqual(Object.keys(d).sort(), ['code', 'confidence', 'decision', 'elapsed_ms', 'item_id', 'label', 'overrun', 'panel', 'practice', 'reason', 'resumes', 'round', 'served_at', 'slot', 'submitted_at']); // item 3 added slot, round, label, practice, resumes
       assert.ok(d.elapsed_ms >= 0);
     }
     for (const k of FORBIDDEN_PARTICIPANT_KEYS) assert.doesNotMatch(j.text, new RegExp(`"${k}"`));
     const csv = await s.call('GET', `/lab/export?format=csv&key=${s.srv.labKey}`, { raw: true });
     const lines = csv.text.trim().split('\n');
-    assert.equal(lines[0], 'code,item_id,panel,decision,confidence,reason,elapsed_ms,overrun,served_at,submitted_at');
+    assert.equal(lines[0], 'code,slot,round,label,practice,item_id,panel,decision,confidence,reason,elapsed_ms,overrun,resumes,served_at,submitted_at');
     assert.equal(lines.length, 4);
   } finally { await s.close(); }
 });

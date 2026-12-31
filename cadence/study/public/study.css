@@ -20,3 +20,9 @@
 .study-error { color: var(--danger); margin: 0; min-height: 1em; }
 .study-soft { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--info-tint); color: var(--text); }
 .study .input { max-width: 520px; }
+
+.study-progress { font-size: 13px; color: var(--muted, #555); margin: 0 0 6px; font-weight: 600; }
+.study-scale { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 4px 0; }
+.study-scale input { width: 5.5em; }
+.study-actions { display: flex; gap: 10px; margin-top: 12px; }
+.study-debrief { line-height: 1.5; }

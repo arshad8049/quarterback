@@ -8,9 +8,12 @@ This is an isolated local prototype for senior ruling KAN-131 11534 item 2: one 
 
 ```
 cd cadence
-node study/codes.mjs study/study-data complete incomplete absent   # lab: prints three codes, one per panel condition
+node study/codes.mjs study/study-data study 4                      # lab: four full-session codes (allocation rows 0-3)
+node study/codes.mjs study/study-data complete incomplete absent   # optional: single-patch demo codes, one per panel condition
 node study/server.mjs                                             # http://127.0.0.1:8799/ (loopback only)
 ```
+
+A replacement for a dropout reuses the dropout's allocation row: `node study/codes.mjs study/study-data study 1 --replaces <CODE>`.
 
 The server prints the lab export link, which carries a random local lab key: `/lab/export?format=csv&key=…` (JSON with `format=json`).
 
@@ -23,6 +26,50 @@ The server prints the lab export link, which carries a random local lab key: `/l
 - Time over the 6-minute soft limit is recorded as an overrun. The decision is never forced or rejected.
 - No GitHub login, shared storage, live model, tracking or external network. Assets are local (Cadence's diff view and styles), with a same-origin CSP. During full simulated sessions, outbound connections, DNS lookups and fetches are recorded and must stay at zero.
 
-## Not yet here
+## Full synthetic session (item 3, tested in `test/kan128-study-rounds.test.js`)
 
-See the KAN-128 card for the list of missing controls: 16 placeholder fixtures, rounds and counterbalancing, preassigned omissions, debrief variants, withdrawal and reset, allocation checks and survey boundary mock.
+A study code works through ten slots and then the end of the session:
+
+1. **Two practice patches, not scored:** one with a panel and one without.
+2. **Round 1:** four patches, labelled Patch A–D.
+3. **Break:** it cannot be skipped by answering ahead.
+4. **Round 2:** four patches, Patch E–H.
+5. **Mock survey:** NASA-TLX per round, four trust items and which round was easier. Scales only, no free text.
+6. **Debrief.** It has two variants: one names the participant's own patch with the incomplete panel, the other says none of their panels were incomplete. Both restate the financial interest and the withdrawal route.
+7. **Keep or withdraw choice.**
+
+**Pool and allocation (`allocation.mjs`).**
+- The pool is 16 PLACEHOLDER patches: `c1`–`c8` are correct and `w1`–`w8` incorrect. `cN` and `wN` share a task, and no participant sees both.
+- **Rounds:** each has two correct and two incorrect patches. The panel appears in one round only, and the panel round comes first for every other code.
+- **Incomplete panels:** preassigned only on an incorrect panel item, at most one per code, for every other code.
+- **Balance tolerance:**
+  - with 8, 10 or 12 completers, each patch's exposures per arm differ by at most 1 across patches, and by at most 1 between arms (8 and 12 are exact);
+  - one dropout without replacement keeps the spread within 2;
+  - a replacement on the dropout's row restores the full balance.
+
+**Interruption.** A refresh or a server restart resumes the same patch with the same server-side start time. The resume is counted (`resumes` in the export).
+
+**Duplicates.** A repeated submission for an answered patch returns `duplicate: true`; the first answer stands. Going over 6 minutes is recorded as an overrun and never forced.
+
+**Lab endpoints.** All need the local lab key.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /lab/export?format=json\|csv[&include=survey]` | Redacted coded decisions, with the panel condition as lab metadata. Truth labels, correct answers and fixture ids are excluded. Survey answers are joined by session code. |
+| `GET /lab/analysis` | The only place truth joins decisions: lab-side analysis, never participant-facing. |
+| `GET /lab/reconcile` | Per-code recorded vs allocated counts, completers and per-patch exposures. |
+| `POST /lab/withdraw {code}` | Deletes the code's session, survey hand-off and survey answers from active storage, marks the code withdrawn (refused with 410 afterwards) and logs a hashed entry with the backup note: backups expire on the institutional schedule, to be confirmed. |
+| `POST /lab/reset {code}` | Clears a session after a technical failure so the code starts again, and logs a hashed entry. |
+
+**Survey boundary (mock).** The hand-off writes `out/survey-handoff-<code>.json` with only `session_code`, `round_order` and `survey_version`. The answers go to `out/survey-<code>.json`. No truth, omissions or scoring keys cross.
+
+## Missing controls (not in this prototype)
+
+- **Lab-staff stimuli:** real study stimuli and their independent validation by lab staff. The placeholders are not study materials.
+- **Study deployment:** a separate study deployment under lab control (preferably Mason-hosted), with primary records and an auditable copy in approved Mason storage.
+- **Survey tool:** a real survey tool and its export, mapped end to end, plus a decision on where the survey answers live (PI/ORIA).
+- **Retention:** backup schedules, a retention period and a withdrawal deadline (bracketed).
+- **Lab staff controls:** an access log for the lab key, lab-staff accounts and a role split (only a single local key here).
+- **Consent:** a consent step before the session (the debrief text is a draft for faculty review).
+- **Completers:** a replacement rule and a target number of completers, decided by the PI.
+- **Accessibility:** a review beyond the basics (labels, focus, live region).
