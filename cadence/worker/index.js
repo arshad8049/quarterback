@@ -366,7 +366,7 @@ export class Workspace {
     // KAN-149 11459 b: reads answer from a view without quarantined content (lists, request detail, activity,
     // Insights, policies, exports); write responses carry the request without restricted links. Repositories still
     // list the quarantined record with its status. The stored state is not changed.
-    const held = restrictedSets(state);
+    const held = restrictedSets(state, this.withheld); // KAN-146 11598: plus repositories withheld for this request
     const view = request.method === 'GET' && url.pathname !== '/api/repos' ? visibleState(state, held) : state;
     const out = await route(view, { method: request.method, path: url.pathname, body, query: url.searchParams }, this.deps());
     if (request.method !== 'GET' && out.json) out.json = redactResponse(held, out.json);

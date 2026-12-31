@@ -69,14 +69,21 @@ const NONE = Object.freeze({ any: false, names: new Set(), repoIds: new Set(), l
 //   links / reviews / jobs   ids captured by a purge entry, plus links (and their reviews) to a held name
 //   requests  requests unavailable as a whole (repo_id is a quarantined record, or imported from a restricted link)
 //   urls      PR URLs (lower case) of restricted links, to keep them out of activity
-export function restrictedSets(state) {
+// KAN-146 11598: `withheld` (optional, per request, never stored) adds repositories whose current public visibility
+// or identity could not be confirmed for this request: { repoIds: Set of record ids, names: Set of lower-case names }.
+// Their content is left out exactly like a quarantined repository's, for this response only; nothing is changed.
+export function restrictedSets(state, withheld = null) {
   const repos = (state && state.repos) || [];
   const quarantined = repos.filter(r => statusOf(r) === QUARANTINED);
   const purges = purgesOf(state || {});
-  if (!quarantined.length && !purges.length) return NONE;
+  const exIds = withheld && withheld.repoIds && withheld.repoIds.size ? withheld.repoIds : null;
+  const exNames = withheld && withheld.names && withheld.names.size ? withheld.names : null;
+  if (!quarantined.length && !purges.length && !exIds && !exNames) return NONE;
   const live = new Set(repos.filter(r => statusOf(r) !== QUARANTINED && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
   const names = new Set(quarantined.map(r => lc(r.full_name)).filter(n => !live.has(n)));
   const repoIds = new Set(quarantined.map(r => r.id));
+  if (exNames) for (const n of exNames) names.add(lc(n));
+  if (exIds) for (const id of exIds) repoIds.add(id);
   const links = new Set(), reviews = new Set(), requests = new Set(), jobs = new Set(), urls = new Set();
   for (const p of purges) {
     for (const x of p.link_refs || []) links.add(x.link_id);
