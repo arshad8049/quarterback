@@ -172,13 +172,17 @@ describe('retention, compaction and bounded recall', () => {
         attempts: 1, changed_files: [`src/m${i % 97}.js`], ac_count: 1, duration_ms: 5 }));
     }
     fs.appendFileSync(file, lines.join('\n') + '\n');
-    const t0 = process.hrtime.bigint();
+    // The bound is on this process's own CPU time for the (synchronous) recall, not wall time. Wall time is
+    // reported but not asserted: with several suites running on one machine it rose from ~280 ms to 2.4–2.9 s
+    // (three parallel `npm test` runs failed 3/3 on the old wall-clock bound) while the work done was unchanged.
+    const t0 = process.hrtime.bigint(); const c0 = process.cpuUsage();
     m.recallPrior(REPO, 'task touching module 42');
     m.recallFiles(REPO, 'task touching module 42');
+    const cpu = process.cpuUsage(c0); const cpuMs = (cpu.user + cpu.system) / 1000;
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    t.diagnostic(`recallPrior + recallFiles over ${SUPPORTED_HISTORY} outcomes: ${ms.toFixed(1)} ms`);
+    t.diagnostic(`recallPrior + recallFiles over ${SUPPORTED_HISTORY} outcomes: ${cpuMs.toFixed(1)} ms CPU, ${ms.toFixed(1)} ms wall`);
     assert.equal(m.stats(REPO).total_runs, SUPPORTED_HISTORY);
-    assert.ok(ms < 2000, `recall took ${ms} ms`);
+    assert.ok(cpuMs < 2000, `recall used ${cpuMs} ms of CPU (wall ${ms} ms)`);
   });
 });
 
