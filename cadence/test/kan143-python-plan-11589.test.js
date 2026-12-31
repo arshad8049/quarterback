@@ -15,7 +15,7 @@ import { d5LedgerPath, memoryLedger, fileLedger, D5 } from '../eval/kan143/harne
 import { loadPythonSet, pythonAnswer, pythonStub, PY_CASES } from '../eval/kan143/python/set.mjs';
 import {
   PY_PLAN, pyLedgerPath, assertPyLiveAllowed, runPyPlan, pyWorstCaseUsd, blindedRows, scoreAgainstKey,
-  renderPyReport, statusTally, KEY_TERMS,
+  renderPyReport, statusTally, KEY_TERMS, freezeSheet,
 } from '../eval/kan143/python/plan.mjs';
 import { findingClaimsTestRemoval, buildPrompt } from '../worker/ai/review.js';
 import { versionOf } from '../eval/kan143/harness.mjs';
@@ -210,7 +210,13 @@ test('blinding: reviewer prompts and the blinded rows carry no case ids, sheet c
   const md = renderPyReport(r);
   for (const t of ['py-defect', 'py-omission', 'orders.py:13']) assert.ok(!md.toLowerCase().includes(t), `report leaks ${t}`);
   assert.match(md, /COMPLETE/);
-  assert.match(md, /cannot-tell/i);
+  assert.match(md, /withheld/i, 'model answers are withheld before the sheet is frozen (11597)');
+  // 11597: after the independent sheet is frozen the report shows statuses, cannot-tell still kept apart from clean.
+  const codes = ['P-17', 'P-42', 'P-58', 'P-83'];
+  const frozen = freezeSheet({ completed_at: '2027-01-05T18:00:00Z', annotator: 'A', assessments: Object.fromEntries(codes.map(c => [c, { C1: 'no evidence', C2: 'no evidence', C3: 'no evidence', C4: 'no evidence' }])) });
+  const md2 = renderPyReport(r, { frozen });
+  for (const t of ['py-defect', 'py-omission', 'orders.py:13']) assert.ok(!md2.toLowerCase().includes(t), `frozen report leaks ${t}`);
+  assert.match(md2, /cannot-tell/i);
 });
 
 test('sheet before key: scoring refuses without a complete independent sheet, then records the sheet digest first', async () => {
@@ -218,12 +224,14 @@ test('sheet before key: scoring refuses without a complete independent sheet, th
   assert.throws(() => scoreAgainstKey({ result: r, sheet: null }), /sheet/i);
   const codes = ['P-17', 'P-42', 'P-58', 'P-83'];
   const partial = { completed_at: '2027-01-05T18:00:00Z', annotator: 'A', assessments: { 'P-17': { C1: 'no evidence', C2: 'no evidence', C3: 'no evidence', C4: 'no evidence' } } };
-  assert.throws(() => scoreAgainstKey({ result: r, sheet: partial }), /incomplete/i);
+  assert.throws(() => freezeSheet(partial), /incomplete/i);
   const full = { completed_at: '2027-01-05T18:00:00Z', annotator: 'A', assessments: Object.fromEntries(codes.map(c => [c, { C1: 'no evidence', C2: 'no evidence', C3: 'no evidence', C4: 'cannot tell' }])) };
   full.assessments['P-42'].C1 = 'violates'; full.assessments['P-58'].C2 = 'violates';
-  const s = scoreAgainstKey({ result: r, sheet: full });
+  assert.throws(() => scoreAgainstKey({ result: r, sheet: full }), /frozen/i, '11597: an unfrozen sheet never opens the key');
+  const s = scoreAgainstKey({ result: r, sheet: freezeSheet(full) });
   assert.match(s.sheet_sha256, /^[0-9a-f]{64}$/);
-  assert.ok(s.order.indexOf('sheet_hashed') < s.order.indexOf('key_read'));
+  assert.ok(s.order.indexOf('sheet_verified') < s.order.indexOf('key_read'));
+  assert.equal(s.evaluation, 'COMPLETE');
   assert.equal(s.annotator.cannot_tell, 4, 'annotator cannot-tell kept separate from clean');
   assert.equal(s.model.cannot_tell, 0);
   assert.equal(s.model.agree_with_key, true);

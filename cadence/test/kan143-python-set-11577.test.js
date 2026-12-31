@@ -168,6 +168,8 @@ test('python set: the annotation sheet is blinded and the key is separate and co
   const s = loadPythonSet();
   const sheet = fs.readFileSync(new URL('annotation/SHEET.md', SET_DIR), 'utf8');
   const key = JSON.parse(fs.readFileSync(new URL('annotation/KEY.json', SET_DIR), 'utf8'));
+  // 11597: the neutral code mapping lives in CODES.json, apart from the scoring key.
+  key.codes = JSON.parse(fs.readFileSync(new URL('annotation/CODES.json', SET_DIR), 'utf8')).codes;
   for (const id of IDS) assert.ok(!sheet.includes(id), `sheet must not name ${id}`);
   for (const w of [/at-risk/i, /defect/i, /omission/i, /omitted/i, /fixed/i, /corrected/i, /control/i, /expected/i, /probe/i]) assert.ok(!w.test(sheet), `sheet must not contain ${w}`);
   assert.deepEqual(Object.values(key.codes).sort(), [...IDS].sort());

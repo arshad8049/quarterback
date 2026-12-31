@@ -135,7 +135,8 @@ opened, and cannot-tell is judged separately from clean.
   `set.json` pins the request digest, every file's git blob, the git tree ids, the diff and user-prompt sha256, each
   tree's unittest count and the probe behaviour.
 - `probes.py` (outside every tree) shows each seeded defect is real even though the suite is green.
-- `annotation/SHEET.md` is blinded (codes, shuffled, no expectations). `annotation/KEY.json` is separate.
+- `annotation/SHEET.md` is blinded (codes, shuffled, no expectations). `annotation/CODES.json` is the neutral code
+  mapping used to blind reports; `annotation/KEY.json` holds the expectations only (11597).
 - `COST-PROPOSAL.md` is a **proposal that needs separate approval**. Nothing live is built for this set.
 - Regenerate with `node eval/kan143/python/build.mjs`. `test/kan143-python-set-11577.test.js` re-verifies it all,
   runs the suites with `python3 -I -B` (never skipped) and scores the set with stub answers.
@@ -190,5 +191,14 @@ null`), so its guard refuses until a reviewed commit pins one owner-confirmed 60
   batch; the D5 ledger and guards are untouched, and D5 switches (`KAN143_EVAL_*`) in the shell refuse it.
 - Switches: `KAN143_PY_EVAL_LIVE`, `_MAX_USD`, `_WINDOW_START/END` (must equal the pinned window), `_STOP`,
   `_PRICING_CONFIRMED` (the run date), `_WORKSPACE` (`kan143-eval`) and a dedicated `_API_KEY`.
-- Reports are blinded by sheet code; cannot-tell is counted apart from clean; `scoreAgainstKey` refuses until a
-  complete independent annotation sheet is hashed, and only then reads `annotation/KEY.json`.
+- Reports are blinded by sheet code through `annotation/CODES.json` and never open the key. Model answers are withheld
+  from rows and reports until the independent sheet is frozen (`freezeSheet` hashes a complete sheet).
+- `scoreAgainstKey` refuses an unfrozen sheet or one whose hash no longer matches, and only then reads
+  `annotation/KEY.json` (11597).
+- **Scoring (11597).** A complete evaluation is exactly the planned eight unique attempts, two per case, every row a
+  valid answer with all four criteria scored (`evaluationCompleteness`). Anything else is INCOMPLETE and never agrees
+  with the key. Each criterion is scored with the verified citation outcome (`scoreCriterion`): C1 must cite
+  `orders.py:13`, C2 one of `orders.py:9`–`11`; a missing, unverified or unrelated citation is not a catch. False
+  test-loss claims (visible or scored) fail agreement. Disagreements and abstentions (cannot-tell, downgraded,
+  suppressed) are listed separately; cannot-tell is never clean. Status-only counts are a labelled diagnostic and
+  never decide agreement.

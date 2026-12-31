@@ -108,9 +108,14 @@ Annotator / date:
 `;
 }
 w('annotation/SHEET.md', sheet);
-w('annotation/KEY.json', JSON.stringify({
-  note: 'Open only after SHEET.md is filled in. Statuses map: at-risk = violates; anything else = no evidence or cannot tell.',
+// 11597: the neutral code mapping (sheet code -> case) is split from the scoring key (expectations only), so reports
+// can be blinded by code without ever opening the key.
+w('annotation/CODES.json', JSON.stringify({
+  note: 'Neutral mapping from sheet code to case id, used only to blind reports. Holds no scoring information; the scoring key is a separate file.',
   codes: CODES,
+}, null, 2) + '\n');
+w('annotation/KEY.json', JSON.stringify({
+  note: 'Open only after SHEET.md is filled in and the sheet is frozen (hashed). Statuses map: at-risk = violates; anything else = no evidence or cannot tell.',
   expect: Object.fromEntries(Object.entries(CODES).map(([code, id]) => [code, set.cases[id].expect])),
   roles: Object.fromEntries(Object.entries(CODES).map(([code, id]) => [code, set.cases[id].role])),
 }, null, 2) + '\n');

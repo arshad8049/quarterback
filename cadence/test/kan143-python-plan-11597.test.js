@@ -11,8 +11,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { memoryLedger } from '../eval/kan143/harness.mjs';
-import { pythonAnswer, pythonStub, PY_CASES } from '../eval/kan143/python/set.mjs';
+import { memoryLedger, versionOf } from '../eval/kan143/harness.mjs';
+import { pythonAnswer, pythonStub, PY_CASES, loadPythonSet } from '../eval/kan143/python/set.mjs';
+import { buildPrompt } from '../worker/ai/review.js';
 import {
   PY_PLAN, runPyPlan, scoreAgainstKey, freezeSheet, renderPyReport, blindedRows, evaluationCompleteness,
 } from '../eval/kan143/python/plan.mjs';
@@ -36,6 +37,8 @@ const spyReader = () => {
   const read = url => { opened.push(String(url)); return fs.readFileSync(url, 'utf8'); };
   return { opened, read, keyOpened: () => opened.some(u => /KEY\.json$/.test(u)) };
 };
+// The verifiable (file, line, quote) entries of a case's prompt, so a test can cite a REAL but unrelated line.
+const indexOf = id => { const st = loadPythonSet(); const c = st.cases[id]; return buildPrompt({ version: versionOf(st.requests[c.request].text), diff: fs.readFileSync(new URL(`../${c.diff_file}`, import.meta.url), 'utf8'), prior: [] }).index; };
 const withAnswer = (patch) => id => { const a = structuredClone(pythonAnswer(id)); patch(id, a); return a; };
 
 test('11597 split: CODES.json is the neutral code mapping, KEY.json holds expectations only (no case mapping)', () => {
@@ -100,10 +103,13 @@ test('11597 duplicate: a repeated attempt (eight rows, one id twice) is INCOMPLE
 });
 
 test('11597 wrong citation: C1 cited on an unrelated line is a disagreement, not a catch', async () => {
-  const r = await run(withAnswer((id, a) => { if (id === 'py-defect') a.criteria[0].citations = [{ file: 'orders.py', line: 1, quote: '"""Order entry (illustrative example)."""' }]; }));
+  const lines = indexOf('py-defect').get('orders.py');
+  const other = [...lines.keys()].find(n => n !== 13 && String(lines.get(n)).trim().length > 8); // a real, quotable line
+  assert.ok(other, 'an unrelated verifiable line exists');
+  const r = await run(withAnswer((id, a) => { if (id === 'py-defect') a.criteria[0].citations = [{ file: 'orders.py', line: other, quote: lines.get(other) }]; }));
   const s = scoreAgainstKey({ result: r, sheet: freezeSheet(fullSheet()) });
   assert.equal(s.model.agree_with_key, false);
-  assert.ok(s.disagreements.some(d => d.code === 'P-42' && d.criterion === 'C1'), JSON.stringify(s.disagreements));
+  assert.ok(s.disagreements.some(d => d.code === 'P-42' && d.criterion === 'C1' && d.cite_ok === false), JSON.stringify(s.disagreements));
 });
 
 test('11597 missing citation: C2 at-risk with no citation is not a catch', async () => {
