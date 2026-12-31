@@ -414,3 +414,25 @@ test('11607 background: an automatic re-review whose link is bound to another id
     assert.equal(record(t, w.app.id).github_repo_id, 11);
   } finally { t.restore(); }
 });
+
+test('11607 ruling 2 jobs: the scheduled re-review (alarm, no read gate) refuses a link whose bound id is not the repository the PR now comes from', async () => {
+  const t = await setup();
+  try {
+    const w = await world(t);
+    t.world.pulls['alice/app'][0].head.sha = HEAD2;
+    const hook = await sendWebhook(t, 'pull_request', {
+      action: 'synchronize', installation: { id: 9001 }, repository: { id: 11, full_name: 'alice/app', private: false, visibility: 'public' },
+      pull_request: pull(7, { head: { sha: HEAD2 }, title: APP_PR, updated_at: '2026-12-31T17:27:40Z' }),
+    });
+    assert.equal(hook.status, 200);
+    const jobs = () => (ws(t).state.jobs || []).filter(j => j.kind === 'rereview');
+    assert.equal(jobs().length, 1, 'precondition: one job queued');
+    storedLink(t, w.appQ, w.appR.link.id).github_repo_id = 12345; // bound to another repository than alice/app (11)
+    const before = ws(t).state.reviews.length;
+    later(t);
+    await ws(t).alarm();
+    assert.equal(ws(t).state.reviews.length, before, 'no review made from a repository the link is not bound to');
+    assert.notEqual(jobs()[0].status, 'done');
+    assert.equal(statusOf(t, w.app.id), 'active', 'the record itself (id 11) is fine and untouched');
+  } finally { t.restore(); }
+});
