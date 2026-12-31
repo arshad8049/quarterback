@@ -159,7 +159,7 @@ test('lab audit: every lab call appends time, action, code and outcome, and neve
     const actions = lines.map(l => l.action);
     for (const want of ['export', 'analysis', 'reconcile', 'config', 'reset', 'replace', 'withdraw']) assert.ok(actions.includes(want), want);
     for (const l of lines) {
-      assert.deepEqual(Object.keys(l).sort(), ['action', 'at', 'code', 'outcome'], JSON.stringify(l));
+      assert.deepEqual(Object.keys(l).sort(), ['action', 'actor', 'at', 'code', 'outcome'], JSON.stringify(l)); // 11558: separate lab audit identifier
       assert.ok(Date.parse(l.at));
     }
     assert.equal(lines.find(l => l.action === 'withdraw').code, a);

@@ -48,8 +48,9 @@ async function start(variants = ['complete', 'incomplete', 'absent']) {
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const seen = [];
-  const call = async (method, p, { code, body, raw } = {}) => {
-    const res = await realFetch(base + p, { method, headers: { 'content-type': 'application/json', ...(code ? { 'x-study-code': code } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const call = async (method, p, { code, body, raw, nokey } = {}) => {
+    // KAN-128 11558: lab access is header-only (no key in URLs).
+    const res = await realFetch(base + p, { method, headers: { 'content-type': 'application/json', ...(code ? { 'x-study-code': code } : {}), ...(p.startsWith('/lab/') && !nokey ? { 'x-lab-key': srv.labKey } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const text = await res.text();
     if (!p.startsWith('/lab/')) seen.push(text);
     return { status: res.status, json: raw ? null : (text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null), text, headers: res.headers };
@@ -110,7 +111,7 @@ test('session: a full practice flow from code to decision, with server-measured 
     assert.equal(bad.status, 400);
     const r = await s.call('POST', '/api/decision', { code, body: { item_id: item.json.item.item_id, ...answer, submission_id: 's1' } });
     assert.equal(r.status, 200); assert.equal(r.json.duplicate, false); assert.equal(r.json.step, 'done');
-    const ex = await s.call('GET', `/lab/export?format=json`, { code: undefined });
+    const ex = await s.call('GET', `/lab/export?format=json`, { code: undefined, nokey: true });
     assert.equal(ex.status, 403, 'the export needs the local lab key');
   } finally { await s.close(); }
 });
@@ -131,7 +132,7 @@ test('session: refresh resumes at the same item and a repeated submission never 
     const c = await s.call('POST', '/api/decision', { code, body: { ...body, decision: 'accept', submission_id: 'other' } });
     assert.equal(a.json.duplicate, false); assert.equal(b.json.duplicate, true); assert.equal(c.json.duplicate, true);
     assert.equal((await s.call('GET', '/api/session', { code })).json.step, 'done');
-    const ex = await s.call('GET', `/lab/export?format=json&key=${s.srv.labKey}`);
+    const ex = await s.call('GET', `/lab/export?format=json`);
     const rows = JSON.parse(ex.text).decisions;
     assert.equal(rows.length, 1, 'exactly one answer');
     assert.equal(rows[0].decision, 'reject', 'the first answer stands');
@@ -166,7 +167,7 @@ test('export: coded decisions in JSON and CSV; no truth labels, omitted checks o
       const it = await s.call('GET', '/api/item', { code });
       await s.call('POST', '/api/decision', { code, body: { item_id: it.json.item.item_id, ...answer, submission_id: code } });
     }
-    const j = await s.call('GET', `/lab/export?format=json&key=${s.srv.labKey}`);
+    const j = await s.call('GET', `/lab/export?format=json`);
     const data = JSON.parse(j.text);
     assert.equal(data.synthetic, true); assert.match(data.notice, /PLACEHOLDER/);
     assert.equal(data.decisions.length, 3);
@@ -176,7 +177,7 @@ test('export: coded decisions in JSON and CSV; no truth labels, omitted checks o
       assert.ok(d.elapsed_ms >= 0);
     }
     for (const k of FORBIDDEN_PARTICIPANT_KEYS) assert.doesNotMatch(j.text, new RegExp(`"${k}"`));
-    const csv = await s.call('GET', `/lab/export?format=csv&key=${s.srv.labKey}`, { raw: true });
+    const csv = await s.call('GET', `/lab/export?format=csv`, { raw: true });
     const lines = csv.text.trim().split('\n');
     assert.equal(lines[0], 'code,slot,round,label,practice,item_id,panel,decision,confidence,reason,elapsed_ms,overrun,resumes,served_at,submitted_at');
     assert.equal(lines.length, 4);
@@ -193,7 +194,7 @@ test('soft time prompt: an overrun is recorded, never a forced rejection', async
     s.srv.clock.advance(7 * 60 * 1000);
     const r = await s.call('POST', '/api/decision', { code, body: { item_id: it.json.item.item_id, decision: 'accept', confidence: 2, reason: 'Looks fine.', submission_id: 'x' } });
     assert.equal(r.status, 200);
-    const d = JSON.parse((await s.call('GET', `/lab/export?format=json&key=${s.srv.labKey}`)).text).decisions[0];
+    const d = JSON.parse((await s.call('GET', `/lab/export?format=json`)).text).decisions[0];
     assert.equal(d.decision, 'accept', 'the participant decision stands');
     assert.equal(d.overrun, true);
     assert.ok(d.elapsed_ms >= 7 * 60 * 1000);
@@ -232,7 +233,7 @@ test('no outbound traffic during full simulated sessions (connections, DNS, fetc
       await s.call('POST', '/api/decision', { code, body: { item_id: it.json.item.item_id, ...answer, submission_id: code } });
       await s.call('GET', '/api/session', { code });
     }
-    await s.call('GET', `/lab/export?format=csv&key=${s.srv.labKey}`, { raw: true });
+    await s.call('GET', `/lab/export?format=csv`, { raw: true });
     assert.deepEqual(outbound, []);
     // every participant response collected above is free of server-only keys
     for (const t of s.seen) for (const k of FORBIDDEN_PARTICIPANT_KEYS) assert.doesNotMatch(t, new RegExp(`"${k}"`));
