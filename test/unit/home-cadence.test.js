@@ -55,7 +55,7 @@ test('no lime: the Cadence highlight is monochrome', () => {
 
 test('coil, logo strip, evidence, progress and the demo form are unchanged', () => {
   const SHA = {
-    'src/home-logos.html': '23a693bb40c7e8e4bc9740aa9ac00b1f24bcde01d7b78b1c0ac61eb89cd22660',
+    'src/home-logos.html': 'a3bf231f797a3f4887609c4eb0c9ec431cf86b7e93227c8cdc2e5487ccc90e13',
     'src/home-blueprint.html': '9e31662d79ba38da49d64751fb5a822399b9a9a6ca3b5714eecfc6db724b4b3a',
     // KAN-164 11494: redrawn for owner direction 11494 (pinned by its own tests)
 

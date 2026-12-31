@@ -30,7 +30,7 @@ test('progress names the historically tested profile with its environment and th
 test('the logo strip heading and its accessible name say "Historically tested profile"', () => {
   const s = visible(read('src/home-logos.html'));
   assert.match(s, />Historically tested profile</);
-  assert.match(s, /aria-label="Coding agents, the historically tested profile, and research collaborations"/);
+  assert.match(s, /aria-label="Coding agents and the historically tested profile"/); // KAN-37: collaborations group removed
 });
 test('the generated pages carry the same wording', () => {
   assert.match(read('developers.html'), /historically tested profile \(Ubuntu 24\.04 x86_64 with Docker Engine\)/);
