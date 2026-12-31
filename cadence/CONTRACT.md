@@ -60,8 +60,10 @@ so two browsers never see each other's data. User shown as `{ id: "guest", name:
 "Restrict staging access before real data, authentication secrets or live integrations. A fixture label does not prevent
 people from entering real requests."
 - Var `ALLOWED_GITHUB_LOGINS`: comma-separated GitHub logins, trimmed, case-insensitive. Set (non-empty) → only those logins
-  may sign in. Unset/empty → open (any GitHub user), **except** `CADENCE_ENV = "staging"`, which fails closed: nobody signs in.
-  Staging ships `ALLOWED_GITHUB_LOGINS = "arshad8049"` (wrangler.toml); production ships no allowlist (owner decides).
+  may sign in. Unset/empty → `CADENCE_ENV = "staging"` **and** `"production"` fail closed: nobody signs in (KAN-132, KAN-131
+  11534: production is a private beta and public signup is not authorized). Any other environment (local, dev, test) stays
+  open. Staging ships `ALLOWED_GITHUB_LOGINS = "arshad8049"` (wrangler.toml); production's list is the owner-managed secret
+  (never committed). Opening production signup later needs an explicit code change and its own go, not an empty secret.
 - OAuth callback: after `GET /user`, a login not on the list → 302 `/?auth_error=not_allowed` ("This staging environment is
   restricted to invited testers."): no `cad_session`, no `gh_auth`, no `gh:<id>` workspace, no installation lookup or index
   registration (the short-lived OAuth token is used for `GET /user` only and then dropped).
