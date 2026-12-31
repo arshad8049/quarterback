@@ -23,6 +23,9 @@ for (const [label, rec, l] of [
   ['missing added_at', { ...REC, added_at: undefined }, link({ linked_at: '2026-12-02T12:00:00.000Z' })],
   ['malformed added_at', { ...REC, added_at: 'bad' }, link({ linked_at: '2026-12-02T12:00:00.000Z' })],
   ['non-string linked_at (number)', REC, link({ linked_at: Date.parse('2026-12-02T12:00:00.000Z') })],
+  ['non-ISO linked_at later than added_at ("2026-12-02", date only)', REC, link({ linked_at: '2026-12-02' })],
+  ['non-ISO linked_at later than added_at ("Dec 2, 2026")', REC, link({ linked_at: 'Dec 2, 2026 12:00 UTC' })],
+  ['non-ISO added_at earlier than linked_at', { ...REC, added_at: 'Nov 30, 2026' }, link({ linked_at: '2026-12-02T12:00:00.000Z' })],
 ]) {
   test(`11613 helper: legacy fallback withholds on ${label}`, () => {
     assert.equal(linkIdentity(state(rec), Q, l), null);

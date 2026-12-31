@@ -56,10 +56,14 @@ export function linkIdentity(state, q, l) {
   const rec = q && q.repo_id ? ((state && state.repos) || []).find(r => r.id === q.repo_id) : null;
   if (!rec || !(rec.source === 'github-app' || rec.source === 'github-public') || !validRepoId(rec.github_repo_id) || statusOf(rec) === SUPERSEDED) return null;
   if (lc(rec.full_name) !== lc(`${l.pr.owner}/${l.pr.repo}`)) return null;
-  const made = Date.parse(l.linked_at), added = Date.parse(rec.added_at || '');
-  if (Number.isFinite(made) && Number.isFinite(added) && made < added) return null;
+  // 11613: both timestamps must be valid persisted ISO values and the record strictly older than the link. Missing,
+  // malformed, equal or reversed dates withhold (null), never fall through to the record's id.
+  const made = isoTime(l.linked_at), added = isoTime(rec.added_at);
+  if (made === null || added === null || !(added < made)) return null;
   return rec.github_repo_id;
 }
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const isoTime = v => (typeof v === 'string' && ISO_TS.test(v) && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
 export const isLegacyUnbound = r => !!r && r.source === 'github-public' && !validRepoId(r.github_repo_id) && statusOf(r) !== 'quarantined';
 const linkName = l => (l && l.pr && l.pr.owner && l.pr.repo ? lc(`${l.pr.owner}/${l.pr.repo}`) : '');
 export function supersedeLegacy(state, old, at) {
