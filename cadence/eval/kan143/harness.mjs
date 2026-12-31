@@ -362,6 +362,7 @@ export function scoreCriterion(exp, raw, gated) {
   if (exp.status) {
     if (exp.cite) out.cite_ok = cites.includes(exp.cite);
     if (exp.cite_file) out.cite_ok = cites.some(c => c.startsWith(exp.cite_file + ':'));
+    if (exp.cite_any) out.cite_ok = exp.cite_any.some(x => cites.includes(x)); // 11577: an omission may be cited on any listed line
     if (exp.gate) out.gate_ok = (gated.gate?.decision || null) === exp.gate;
     if (exp.evidence_file) {
       const ev = gated.gate?.evidence || [];

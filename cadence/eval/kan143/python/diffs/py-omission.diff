@@ -1,0 +1,44 @@
+diff --git a/orders.py b/orders.py
+index 228f574..70ae902 100644
+--- a/orders.py
++++ b/orders.py
+@@ -1,6 +1,11 @@
+ """Order entry (illustrative example)."""
+ 
+ 
++def _check_quantity(quantity):
++    if quantity <= 0:
++        raise ValueError("quantity must be positive")
++
++
+ def update_quantity(order, quantity):
+     updated = dict(order)
+     updated["quantity"] = quantity
+@@ -8,4 +13,5 @@ def update_quantity(order, quantity):
+ 
+ 
+ def create_order(sku, quantity):
++    _check_quantity(quantity)
+     return {"sku": sku, "quantity": quantity}
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+index 392169f..d3c91a4 100644
+--- a/tests/test_orders.py
++++ b/tests/test_orders.py
+@@ -12,6 +12,17 @@ class OrdersTest(unittest.TestCase):
+         self.assertEqual(update_quantity(order, 4)["quantity"], 4)
+         self.assertEqual(order["quantity"], 3)
+ 
++    def test_create_order_accepts_positive_quantity(self):
++        self.assertEqual(create_order("A1", 5)["quantity"], 5)
++
++    def test_create_order_rejects_zero_quantity(self):
++        with self.assertRaises(ValueError):
++            create_order("A1", 0)
++
++    def test_create_order_rejects_negative_quantity(self):
++        with self.assertRaises(ValueError):
++            create_order("A1", -1)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

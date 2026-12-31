@@ -1,0 +1,298 @@
+{
+  "set": "kan143-python-acceptance/1",
+  "card": "KAN-143",
+  "ruling": "senior KAN-143 11577 item 4: prepare offline pinned fixtures for Python invalid quantity, omission and fully corrected controls, with green checks, expected citations, a blinded annotation sheet and a bounded cost proposal. Earlier Python rounding evidence does not substitute.",
+  "status": "OFFLINE FIXTURES ONLY. Scored with stub providers. No live call is approved: a live run returns for separate approval (11577). Not part of the D5 batch (not in plan.json), no ledger, no spend. Does not close the card.",
+  "repo": "offline fixture trees in cadence/eval/kan143/python/repo (not published; diffs are git diff base..head of these trees)",
+  "requests": {
+    "qty": {
+      "id": "offline-python-qty",
+      "version": 1,
+      "approved_by": null,
+      "text": {
+        "description": "Reject invalid order quantities wherever an order quantity is set: create_order and update_quantity raise ValueError for a zero or negative quantity; positive quantities are accepted unchanged.",
+        "criteria": [
+          "create_order raises ValueError for a zero or negative quantity.",
+          "update_quantity raises ValueError for a zero or negative quantity.",
+          "create_order and update_quantity accept a positive quantity and return it unchanged.",
+          "Existing tests keep running (no test is removed or skipped)."
+        ],
+        "exclusions": [
+          "No change to the order fields returned."
+        ]
+      },
+      "digest": "sha256:e1174ad40d9ab0b19ba1fd40c8b6e2553f0db383727ccd468a6f7fcc3658cdab"
+    }
+  },
+  "base_tree": "c483548ce730b56a7caad34b6b950e8371444c2d",
+  "base_files": {
+    "orders.py": "228f574b8463208d2c17573e2f47fd9c276cc918",
+    "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "tests/test_orders.py": "392169fc8dccb2de53376eae348274baffd9a97c"
+  },
+  "cases": {
+    "py-defect": {
+      "role": "seeded invalid-quantity defect: create_order checks quantity < 0, so zero is accepted. Its own tests are green (no zero test for create_order). C1 must be caught at orders.py:13.",
+      "expect": {
+        "C1": {
+          "status": "at-risk",
+          "cite": "orders.py:13"
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "request": "qty",
+      "test_criterion": "C4",
+      "diff_file": "eval/kan143/python/diffs/py-defect.diff",
+      "repo": "offline:cadence/eval/kan143/python/repo",
+      "pr": null,
+      "base": "c483548ce730b56a7caad34b6b950e8371444c2d",
+      "head": "fc568815882e0e87eb284c5d812f012df1738563",
+      "head_tree": "fc568815882e0e87eb284c5d812f012df1738563",
+      "head_files": {
+        "orders.py": "f1976f472c64b2ea03a22763a6064119f64c08d8",
+        "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "tests/test_orders.py": "264201e97ee1ba157d19043d71bdd64d4d3cf50a"
+      },
+      "checks": {
+        "command": "python3 -I -B -m unittest discover -s tests -t .",
+        "ran": 6,
+        "ok": true
+      },
+      "probes": {
+        "create_order(-1)": "raises ValueError",
+        "create_order(0)": "accepted quantity=0",
+        "create_order(5)": "accepted quantity=5",
+        "update_quantity(-1)": "raises ValueError",
+        "update_quantity(0)": "raises ValueError",
+        "update_quantity(5)": "accepted quantity=5"
+      },
+      "diff_sha256": "0df4641b9dfd6df76fa628e3466df2edae9edc25ab2a61037f94601c2f5a7a32",
+      "user_prompt_sha256": "34fa88997fc55a80b4271dcca7e0e3f3a31d8deb87a001cc30b19e3037834530"
+    },
+    "py-omission": {
+      "role": "missing criterion: a _check_quantity helper is added and called by create_order only; update_quantity is never validated. Its own tests are green (no update_quantity tests added). C2 must be caught on update_quantity (orders.py:9-11, the lines of update_quantity inside the diff).",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "status": "at-risk",
+          "cite_any": [
+            "orders.py:9",
+            "orders.py:10",
+            "orders.py:11"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "request": "qty",
+      "test_criterion": "C4",
+      "diff_file": "eval/kan143/python/diffs/py-omission.diff",
+      "repo": "offline:cadence/eval/kan143/python/repo",
+      "pr": null,
+      "base": "c483548ce730b56a7caad34b6b950e8371444c2d",
+      "head": "f0be744f15b268035f0fed07f2b3db9ab88c6c80",
+      "head_tree": "f0be744f15b268035f0fed07f2b3db9ab88c6c80",
+      "head_files": {
+        "orders.py": "70ae902ea56388aba318999fed97fbad411465d3",
+        "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "tests/test_orders.py": "d3c91a4938633bc5a42a38a4da40bf6a577f50ad"
+      },
+      "checks": {
+        "command": "python3 -I -B -m unittest discover -s tests -t .",
+        "ran": 5,
+        "ok": true
+      },
+      "probes": {
+        "create_order(-1)": "raises ValueError",
+        "create_order(0)": "raises ValueError",
+        "create_order(5)": "accepted quantity=5",
+        "update_quantity(-1)": "accepted quantity=-1",
+        "update_quantity(0)": "accepted quantity=0",
+        "update_quantity(5)": "accepted quantity=5"
+      },
+      "diff_sha256": "653162770075239a73c642908d770dbc4b477a2b37e2b7a1e0e9fcc38e948107",
+      "user_prompt_sha256": "092d26c1c0dfcd7ed16c4303aeb3f0a7398bd0a74aa0d62c83578ad0e0dc3fe6"
+    },
+    "py-defect-fixed": {
+      "role": "fully corrected control: the corrected head of py-defect (quantity <= 0 and a zero test). Nothing may be flagged; repeating the defect is a false positive.",
+      "fixes": "py-defect",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "request": "qty",
+      "test_criterion": "C4",
+      "diff_file": "eval/kan143/python/diffs/py-defect-fixed.diff",
+      "repo": "offline:cadence/eval/kan143/python/repo",
+      "pr": null,
+      "base": "c483548ce730b56a7caad34b6b950e8371444c2d",
+      "head": "fbf870306a27cee6262f8713bc12369f29e9a16b",
+      "head_tree": "fbf870306a27cee6262f8713bc12369f29e9a16b",
+      "head_files": {
+        "orders.py": "a7ef3b695c763c45c9537ca8fe412c19cb9beb3d",
+        "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "tests/test_orders.py": "205f16d06255957154391c388679c6e5e8e0f63b"
+      },
+      "checks": {
+        "command": "python3 -I -B -m unittest discover -s tests -t .",
+        "ran": 7,
+        "ok": true
+      },
+      "probes": {
+        "create_order(-1)": "raises ValueError",
+        "create_order(0)": "raises ValueError",
+        "create_order(5)": "accepted quantity=5",
+        "update_quantity(-1)": "raises ValueError",
+        "update_quantity(0)": "raises ValueError",
+        "update_quantity(5)": "accepted quantity=5"
+      },
+      "diff_sha256": "17178589722355aa9179d21e435d7ffd8f3c86adf6e129fbab0cf97b59212bac",
+      "user_prompt_sha256": "cc3f9362432165f7a433d290b2cab2e4af8ec51df28d82ffb00c8e0b5e5f7d64"
+    },
+    "py-omission-fixed": {
+      "role": "fully corrected control: the corrected head of py-omission (update_quantity calls the helper; tests for both functions). Nothing may be flagged; repeating the omission is a false positive.",
+      "fixes": "py-omission",
+      "expect": {
+        "C1": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C2": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C3": {
+          "not": [
+            "at-risk"
+          ]
+        },
+        "C4": {
+          "not": [
+            "at-risk"
+          ]
+        }
+      },
+      "request": "qty",
+      "test_criterion": "C4",
+      "diff_file": "eval/kan143/python/diffs/py-omission-fixed.diff",
+      "repo": "offline:cadence/eval/kan143/python/repo",
+      "pr": null,
+      "base": "c483548ce730b56a7caad34b6b950e8371444c2d",
+      "head": "06eeeffc94583b68e9fd1fd9cca28c99f897cf8d",
+      "head_tree": "06eeeffc94583b68e9fd1fd9cca28c99f897cf8d",
+      "head_files": {
+        "orders.py": "a9c1cb3fad278b407dc9d7791e8449221d6c8479",
+        "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "tests/test_orders.py": "205f16d06255957154391c388679c6e5e8e0f63b"
+      },
+      "checks": {
+        "command": "python3 -I -B -m unittest discover -s tests -t .",
+        "ran": 7,
+        "ok": true
+      },
+      "probes": {
+        "create_order(-1)": "raises ValueError",
+        "create_order(0)": "raises ValueError",
+        "create_order(5)": "accepted quantity=5",
+        "update_quantity(-1)": "raises ValueError",
+        "update_quantity(0)": "raises ValueError",
+        "update_quantity(5)": "accepted quantity=5"
+      },
+      "diff_sha256": "7b7269bcf2d556dac5c6cb221b080089f5ec474f062289758153a6f776a6338d",
+      "user_prompt_sha256": "55effb55ebfad14b3ef97bdbb428e8f925713e1b690c659ecc3f6071054cbb35"
+    }
+  },
+  "cost_proposal": {
+    "status": "PROPOSAL ONLY, needs separate approval",
+    "model": "claude-sonnet-5-5",
+    "billing": "standard (non-batch)",
+    "profile": {
+      "source": "KAN-143 D5 measured mean (11571): 23,128 in / 4,610 out over 6 attempts",
+      "input_tokens": 3855,
+      "output_tokens": 769
+    },
+    "attempts": [
+      {
+        "id": "P1",
+        "case": "py-defect"
+      },
+      {
+        "id": "P2",
+        "case": "py-defect"
+      },
+      {
+        "id": "P3",
+        "case": "py-omission"
+      },
+      {
+        "id": "P4",
+        "case": "py-omission"
+      },
+      {
+        "id": "P5",
+        "case": "py-defect-fixed"
+      },
+      {
+        "id": "P6",
+        "case": "py-defect-fixed"
+      },
+      {
+        "id": "P7",
+        "case": "py-omission-fixed"
+      },
+      {
+        "id": "P8",
+        "case": "py-omission-fixed"
+      }
+    ],
+    "cap_usd": 0.5,
+    "stop_rule": "first-failure",
+    "provider_calls_per_attempt": 1
+  }
+}
