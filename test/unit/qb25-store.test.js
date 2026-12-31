@@ -8,7 +8,8 @@
  * - retention/compaction keeps the JSONL bounded (proven repairs are always kept, dropped
  *   corrupt lines are quarantined, not discarded) and recall scans a bounded window;
  * - the demo writes only beneath its own temporary directory;
- * - recall latency is measured at the supported history size (10,000 outcomes).
+ * - recall CPU work is bounded at the supported history size (10,000 outcomes); wall latency is asserted only on an
+ *   unloaded runner (QB_PERF_WALL=1), see the test.
  */
 
 const { test, describe, after } = require('node:test');
@@ -158,7 +159,7 @@ describe('retention, compaction and bounded recall', () => {
     assert.match(q, /garbage/, 'the corrupt line was moved to quarantine, not discarded');
     assert.equal(s.health(REPO).quarantined.repairs, 1);
   });
-  test('recall latency at the supported history size (10,000 outcomes) is bounded', async (t) => {
+  test('recall CPU work at the supported history size (10,000 outcomes) stays bounded', async (t) => {
     const root = mk('latency');
     const { createMemory, SUPPORTED_HISTORY } = require('../../memory');
     assert.equal(SUPPORTED_HISTORY, 10_000);
@@ -172,9 +173,12 @@ describe('retention, compaction and bounded recall', () => {
         attempts: 1, changed_files: [`src/m${i % 97}.js`], ac_count: 1, duration_ms: 5 }));
     }
     fs.appendFileSync(file, lines.join('\n') + '\n');
-    // The bound is on this process's own CPU time for the (synchronous) recall, not wall time. Wall time is
-    // reported but not asserted: with several suites running on one machine it rose from ~280 ms to 2.4–2.9 s
-    // (three parallel `npm test` runs failed 3/3 on the old wall-clock bound) while the work done was unchanged.
+    // The bound is on this process's own CPU time for the (synchronous) recall, not wall time. With several suites
+    // running on one machine wall time rose from ~280 ms to 2.4–2.9 s (three parallel `npm test` runs failed 3/3 on
+    // the old wall-clock bound) while the work done was unchanged. Passing the CPU bound does NOT certify a 2 s
+    // response time (senior KAN-131 11561): wall latency is asserted only when QB_PERF_WALL=1, which a dedicated
+    // single-suite run on an unloaded runner sets. Otherwise it is reported in the diagnostic and not asserted (an
+    // assertion, not a skip, so the E5 skip gate is unaffected).
     const t0 = process.hrtime.bigint(); const c0 = process.cpuUsage();
     m.recallPrior(REPO, 'task touching module 42');
     m.recallFiles(REPO, 'task touching module 42');
@@ -183,6 +187,9 @@ describe('retention, compaction and bounded recall', () => {
     t.diagnostic(`recallPrior + recallFiles over ${SUPPORTED_HISTORY} outcomes: ${cpuMs.toFixed(1)} ms CPU, ${ms.toFixed(1)} ms wall`);
     assert.equal(m.stats(REPO).total_runs, SUPPORTED_HISTORY);
     assert.ok(cpuMs < 2000, `recall used ${cpuMs} ms of CPU (wall ${ms} ms)`);
+    const wallEnforced = process.env.QB_PERF_WALL === '1';
+    t.diagnostic(`wall latency ${wallEnforced ? 'ASSERTED (QB_PERF_WALL=1, unloaded runner)' : 'reported only (set QB_PERF_WALL=1 on an unloaded runner to assert)'}`);
+    if (wallEnforced) assert.ok(ms < 2000, `recall took ${ms} ms of wall time on a runner declared unloaded (CPU ${cpuMs} ms)`);
   });
 });
 
