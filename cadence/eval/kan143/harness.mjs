@@ -131,7 +131,10 @@ export function assertLiveAllowed(env = {}, now = new Date(), { home } = {}) {
   if (asked !== undefined && asked !== '' && path.resolve(String(asked)) !== L) reasons.push(`KAN143_EVAL_LEDGER may not choose the ledger: the D5 ledger location is fixed in code at ${L} (path substitution refused)`);
   const links = ledgerSymlinks(L);
   if (links.length) reasons.push(`the D5 ledger location contains a symlink (${links.join(', ')}): path substitution refused`);
-  else if (lexists(L)) reasons.push(`the D5 ledger ${L} already used: the batch is single-use (no rollover)`);
+  else {
+    try { readLedgerDir(L); } catch (e) { reasons.push(e.message); }
+    if (lexists(L)) reasons.push(`the D5 ledger ${L} already used: the batch is single-use (no rollover)`);
+  }
   for (const [k, v] of Object.entries(env)) if (/^(KAN143_|CADENCE_|AI_)/.test(k) && FORBIDDEN_HOST.test(String(v))) reasons.push(`${k} names a Cadence staging/production host`);
   if (reasons.length) { const e = new Error('live evaluation refused: ' + reasons.join('; ')); e.code = 'live_refused'; e.reasons = reasons; throw e; }
   return { max_usd: max, window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() }, stop: D5.stop, ledger_path: L };
@@ -151,6 +154,18 @@ export function d5LedgerPath({ home } = {}) {
   return path.join(h, ...D5_LEDGER.dir, D5_LEDGER.file);
 }
 const lexists = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
+// 11579 item 3 (approved at 06a8464): ONLY a missing ledger directory (ENOENT) counts as absent. Any other error reading
+// it (unreadable, not a directory, I/O) is thrown as ledger_unreadable, so the guard and fileLedger.open refuse instead
+// of treating an unknown state as unused.
+function readLedgerDir(file) {
+  const dir = path.dirname(file);
+  try { return fs.readdirSync(dir); } catch (e) {
+    if (e && e.code === 'ENOENT') return [];
+    const err = new Error(`the D5 ledger directory ${dir} could not be read (${e && e.code ? e.code : 'error'}): refused, never treated as unused`);
+    err.code = 'ledger_unreadable';
+    throw err;
+  }
+}
 // The ledger file and the two directories above it must not be symlinks (no path substitution).
 function ledgerSymlinks(file) {
   const dir = path.dirname(file);
@@ -181,6 +196,7 @@ export function fileLedger(file) {
     open: m => core.open(m, () => {
       let links = ledgerSymlinks(file);
       if (links.length) throw symlinkError(file, links);
+      readLedgerDir(file);
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       links = ledgerSymlinks(file);
       if (links.length) throw symlinkError(file, links);
