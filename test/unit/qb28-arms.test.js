@@ -32,7 +32,9 @@ const report = (pass) => [
 const verification = (pass, output = '') => ({ status: 'ran', state: pass ? 'completed' : 'execution_error', exit_code: pass ? 0 : 1, report: report(pass), report_error: null, output });
 const DIFF = (body) => `diff --git a/src/duration.js b/src/duration.js\n--- a/src/duration.js\n+++ b/src/duration.js\n@@ -1 +1 @@\n-x\n+${body}\n`;
 
-/** A scripted agent: one entry per invocation ({ diff, pass, ms }); records each call. */
+/** A scripted agent: one entry per invocation ({ diff, pass, ms, stage }); records each call. `stage` reports a fixed
+ *  agent-stage duration (sandbox.stages.agent.duration_ms), which the pipeline debits instead of wall time: a
+ *  deterministic clock for the budget, with no real sleep (senior KAN-131 11561). */
 function scriptedAgent(steps, calls = []) {
   return async (o) => {
     const s = steps[Math.min(calls.length, steps.length - 1)];
@@ -42,8 +44,21 @@ function scriptedAgent(steps, calls = []) {
     if (s.ms) { const until = t0 + s.ms; while (Date.now() < until) { /* spend agent time */ } }
     call.wall_ms = Date.now() - t0; // what this invocation actually took on the wall clock (grows under machine contention)
     return { status: 'completed', diff: DIFF(s.diff), changes: [{ file: 'src/duration.js', status: 'M', additions: 1, deletions: 1 }],
-      unsupported_changes: [], sandbox: { isolation: 'none-test-only', verification: verification(s.pass, `visible output ${calls.length}`) } };
+      unsupported_changes: [], sandbox: { isolation: 'none-test-only', verification: verification(s.pass, `visible output ${calls.length}`),
+        ...(Number.isFinite(s.stage) ? { stages: { agent: { exit_code: 0, duration_ms: s.stage } } } : {}) } };
   };
+}
+
+/** The equal-agent-time rule, checked on what actually happened (shared by the wall-clock and deterministic tests). */
+function assertBudgetRule(arm, r, calls, budgetMs) {
+  const debits = r.timing.map((t) => t.agent_stage_ms);
+  assert.equal(debits.length, calls.length, `${arm}: one debit per invocation`);
+  assert.equal(r.agent_ms, debits.reduce((n, d) => n + d, 0), `${arm}: agent_ms is the sum of the debits`);
+  assert.equal(calls[0].agentDeadline, budgetMs, `${arm}: the first invocation gets the whole budget`);
+  assert.ok(r.agent_ms - debits[debits.length - 1] < budgetMs, `${arm}: an invocation started after the budget was spent (${JSON.stringify(debits)})`);
+  if (arm === 'A') assert.equal(calls.length, 1);
+  else assert.ok(calls.length >= 2 && calls.length <= 3, `${arm}: ${calls.length} invocations`);
+  return debits;
 }
 
 /** The grading stand-in: the patch arrives as o.applyPatch (applied in the sandbox, never on the
@@ -119,14 +134,37 @@ describe('QB-28: equal agent-time budgets', () => {
         // then 234, under three concurrent root runs). Assert the rule itself instead: the debits add up, each
         // invocation spent at least its scripted agent time, and no invocation started once the budget was spent
         // (everything debited before the last invocation is under the 150 ms budget).
-        const debits = r.timing.map((t) => t.agent_stage_ms);
-        assert.equal(debits.length, calls.length, `${arm}: one debit per invocation`);
-        assert.equal(r.agent_ms, debits.reduce((n, d) => n + d, 0), `${arm}: agent_ms is the sum of the debits`);
+        const debits = assertBudgetRule(arm, r, calls, 150);
         assert.ok(debits.every((d, i) => d >= calls[i].wall_ms - 1 && d >= 55), `${arm}: each debit covers its invocation ${JSON.stringify(debits)}`);
-        assert.ok(r.agent_ms - debits[debits.length - 1] < 150, `${arm}: an invocation started after the budget was spent (${JSON.stringify(debits)})`);
-        if (arm === 'A') assert.equal(calls.length, 1);
-        else assert.ok(calls.length >= 2 && calls.length <= 3, `${arm}: ${calls.length} invocations`);
       } finally { m.restore(); }
+    }
+  });
+
+  test('deterministic clock: invocation counts follow the budget rule exactly, including one legitimate invocation when the first debit is >= the budget', async () => {
+    // Fixed agent-stage durations (no sleeps): [debits per invocation] -> expected invocations per arm (A has 1 attempt).
+    const cases = [
+      { stages: [160, 60, 60], want: { A: 1, B: 1, E: 1 } },   // first debit exceeds the budget: one invocation is correct
+      { stages: [150, 60, 60], want: { A: 1, B: 1, E: 1 } },   // exactly spent: nothing remains for a second
+      { stages: [100, 60, 60], want: { A: 1, B: 2, E: 2 } },   // 100 < 150 -> second; 160 >= 150 -> stop before max
+      { stages: [60, 60, 60], want: { A: 1, B: 3, E: 3 } },    // 120 < 150 -> third; stops at max_attempts
+    ];
+    for (const { stages, want } of cases) {
+      for (const arm of ['A', 'B', 'E']) {
+        const { f, run, spec } = armEnv();
+        const calls = [];
+        const m = mockFetch(NO);
+        try {
+          const r = await runArm({ arm, spec, repoPath: f.repo.dir, run, baseSha: f.repo.head(), agentTimeMs: 150, judgeCache: path.join(tmp, 'jc'),
+            runSandboxed: scriptedAgent(stages.map((stage, i) => ({ diff: 'abc'[i], pass: false, stage })), calls) });
+          const label = `${arm} stages=${JSON.stringify(stages)}`;
+          const debits = assertBudgetRule(arm, r, calls, 150);
+          assert.equal(calls.length, want[arm], `${label}: ${calls.length} invocations`);
+          assert.deepEqual(debits, stages.slice(0, want[arm]), `${label}: the debits are exactly the reported agent-stage durations`);
+          assert.ok(r.timing.every((t) => t.basis === 'agent_stage'), `${label}: debited from the agent stage, not wall time`);
+          let spent = 0;
+          calls.forEach((c, i) => { assert.equal(c.agentDeadline, 150 - spent, `${label}: invocation ${i + 1} gets exactly what remains`); spent += debits[i]; });
+        } finally { m.restore(); }
+      }
     }
   });
 
