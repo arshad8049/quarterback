@@ -56,8 +56,11 @@ function assertBudgetRule(arm, r, calls, budgetMs) {
   assert.equal(r.agent_ms, debits.reduce((n, d) => n + d, 0), `${arm}: agent_ms is the sum of the debits`);
   assert.equal(calls[0].agentDeadline, budgetMs, `${arm}: the first invocation gets the whole budget`);
   assert.ok(r.agent_ms - debits[debits.length - 1] < budgetMs, `${arm}: an invocation started after the budget was spent (${JSON.stringify(debits)})`);
-  if (arm === 'A') assert.equal(calls.length, 1);
-  else assert.ok(calls.length >= 2 && calls.length <= 3, `${arm}: ${calls.length} invocations`);
+  // The count follows from the debits, not a fixed minimum (senior KAN-131 11561): it stops at max_attempts or as soon
+  // as the debits reach the budget, never earlier. One invocation is correct when the first debit is >= the budget.
+  const max = ARMS[arm].max_attempts;
+  assert.ok(calls.length >= 1 && calls.length <= max, `${arm}: ${calls.length} invocations (max ${max})`);
+  if (calls.length < max) assert.ok(r.agent_ms >= budgetMs, `${arm}: stopped after ${calls.length} of ${max} invocations with budget left (${JSON.stringify(debits)})`);
   return debits;
 }
 
