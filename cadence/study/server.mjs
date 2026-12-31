@@ -48,7 +48,7 @@ const DEBRIEF_OUTRO = 'The panel comes from Quarterback, a tool founded by a mem
 const DEBRIEF_SAW = labels => `As the consent form said, some panels were deliberately incomplete. In ${labels.join(', ')}, one requirement was left out of the panel, so every check shown passed even though the change was wrong. Real tools sometimes miss things, and we wanted to see whether reviewers notice. It says nothing about your ability.`;
 const DEBRIEF_NONE = 'As the consent form said, some panels in this study were deliberately incomplete. None of the panels you saw were incomplete: each one listed every requirement. Other participants saw an incomplete panel on a different patch.';
 
-export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toString('hex'), clock = createClock(), config = {} } = {}) {
+export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toString('hex'), clock = createClock(), config = {}, hooks = {} } = {}) {
   if (!dataDir) throw new Error('createStudyServer needs a local dataDir');
   const cfg = resolveConfig(config);
   const sessionsDir = path.join(dataDir, 'sessions');
@@ -70,12 +70,30 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   const read = code => { try { return JSON.parse(fs.readFileSync(fileFor(code), 'utf8')); } catch { return null; } };
   const writeJson = (f, obj) => { const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(obj), { mode: 0o600 }); fs.renameSync(t, f); };
   const write = (code, s) => writeJson(fileFor(code), s);
-  const rm = f => { try { fs.rmSync(f, { force: true }); } catch { /* already gone */ } };
+  // rmStrict throws on any error except a missing file (fs.rmSync force). hooks.rm is a test seam (simulated failure).
+  const realRm = f => fs.rmSync(f, { force: true });
+  const rmStrict = f => (typeof hooks.rm === 'function' ? hooks.rm(f, realRm) : realRm(f));
+  const rm = f => { try { rmStrict(f); } catch { /* best effort outside withdrawal cleanup */ } };
   const logLine = (name, obj) => fs.appendFileSync(path.join(dataDir, name), JSON.stringify(obj) + '\n', { mode: 0o600 });
   const iso = () => new Date(clock.now()).toISOString();
   const writeCodes = list => fs.writeFileSync(codesFile, JSON.stringify(list, null, 2), { mode: 0o600 });
   // Lab-key access log: one line per lab call. Time, action, code and outcome only; never answers or truth.
-  const auditLine = (action, code, outcome) => logLine('lab-audit.log.jsonl', { at: iso(), action, code: code || null, outcome });
+  // KAN-128 11558: the audit line carries a separate lab audit identifier (X-Lab-Actor), never the lab key.
+  const auditLine = (action, code, outcome, actor = 'unidentified') => logLine('lab-audit.log.jsonl', { at: iso(), action, actor, code: code || null, outcome });
+  // KAN-128 11558: a participant's withdrawal is held at once, durably, before anything else is written. Held
+  // sessions are excluded from every data export, survey, scoring and count; lab deletion is a separate step.
+  const holdsFile = path.join(dataDir, 'withdrawal-holds.json');
+  const readHolds = () => (fs.existsSync(holdsFile) ? JSON.parse(fs.readFileSync(holdsFile, 'utf8')) : []);
+  const held = () => new Set(readHolds().map(h => h.code));
+  const addHold = (code, source) => {
+    const list = readHolds();
+    if (list.some(h => h.code === code)) return false;
+    list.push({ code, held_at: iso(), source });
+    writeJson(holdsFile, list);
+    return true;
+  };
+  const HOLDS_INSTRUCTION = 'These codes withdrew. Their data are excluded here; delete their rows and survey answers from any earlier export you made before the hold.';
+  const holdsNote = () => readHolds().map(h => ({ code: h.code, held_at: h.held_at }));
   const startedAt = (code, entry) => { const s0 = read(code); return Date.parse(s0?.created_at || entry?.issued_at || iso()); };
   const pastDays = (ms, days) => clock.now() > ms + days * DAY_MS;
 
@@ -134,7 +152,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   };
 
   // ---------------------------------------------------------------- lab-side views
-  const allSessions = () => fs.readdirSync(sessionsDir).filter(f => f.endsWith('.json')).map(f => JSON.parse(fs.readFileSync(path.join(sessionsDir, f), 'utf8')));
+  const allSessions = () => { const h = held(); return fs.readdirSync(sessionsDir).filter(f => f.endsWith('.json')).map(f => JSON.parse(fs.readFileSync(path.join(sessionsDir, f), 'utf8'))).filter(s => !h.has(s.code)); };
   function exportRows() {
     return allSessions().flatMap(s => s.slots.map((x, slot) => ({ s, x, slot })).filter(({ x }) => x.decision)).map(({ s, x, slot }) => ({
       code: s.code, slot, round: x.round, label: x.label, practice: x.practice, item_id: x.decision.item_id, panel: x.panel,
@@ -150,9 +168,14 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
         panel_variant: x.panel, decision: x.decision.decision, is_correct: x.decision.decision === fx.scoring.correct_decision, confidence: x.decision.confidence, elapsed_ms: x.decision.elapsed_ms, overrun: x.decision.overrun };
     }));
   }
-  const surveys = () => fs.readdirSync(outDir).filter(f => /^survey-[A-Z0-9-]+\.json$/.test(f) && !f.startsWith('survey-handoff-')).map(f => JSON.parse(fs.readFileSync(path.join(outDir, f), 'utf8')));
+  const surveys = () => { const h = held(); return fs.readdirSync(outDir).filter(f => /^survey-[A-Z0-9-]+\.json$/.test(f) && !f.startsWith('survey-handoff-')).map(f => JSON.parse(fs.readFileSync(path.join(outDir, f), 'utf8'))).filter(x => !h.has(x.session_code)); };
+  function holdStates() {
+    const list = readCodes();
+    return readHolds().map(h => ({ code: h.code, held_at: h.held_at, source: h.source, state: list.find(c => c.code === h.code)?.status === 'withdrawn' ? 'cleaned' : 'pending_cleanup' }));
+  }
   function reconcile() {
-    const codes = readCodes().filter(c => !CLOSED.has(c.status)).map(c => {
+    const h = held();
+    const codes = readCodes().filter(c => !CLOSED.has(c.status) && !h.has(c.code)).map(c => {
       const s = read(c.code);
       const expected = c.kind === 'study' ? slotsFor(c.row) : null;
       const exp = c.kind === 'study' ? expected.filter(x => !x.practice).length : 1;
@@ -163,10 +186,14 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
       return { code: c.code, kind: c.kind || 'demo', started: true, expected_scored: exp, recorded_scored: scored, practice: s.slots.filter(x => x.decision && x.practice).length,
         complete, survey: !!s.survey?.completed_at, withdrawal_choice: s.withdrawal_choice, ok: matches && scored <= exp && (!complete || scored === exp) };
     });
-    const completers = readCodes().filter(c => c.kind === 'study' && !CLOSED.has(c.status)).filter(c => { const s = read(c.code); return s && s.slots.every(x => x.decision); });
-    return { ok: codes.every(c => c.ok), codes, completers: completers.length, exposures: exposures(completers.map(c => allocationRow(c.row))) };
+    const completers = readCodes().filter(c => c.kind === 'study' && !CLOSED.has(c.status) && !h.has(c.code)).filter(c => { const s = read(c.code); return s && s.slots.every(x => x.decision); });
+    const hs = holdStates();
+    return { ok: codes.every(c => c.ok), codes, completers: completers.length, exposures: exposures(completers.map(c => allocationRow(c.row))),
+      holds: { pending: hs.filter(x => x.state === 'pending_cleanup').length, cleaned: hs.filter(x => x.state === 'cleaned').length } };
   }
-  const labOk = (req, url) => sameKey(url.searchParams.get('key') || req.headers['x-lab-key'], labKey);
+  // KAN-128 11558: header-only lab access. A key in the URL is refused (it would end up in histories and logs).
+  const labOk = req => sameKey(req.headers['x-lab-key'], labKey);
+  const actorOf = req => { const a = String(req.headers['x-lab-actor'] || ''); return /^[A-Za-z0-9._@-]{1,64}$/.test(a) ? a : 'unidentified'; };
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -180,71 +207,78 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
 
     if (p.startsWith('/lab/')) {
       const action = p.slice('/lab/'.length).replace(/-/g, '_') || 'unknown';
-      if (!labOk(req, url)) { auditLine(action, null, 'forbidden'); return err(res, 403, 'forbidden', 'Lab key required.'); }
+      const actor = actorOf(req);
+      const audit = (a, c, o) => auditLine(a, c, o, actor);
+      if (url.searchParams.has('key')) { audit(action, null, 'refused_key_in_url'); return err(res, 400, 'key_in_url', 'Send the lab key in the X-Lab-Key header, never in the URL.'); }
+      if (!labOk(req)) { audit(action, null, 'forbidden'); return err(res, 403, 'forbidden', 'Lab key required (X-Lab-Key header).'); }
       if (p === '/lab/export' && req.method === 'GET') {
         const rows = exportRows();
-        auditLine('export', null, `ok:${url.searchParams.get('format') === 'csv' ? 'csv' : 'json'}${url.searchParams.get('include') === 'survey' ? '+survey' : ''}:${rows.length}`);
+        audit('export', null, `ok:${url.searchParams.get('format') === 'csv' ? 'csv' : 'json'}${url.searchParams.get('include') === 'survey' ? '+survey' : ''}:${rows.length}`);
         if (url.searchParams.get('format') === 'csv') return send(res, 200, [EXPORT_COLS.join(','), ...rows.map(r => EXPORT_COLS.map(c => csvCell(r[c])).join(','))].join('\n') + '\n', 'text/csv; charset=utf-8');
-        const out = { synthetic: true, notice: 'PLACEHOLDER – synthetic prototype data, not study records.', exported_at: iso(), decisions: rows };
+        const out = { synthetic: true, notice: 'PLACEHOLDER – synthetic prototype data, not study records.', exported_at: iso(), decisions: rows, withdrawal_holds: holdsNote(), withdrawal_holds_instruction: HOLDS_INSTRUCTION };
         if (url.searchParams.get('include') === 'survey') out.surveys = surveys();
         return send(res, 200, out);
       }
-      if (p === '/lab/analysis' && req.method === 'GET') { auditLine('analysis', null, 'ok'); return send(res, 200, { synthetic: true, notice: 'Lab-side analysis export: PLACEHOLDER truth labels joined to decisions. Never participant-facing; not study records.', exported_at: iso(), decisions: analysisRows() }); }
-      if (p === '/lab/reconcile' && req.method === 'GET') { const r = reconcile(); auditLine('reconcile', null, r.ok ? 'ok' : 'mismatch'); return send(res, 200, r); }
-      if (p === '/lab/config' && req.method === 'GET') { auditLine('config', null, 'ok'); return send(res, 200, { config: describeConfig(cfg), consent_version: CONSENT_VERSION }); }
+      if (p === '/lab/analysis' && req.method === 'GET') { audit('analysis', null, 'ok'); return send(res, 200, { synthetic: true, notice: 'Lab-side analysis export: PLACEHOLDER truth labels joined to decisions. Never participant-facing; not study records.', exported_at: iso(), decisions: analysisRows(), withdrawal_holds: holdsNote(), withdrawal_holds_instruction: HOLDS_INSTRUCTION }); }
+      if (p === '/lab/holds' && req.method === 'GET') { const hs = holdStates(); audit('holds', null, `ok:${hs.length}`); return send(res, 200, { holds: hs, instruction: HOLDS_INSTRUCTION }); }
+      if (p === '/lab/reconcile' && req.method === 'GET') { const r = reconcile(); audit('reconcile', null, r.ok ? 'ok' : 'mismatch'); return send(res, 200, r); }
+      if (p === '/lab/config' && req.method === 'GET') { audit('config', null, 'ok'); return send(res, 200, { config: describeConfig(cfg), consent_version: CONSENT_VERSION }); }
       if (p === '/lab/audit' && req.method === 'GET') {
-        auditLine('audit', null, 'ok');
+        audit('audit', null, 'ok');
         const f = path.join(dataDir, 'lab-audit.log.jsonl');
         return send(res, 200, { lines: fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [] });
       }
       const expired = () => readCodes().filter(c => !CLOSED.has(c.status) && read(c.code) && pastDays(startedAt(c.code, c), cfg.retention_days)).map(c => c.code);
-      if (p === '/lab/retention' && req.method === 'GET') { const e = expired(); auditLine('retention', null, `dry_run:${e.length}`); return send(res, 200, { dry_run: true, retention_days: cfg.retention_days, label: PLACEHOLDER_LABEL, expired: e }); }
+      if (p === '/lab/retention' && req.method === 'GET') { const e = expired(); audit('retention', null, `dry_run:${e.length}`); return send(res, 200, { dry_run: true, retention_days: cfg.retention_days, label: PLACEHOLDER_LABEL, expired: e }); }
       if (p === '/lab/purge-expired' && req.method === 'POST') {
         const e = expired(); const list = readCodes();
         for (const code of e) {
           rm(fileFor(code)); rm(handoffFile(code)); rm(surveyFile(code));
           const entry = list.find(c => c.code === code); entry.status = 'purged';
-          auditLine('purge_expired', code, 'ok');
+          audit('purge_expired', code, 'ok');
         }
-        if (!e.length) auditLine('purge_expired', null, 'none');
+        if (!e.length) audit('purge_expired', null, 'none');
         writeCodes(list);
         return send(res, 200, { purged: e, backup_note: backupNote(cfg.backup_expiry_days) });
       }
       if ((p === '/lab/withdraw' || p === '/lab/reset' || p === '/lab/replace') && req.method === 'POST') {
-        let b; try { b = await body(req); } catch { auditLine(action, null, 'bad_request'); return err(res, 400, 'invalid_input', 'Bad request body.'); }
+        let b; try { b = await body(req); } catch { audit(action, null, 'bad_request'); return err(res, 400, 'invalid_input', 'Bad request body.'); }
         const code = String(b.code || '').trim().toUpperCase();
         const list = readCodes(); const entry = list.find(c => c.code === code);
-        if (!entry) { auditLine(action, null, 'unknown_code'); return err(res, 404, 'unknown_code', 'Unknown code.'); }
+        if (!entry) { audit(action, null, 'unknown_code'); return err(res, 404, 'unknown_code', 'Unknown code.'); }
         if (p === '/lab/replace') {
-          if (cfg.replacement_rule === 'none') { auditLine('replace', code, 'refused_disabled'); return err(res, 409, 'replacement_disabled', `Replacement is turned off (replacement_rule, ${PLACEHOLDER_LABEL}).`); }
+          if (cfg.replacement_rule === 'none') { audit('replace', code, 'refused_disabled'); return err(res, 409, 'replacement_disabled', `Replacement is turned off (replacement_rule, ${PLACEHOLDER_LABEL}).`); }
           const sess = read(code);
-          if (entry.kind !== 'study' || (sess && sess.slots.every(x => x.decision))) { auditLine('replace', code, 'refused_not_dropout'); return err(res, 409, 'not_a_dropout', 'Only an unfinished study code can be replaced.'); }
-          if (entry.status === 'dropped' || list.some(c => c.replaces === code)) { auditLine('replace', code, 'refused_already_replaced'); return err(res, 409, 'already_replaced', 'This code already has a replacement.'); }
+          if (entry.kind !== 'study' || (sess && sess.slots.every(x => x.decision) && !held().has(code))) { audit('replace', code, 'refused_not_dropout'); return err(res, 409, 'not_a_dropout', 'Only an unfinished study code can be replaced.'); }
+          if (entry.status === 'dropped' || list.some(c => c.replaces === code)) { audit('replace', code, 'refused_already_replaced'); return err(res, 409, 'already_replaced', 'This code already has a replacement.'); }
           const [rep] = issueStudyCodes(dataDir, 1, { replaces: code });
           const fresh = readCodes(); const old = fresh.find(c => c.code === code);
           if (old.status !== 'withdrawn') { old.status = 'dropped'; old.dropped_at = iso(); }
           writeCodes(fresh);
-          auditLine('replace', code, `ok:${rep.code}`);
+          audit('replace', code, `ok:${rep.code}`);
           return send(res, 200, { ok: true, replacement: { code: rep.code, row: rep.row }, rule: cfg.replacement_rule, label: PLACEHOLDER_LABEL });
         }
-        if (p === '/lab/withdraw' && pastDays(startedAt(code, entry), cfg.withdrawal_deadline_days)) {
-          auditLine('withdraw', code, 'refused_deadline');
-          return err(res, 409, 'withdrawal_deadline_passed', `The withdrawal deadline (${cfg.withdrawal_deadline_days} days after the session started; placeholder, ${PLACEHOLDER_LABEL}) has passed. The data are de-identified and cannot be traced to this code; nothing was deleted.`);
+        if (p === '/lab/withdraw' && !held().has(code) && pastDays(startedAt(code, entry), cfg.withdrawal_deadline_days)) {
+          audit('withdraw', code, 'refused_deadline');
+          return err(res, 409, 'withdrawal_deadline_passed', `The withdrawal deadline (${cfg.withdrawal_deadline_days} days after the session started; placeholder, ${PLACEHOLDER_LABEL}) has passed. Nothing was deleted. Raw codes remain in local files and audit entries until the data are purged under the retention schedule.`);
         }
-        rm(fileFor(code)); rm(handoffFile(code)); rm(surveyFile(code));
         if (p === '/lab/withdraw') {
-          entry.status = 'withdrawn'; entry.withdrawn_at = iso();
-          writeCodes(list);
+          addHold(code, 'lab'); // excluded from every export before any file is touched
+          try { rmStrict(fileFor(code)); rmStrict(handoffFile(code)); rmStrict(surveyFile(code)); }
+          catch { audit('withdraw', code, 'cleanup_failed'); return err(res, 500, 'cleanup_failed', 'Cleanup failed. The withdrawal hold stays in place and the data stay excluded from every export; retry the cleanup.'); }
+          const fresh = readCodes(); const e2 = fresh.find(c => c.code === code); e2.status = 'withdrawn'; e2.withdrawn_at = iso();
+          writeCodes(fresh);
           const note = backupNote(cfg.backup_expiry_days);
           logLine('withdrawals.log.jsonl', { code_sha: sha('kan128-withdraw:' + code).slice(0, 32), at: iso(), backup_note: note });
-          auditLine('withdraw', code, 'ok');
+          audit('withdraw', code, 'ok');
           return send(res, 200, { ok: true, backup_note: note });
         }
+        rm(fileFor(code)); rm(handoffFile(code)); rm(surveyFile(code));
         logLine('resets.log.jsonl', { code_sha: sha('kan128-reset:' + code).slice(0, 32), at: iso() });
-        auditLine('reset', code, 'ok');
+        audit('reset', code, 'ok');
         return send(res, 200, { ok: true });
       }
-      auditLine(action, null, 'not_found');
+      audit(action, null, 'not_found');
       return err(res, 404, 'not_found', 'Not found.');
     }
 
@@ -346,7 +380,10 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
       let b; try { b = await body(req); } catch { return err(res, 400, 'invalid_input', 'Bad request body.'); }
       if (!['keep', 'withdraw'].includes(b.choice)) return err(res, 400, 'invalid_input', 'Choose keep or withdraw.');
       if (b.choice === 'withdraw' && pastDays(Date.parse(s.created_at), cfg.withdrawal_deadline_days)) return err(res, 409, 'withdrawal_deadline_passed', 'The withdrawal deadline has passed.');
-      if (!s.withdrawal_choice) { s.withdrawal_choice = b.choice; s.withdrawal_at = iso(); write(code, s); }
+      if (!s.withdrawal_choice) {
+        if (b.choice === 'withdraw') addHold(code, 'participant'); // durable hold first: excluded from every export at once
+        s.withdrawal_choice = b.choice; s.withdrawal_at = iso(); write(code, s);
+      }
       return send(res, 200, { ...view(s), withdrawal_choice: s.withdrawal_choice });
     }
     return err(res, 404, 'not_found', 'Not found.');
@@ -357,14 +394,21 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
   return srv;
 }
 
+// KAN-128 11558: what the CLI prints. Never the lab key and never a key-carrying link.
+export function startupLines({ port, dataDir }) {
+  return [
+    `Cadence study prototype (SYNTHETIC, offline): http://127.0.0.1:${port}/`,
+    `data: ${dataDir}`,
+    `lab endpoints (/lab/...) need the X-Lab-Key header, e.g. curl -H "X-Lab-Key: $STUDY_LAB_KEY" -H "X-Lab-Actor: <your lab id>" http://127.0.0.1:${port}/lab/export?format=csv`,
+    `lab key: from STUDY_LAB_KEY, or read ${path.join(dataDir, 'lab-key')} (owner-only file). Never put it in a URL.`,
+  ];
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2); const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
   const dataDir = path.resolve(opt('--data') || new URL('./study-data/', import.meta.url).pathname);
   const port = Number(opt('--port') || 8799);
   const srv = createStudyServer({ dataDir, labKey: process.env.STUDY_LAB_KEY || undefined });
-  srv.listen(port, '127.0.0.1', () => {
-    console.log(`Cadence study prototype (SYNTHETIC, offline): http://127.0.0.1:${port}/`);
-    console.log(`data: ${dataDir}`);
-    console.log(`lab export: http://127.0.0.1:${port}/lab/export?format=csv&key=${srv.labKey}`);
-  });
+  if (!process.env.STUDY_LAB_KEY) fs.writeFileSync(path.join(dataDir, 'lab-key'), srv.labKey + '\n', { mode: 0o600 });
+  srv.listen(port, '127.0.0.1', () => { for (const l of startupLines({ port, dataDir })) console.log(l); });
 }
