@@ -219,3 +219,68 @@ test('KAN-133 a stale PR (head or base moves between the two metadata fetches) o
   await submit(api, 'remote', {url});
   assert.equal(api.review.source, 'a/b #2 · head1');
 });
+
+// KAN-130 11560 bounded regression check: the two #78 browser checks that had no CI test.
+test('KAN-130 switching the input mode keeps typed inputs and moves the required field', () => {
+  const api = app();
+  const {$} = api;
+  $('start').onclick();
+  $('goal').value = 'Keep totals right'; $('req').value = 'one\ntwo'; $('diff').value = 'diff --git a/x b/x';
+  $('url').value = 'https://github.com/o/r/pull/1'; $('path').value = 'a.py'; $('before').value = 'a'; $('after').value = 'b';
+  const req = () => ({goal: $('goal').required, req: $('req').required, diff: $('diff').required, url: $('url').required});
+  $('local').onclick();
+  assert.deepEqual(req(), {goal: true, req: true, diff: true, url: false}, 'local diff: the diff is required');
+  assert.equal($('url').disabled, true);
+  $('remote').onclick();
+  assert.deepEqual(req(), {goal: true, req: true, diff: false, url: true}, 'public PR: the URL is required');
+  assert.equal($('url').disabled, false);
+  $('pair').onclick();
+  assert.deepEqual(req(), {goal: true, req: true, diff: false, url: false}, 'file comparison: neither diff nor URL');
+  $('run').onclick();
+  assert.deepEqual(req(), {goal: false, req: false, diff: false, url: false}, 'QB run file: no brief needed');
+  assert.equal($('brief').hidden, true);
+  $('local').onclick();
+  assert.equal($('brief').hidden, false);
+  for (const [id, v] of [['goal', 'Keep totals right'], ['req', 'one\ntwo'], ['diff', 'diff --git a/x b/x'], ['url', 'https://github.com/o/r/pull/1'], ['path', 'a.py'], ['before', 'a'], ['after', 'b']])
+    assert.equal($(id).value, v, `${id} survives switching modes`);
+  assert.ok(api.review.example, 'switching modes alone replaces nothing');
+});
+
+test('KAN-130 closing the dialog during a slow PR import cancels it: the late result never replaces the review', async () => {
+  // A slow but valid public PR import (metadata, diff, metadata), held at the first request until released.
+  function slowImport(apiRef) {
+    let release; const gate = new Promise(r => { release = r; }); let calls = 0;
+    const fetch = async () => {
+      const i = calls++;
+      if (i === 0) await gate;
+      const body = i % 3 === 1 ? apiRef.api.exampleData.diff : JSON.stringify({base: {sha: 'a'}, head: {sha: 'b'}, changed_files: 1, additions: 2, deletions: 1});
+      return {ok: true, headers: new Headers(), text: async () => body};
+    };
+    return {fetch, release: () => release(), calls: () => calls};
+  }
+  async function run(closeMidImport) {
+    const ref = {}; const slow = slowImport(ref);
+    const api = ref.api = app(slow.fetch, {confirm: true});
+    const {$} = api;
+    $('note0').value = 'kept evidence'; $('note0').oninput();
+    $('start').onclick(); $('remote').onclick();
+    $('goal').value = 'Import'; $('req').value = 'one'; $('url').value = 'https://github.com/a/b/pull/2';
+    const pending = $('newReview').onsubmit({preventDefault() {}});
+    assert.equal($('go').disabled, true, 'the form is busy while importing');
+    if (closeMidImport) { $('modal').close(); $('modal').onclose(); assert.equal($('go').disabled, false, 'closing re-enables the form'); }
+    slow.release();
+    await pending;
+    assert.equal(slow.calls(), 3, 'the import itself completed');
+    return api;
+  }
+  // control: left open, the same import replaces the review (after the discard prompt)
+  const kept = await run(false);
+  assert.equal(kept.review.source, 'a/b #2 · b');
+  assert.equal(kept.confirms.length, 1);
+  // closed mid-import: the late result is dropped
+  const api = await run(true);
+  assert.ok(api.review.example, 'the late import did not replace the review');
+  assert.equal(api.review.items[0].note, 'kept evidence', 'notes are untouched');
+  assert.equal(api.confirms.length, 0, 'no replace prompt appeared after cancelling');
+  assert.match(await api.exportText(), /kept evidence/);
+});
