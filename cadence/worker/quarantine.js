@@ -63,7 +63,14 @@ export function linkIdentity(state, q, l) {
   return rec.github_repo_id;
 }
 const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-const isoTime = v => (typeof v === 'string' && ISO_TS.test(v) && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
+// 11617: Date.parse normalizes impossible dates (2026-02-30 -> 03-02), so the instant must round-trip to the same canonical string.
+const isoTime = v => {
+  if (typeof v !== 'string' || !ISO_TS.test(v)) return null;
+  const ms = Date.parse(v);
+  if (!Number.isFinite(ms)) return null;
+  const canonical = v.slice(0, 19) + '.' + v.slice(20, -1).padEnd(3, '0') + 'Z';
+  return new Date(ms).toISOString() === canonical ? ms : null;
+};
 export const isLegacyUnbound = r => !!r && r.source === 'github-public' && !validRepoId(r.github_repo_id) && statusOf(r) !== 'quarantined';
 const linkName = l => (l && l.pr && l.pr.owner && l.pr.repo ? lc(`${l.pr.owner}/${l.pr.repo}`) : '');
 export function supersedeLegacy(state, old, at) {
