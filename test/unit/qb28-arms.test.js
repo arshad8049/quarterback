@@ -36,8 +36,11 @@ const DIFF = (body) => `diff --git a/src/duration.js b/src/duration.js\n--- a/sr
 function scriptedAgent(steps, calls = []) {
   return async (o) => {
     const s = steps[Math.min(calls.length, steps.length - 1)];
-    calls.push({ briefing: o.briefing, agentDeadline: o.deadlines && o.deadlines.agent });
-    if (s.ms) { const until = Date.now() + s.ms; while (Date.now() < until) { /* spend agent time */ } }
+    const call = { briefing: o.briefing, agentDeadline: o.deadlines && o.deadlines.agent };
+    calls.push(call);
+    const t0 = Date.now();
+    if (s.ms) { const until = t0 + s.ms; while (Date.now() < until) { /* spend agent time */ } }
+    call.wall_ms = Date.now() - t0; // what this invocation actually took on the wall clock (grows under machine contention)
     return { status: 'completed', diff: DIFF(s.diff), changes: [{ file: 'src/duration.js', status: 'M', additions: 1, deletions: 1 }],
       unsupported_changes: [], sandbox: { isolation: 'none-test-only', verification: verification(s.pass, `visible output ${calls.length}`) } };
   };
@@ -111,7 +114,16 @@ describe('QB-28: equal agent-time budgets', () => {
           runSandboxed: scriptedAgent([{ diff: 'a', pass: false, ms: 60 }, { diff: 'b', pass: false, ms: 60 }, { diff: 'c', pass: false, ms: 60 }], calls) });
         assert.equal(calls[0].agentDeadline, 150, arm);
         for (let i = 1; i < calls.length; i++) assert.ok(calls[i].agentDeadline <= 150 - 60 * i + 10, `${arm}: invocation ${i + 1} got ${calls[i].agentDeadline}`);
-        assert.ok(r.agent_ms <= 150 + 60, `${arm}: agent_ms ${r.agent_ms}`);
+        // The pipeline debits wall-clock time by design (the whole invocation when the agent reports no stage
+        // duration), so a fixed 210 ms ceiling fails when several suites share the machine (observed: E agent_ms 218,
+        // then 234, under three concurrent root runs). Assert the rule itself instead: the debits add up, each
+        // invocation spent at least its scripted agent time, and no invocation started once the budget was spent
+        // (everything debited before the last invocation is under the 150 ms budget).
+        const debits = r.timing.map((t) => t.agent_stage_ms);
+        assert.equal(debits.length, calls.length, `${arm}: one debit per invocation`);
+        assert.equal(r.agent_ms, debits.reduce((n, d) => n + d, 0), `${arm}: agent_ms is the sum of the debits`);
+        assert.ok(debits.every((d, i) => d >= calls[i].wall_ms - 1 && d >= 55), `${arm}: each debit covers its invocation ${JSON.stringify(debits)}`);
+        assert.ok(r.agent_ms - debits[debits.length - 1] < 150, `${arm}: an invocation started after the budget was spent (${JSON.stringify(debits)})`);
         if (arm === 'A') assert.equal(calls.length, 1);
         else assert.ok(calls.length >= 2 && calls.length <= 3, `${arm}: ${calls.length} invocations`);
       } finally { m.restore(); }
