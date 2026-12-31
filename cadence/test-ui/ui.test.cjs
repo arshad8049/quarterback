@@ -3035,6 +3035,8 @@ test('KAN-153 phase 3 repositories: Connected via GitHub (read-only permissions,
 // paths (GitHub App installations list and records added by name), explains why and offers a working next step.
 // Valid reconnects (removed/revoked App repos) and the legacy re-add of a superseded by-name record stay available.
 const QUARANTINE_NOTE = 'This repository can’t be reconnected during the beta. Its earlier reviews remain unavailable. Choose another public repository.';
+const GONE_SUB = 'Cadence can no longer read these. Reinstall or reconnect the GitHub App to restore access to a removed or revoked repository, or remove it here. Quarantined repositories can’t be reconnected; see the note on each.';
+const MANUAL_HINT = 'Public GitHub repositories only. A repository in one of your GitHub App installations is connected through the App. Adding by name doesn’t depend on which repositories you selected for the App; Cadence still checks that each one is public and is the same GitHub repository.';
 test('KAN-146 11590 reconnect UI: quarantined repos show no Reconnect, an explanation and a next step; valid reconnect and legacy re-add stay', async (page) => {
   if (REAL) return;
   await seedStock(page);
@@ -3085,6 +3087,11 @@ test('KAN-146 11590 reconnect UI: quarantined repos show no Reconnect, an explan
   await page.getByRole('button', { name: 'Add repository' }).click();
   await page.locator('.toast').filter({ hasText: 'was added again as a new connection' }).waitFor();
   await shot(page, 'kan146-reconnect-ui-after-readd');
+  // KAN-146 11598 follow-up: the "Removed or revoked" subtitle offers reinstall/reconnect only for removed or revoked
+  // repositories and points quarantined ones to their own note; the by-name hint states the S5 distinction.
+  const goneSub = page.getByRole('region', { name: 'Removed or revoked' }).locator('.section-sub');
+  assert.equal(await goneSub.innerText(), GONE_SUB, 'Removed or revoked subtitle excludes quarantined records');
+  assert.equal(await page.locator('#repo-add-hint, [id$="-hint"]').filter({ hasText: 'Public GitHub repositories only' }).first().innerText(), MANUAL_HINT, 'by-name hint states the S5 distinction');
 });
 
 test('KAN-153 phase 3 settings: Account, Workspace, AI usage and limits, Appearance, Data and privacy; plain reasons, no second theme control', async (page) => {
