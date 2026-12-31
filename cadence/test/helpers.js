@@ -33,6 +33,7 @@ function res(status, body, headers = {}) {
 }
 
 // routes: { 'url|json' | 'url|diff': () => response or {status, body, headers} }
+export const stableRepoId = full => { let h = 7; for (const c of String(full).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 900000; return 100000 + h; };
 export function fakeGitHub(routes = {}) {
   const calls = [];
   const all = {
@@ -48,8 +49,20 @@ export function fakeGitHub(routes = {}) {
     const h = all[url + '|' + kind];
     if (!h) return res(404, { message: 'Not Found' });
     const r = h();
-    return typeof r.text === 'function' ? r : res(r.status, r.body, r.headers || {});
+    const out = typeof r.text === 'function' ? r : res(r.status, r.body, r.headers || {});
+    // KAN-146 11607 ruling 2: like GitHub's REST payload, a PR's base repository carries its numeric id. A test that
+    // sets base.repo without one gets the repository's id (its /repos route, else a stable id from the name).
+    const pm = kind === 'json' && out.status === 200 ? url.match(/^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/pulls\/\d+$/) : null;
+    if (!pm) return out;
+    const j = JSON.parse(await out.text());
+    if (j && j.base && j.base.repo && typeof j.base.repo === 'object' && !('id' in j.base.repo)) j.base.repo = { ...j.base.repo, id: await repoIdOf(pm[1], pm[2]) };
+    return res(200, j);
   };
+  async function repoIdOf(o, r) {
+    const h = all[`https://api.github.com/repos/${o}/${r}|json`];
+    if (h) { const x = h(); const t = typeof x.text === 'function' ? JSON.parse(await x.text()) : x.body; if (t && Number.isSafeInteger(t.id)) return t.id; }
+    return stableRepoId(`${o}/${r}`);
+  }
   fn.calls = calls;
   return fn;
 }

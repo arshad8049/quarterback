@@ -189,56 +189,8 @@ for (const [repoName, newId] of [['octo/pub', 999], ['alice/app', 777]]) {
   });
 }
 
-test('11598 Q1: list visibility work is bounded: one lookup per repository per request, a capped number per request, a short-lived positive verdict, and repositories past the cap are withheld, not served unverified', async () => {
-  const { VIS_CAP, VIS_TTL_MS } = await loadGh();
-  assert.ok(Number.isInteger(VIS_CAP) && VIS_CAP >= 1 && VIS_CAP <= 20, 'VIS_CAP exported');
-  assert.ok(Number.isInteger(VIS_TTL_MS) && VIS_TTL_MS > 0 && VIS_TTL_MS <= 5000, 'VIS_TTL_MS exported, at most 5 s');
-  const t = await setup();
-  try {
-    const a = t.jar();
-    await t.signIn(a, 'code-alice');
-    const N = VIS_CAP + 3;
-    const titles = [];
-    for (let i = 0; i < N; i++) {
-      const full = `octo/r${i}`;
-      t.world.pulls[full] = [];
-      t.world.repoIds[full] = 500 + i;
-      const repo = (await a.json('/api/repos', { method: 'POST', body: { full_name: full } })).json.repo;
-      titles.push(`BOUNDED_${i}_TITLE`);
-      await a.json('/api/requests', { method: 'POST', body: { title: titles[i], description: '', criteria: ['works'], repo_id: repo.id } });
-    }
-    later(t);
-    const lookups = () => t.world.calls.filter(c => c.method === 'GET' && /\/repos\/octo\/r\d+$/.test(c.url)).length;
-    const n0 = lookups();
-    const first = await a.json('/api/requests');
-    assert.equal(lookups() - n0, VIS_CAP, 'exactly VIS_CAP lookups in one request, one per repository');
-    const served = titles.filter(s => first.text.includes(s));
-    assert.equal(served.length, VIS_CAP, 'only verified repositories are served; the rest are withheld');
-    const n1 = lookups();
-    const second = await a.json('/api/requests');
-    assert.equal(lookups() - n1, N - VIS_CAP, 'verified repositories are not looked up again inside the TTL; the remaining ones are');
-    assert.ok(titles.every(s => second.text.includes(s)), 'all served once verified');
-    later(t, 60_000 + VIS_TTL_MS + 1);
-    const n2 = lookups();
-    await a.json('/api/requests');
-    assert.equal(lookups() - n2, VIS_CAP, 'past the TTL every verdict is checked again (capped)');
-  } finally { t.restore(); }
-});
-
-test('11598 Q1: the positive verdict is bounded by VIS_TTL_MS: past it, a private transition is enforced on the next read', async () => {
-  const { VIS_TTL_MS } = await loadGh();
-  const t = await setup();
-  try {
-    const w = await world(t);
-    later(t);
-    assert.ok((await w.a.json('/api/requests')).text.includes(NAMED_REQ), 'verified public now');
-    t.world.repoMeta['octo/pub'] = { ...PRIVATE, _owner_readable: true };
-    later(t, 60_000 + VIS_TTL_MS + 1);
-    const r = await w.a.json('/api/requests');
-    noLeak('past TTL', r.text, [NAMED_REQ, NAMED_PR]);
-    assert.equal(statusOf(t, w.pub.id), 'quarantined');
-  } finally { t.restore(); }
-});
+// The bounded-list and positive-verdict tests are superseded by KAN-146 senior 11607 ruling 3 (no cross-request
+// positive reuse, no permanent first-ten cutoff): see kan146-q1-11607.test.js.
 
 test('11598 Q1 background work: an automatic re-review queued while public does not run after the repository turns private (warm membership cache)', async () => {
   const t = await setup();

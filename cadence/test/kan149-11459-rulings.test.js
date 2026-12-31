@@ -293,7 +293,10 @@ test('11459 c: a temporary or ambiguous lookup blocks processing without quarant
   }
 });
 
-test('11459 c: a different GitHub repository under the same name is not treated as the one added (immutable identity)', async () => {
+// KAN-146 senior 11607 ruling 1 supersedes the "blocked, not quarantined" outcome here: a confirmed, valid, different
+// numeric id under the same name quarantines the OLD binding only (original id and generation kept, nothing rebound,
+// purged or deleted).
+test('11459 c / 11607: a different GitHub repository under the same name is not treated as the one added; the old binding is quarantined, keeping its id', async () => {
   const t = await setup();
   try {
     const n = await namedWorld(t);
@@ -301,8 +304,11 @@ test('11459 c: a different GitHub repository under the same name is not treated 
     const r = await n.a.json(`/api/reviews/${n.rev.id}`);
     assert.equal(r.status, 403, r.text);
     assert.equal(r.json.error.code, 'repo_access_revoked');
-    assert.equal((await repoOf(n.a, n.added.id)).status || 'active', 'active', 'blocked, not quarantined');
-    assert.deepEqual(purgeQueue(t), []);
+    const rec = await repoOf(n.a, n.added.id);
+    assert.equal(rec.status, 'quarantined', 'the old binding is quarantined');
+    assert.equal(rec.github_repo_id, 31, 'its original id is kept, never rebound to 99');
+    assert.equal(purgeQueue(t).length, 1, 'a deletion review is queued, not executed');
+    assert.equal(purgeQueue(t)[0].execution, 'disabled');
   } finally { t.restore(); }
 });
 

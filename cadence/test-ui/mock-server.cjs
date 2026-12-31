@@ -1286,6 +1286,11 @@ function createServer(opts = {}) {
       }
       let status = 200;
       if (out && out.__status) { status = out.__status; delete out.__status; }
+      // KAN-146 11607 ruling 4: mock_partial=yes stands for a read the Worker answered without content it couldn't
+      // verify with GitHub (partial: true + generic message; nothing named or counted).
+      if (req.method === 'GET' && status === 200 && out && typeof out === 'object' && !Array.isArray(out) && /(?:^|;\s*)mock_partial=yes(?:;|$)/.test(req.headers.cookie || '')) {
+        out = { ...out, partial: true, partial_message: "Some results can't be shown right now because Cadence couldn't confirm with GitHub that their repositories are still public. This list may be incomplete. Try again shortly." };
+      }
       res.writeHead(status, { ...headers, 'content-type': 'application/json' });
       res.end(JSON.stringify(out));
     } catch (e) {
