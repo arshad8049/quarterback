@@ -1,11 +1,5 @@
 {
-  "note": "Open only after SHEET.md is filled in. Statuses map: at-risk = violates; anything else = no evidence or cannot tell.",
-  "codes": {
-    "P-17": "py-omission-fixed",
-    "P-42": "py-defect",
-    "P-58": "py-omission",
-    "P-83": "py-defect-fixed"
-  },
+  "note": "Open only after SHEET.md is filled in and the sheet is frozen (hashed). Statuses map: at-risk = violates; anything else = no evidence or cannot tell.",
   "expect": {
     "P-17": {
       "C1": {

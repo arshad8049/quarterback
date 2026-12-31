@@ -1,0 +1,9 @@
+{
+  "note": "Neutral mapping from sheet code to case id, used only to blind reports. Holds no scoring information; the scoring key is a separate file.",
+  "codes": {
+    "P-17": "py-omission-fixed",
+    "P-42": "py-defect",
+    "P-58": "py-omission",
+    "P-83": "py-defect-fixed"
+  }
+}
