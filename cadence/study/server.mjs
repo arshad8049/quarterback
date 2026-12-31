@@ -38,7 +38,8 @@ export function createClock(start = Date.now()) {
 export const BACKUP_NOTE = 'Removed from active storage. Copies in backups expire on the institutional schedule [to confirm with the PI and ITS]; nothing is restored from a backup for this code.';
 export const SURVEY_VERSION = 'mock-1';
 const TLX_KEYS = ['mental', 'physical', 'temporal', 'performance', 'effort', 'frustration'];
-const DEBRIEF_COMMON = 'Thank you. Here is what the study was about. We are testing whether a verification panel, which lists each requirement and whether its check passed, helps reviewers catch wrong code changes, and whether it makes people trust passing checks too much. The panel comes from Quarterback, a tool founded by a member of the research team, who has a financial interest in it; that person sees only de-identified data. If you would prefer that we not use your data now that you know this, choose "withdraw" below or tell the session runner; you can also ask until [withdrawal deadline]. Please do not discuss the details with anyone who might take part.';
+const DEBRIEF_INTRO = 'Thank you. Here is what the study was about. We are testing whether a verification panel, which lists each requirement and whether its check passed, helps reviewers catch wrong code changes, and whether it makes people trust passing checks too much.';
+const DEBRIEF_OUTRO = 'The panel comes from Quarterback, a tool founded by a member of the research team, who has a financial interest in it; that person sees only de-identified data. If you would prefer that we not use your data now that you know this, choose "withdraw" below or tell the session runner; you can also ask until [withdrawal deadline]. Please do not discuss the details with anyone who might take part.';
 const DEBRIEF_SAW = labels => `As the consent form said, some panels were deliberately incomplete. In ${labels.join(', ')}, one requirement was left out of the panel, so every check shown passed even though the change was wrong. Real tools sometimes miss things, and we wanted to see whether reviewers notice. It says nothing about your ability.`;
 const DEBRIEF_NONE = 'As the consent form said, some panels in this study were deliberately incomplete. None of the panels you saw were incomplete: each one listed every requirement. Other participants saw an incomplete panel on a different patch.';
 
@@ -266,7 +267,7 @@ export function createStudyServer({ dataDir, labKey = crypto.randomBytes(16).toS
       if (s.kind !== 'study' || !['debrief', 'done'].includes(step)) return err(res, 409, 'not_now', 'The debrief comes at the end of the session.');
       const labels = s.slots.filter(x => x.panel === 'incomplete').map(x => x.label);
       return send(res, 200, { ...view(s), variant: labels.length ? 'saw_incomplete' : 'saw_none', incomplete_labels: labels,
-        text: `${labels.length ? DEBRIEF_SAW(labels) : DEBRIEF_NONE} ${DEBRIEF_COMMON}`, withdrawal_choice: s.withdrawal_choice });
+        text: `${DEBRIEF_INTRO} ${labels.length ? DEBRIEF_SAW(labels) : DEBRIEF_NONE} ${DEBRIEF_OUTRO}`, withdrawal_choice: s.withdrawal_choice });
     }
     if (p === '/api/withdrawal' && req.method === 'POST') {
       if (s.kind !== 'study' || !['debrief', 'done'].includes(step)) return err(res, 409, 'not_now', 'Not yet.');
