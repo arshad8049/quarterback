@@ -34,7 +34,9 @@ export const authEnabled = env => authStatus(env).enabled;
 
 // ---------- access policy (KAN-132 senior 11176) ----------
 // ALLOWED_GITHUB_LOGINS: comma-separated GitHub logins, case-insensitive. Set (non-empty) -> only those logins
-// may sign in. Unset/empty -> open, except CADENCE_ENV "staging", which fails closed (nobody signs in).
+// may sign in. Unset/empty -> CADENCE_ENV "staging" and "production" fail closed (nobody signs in; KAN-132 11534:
+// production is a private beta and public signup is not authorized, so a missing or wiped secret locks everyone out).
+// Any other environment (local, dev, test) stays open.
 // Checked in the OAuth callback (before any token is stored) and again on every request carrying a session.
 export const NOT_ALLOWED_MESSAGE = 'This staging environment is restricted to invited testers.';
 export const RESTRICTED_LABEL = 'Restricted staging — invited testers only';
@@ -47,8 +49,8 @@ export const accessCopy = env => (env?.CADENCE_ENV === 'production'
 export function accessPolicy(env) {
   const raw = typeof env?.ALLOWED_GITHUB_LOGINS === 'string' ? env.ALLOWED_GITHUB_LOGINS : '';
   const list = new Set(raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-  const staging = env?.CADENCE_ENV === 'staging';
-  return { list, restricted: list.size > 0 || staging, closed: staging && list.size === 0 };
+  const gated = env?.CADENCE_ENV === 'staging' || env?.CADENCE_ENV === 'production';
+  return { list, restricted: list.size > 0 || gated, closed: gated && list.size === 0 };
 }
 export function loginAllowed(env, login) {
   const p = accessPolicy(env);
@@ -254,7 +256,7 @@ export async function handleAuth(request, env, url, { deliverAuth }) {
     return jsonRes(200, { ok: true }, [clearSessionCookie()]);
   }
   if (request.method !== 'GET') return err(405, 'method_not_allowed', 'Use GET.');
-  if (accessPolicy(env).closed) return authFail('not_allowed'); // staging without a list: nobody signs in
+  if (accessPolicy(env).closed) return authFail('not_allowed'); // staging or production without a list: nobody signs in
   if (path === '/auth/github/login') return startFlow(env, url, 'login');
   if (path === '/auth/github/install') {
     if (!env.GITHUB_APP_SLUG) return err(404, 'install_unavailable', 'The GitHub App install link is not configured (GITHUB_APP_SLUG).');

@@ -32,13 +32,13 @@ test('C2 session: production with an allowlist reports the private-beta label an
     const { callback } = await t.signIn(b, 'code-bob');
     assert.equal(callback.headers.get('location'), '/?auth_error=not_allowed');
   } finally { t.restore(); }
-  const open = await setup({ envOver: { CADENCE_ENV: 'production' } });
+  const empty = await setup({ envOver: { CADENCE_ENV: 'production' } }); // KAN-132 11534: no list -> closed, not open
   try {
-    const s = (await open.jar().json('/api/session')).json;
-    assert.equal(s.access, 'open');
-    assert.equal(s.access_label, null);
-    assert.equal(s.access_message, PROD_MSG, 'the not_allowed text is known even while access is open');
-  } finally { open.restore(); }
+    const s = (await empty.jar().json('/api/session')).json;
+    assert.equal(s.access, 'restricted');
+    assert.equal(s.access_label, PROD_LABEL);
+    assert.equal(s.access_message, PROD_MSG);
+  } finally { empty.restore(); }
 });
 
 test('C2 session: staging text unchanged', async () => {

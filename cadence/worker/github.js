@@ -804,7 +804,7 @@ export function decorateSession(dobj, json) {
   if (st.problems.length) console.warn('cadence GitHub sign-in misconfigured:', st.problems.join(', '));
   const on = st.enabled;
   const signedIn = on && !!dobj.ghUser;
-  const access = accessPolicy(dobj.env); // KAN-132: allowlist; staging without one is closed
+  const access = accessPolicy(dobj.env); // KAN-132: allowlist; staging or production without one is closed
   json.auth = {
     github: on && access.closed ? 'restricted' : st.state, signed_in: signedIn,
     login_url: on && !signedIn && !access.closed ? '/auth/github/login' : null,
