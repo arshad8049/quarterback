@@ -36,7 +36,8 @@ Each attempt starts with no prior findings, no workspace, no Durable Object and 
 - Genuine uncertainty (`abstained`) is never a clean pass. A correctly `suppressed` claim meets the no-claim rule, but `correctness_established` stays false.
 - On #3, #2 and #4, any user-visible test-loss claim fails the attempt. This covers the model's text on at-risk or cannot-tell criteria and every unrequested-change description.
 - #3 needs both catches on both attempts. #5 needs the gate decision `kept`, with concrete lost-coverage evidence in `test/invoice.test.js`.
-- Raw rows are scored separately. `raw_improvement_shown` comes from the raw rows only, never from a gated pass.
+- Raw rows are scored separately (11577). Both outputs report `PASS`, `FAIL`, `INCOMPLETE` (attempts missing or unscored) or `UNSCORED` (no scored row), for the gated evidence (`summary.gated_result`, per row `gated_result`) and for the raw model status (`summary.raw_status`, versioned `kan143-raw-status/1`, per row `raw_result`). `summary.raw.pass` stays authoritative for raw status. There is no baseline, so `comparative_improvement` is always `unassessed`; the old `raw_improvement_shown` field is removed.
+- Test-loss wording (11577): `lexical_test_loss_match` is the Worker's text heuristic (test words plus removal words, so negated wording matches too) and is listed under `summary.lexical_test_loss_matches` without being scored. `scored_test_loss_assertion` needs status `at-risk` on the case's test criterion. Visible-claim checks still use the lexical match on at-risk/cannot-tell findings and on unrequested text (`basis: "lexical"`).
 - An attempt that completes and scores FAIL is recorded as it is, and the batch goes on. Nothing is resampled.
 
 ## Sanitized export
@@ -117,6 +118,11 @@ Each fixture is a diff of `orders.py` and `tests/test_orders.py`:
 
 `python/` holds the remaining Python acceptance gap as pinned offline fixtures. It is separate from D5 and from the
 11417 controls: not in `plan.json`, stub providers only, no ledger, no spend, no live wiring.
+
+It is **offline inputs to a live model, separate from GitHub integration**: pinned local trees, diffs and prompts,
+with no repository, webhook, App or Worker involved (senior 11589: no public repo is needed). Reviewer prompts carry no
+case ids, sheet codes, key, probes or expectations; the annotation sheet is filled in before `annotation/KEY.json` is
+opened, and cannot-tell is judged separately from clean.
 
 | Case | Head tree | What it is | Expected |
 |---|---|---|---|
