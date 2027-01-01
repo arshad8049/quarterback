@@ -16,7 +16,8 @@
 
 import { QUARANTINED, PURGE_DONE } from './private-policy.js';
 
-export const UNAVAILABLE_MESSAGE = 'This content is unavailable: its repository is quarantined because GitHub reports it is no longer public. It is held for a deletion review.';
+// KAN-146 11622 copy: also shown for revoked, removed and identity-replaced records, so it names no single cause.
+export const UNAVAILABLE_MESSAGE = 'Repository unavailable or identity changed. This content is held and cannot be shown.';
 export const RECONNECT_EXPLICIT_MESSAGE = 'This repository is quarantined. Reconnecting starts a new connection and never restores the quarantined content: send reconnect: true to confirm.';
 export const RECONNECT_PENDING_MESSAGE = 'This repository is quarantined and its stored content is still held for a deletion review. It can be reconnected once that review is complete.';
 
@@ -103,15 +104,17 @@ const NONE = Object.freeze({ any: false, names: new Set(), repoIds: new Set(), l
 // links: Set of link ids (a link bound to another repository id, an unbound legacy link, or a link whose bound
 // repository could not be checked) }. It is left out exactly like a quarantined repository's, for this response only;
 // nothing is changed.
+const HELD_STATUSES = new Set([QUARANTINED, 'revoked', 'removed', 'suspended']);
 export function restrictedSets(state, withheld = null) {
   const repos = (state && state.repos) || [];
-  const quarantined = repos.filter(r => statusOf(r) === QUARANTINED);
+  // KAN-146 11620 S9(b): a revoked, removed or suspended App record withholds its history like a quarantined one.
+  const quarantined = repos.filter(r => HELD_STATUSES.has(statusOf(r)));
   const purges = purgesOf(state || {});
   const exIds = withheld && withheld.repoIds && withheld.repoIds.size ? withheld.repoIds : null;
   const exNames = withheld && withheld.names && withheld.names.size ? withheld.names : null;
   const exLinks = withheld && withheld.links && withheld.links.size ? withheld.links : null;
   if (!quarantined.length && !purges.length && !exIds && !exNames && !exLinks) return NONE;
-  const live = new Set(repos.filter(r => statusOf(r) !== QUARANTINED && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
+  const live = new Set(repos.filter(r => !HELD_STATUSES.has(statusOf(r)) && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
   const names = new Set(quarantined.map(r => lc(r.full_name)).filter(n => !live.has(n)));
   const repoIds = new Set(quarantined.map(r => r.id));
   if (exNames) for (const n of exNames) names.add(lc(n));
@@ -212,7 +215,12 @@ export function nextGeneration(held, githubId) {
   const prev = same.reduce((a, b) => ((b.generation || 1) > (a.generation || 1) ? b : a));
   return { generation: (prev.generation || 1) + 1, previous_repo_id: prev.id };
 }
-export const heldRecords = (state, { fullName, githubId = null }) => (state.repos || []).filter(r => statusOf(r) === QUARANTINED
+// KAN-146 11628: quarantine is terminal. A record counts as quarantine-held while its status is quarantined, and also
+// when an older build overwrote that status (revoked/removed/suspended) after its disposition was queued: the queued
+// purge entry still names it. Such a record is never reactivated; reconnects follow reconnectDecision.
+export const quarantineHeld = (state, r) => !!r && (statusOf(r) === QUARANTINED
+  || (statusOf(r) !== 'active' && statusOf(r) !== SUPERSEDED && purgesOf(state || {}).some(p => p.repo_id === r.id)));
+export const heldRecords = (state, { fullName, githubId = null }) => (state.repos || []).filter(r => quarantineHeld(state, r)
   && (lc(r.full_name) === lc(fullName) || (Number.isSafeInteger(githubId) && r.github_repo_id === githubId)));
 
 // Ruling d: what an approved executor would remove for one purge entry, limited to what the entry captured. Inbox

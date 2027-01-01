@@ -130,8 +130,13 @@ test('revocation: installation deleted -> connected repos revoked, queued work c
     // The index forgot the installation: a later event reaches nobody.
     const later = await sendWebhook(t, 'pull_request', prPayload('opened', {}, { number: 9 }));
     assert.equal(later.json.delivered, 0);
-    // Request history is kept (versions, links), never deleted.
-    assert.equal((await a.json(`/api/requests/${q.id}`)).json.request.links.length, 1);
+    // Request history is kept (versions, links), never deleted, but KAN-146 11620 S9(b) withholds it while the record
+    // is revoked (was: readable). It is stored unchanged and returns on reconnect (kan146-s9-revoked.test.js).
+    const held = await a.json(`/api/requests/${q.id}`);
+    assert.equal(held.status, 403);
+    assert.equal(held.json.error.code, 'repo_access_revoked');
+    const st2 = await storedState(t.ns.objects.get('gh:101').ctx.storage);
+    assert.equal(st2.requests.find(x => x.id === q.id).links.length, 1, 'stored history kept');
   } finally { t.restore(); }
 });
 

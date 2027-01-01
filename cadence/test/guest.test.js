@@ -225,8 +225,9 @@ test('signed in: re-review, diff, export, export.json, decisions, evidence and A
     }
     assert.equal(membership(), m0 + 1, 'membership re-read once the 5-minute cache expired');
     assert.equal((await a.json('/api/repos')).json.repos[0].status, 'removed');
-    // Reading the stored review summary and deleting it stay possible.
-    assert.equal((await a.json(`/api/reviews/${rev.id}`)).status, 200);
+    // KAN-146 11620 S9(b) supersedes "reading the stored review summary stays possible": a removed record's history is
+    // withheld like a quarantined one. Deleting the review stays possible (it removes data).
+    assert.equal((await a.json(`/api/reviews/${rev.id}`)).status, 403);
     assert.equal((await a.json(`/api/reviews/${rev.id}`, { method: 'DELETE' })).status, 200);
   } finally { t.restore(); }
 });

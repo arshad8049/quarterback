@@ -8,7 +8,7 @@
 
 import { betaNoAi } from './ai/config.js';
 import { isPrivate, isPublic, privateRefused, visibilityOf, normalizeVisibility, confirmedNotPublic, purgeEntry, QUARANTINED, QUARANTINE_REASON } from './private-policy.js'; // KAN-149: the single privacy gate (not enabled)
-import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords, NO_ID_MESSAGE, UNBOUND_MESSAGE, OTHER_REPO_MESSAGE, SUPERSEDED, isLegacyUnbound, supersedeLegacy, LEGACY_HISTORY_MESSAGE, LEGACY_READD_NOTICE, linkIdentity, LINK_UNBOUND_MESSAGE, LINK_OTHER_MESSAGE } from './quarantine.js'; // KAN-149 11459, 11469, 11475
+import { restrictedSets, restrictedTarget, UNAVAILABLE_MESSAGE, reconnectDecision, nextGeneration, heldRecords, quarantineHeld, NO_ID_MESSAGE, UNBOUND_MESSAGE, OTHER_REPO_MESSAGE, SUPERSEDED, isLegacyUnbound, supersedeLegacy, LEGACY_HISTORY_MESSAGE, LEGACY_READD_NOTICE, linkIdentity, LINK_UNBOUND_MESSAGE, LINK_OTHER_MESSAGE } from './quarantine.js'; // KAN-149 11459, 11469, 11475
 import { safeName } from './log.js';
 import { authStatus, authEnabled, appJwt, exchangeToken, verifyWebhookSignature, accessPolicy, accessCopy } from './auth.js';
 import { errorBody, sha256Hex, parsePrUrl, route } from './domain.js';
@@ -83,6 +83,8 @@ export function cancelJobs(state, deps, pred, reason) {
 
 function setRepoStatus(state, deps, repo, status, reason) {
   if (repoStatus(repo) === status) return false;
+  // KAN-146 11628: quarantined and superseded are terminal; uninstall, removal, suspend and unsuspend never overwrite them.
+  if (repoStatus(repo) === SUPERSEDED || quarantineHeld(state, repo)) return false;
   repo.status = status; repo.status_reason = status === 'active' ? null : reason; repo.status_at = deps.now();
   const g = ghState(state);
   if (status !== 'active') {
@@ -209,8 +211,8 @@ export function applyWebhook(state, deps, msg) {
     invalidate = true;
     if (msg.action === 'removed') {
       for (const gone of msg.repositories_removed || []) {
-        const r = appRepos().find(x => x.github_repo_id === gone.id);
-        if (r) setRepoStatus(state, deps, r, 'removed', 'Removed from the GitHub App installation');
+        // 11628: every binding of this id (setRepoStatus skips held historical records), so the current one is reached
+        for (const r of appRepos().filter(x => x.github_repo_id === gone.id)) setRepoStatus(state, deps, r, 'removed', 'Removed from the GitHub App installation');
       }
     }
   } else if (msg.event === 'pull_request') {
@@ -711,7 +713,7 @@ async function connectRepo(dobj, b, list = null) {
   const fields = { source: 'github-app', fixture: false, installation_id: inst.id, github_repo_id: gr.id, html_url: gr.html_url, default_branch: gr.default_branch };
   // 11459 a: a quarantined record is never reactivated. It stays inaccessible; a reconnect is explicit, needs the
   // public status confirmed above (fresh installation list) and a completed disposition, and makes a fresh record.
-  let existing = s.repos.find(r => repoStatus(r) !== QUARANTINED && repoStatus(r) !== SUPERSEDED && ((r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase()));
+  let existing = s.repos.find(r => !quarantineHeld(s, r) && repoStatus(r) !== SUPERSEDED && ((r.source === 'github-app' && r.github_repo_id === gr.id) || r.full_name.toLowerCase() === gr.full_name.toLowerCase()));
   // 11469: a record is never rebound to another GitHub repository id (its stored content belongs to that id).
   if (existing && posInt(existing.github_repo_id) && existing.github_repo_id !== gr.id) fail(409, 'conflict', OTHER_REPO_MESSAGE(existing.full_name));
   // 11475: an older record added by name with no stored id is never bound here either: the connection is a fresh

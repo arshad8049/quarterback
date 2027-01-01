@@ -4405,7 +4405,7 @@ test('KAN-153 sample suggestions only in sample mode: signed-in Import offers no
 // ---------------------------------------------------------------- KAN-149 senior 11459 (b)
 // A repository GitHub reports is no longer public is quarantined (mock switch below; the Worker detects it). Pages
 // loaded before, direct links, lists and search stop showing its content; a generic "unavailable" message stands in.
-const UNAVAILABLE = 'This content is unavailable';
+const UNAVAILABLE = 'Repository unavailable or identity changed'; // KAN-146 11622 copy
 test('KAN-149 11459 b: quarantined content leaves previously loaded pages, direct links, lists and search; cached PR text is cleared', async (page) => {
   await seed(page);
   await importSample(page); // a retrospective request from the sample PR; its PR text sits in sessionStorage
