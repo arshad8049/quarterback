@@ -112,3 +112,20 @@ test('S9(b): reconnecting a revoked or removed record restores it to active and 
     } finally { t.restore(); }
   }
 });
+
+test('S9(b): content tied to the removed repository only by its PR name (an imported PR) is withheld too', async () => {
+  const t = await setup();
+  try {
+    const w = await world(t);
+    const imp = await w.a.json('/api/imports', { method: 'POST', body: { pr_url: 'https://github.com/alice/app/pull/7' } });
+    assert.ok(imp.status === 200 || imp.status === 201, 'import: ' + imp.text.slice(0, 160));
+    const iq = imp.json.request;
+    assert.ok(iq && iq.id, 'imported request');
+    assert.equal((await w.a.json(`/api/requests/${iq.id}`)).status, 200, 'warm');
+    await sendWebhook(t, 'installation_repositories', { action: 'removed', installation: { id: 9001, account: { login: 'alice' } }, repositories_removed: [{ id: 11, full_name: 'alice/app' }] });
+    const r = await w.a.json(`/api/requests/${iq.id}`);
+    assert.equal(r.status, 403, r.text.slice(0, 160));
+    assert.ok(!(await w.a.json('/api/requests')).text.includes(iq.id), 'imported request not listed');
+    await assertUnrelatedReadable(w);
+  } finally { t.restore(); }
+});
