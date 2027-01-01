@@ -103,15 +103,17 @@ const NONE = Object.freeze({ any: false, names: new Set(), repoIds: new Set(), l
 // links: Set of link ids (a link bound to another repository id, an unbound legacy link, or a link whose bound
 // repository could not be checked) }. It is left out exactly like a quarantined repository's, for this response only;
 // nothing is changed.
+const HELD_STATUSES = new Set([QUARANTINED, 'revoked', 'removed', 'suspended']);
 export function restrictedSets(state, withheld = null) {
   const repos = (state && state.repos) || [];
-  const quarantined = repos.filter(r => statusOf(r) === QUARANTINED);
+  // KAN-146 11620 S9(b): a revoked, removed or suspended App record withholds its history like a quarantined one.
+  const quarantined = repos.filter(r => HELD_STATUSES.has(statusOf(r)));
   const purges = purgesOf(state || {});
   const exIds = withheld && withheld.repoIds && withheld.repoIds.size ? withheld.repoIds : null;
   const exNames = withheld && withheld.names && withheld.names.size ? withheld.names : null;
   const exLinks = withheld && withheld.links && withheld.links.size ? withheld.links : null;
   if (!quarantined.length && !purges.length && !exIds && !exNames && !exLinks) return NONE;
-  const live = new Set(repos.filter(r => statusOf(r) !== QUARANTINED && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
+  const live = new Set(repos.filter(r => !HELD_STATUSES.has(statusOf(r)) && statusOf(r) !== SUPERSEDED).map(r => lc(r.full_name)));
   const names = new Set(quarantined.map(r => lc(r.full_name)).filter(n => !live.has(n)));
   const repoIds = new Set(quarantined.map(r => r.id));
   if (exNames) for (const n of exNames) names.add(lc(n));
