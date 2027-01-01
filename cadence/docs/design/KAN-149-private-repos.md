@@ -73,7 +73,7 @@ Checks before widening:
 | Threat | Today's control | Added for private |
 |---|---|---|
 | Cross-workspace read (user B reads user A's private code) | one DO per `gh:<id>`; direct-URL isolation tested (`test/auth.test.js`) | per-operation membership check must include `private:true` repos; test with a private fixture repo |
-| Access revoked on GitHub but data still readable in Cadence | membership re-check ≤ 5 min; revoked repos refuse diff/export/AI | **design choice:** on revocation of a private repo, delete its stored diffs immediately (not only refuse); keep the request text (user's own words) unless the user deletes it |
+| Access revoked on GitHub but data still readable in Cadence | membership re-check on every protected read; **revoked, removed and suspended records withhold their whole history** (KAN-146 11622, section 11.1d): request and review reads, lists, counts, search, overview, inbox, activity, Insights and file metadata, plus diff/export/AI/jobs | history stays stored (no purge); only an explicit App reconnect (fresh installation list, public, same GitHub id) makes it readable again. *Superseded (11622):* the earlier choice "revoked repos refuse diff/export/AI; keep the request text readable". For a private repo, deleting stored diffs on revocation stays a separate, unapproved design choice |
 | Code leaks through logs | closed-set `safeCode` logging, no bodies (`worker/log.js`) | unchanged; add a test that a private diff never appears in any `console.*` call |
 | Code leaks to a model | AI off in production; prompts redacted (`public/js/redact.js`) | private repos **excluded from AI** until the owner decides D2 for private code; gate checked server-side |
 | Code leaks through exports | exports are user-initiated downloads | export header states the repository is private; no shareable export URLs (none exist today) |
@@ -261,9 +261,9 @@ disclosures, and a **separate activation approval**. No access expansion.
   generation's inbox entry replaces, never merges into, an older record's entry. Repos added by name now record
   `github_repo_id`.
 - **(b) Projections.** `worker/quarantine.js` (pure, also loaded by the mock API) works out what is restricted: the
-  quarantined record's requests (by `repo_id`, or imported from one of its PRs), every link to a held name or
+  quarantined (and, since 11622, revoked, removed or suspended; section 11.1d) record's requests (by `repo_id`, or imported from one of its PRs), every link to a held name or
   captured by a purge, their reviews and jobs. Every route touching them answers a generic `403
-  repo_access_revoked` ("This content is unavailable…", no names). Reads answer from `visibleState()`: request
+  repo_access_revoked` (generic text, no names; since 11622 "Repository unavailable or identity changed…"). Reads answer from `visibleState()`: request
   lists and detail, review lists, review pages, exports, events, overview, Insights, policies and the inbox leave
   them out, with counts computed without them; mixed requests keep their other links. Write responses carrying a
   request drop restricted links. `/api/repos` still lists the quarantined record with its status. The browser drops
@@ -276,6 +276,7 @@ disclosures, and a **separate activation approval**. No access expansion.
 - **(d) Deletion stays disabled.** `PURGE_EXECUTION_ENABLED = false`, `purgeExecutionAllowed(env)` ignores env; purge
   entries carry `execution: "disabled"` and `approval: "separate_approval_required"`; no worker module references the
   plan/scope/proof functions (source-scan test). Fixture purges run on copies of fake storage only.
+
 
 ### 11.1c Senior 11469 identity rulings (built)
 
@@ -314,6 +315,38 @@ disclosures, and a **separate activation approval**. No access expansion.
   or sending it to a model for a link outside the registry; stored list results are never presented as fresh
   visibility proof (list routes answer from stored state and say nothing about current visibility).
 
+### 11.1d Revoked, removed and suspended App records (KAN-146 11622, 2027-01-01, built)
+
+S9 on RC3 staging showed that after the App was uninstalled, the request text, review findings and file names of a
+still-public sandbox repository were readable in the workspace. Once the installation is gone, Cadence can no longer
+use it to establish continued access, so the senior ruled option (b):
+
+- **Scope.** A GitHub App record whose status is `revoked` (App uninstalled, or the installation no longer listed
+  for the user), `removed` (taken out of the installation) or `suspended` (installation suspended; held while
+  suspended and restored by the unsuspend event) is held exactly like a quarantined record: `quarantine.js
+  restrictedSets()` treats these statuses as held.
+- **From the first read after the status change** (webhook or the per-route installation recheck), server-side:
+  request and review detail, re-review, both exports, the diff, the model route and jobs answer `403
+  repo_access_revoked`; request and review lists, search, counts, overview, inbox, activity/events, Insights and
+  file metadata (findings, `diff_stats`) leave that content out. Unrelated active records are unaffected.
+- **History is kept.** Nothing is purged or queued for deletion; stored requests, links and reviews stay as they
+  were.
+- **No fallback, no rebinding.** Adding the same name by hand returns the held record unchanged (still held, no new
+  record); a link or record is never rebound to another GitHub id (11469); a later private status or a same-name
+  replacement leaves the history withheld.
+- **Restore.** Only an explicit reconnect through the App (`POST /api/github/repos`, or an add that resolves to an
+  installation) restores access: it uses a fresh installation list, requires the repository to be public
+  (`privateRefused`) and matches the record's stored `github_repo_id` (another id → `409`). The same record returns
+  to `active`. Reinstalling the App by itself restores nothing.
+- **Unchanged.** Quarantined and superseded records stay blocked under 11.1b and 11475.
+- **Workspace view.** `/api/repos` and the Repositories page keep the record with its status, reason and a recovery
+  hint ("Reconnect it from Repositories"); nothing else about its content is shown. The record's own status event
+  may name it (accepted within the authorized workspace, 11622).
+- **Copy.** The generic withheld message is "Repository unavailable or identity changed…" (11622 copy fix), replacing
+  text that said the repository "is no longer public", which was wrong for uninstall and identity replacement.
+- **Tests.** `test/kan146-s9-revoked.test.js` and `test/kan146-s9-11622.test.js` (red on RC3 `4f46d6e`, green on the fix): uninstall and individual
+  removal, first read and reload, later private status, same-name replacement, legacy links, by-name add, explicit
+  reconnect, and an unrelated visible control.
 ### 11.2 Data handling for the pilot (design)
 
 **Stored for a private repo** (same records as public, plus): `repos[].private = true`, `ingested_at` on every

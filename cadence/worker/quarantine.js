@@ -16,7 +16,8 @@
 
 import { QUARANTINED, PURGE_DONE } from './private-policy.js';
 
-export const UNAVAILABLE_MESSAGE = 'This content is unavailable: its repository is quarantined because GitHub reports it is no longer public. It is held for a deletion review.';
+// KAN-146 11622 copy: also shown for revoked, removed and identity-replaced records, so it names no single cause.
+export const UNAVAILABLE_MESSAGE = 'Repository unavailable or identity changed. This content is held and cannot be shown.';
 export const RECONNECT_EXPLICIT_MESSAGE = 'This repository is quarantined. Reconnecting starts a new connection and never restores the quarantined content: send reconnect: true to confirm.';
 export const RECONNECT_PENDING_MESSAGE = 'This repository is quarantined and its stored content is still held for a deletion review. It can be reconnected once that review is complete.';
 
