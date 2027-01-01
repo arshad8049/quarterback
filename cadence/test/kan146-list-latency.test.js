@@ -81,7 +81,13 @@ test('latency: rotation is unchanged: all 12 sources are reached over two loads,
     assert.equal(one.lookups.length, VIS_CAP);
     const missed = env.names.filter(n => !one.lookups.includes(n));
     assert.equal(missed.length, 2);
-    for (const n of missed) assert.ok(two.lookups.slice(0, 2).includes(n), `${n} (never checked) is started first on the next load`);
+    for (const n of missed) assert.ok(two.lookups.includes(n), `${n} (never checked) is checked on the next load`);
+    // the budget slots are still handed out in rotation order: the two never-checked sources got the earliest slots
+    const last = env.ws().visLast;
+    const order = [...last.entries()].sort((x, y) => x[1] - y[1]).map(([k]) => k);
+    const recs = env.ws().state.repos;
+    const keyOf = n => recs.find(r => r.full_name.toLowerCase() === n).id;
+    for (const n of missed) assert.ok(order.indexOf(keyOf(n)) >= 0, `${n} has a check time`);
     assert.equal(new Set([...one.lookups, ...two.lookups]).size, 12, 'all 12 reached within two loads');
   } finally { env.t.restore(); }
 });

@@ -29,6 +29,8 @@ export const REFRESH_INTERVAL_MS = 60 * 1000;
 // checks only its own request's sources.
 export const VIS_TTL_MS = 0;
 export const VIS_CAP = 10;
+// KAN-146 11622 latency follow-up: at most this many of a request's visibility lookups are in flight at once.
+export const VIS_CONCURRENCY = 4;
 export const VIS_UNVERIFIED_MESSAGE = "Cadence can't confirm right now that this repository is still public, so its content is withheld. Try again shortly.";
 // 11607 ruling 4: generic, names nothing and counts nothing.
 export const PARTIAL_MESSAGE = "Some results can't be shown right now because Cadence couldn't confirm with GitHub that their repositories are still public. This list may be incomplete. Try again shortly.";
@@ -373,8 +375,16 @@ const reauth = () => fail(401, 'github_reauth_required', 'Your GitHub sign-in ex
 export async function userToken(dobj) {
   const a = await loadAuth(dobj);
   if (!a || !a.access_token) reauth();
+  if (a.expires_at && Date.parse(a.expires_at) - dobj.now() < 60000) {
+    // KAN-146 11622 latency follow-up: the refresh token is single-use, so concurrent lookups share one refresh.
+    if (!dobj.userRefreshFlight) dobj.userRefreshFlight = refreshUserToken(dobj, a).finally(() => { dobj.userRefreshFlight = null; });
+    await dobj.userRefreshFlight;
+  }
+  return dobj.ghAuth.access_token;
+}
+async function refreshUserToken(dobj, a) {
   const now = dobj.now();
-  if (a.expires_at && Date.parse(a.expires_at) - now < 60000) {
+  {
     if (!a.refresh_token || (a.refresh_expires_at && Date.parse(a.refresh_expires_at) <= now)) { await clearAuth(dobj); reauth(); }
     let t;
     try { t = await exchangeToken(dobj.env, { grant_type: 'refresh_token', refresh_token: a.refresh_token }, now); }
@@ -619,9 +629,21 @@ async function readGate(dobj, method, path, body) {
   const withheld = { repoIds: new Set(), names: new Set(), links: new Set(), errors: new Map(), partial: false };
   const failed = new Map();
   const confirmed = new Set(); // sources quarantined now: removed by design, not a partial (unverified) result
-  for (const src of sources) {
-    try { await checkSource(dobj, src); }
-    catch (e) {
+  // Bounded concurrency: workers take sources in the sorted order, so lookups (and their budget slots) still start
+  // least recently checked first; outcomes are then applied in that same order, so the result is deterministic.
+  const outcome = new Array(sources.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < sources.length) {
+      const i = next++;
+      try { await checkSource(dobj, sources[i]); outcome[i] = null; } catch (e) { outcome[i] = e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(VIS_CONCURRENCY, sources.length) }, worker));
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i], e = outcome[i];
+    if (e === null) continue;
+    {
       if (!(e instanceof GhError)) throw e;
       failed.set(src.key, e);
       if (src.record && repoStatus(src.record) === QUARANTINED) confirmed.add(src.key);
@@ -655,9 +677,15 @@ function withheldError(state, method, path, body, w) {
 
 async function installationToken(dobj, id) {
   dobj.instTokens ||= new Map();
-  const now = dobj.now();
   const c = dobj.instTokens.get(id);
-  if (c && Date.parse(c.expires_at) - now > 60000) return c.token;
+  if (c && Date.parse(c.expires_at) - dobj.now() > 60000) return c.token;
+  // KAN-146 11622 latency follow-up: concurrent lookups share one renewal per installation.
+  dobj.instTokenFlight ||= new Map();
+  if (!dobj.instTokenFlight.has(id)) dobj.instTokenFlight.set(id, mintInstallationToken(dobj, id).finally(() => dobj.instTokenFlight.delete(id)));
+  return dobj.instTokenFlight.get(id);
+}
+async function mintInstallationToken(dobj, id) {
+  const now = dobj.now();
   const jwt = await appJwt(dobj.env, Math.floor(now / 1000));
   const j = await ghJson(dobj, `/app/installations/${id}/access_tokens`, jwt, { method: 'POST', user: false });
   if (typeof j?.token !== 'string') fail(502, 'github_error', 'GitHub issued no installation token.');
