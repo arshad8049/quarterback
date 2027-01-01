@@ -347,6 +347,13 @@ use it to establish continued access, so the senior ruled option (b):
 - **Tests.** `test/kan146-s9-revoked.test.js` and `test/kan146-s9-11622.test.js` (red on RC3 `4f46d6e`, green on the fix): uninstall and individual
   removal, first read and reload, later private status, same-name replacement, legacy links, by-name add, explicit
   reconnect, and an unrelated visible control.
+- **Quarantine and supersede are terminal (KAN-146 11628).** Uninstall, removal, suspend and unsuspend never
+  overwrite a `quarantined` or `superseded` status (`setRepoStatus` guard). A record whose status an older build
+  overwrote after its disposition was queued still counts as quarantine-held (`quarantineHeld`: the queued purge entry
+  names it), so App connect applies `heldRecords`/`reconnectDecision` and makes a fresh generation; the held record is
+  never reactivated. Removal updates every binding of the removed GitHub id, so the current binding is reached even
+  when a held historical record shares the id. Unsuspend restores only records still `suspended` (senior accepted;
+  the usual fresh public and same-id checks run before content is served). Tests: `test/kan146-11628-lifecycle.test.js`.
 ### 11.2 Data handling for the pilot (design)
 
 **Stored for a private repo** (same records as public, plus): `repos[].private = true`, `ingested_at` on every

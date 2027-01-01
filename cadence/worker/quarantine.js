@@ -215,7 +215,12 @@ export function nextGeneration(held, githubId) {
   const prev = same.reduce((a, b) => ((b.generation || 1) > (a.generation || 1) ? b : a));
   return { generation: (prev.generation || 1) + 1, previous_repo_id: prev.id };
 }
-export const heldRecords = (state, { fullName, githubId = null }) => (state.repos || []).filter(r => statusOf(r) === QUARANTINED
+// KAN-146 11628: quarantine is terminal. A record counts as quarantine-held while its status is quarantined, and also
+// when an older build overwrote that status (revoked/removed/suspended) after its disposition was queued: the queued
+// purge entry still names it. Such a record is never reactivated; reconnects follow reconnectDecision.
+export const quarantineHeld = (state, r) => !!r && (statusOf(r) === QUARANTINED
+  || (statusOf(r) !== 'active' && statusOf(r) !== SUPERSEDED && purgesOf(state || {}).some(p => p.repo_id === r.id)));
+export const heldRecords = (state, { fullName, githubId = null }) => (state.repos || []).filter(r => quarantineHeld(state, r)
   && (lc(r.full_name) === lc(fullName) || (Number.isSafeInteger(githubId) && r.github_repo_id === githubId)));
 
 // Ruling d: what an approved executor would remove for one purge entry, limited to what the entry captured. Inbox
