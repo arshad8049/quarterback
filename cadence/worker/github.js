@@ -369,6 +369,10 @@ async function loadAuth(dobj) {
   if (dobj.ghAuth === undefined) dobj.ghAuth = (await dobj.ctx.storage.get('gh_auth')) || null;
   return dobj.ghAuth;
 }
+// KAN-146 11641: a transient token-renewal failure is remembered for the rest of the current request (or job) only,
+// so later concurrent lookups withhold instead of renewing again. Invalid-auth paths clear the sign-in as before
+// (no user token is left to renew), so only GitHub errors are kept here; nothing is cached across requests.
+function rememberTokenFail(dobj, key, e) { if (e instanceof GhError && dobj.tokenFails) dobj.tokenFails.set(key, e); }
 async function clearAuth(dobj) { dobj.ghAuth = null; await dobj.ctx.storage.delete('gh_auth'); }
 const reauth = () => fail(401, 'github_reauth_required', 'Your GitHub sign-in expired. Sign in with GitHub again.');
 
@@ -377,7 +381,11 @@ export async function userToken(dobj) {
   if (!a || !a.access_token) reauth();
   if (a.expires_at && Date.parse(a.expires_at) - dobj.now() < 60000) {
     // KAN-146 11622 latency follow-up: the refresh token is single-use, so concurrent lookups share one refresh.
-    if (!dobj.userRefreshFlight) dobj.userRefreshFlight = refreshUserToken(dobj, a).finally(() => { dobj.userRefreshFlight = null; });
+    // 11641: a refresh that failed (github_unreachable; the old sign-in stays) is not retried by the other lookups of
+    // this request: its failure is kept in dobj.tokenFails, reset per request and per job, never stored.
+    const f = dobj.tokenFails && dobj.tokenFails.get('user');
+    if (f) throw f;
+    if (!dobj.userRefreshFlight) dobj.userRefreshFlight = refreshUserToken(dobj, a).catch(e => { rememberTokenFail(dobj, 'user', e); throw e; }).finally(() => { dobj.userRefreshFlight = null; });
     await dobj.userRefreshFlight;
   }
   return dobj.ghAuth.access_token;
@@ -630,7 +638,9 @@ async function readGate(dobj, method, path, body) {
   const failed = new Map();
   const confirmed = new Set(); // sources quarantined now: removed by design, not a partial (unverified) result
   // Bounded concurrency: workers take sources in the sorted order, so lookups (and their budget slots) still start
-  // least recently checked first; outcomes are then applied in that same order, so the result is deterministic.
+  // least recently checked first. The withheld/partial result below is assembled in that same order. A confirmed
+  // loss is quarantined by lookupNamed during its lookup, so that state change happens when the lookup completes,
+  // not in rotation order.
   const outcome = new Array(sources.length);
   let next = 0;
   const worker = async () => {
@@ -681,7 +691,10 @@ async function installationToken(dobj, id) {
   if (c && Date.parse(c.expires_at) - dobj.now() > 60000) return c.token;
   // KAN-146 11622 latency follow-up: concurrent lookups share one renewal per installation.
   dobj.instTokenFlight ||= new Map();
-  if (!dobj.instTokenFlight.has(id)) dobj.instTokenFlight.set(id, mintInstallationToken(dobj, id).finally(() => dobj.instTokenFlight.delete(id)));
+  // 11641: a mint that failed in this request (e.g. 429) is not repeated by the other lookups of the same request.
+  const f = dobj.tokenFails && dobj.tokenFails.get('inst:' + id);
+  if (f) throw f;
+  if (!dobj.instTokenFlight.has(id)) dobj.instTokenFlight.set(id, mintInstallationToken(dobj, id).catch(e => { rememberTokenFail(dobj, 'inst:' + id, e); throw e; }).finally(() => dobj.instTokenFlight.delete(id)));
   return dobj.instTokenFlight.get(id);
 }
 async function mintInstallationToken(dobj, id) {
@@ -871,6 +884,7 @@ const errOut = e => out(e.status, errorBody(e.code, e.message));
 // Handles /internal/*, /api/github/*, /api/inbox*, and pre-checks repo-scoped domain routes.
 // Returns {status, json, persist} or null to fall through to domain.route.
 export async function handleWorkspaceGithub(dobj, { method, path, query, body }) {
+  dobj.tokenFails = new Map(); // KAN-146 11641: token-renewal failures, this request only (every route, incl. sign-in)
   const st = authStatus(dobj.env);
   const s = dobj.state;
   try {
@@ -983,6 +997,7 @@ export async function runAutoJobs(dobj) {
   for (const job of dueAutoJobs(s, dobj.now())) {
     changed = true;
     dobj.visChecks = new Map(); dobj.visCalls = 0; // 11459 c / 11607: each job rechecks, nothing reused
+    dobj.tokenFails = new Map(); // 11641: token-renewal failures, this job only
     const base = dobj.deps();
     const q = s.requests.find(x => x.id === job.request_id);
     const cur = q && [...q.links].reverse().find(l => l.pr && linkKey(l) === job.pr_key);
