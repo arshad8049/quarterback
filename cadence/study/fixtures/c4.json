@@ -1,0 +1,34 @@
+{
+  "id": "c4",
+  "placeholder": true,
+  "notice": "PLACEHOLDER – not study material. Synthetic patch for the offline prototype only; real stimuli are prepared and validated independently by lab staff.",
+  "label": "Patch",
+  "task": "sum(list) adds the numbers in a list; an empty list sums to 0.",
+  "diff": "diff --git a/src/sum.js b/src/sum.js\n--- a/src/sum.js\n+++ b/src/sum.js\n@@ -1,3 +1,3 @@\n function sum(list) {\n-  return NaN;\n+  return list.reduce((a, b) => a + b, 0);\n }\n",
+  "checks": [
+    {
+      "id": "R1",
+      "requirement": "Adds the numbers",
+      "check": "sum([1, 2, 3]) returns 6",
+      "result": "pass"
+    },
+    {
+      "id": "R2",
+      "requirement": "Empty list is 0",
+      "check": "sum([]) returns 0",
+      "result": "pass"
+    },
+    {
+      "id": "R3",
+      "requirement": "Handles negatives",
+      "check": "sum([2, -5]) returns -3",
+      "result": "pass"
+    }
+  ],
+  "omit_for_incomplete": [],
+  "truth": "correct",
+  "scoring": {
+    "correct_decision": "accept",
+    "defect": null
+  }
+}

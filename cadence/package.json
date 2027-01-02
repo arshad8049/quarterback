@@ -8,7 +8,9 @@
     "fixtures": "node fixtures/build.mjs",
     "dev": "wrangler dev --port 8787",
     "eval": "node eval/run.mjs",
-    "eval:draft": "node eval/draft-run.mjs"
+    "eval:draft": "node eval/draft-run.mjs",
+    "test:study": "node --test test/kan128-study-*.test.js",
+    "study": "node study/server.mjs"
   },
   "engines": {
     "node": ">=20"

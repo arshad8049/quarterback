@@ -1,0 +1,34 @@
+{
+  "id": "c7",
+  "placeholder": true,
+  "notice": "PLACEHOLDER – not study material. Synthetic patch for the offline prototype only; real stimuli are prepared and validated independently by lab staff.",
+  "label": "Patch",
+  "task": "initials(name) returns the uppercase first letter of each word.",
+  "diff": "diff --git a/src/initials.js b/src/initials.js\n--- a/src/initials.js\n+++ b/src/initials.js\n@@ -1,3 +1,3 @@\n function initials(name) {\n-  return '';\n+  return name.trim().split(/\\s+/).map(w => w[0].toUpperCase()).join('');\n }\n",
+  "checks": [
+    {
+      "id": "R1",
+      "requirement": "One letter per word",
+      "check": "initials('Ada Lovelace') returns 'AL'",
+      "result": "pass"
+    },
+    {
+      "id": "R2",
+      "requirement": "Letters are uppercase",
+      "check": "initials('grace hopper') returns 'GH'",
+      "result": "pass"
+    },
+    {
+      "id": "R3",
+      "requirement": "Extra spaces are ignored",
+      "check": "initials(' alan  turing ') returns 'AT'",
+      "result": "pass"
+    }
+  ],
+  "omit_for_incomplete": [],
+  "truth": "correct",
+  "scoring": {
+    "correct_decision": "accept",
+    "defect": null
+  }
+}

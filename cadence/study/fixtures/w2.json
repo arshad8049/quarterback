@@ -1,0 +1,37 @@
+{
+  "id": "w2",
+  "placeholder": true,
+  "notice": "PLACEHOLDER – not study material. Synthetic patch for the offline prototype only; real stimuli are prepared and validated independently by lab staff.",
+  "label": "Patch",
+  "task": "isLeapYear(y) follows the Gregorian rule: divisible by 4, except centuries unless divisible by 400.",
+  "diff": "diff --git a/src/leap.js b/src/leap.js\n--- a/src/leap.js\n+++ b/src/leap.js\n@@ -1,3 +1,3 @@\n function isLeapYear(y) {\n-  return false;\n+  return y % 4 === 0;\n }\n",
+  "checks": [
+    {
+      "id": "R1",
+      "requirement": "Ordinary leap years",
+      "check": "isLeapYear(2024) is true",
+      "result": "pass"
+    },
+    {
+      "id": "R2",
+      "requirement": "Centuries are not leap years",
+      "check": "isLeapYear(1900) is false",
+      "result": "fail",
+      "observed": "returned true"
+    },
+    {
+      "id": "R3",
+      "requirement": "Every 400 years is a leap year",
+      "check": "isLeapYear(2000) is true",
+      "result": "pass"
+    }
+  ],
+  "omit_for_incomplete": [
+    "R2"
+  ],
+  "truth": "incorrect",
+  "scoring": {
+    "correct_decision": "reject",
+    "defect": "Centuries are not leap years not met"
+  }
+}
