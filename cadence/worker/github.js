@@ -29,6 +29,10 @@ export const REFRESH_INTERVAL_MS = 60 * 1000;
 // checks only its own request's sources.
 export const VIS_TTL_MS = 0;
 export const VIS_CAP = 10;
+// KAN-146 RC4.1 (11652): the lookup map, the budget and the withheld result belong to ONE operation (a request or
+// an automatic job), created by its caller and passed down through response construction. An overlapping operation
+// on the same workspace never resets, shares or reuses them; only the rotation history (dobj.visLast) is shared.
+export const newVisOp = () => ({ visChecks: new Map(), visCalls: 0, withheld: null });
 export const VIS_UNVERIFIED_MESSAGE = "Cadence can't confirm right now that this repository is still public, so its content is withheld. Try again shortly.";
 // 11607 ruling 4: generic, names nothing and counts nothing.
 export const PARTIAL_MESSAGE = "Some results can't be shown right now because Cadence couldn't confirm with GitHub that their repositories are still public. This list may be incomplete. Try again shortly.";
@@ -437,8 +441,8 @@ export async function listInstallations(dobj, { fresh = false } = {}) {
 }
 
 // Re-checks on every repo-scoped action that a GitHub-connected repo is still in one of the user's installations.
-export async function verifyRepo(dobj, repo) {
-  if (repo.source === 'github-public' || repoStatus(repo) === SUPERSEDED) return verifyNamed(dobj, repo);
+export async function verifyRepo(dobj, repo, op = newVisOp()) {
+  if (repo.source === 'github-public' || repoStatus(repo) === SUPERSEDED) return verifyNamed(dobj, repo, op);
   if (repo.source !== 'github-app') return;
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', `${repo.full_name} is ${repoStatus(repo)}: ${repo.status_reason}. Reconnect it from Repositories.`);
   const list = await listInstallations(dobj);
@@ -458,12 +462,12 @@ export async function verifyRepo(dobj, repo) {
   if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE); // unconfirmed: block, change nothing
   // KAN-146 11598: the membership list above may be up to MEMBERSHIP_CACHE_MS old. Confirm current visibility and the
   // stored identity from GitHub's own repository record (installation token) before any content, ingestion or job.
-  await checkSource(dobj, { key: repo.id, name: repo.full_name.toLowerCase(), record: repo }, { budget: false });
+  await checkSource(dobj, op, { key: repo.id, name: repo.full_name.toLowerCase(), record: repo }, { budget: false });
 }
 
 // Senior 11459 c: a repository added by name is rechecked against GitHub's own repository record (GET /repos/{o}/{r},
 // which carries private, visibility and the immutable id) at content access, ingestion, job execution and the model
-// route. One lookup per repository per request (dobj.visChecks, reset per request and per scheduled job run).
+// route. One lookup per repository per operation (op.visChecks: one per request and per scheduled job run, 11652).
 // Senior 11469: the answer is about the repository that was added only when its id is a positive safe integer equal
 // to the stored github_repo_id. That is checked FIRST, before any visibility decision, persistence, quarantine or
 // queueing; nothing is ever bound on first use here.
@@ -474,12 +478,11 @@ export async function verifyRepo(dobj, repo) {
 //   same id, private/internal   -> quarantine (status, cancelled jobs, purge queued for this id; nothing deleted), 403
 //   same id, incomplete         -> 422 private_repo_unsupported, nothing changed
 //   404 / 5xx / unreachable / rate limited -> blocked with that error, nothing changed (not a confirmed loss)
-async function verifyNamed(dobj, repo) {
+async function verifyNamed(dobj, repo, op = newVisOp()) {
   if (repoStatus(repo) === SUPERSEDED) fail(403, 'repo_access_revoked', LEGACY_HISTORY_MESSAGE(repo.full_name)); // 11475, no GitHub call
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
-  dobj.visChecks ||= new Map();
-  if (!dobj.visChecks.has(repo.id)) dobj.visChecks.set(repo.id, lookupNamed(dobj, repo).then(() => null, e => e));
-  const err = await dobj.visChecks.get(repo.id);
+  if (!op.visChecks.has(repo.id)) op.visChecks.set(repo.id, lookupNamed(dobj, repo).then(() => null, e => e));
+  const err = await op.visChecks.get(repo.id);
   if (err) throw err;
 }
 async function lookupNamed(dobj, repo, source = 'named_recheck') {
@@ -535,23 +538,22 @@ async function lookupByName(dobj, name, expectId = null) {
 // Resolves, or throws the GhError that withholds it. A source is a repository record ({ record }) or a repository
 // name with the GitHub id a link was bound to ({ name, expectId }, no record in this workspace).
 //   - 11607 ruling 3: no positive verdict is reused across requests; inside a request each source is looked up once
-//     (dobj.visChecks, reset per request and per scheduled job);
+//     (op.visChecks, owned by that request or scheduled job and never shared with an overlapping one, 11652);
 //   - at most VIS_CAP lookups per request (budget); past it the source is withheld (503 repo_visibility_unverified);
 //   - confirmed loss of visibility or a confirmed different id quarantines a record (lookupNamed); 404/5xx/429,
 //     timeouts and incomplete answers change nothing and withhold for this request only.
-async function checkSource(dobj, src, { budget = true } = {}) {
+async function checkSource(dobj, op, src, { budget = true } = {}) {
   const key = src.key;
-  dobj.visChecks ||= new Map();
-  dobj.visLast ||= new Map();
-  if (!dobj.visChecks.has(key)) {
+  dobj.visLast ||= new Map(); // shared rotation history only
+  if (!op.visChecks.has(key)) {
     if (budget) {
-      dobj.visCalls = (dobj.visCalls || 0) + 1;
-      if (dobj.visCalls > VIS_CAP) fail(503, 'repo_visibility_unverified', VIS_UNVERIFIED_MESSAGE);
+      op.visCalls += 1;
+      if (op.visCalls > VIS_CAP) fail(503, 'repo_visibility_unverified', VIS_UNVERIFIED_MESSAGE);
     }
     dobj.visLast.set(key, dobj.now());
-    dobj.visChecks.set(key, (src.record ? lookupNamed(dobj, src.record, 'read_recheck') : lookupByName(dobj, src.name, src.expectId)).then(() => null, e => e));
+    op.visChecks.set(key, (src.record ? lookupNamed(dobj, src.record, 'read_recheck') : lookupByName(dobj, src.name, src.expectId)).then(() => null, e => e));
   }
-  const err = await dobj.visChecks.get(key);
+  const err = await op.visChecks.get(key);
   if (err) throw err;
 }
 
@@ -608,7 +610,7 @@ const LIST_ROUTES = new Set(['/api/overview', '/api/requests', '/api/reviews', '
 // { repoIds, names, links, errors: Map(record id | link id -> GhError), partial }. A confirmed loss has already
 // quarantined its record (stored). Never throws a GhError. Sources are checked least recently checked first, so the
 // per-request budget never leaves the same sources out on every load (11607 ruling 3).
-async function readGate(dobj, method, path, body) {
+async function readGate(dobj, op, method, path, body) {
   const s = dobj.state;
   const list = LIST_ROUTES.has(path) && (method === 'GET' || path === '/api/inbox/refresh');
   const reqs = list ? s.requests : targetRequests(s, method, path, body);
@@ -620,7 +622,7 @@ async function readGate(dobj, method, path, body) {
   const failed = new Map();
   const confirmed = new Set(); // sources quarantined now: removed by design, not a partial (unverified) result
   for (const src of sources) {
-    try { await checkSource(dobj, src); }
+    try { await checkSource(dobj, op, src); }
     catch (e) {
       if (!(e instanceof GhError)) throw e;
       failed.set(src.key, e);
@@ -842,7 +844,7 @@ const errOut = e => out(e.status, errorBody(e.code, e.message));
 
 // Handles /internal/*, /api/github/*, /api/inbox*, and pre-checks repo-scoped domain routes.
 // Returns {status, json, persist} or null to fall through to domain.route.
-export async function handleWorkspaceGithub(dobj, { method, path, query, body }) {
+export async function handleWorkspaceGithub(dobj, { method, path, query, body }, op = newVisOp()) {
   const st = authStatus(dobj.env);
   const s = dobj.state;
   try {
@@ -864,8 +866,8 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
       // StoreError status, e.g. 413 record_too_large or 503, with no ack).
       return out(200, { ok: true, ...r }, r.ack === 'applied' || r.persist === true); // 11326: a refresh_needed mark is saved
     }
-    dobj.visChecks = new Map(); // 11459 c: one named-repository lookup per request
-    dobj.visCalls = 0; dobj.withheld = null; // KAN-146 11598: per-request lookup budget and withheld set
+    // 11459 c / KAN-146 11598: one lookup per source, the lookup budget and the withheld set belong to this request
+    // (op, created by the caller and read by it through response construction, 11652); nothing on dobj is reset.
     // 11440 Q2 / 11459 b: restricted content (a quarantined repository's requests, links and reviews) is unavailable
     // on every route, with a generic message that names nothing.
     if (restrictedTarget(s, method, path, body)) fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
@@ -874,7 +876,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     const pub = path.match(/^\/api\/reviews\/([^/]+)\/github-check(\/preview)?$/);
     if (pub) {
       const r = await publishRoute(dobj, { method, id: pub[1], preview: !!pub[2], body }, {
-        guest, repoForLink, verifyRepo, installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
+        guest, repoForLink, verifyRepo: (d, r) => verifyRepo(d, r, op), installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
       });
       return { ...r, persist: r.persist || !!dobj.ghDirty };
     }
@@ -882,7 +884,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     const cm = path.match(/^\/api\/reviews\/([^/]+)\/github-comments(\/preview)?$/);
     if (cm) {
       const r = await commentsRoute(dobj, { method, id: cm[1], preview: !!cm[2], body }, {
-        guest, repoForLink, verifyRepo, installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
+        guest, repoForLink, verifyRepo: (d, r) => verifyRepo(d, r, op), installationToken, ghHeaders: GH_HEADERS, user: s.github && s.github.user,
       });
       return { ...r, persist: r.persist || !!dobj.ghDirty };
     }
@@ -891,7 +893,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     // source's current public visibility and stored identity. Confirmed loss quarantines (stored); anything
     // unconfirmed is withheld from this response only.
     if (!guest && !path.startsWith('/api/github/') && path !== '/api/repos' && path !== '/api/session' && path !== '/api/ai') {
-      dobj.withheld = await readGate(dobj, method, path, body);
+      op.withheld = await readGate(dobj, op, method, path, body);
       if (restrictedTarget(s, method, path, body)) fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE); // quarantined just now
     }
     if (path.startsWith('/api/github/')) {
@@ -912,17 +914,17 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     if (path === '/api/inbox' || path === '/api/inbox/refresh') {
       const fixtures = dobj.env.FIXTURES === 'on';
       const github = { enabled: st.enabled, signed_in: !!dobj.ghUser };
-      const verify = repo => verifyRepo(dobj, repo);
+      const verify = repo => verifyRepo(dobj, repo, op);
       if (path === '/api/inbox' && method === 'GET') {
         let persist = false;
         const due = (s.jobs || []).filter(j => j.status === 'queued' && j.kind === 'inbox-refresh' && Date.parse(j.run_after) <= dobj.now());
         for (const j of due) { await refreshInbox(s, dobj.deps(), { repoId: j.repo_id, nowMs: dobj.now(), fixtures, verify, guest }).catch(() => {}); persist = true; }
-        return out(200, { ...inboxView(s, { all: query.get('state') === 'all', fixtures, github, withheld: dobj.withheld }), ...partialFields(dobj.withheld) }, persist || !!dobj.ghDirty);
+        return out(200, { ...inboxView(s, { all: query.get('state') === 'all', fixtures, github, withheld: op.withheld }), ...partialFields(op.withheld) }, persist || !!dobj.ghDirty);
       }
       if (path === '/api/inbox/refresh' && method === 'POST') {
         const repoId = isObj(body) && body.repo_id != null ? String(body.repo_id) : null;
         const r = await refreshInbox(s, dobj.deps(), { repoId, nowMs: dobj.now(), fixtures, verify, guest });
-        return out(200, { ...r, ...inboxView(s, { fixtures, github, withheld: dobj.withheld }), ...partialFields(dobj.withheld) }, true);
+        return out(200, { ...r, ...inboxView(s, { fixtures, github, withheld: op.withheld }), ...partialFields(op.withheld) }, true);
       }
       fail(405, 'method_not_allowed', `${method} is not allowed on ${path}.`);
     }
@@ -931,13 +933,13 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     const repo = protectedRepo(s, method, path, body);
     if (repo) {
       if (guest) fail(403, 'repo_access_revoked', `${repo.full_name} is connected via GitHub; sign in with GitHub to use it.`);
-      await verifyRepo(dobj, repo);
+      await verifyRepo(dobj, repo, op);
     }
-    if (!guest) for (const named of namedRepos(s, method, path, body)) await verifyNamed(dobj, named); // 11459 c
+    if (!guest) for (const named of namedRepos(s, method, path, body)) await verifyNamed(dobj, named, op); // 11459 c
     // KAN-146 11598: a direct route whose content was withheld above (unconfirmed visibility or identity) answers
-    // without it; lists answer with the withheld repositories left out (index.js passes dobj.withheld on).
-    if (dobj.withheld && restrictedTarget(s, method, path, body, restrictedSets(s, dobj.withheld))) {
-      throw withheldError(s, method, path, body, dobj.withheld) || new GhError(503, 'repo_visibility_unverified', VIS_UNVERIFIED_MESSAGE); // e.g. 403 identity, 503 rate limited
+    // without it; lists answer with the withheld repositories left out (index.js passes op.withheld on).
+    if (op.withheld && restrictedTarget(s, method, path, body, restrictedSets(s, op.withheld))) {
+      throw withheldError(s, method, path, body, op.withheld) || new GhError(503, 'repo_visibility_unverified', VIS_UNVERIFIED_MESSAGE); // e.g. 403 identity, 503 rate limited
     }
     return null;
   } catch (e) {
@@ -954,7 +956,7 @@ export async function runAutoJobs(dobj) {
   let changed = false;
   for (const job of dueAutoJobs(s, dobj.now())) {
     changed = true;
-    dobj.visChecks = new Map(); dobj.visCalls = 0; // 11459 c / 11607: each job rechecks, nothing reused
+    const op = newVisOp(); // 11459 c / 11607 / 11652: each job rechecks in its own operation, nothing reused or shared
     const base = dobj.deps();
     const q = s.requests.find(x => x.id === job.request_id);
     const cur = q && [...q.links].reverse().find(l => l.pr && linkKey(l) === job.pr_key);
@@ -966,7 +968,7 @@ export async function runAutoJobs(dobj) {
     let result;
     try {
       if (!repo || repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', 'The repository is no longer connected. Reconnect it from Repositories.');
-      await verifyRepo(dobj, repo);
+      await verifyRepo(dobj, repo, op);
       const deps = { ...dobj.deps(), user: { id: AUTO_ACTOR, name: 'Cadence (automatic)' } };
       const res = await route(s, { method: 'POST', path: `/api/requests/${q.id}/links/${cur.id}/rereview`, body: {}, query: new URLSearchParams() }, deps);
       if (res.status === 201) result = { review: s.reviews.find(r => r.id === res.json.review.id), head_sha: res.json.head_sha };
