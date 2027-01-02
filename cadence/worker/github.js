@@ -29,6 +29,8 @@ export const REFRESH_INTERVAL_MS = 60 * 1000;
 // checks only its own request's sources.
 export const VIS_TTL_MS = 0;
 export const VIS_CAP = 10;
+// KAN-146 11622 latency follow-up: at most this many of a request's visibility lookups are in flight at once.
+export const VIS_CONCURRENCY = 4;
 export const VIS_UNVERIFIED_MESSAGE = "Cadence can't confirm right now that this repository is still public, so its content is withheld. Try again shortly.";
 // 11607 ruling 4: generic, names nothing and counts nothing.
 export const PARTIAL_MESSAGE = "Some results can't be shown right now because Cadence couldn't confirm with GitHub that their repositories are still public. This list may be incomplete. Try again shortly.";
@@ -367,14 +369,33 @@ async function loadAuth(dobj) {
   if (dobj.ghAuth === undefined) dobj.ghAuth = (await dobj.ctx.storage.get('gh_auth')) || null;
   return dobj.ghAuth;
 }
+// KAN-146 11641/11646: a token-renewal failure is remembered for the rest of the operation (request or job) that
+// observed it, in that operation's own context (op.tokenFails), so its later lookups withhold instead of renewing
+// again. Renewals stay shared in flight: every caller that joins a renewal records the rejection it observed in its
+// own context. An overlapping or later operation has its own context, so it neither resets nor inherits another's
+// failure. Invalid-auth handling is unchanged (the sign-in is cleared). Nothing is cached across operations.
+const opFail = (op, key) => (op && op.tokenFails && op.tokenFails.get(key)) || null;
+function rememberTokenFail(op, key, e) { if (op && op.tokenFails && e instanceof GhError) op.tokenFails.set(key, e); }
 async function clearAuth(dobj) { dobj.ghAuth = null; await dobj.ctx.storage.delete('gh_auth'); }
 const reauth = () => fail(401, 'github_reauth_required', 'Your GitHub sign-in expired. Sign in with GitHub again.');
 
-export async function userToken(dobj) {
+export async function userToken(dobj, op = null) {
   const a = await loadAuth(dobj);
   if (!a || !a.access_token) reauth();
+  if (a.expires_at && Date.parse(a.expires_at) - dobj.now() < 60000) {
+    // KAN-146 11622 latency follow-up: the refresh token is single-use, so concurrent lookups share one refresh.
+    // 11641/11646: a refresh this operation saw fail (e.g. github_unreachable; the old sign-in stays) is not retried
+    // by its other lookups.
+    const f = opFail(op, 'user');
+    if (f) throw f;
+    if (!dobj.userRefreshFlight) dobj.userRefreshFlight = refreshUserToken(dobj, a).finally(() => { dobj.userRefreshFlight = null; });
+    try { await dobj.userRefreshFlight; } catch (e) { rememberTokenFail(op, 'user', e); throw e; }
+  }
+  return dobj.ghAuth.access_token;
+}
+async function refreshUserToken(dobj, a) {
   const now = dobj.now();
-  if (a.expires_at && Date.parse(a.expires_at) - now < 60000) {
+  {
     if (!a.refresh_token || (a.refresh_expires_at && Date.parse(a.refresh_expires_at) <= now)) { await clearAuth(dobj); reauth(); }
     let t;
     try { t = await exchangeToken(dobj.env, { grant_type: 'refresh_token', refresh_token: a.refresh_token }, now); }
@@ -437,8 +458,8 @@ export async function listInstallations(dobj, { fresh = false } = {}) {
 }
 
 // Re-checks on every repo-scoped action that a GitHub-connected repo is still in one of the user's installations.
-export async function verifyRepo(dobj, repo) {
-  if (repo.source === 'github-public' || repoStatus(repo) === SUPERSEDED) return verifyNamed(dobj, repo);
+export async function verifyRepo(dobj, repo, op = null) {
+  if (repo.source === 'github-public' || repoStatus(repo) === SUPERSEDED) return verifyNamed(dobj, repo, op);
   if (repo.source !== 'github-app') return;
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', `${repo.full_name} is ${repoStatus(repo)}: ${repo.status_reason}. Reconnect it from Repositories.`);
   const list = await listInstallations(dobj);
@@ -458,7 +479,7 @@ export async function verifyRepo(dobj, repo) {
   if (privateRefused(gr)) fail(422, 'private_repo_unsupported', PRIVATE_REPO_MESSAGE); // unconfirmed: block, change nothing
   // KAN-146 11598: the membership list above may be up to MEMBERSHIP_CACHE_MS old. Confirm current visibility and the
   // stored identity from GitHub's own repository record (installation token) before any content, ingestion or job.
-  await checkSource(dobj, { key: repo.id, name: repo.full_name.toLowerCase(), record: repo }, { budget: false });
+  await checkSource(dobj, { key: repo.id, name: repo.full_name.toLowerCase(), record: repo }, { budget: false, op });
 }
 
 // Senior 11459 c: a repository added by name is rechecked against GitHub's own repository record (GET /repos/{o}/{r},
@@ -474,18 +495,18 @@ export async function verifyRepo(dobj, repo) {
 //   same id, private/internal   -> quarantine (status, cancelled jobs, purge queued for this id; nothing deleted), 403
 //   same id, incomplete         -> 422 private_repo_unsupported, nothing changed
 //   404 / 5xx / unreachable / rate limited -> blocked with that error, nothing changed (not a confirmed loss)
-async function verifyNamed(dobj, repo) {
+async function verifyNamed(dobj, repo, op = null) {
   if (repoStatus(repo) === SUPERSEDED) fail(403, 'repo_access_revoked', LEGACY_HISTORY_MESSAGE(repo.full_name)); // 11475, no GitHub call
   if (repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE);
   dobj.visChecks ||= new Map();
-  if (!dobj.visChecks.has(repo.id)) dobj.visChecks.set(repo.id, lookupNamed(dobj, repo).then(() => null, e => e));
+  if (!dobj.visChecks.has(repo.id)) dobj.visChecks.set(repo.id, lookupNamed(dobj, repo, undefined, op).then(() => null, e => e));
   const err = await dobj.visChecks.get(repo.id);
   if (err) throw err;
 }
-async function lookupNamed(dobj, repo, source = 'named_recheck') {
+async function lookupNamed(dobj, repo, source = 'named_recheck', op = null) {
   const deps = dobj.deps();
   let r;
-  try { r = await deps.fetchGitHub(`${API}/repos/${repo.full_name}`, 'application/vnd.github+json'); }
+  try { r = await deps.fetchGitHub(`${API}/repos/${repo.full_name}`, 'application/vnd.github+json', op); }
   catch (e) { if (e instanceof GhError) throw e; fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
   if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', "GitHub's API rate limit for your GitHub account is exhausted. Try again later.");
   if (r.status === 404) fail(404, 'repo_not_found', `GitHub has no public repository ${repo.full_name}.`);
@@ -514,10 +535,10 @@ async function lookupNamed(dobj, repo, source = 'named_recheck') {
 // KAN-146 11598: a PR linked by URL from a repository with no record in this workspace. There is no stored GitHub id
 // to compare (links never recorded one), so only current public visibility is enforced; anything else withholds.
 // Nothing is quarantined or queued: there is no record to hold.
-async function lookupByName(dobj, name, expectId = null) {
+async function lookupByName(dobj, name, expectId = null, op = null) {
   const deps = dobj.deps();
   let r;
-  try { r = await deps.fetchGitHub(`${API}/repos/${name}`, 'application/vnd.github+json'); }
+  try { r = await deps.fetchGitHub(`${API}/repos/${name}`, 'application/vnd.github+json', op); }
   catch (e) { if (e instanceof GhError) throw e; fail(502, 'github_unreachable', 'Could not reach api.github.com.'); }
   if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) fail(503, 'github_rate_limited', "GitHub's API rate limit for your GitHub account is exhausted. Try again later.");
   if (r.status === 404) fail(404, 'repo_not_found', `GitHub has no public repository ${name}.`);
@@ -539,7 +560,7 @@ async function lookupByName(dobj, name, expectId = null) {
 //   - at most VIS_CAP lookups per request (budget); past it the source is withheld (503 repo_visibility_unverified);
 //   - confirmed loss of visibility or a confirmed different id quarantines a record (lookupNamed); 404/5xx/429,
 //     timeouts and incomplete answers change nothing and withhold for this request only.
-async function checkSource(dobj, src, { budget = true } = {}) {
+async function checkSource(dobj, src, { budget = true, op = null } = {}) {
   const key = src.key;
   dobj.visChecks ||= new Map();
   dobj.visLast ||= new Map();
@@ -549,7 +570,7 @@ async function checkSource(dobj, src, { budget = true } = {}) {
       if (dobj.visCalls > VIS_CAP) fail(503, 'repo_visibility_unverified', VIS_UNVERIFIED_MESSAGE);
     }
     dobj.visLast.set(key, dobj.now());
-    dobj.visChecks.set(key, (src.record ? lookupNamed(dobj, src.record, 'read_recheck') : lookupByName(dobj, src.name, src.expectId)).then(() => null, e => e));
+    dobj.visChecks.set(key, (src.record ? lookupNamed(dobj, src.record, 'read_recheck', op) : lookupByName(dobj, src.name, src.expectId, op)).then(() => null, e => e));
   }
   const err = await dobj.visChecks.get(key);
   if (err) throw err;
@@ -608,7 +629,7 @@ const LIST_ROUTES = new Set(['/api/overview', '/api/requests', '/api/reviews', '
 // { repoIds, names, links, errors: Map(record id | link id -> GhError), partial }. A confirmed loss has already
 // quarantined its record (stored). Never throws a GhError. Sources are checked least recently checked first, so the
 // per-request budget never leaves the same sources out on every load (11607 ruling 3).
-async function readGate(dobj, method, path, body) {
+async function readGate(dobj, method, path, body, op = null) {
   const s = dobj.state;
   const list = LIST_ROUTES.has(path) && (method === 'GET' || path === '/api/inbox/refresh');
   const reqs = list ? s.requests : targetRequests(s, method, path, body);
@@ -619,9 +640,23 @@ async function readGate(dobj, method, path, body) {
   const withheld = { repoIds: new Set(), names: new Set(), links: new Set(), errors: new Map(), partial: false };
   const failed = new Map();
   const confirmed = new Set(); // sources quarantined now: removed by design, not a partial (unverified) result
-  for (const src of sources) {
-    try { await checkSource(dobj, src); }
-    catch (e) {
+  // Bounded concurrency: workers take sources in the sorted order, so lookups (and their budget slots) still start
+  // least recently checked first. The withheld/partial result below is assembled in that same order. A confirmed
+  // loss is quarantined by lookupNamed during its lookup, so that state change happens when the lookup completes,
+  // not in rotation order.
+  const outcome = new Array(sources.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < sources.length) {
+      const i = next++;
+      try { await checkSource(dobj, sources[i], { op }); outcome[i] = null; } catch (e) { outcome[i] = e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(VIS_CONCURRENCY, sources.length) }, worker));
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i], e = outcome[i];
+    if (e === null) continue;
+    {
       if (!(e instanceof GhError)) throw e;
       failed.set(src.key, e);
       if (src.record && repoStatus(src.record) === QUARANTINED) confirmed.add(src.key);
@@ -653,11 +688,19 @@ function withheldError(state, method, path, body, w) {
   return null;
 }
 
-async function installationToken(dobj, id) {
+async function installationToken(dobj, id, op = null) {
+  const f = opFail(op, 'inst:' + id); // 11641/11646: a mint this operation saw fail (e.g. 429) is not repeated by it
+  if (f) throw f;
   dobj.instTokens ||= new Map();
-  const now = dobj.now();
   const c = dobj.instTokens.get(id);
-  if (c && Date.parse(c.expires_at) - now > 60000) return c.token;
+  if (c && Date.parse(c.expires_at) - dobj.now() > 60000) return c.token;
+  // KAN-146 11622 latency follow-up: concurrent lookups share one renewal per installation.
+  dobj.instTokenFlight ||= new Map();
+  if (!dobj.instTokenFlight.has(id)) dobj.instTokenFlight.set(id, mintInstallationToken(dobj, id).finally(() => dobj.instTokenFlight.delete(id)));
+  try { return await dobj.instTokenFlight.get(id); } catch (e) { rememberTokenFail(op, 'inst:' + id, e); throw e; }
+}
+async function mintInstallationToken(dobj, id) {
+  const now = dobj.now();
   const jwt = await appJwt(dobj.env, Math.floor(now / 1000));
   const j = await ghJson(dobj, `/app/installations/${id}/access_tokens`, jwt, { method: 'POST', user: false });
   if (typeof j?.token !== 'string') fail(502, 'github_error', 'GitHub issued no installation token.');
@@ -681,12 +724,12 @@ function installationFor(dobj, full) {
   return null;
 }
 export function authedFetchGitHub(dobj) {
-  return async (url, accept) => {
+  return async (url, accept, op = null) => {
     if (!url.startsWith(API + '/repos/')) throw new Error('refused non-GitHub URL');
     const m = url.slice(API.length).match(/^\/repos\/([^/]+)\/([^/?#]+)/);
     const full = m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
     const inst = installationFor(dobj, full);
-    const token = inst != null ? await installationToken(dobj, inst) : await userToken(dobj);
+    const token = inst != null ? await installationToken(dobj, inst, op) : await userToken(dobj, op);
     const headers = { ...GH_HEADERS, Accept: accept, Authorization: `Bearer ${token}` };
     const r = await fetch(url, { method: 'GET', headers, redirect: 'follow', signal: AbortSignal.timeout(15000) });
     if (r.status === 401 && inst == null) { await clearAuth(dobj); reauth(); }
@@ -843,6 +886,7 @@ const errOut = e => out(e.status, errorBody(e.code, e.message));
 // Handles /internal/*, /api/github/*, /api/inbox*, and pre-checks repo-scoped domain routes.
 // Returns {status, json, persist} or null to fall through to domain.route.
 export async function handleWorkspaceGithub(dobj, { method, path, query, body }) {
+  const op = { tokenFails: new Map() }; // KAN-146 11641/11646: this request's own token-renewal failures
   const st = authStatus(dobj.env);
   const s = dobj.state;
   try {
@@ -891,7 +935,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     // source's current public visibility and stored identity. Confirmed loss quarantines (stored); anything
     // unconfirmed is withheld from this response only.
     if (!guest && !path.startsWith('/api/github/') && path !== '/api/repos' && path !== '/api/session' && path !== '/api/ai') {
-      dobj.withheld = await readGate(dobj, method, path, body);
+      dobj.withheld = await readGate(dobj, method, path, body, op);
       if (restrictedTarget(s, method, path, body)) fail(403, 'repo_access_revoked', UNAVAILABLE_MESSAGE); // quarantined just now
     }
     if (path.startsWith('/api/github/')) {
@@ -912,7 +956,7 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     if (path === '/api/inbox' || path === '/api/inbox/refresh') {
       const fixtures = dobj.env.FIXTURES === 'on';
       const github = { enabled: st.enabled, signed_in: !!dobj.ghUser };
-      const verify = repo => verifyRepo(dobj, repo);
+      const verify = repo => verifyRepo(dobj, repo, op);
       if (path === '/api/inbox' && method === 'GET') {
         let persist = false;
         const due = (s.jobs || []).filter(j => j.status === 'queued' && j.kind === 'inbox-refresh' && Date.parse(j.run_after) <= dobj.now());
@@ -931,9 +975,9 @@ export async function handleWorkspaceGithub(dobj, { method, path, query, body })
     const repo = protectedRepo(s, method, path, body);
     if (repo) {
       if (guest) fail(403, 'repo_access_revoked', `${repo.full_name} is connected via GitHub; sign in with GitHub to use it.`);
-      await verifyRepo(dobj, repo);
+      await verifyRepo(dobj, repo, op);
     }
-    if (!guest) for (const named of namedRepos(s, method, path, body)) await verifyNamed(dobj, named); // 11459 c
+    if (!guest) for (const named of namedRepos(s, method, path, body)) await verifyNamed(dobj, named, op); // 11459 c
     // KAN-146 11598: a direct route whose content was withheld above (unconfirmed visibility or identity) answers
     // without it; lists answer with the withheld repositories left out (index.js passes dobj.withheld on).
     if (dobj.withheld && restrictedTarget(s, method, path, body, restrictedSets(s, dobj.withheld))) {
@@ -966,7 +1010,7 @@ export async function runAutoJobs(dobj) {
     let result;
     try {
       if (!repo || repoStatus(repo) !== 'active') fail(403, 'repo_access_revoked', 'The repository is no longer connected. Reconnect it from Repositories.');
-      await verifyRepo(dobj, repo);
+      await verifyRepo(dobj, repo, { tokenFails: new Map() }); // 11646: this job's own token-renewal failures
       const deps = { ...dobj.deps(), user: { id: AUTO_ACTOR, name: 'Cadence (automatic)' } };
       const res = await route(s, { method: 'POST', path: `/api/requests/${q.id}/links/${cur.id}/rereview`, body: {}, query: new URLSearchParams() }, deps);
       if (res.status === 201) result = { review: s.reviews.find(r => r.id === res.json.review.id), head_sha: res.json.head_sha };
