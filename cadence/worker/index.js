@@ -5,7 +5,7 @@ import { route, newState, errorBody, sha256Hex, SCHEMA_VERSION } from './domain.
 import { safeName, safeCode } from './log.js';
 // KAN-135/138: GitHub sign-in, App installations, webhooks and the PR inbox (off unless all secrets are set).
 import { handleAuth, sessionFromRequest, githubWorkspaceName, clearSessionCookie } from './auth.js';
-import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId, runAutoJobs, partialFields } from './github.js';
+import { handleWorkspaceGithub, decorateSession, githubDeps, handleIndex, handleWebhook, publicWorkspaceId, runAutoJobs, partialFields, newVisOp } from './github.js';
 import { restrictedSets, visibleState, redactResponse } from './quarantine.js'; // KAN-149 11459 b
 import { nextAutoAt } from './autoreview.js'; // KAN-152 automatic re-review jobs
 import { makeAiDeps } from './ai/routes.js';
@@ -356,7 +356,8 @@ export class Workspace {
     this.ghUser = gh && /^[1-9]\d{0,15}$/.test(gh) ? gh : null;
     const og = request.headers.get('x-cadence-origin'); // KAN-150: links back to Cadence in a published check
     this.origin = og && /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(og) ? og : null;
-    const pre = await handleWorkspaceGithub(this, { method: request.method, path: url.pathname, query: url.searchParams, body });
+    const op = newVisOp(); // KAN-146 RC4.1 (11652): this request's visibility checks, budget and withheld result
+    const pre = await handleWorkspaceGithub(this, { method: request.method, path: url.pathname, query: url.searchParams, body }, op);
     if (pre) {
       if (pre.persist || this.ghDirty) { await this.persist(state); this.ghDirty = false; }
       await this.scheduleAuto(ws);
@@ -366,13 +367,13 @@ export class Workspace {
     // KAN-149 11459 b: reads answer from a view without quarantined content (lists, request detail, activity,
     // Insights, policies, exports); write responses carry the request without restricted links. Repositories still
     // list the quarantined record with its status. The stored state is not changed.
-    const held = restrictedSets(state, this.withheld); // KAN-146 11598: plus repositories withheld for this request
+    const held = restrictedSets(state, op.withheld); // KAN-146 11598: plus repositories withheld for this request (11652: its own)
     const view = request.method === 'GET' && url.pathname !== '/api/repos' ? visibleState(state, held) : state;
     const out = await route(view, { method: request.method, path: url.pathname, body, query: url.searchParams }, this.deps());
     if (request.method !== 'GET' && out.json) out.json = redactResponse(held, out.json);
     if (url.pathname === '/api/session' && out.status === 200) decorateSession(this, out.json);
     // KAN-146 11607 ruling 4: a read answered without content withheld for this request says so (generic notice).
-    if (request.method === 'GET' && out.status === 200 && out.json && typeof out.json === 'object' && !Array.isArray(out.json)) Object.assign(out.json, partialFields(this.withheld));
+    if (request.method === 'GET' && out.status === 200 && out.json && typeof out.json === 'object' && !Array.isArray(out.json)) Object.assign(out.json, partialFields(op.withheld));
     if ((request.method !== 'GET' && (out.status < 400 || out.persist)) || this.ghDirty) { await this.persist(state); this.ghDirty = false; } // persist: ai_failed state
     if (request.method !== 'GET') await this.scheduleAuto(ws);
     else await this.ensureAutoAlarm(ws);
